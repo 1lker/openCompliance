@@ -1,9 +1,9 @@
-import { isCoverageReasons, isRecord } from "../api";
+import { isCoverageReasons } from "../api";
 import type { components } from "../generated/schema";
+import { isIsoTimestamp, isNonEmptyString, isRecord } from "../shared/decoders";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { connectorRequest } from "./request";
 import type { RepositoryScope } from "./repositories";
-import { isTimestamp } from "./verification";
 
 export const SETTINGS_TESTS_PATH = "/api/connectors/github/tests";
 
@@ -51,19 +51,15 @@ export function permissionName(permission: string): string {
 
 const outcomes: readonly string[] = ["passed", "failed", "insufficient_evidence", "not_applicable"] satisfies TestOutcome[];
 
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
 function isTextList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(isText);
+  return Array.isArray(value) && value.every(isNonEmptyString);
 }
 
 function decodeTest(value: unknown): SettingsTest {
-  if (!isRecord(value) || !isText(value.ruleId) || !isText(value.title)
+  if (!isRecord(value) || !isNonEmptyString(value.ruleId) || !isNonEmptyString(value.title)
     || typeof value.outcome !== "string" || !outcomes.includes(value.outcome)
     || !isCoverageReasons(value.coverageReasons)
-    || !isTextList(value.missingPermissions) || !isText(value.checkId) || !isTimestamp(value.checkedAt)) {
+    || !isTextList(value.missingPermissions) || !isNonEmptyString(value.checkId) || !isIsoTimestamp(value.checkedAt)) {
     throw new Error("Invalid GitHub settings test");
   }
   return {
@@ -78,14 +74,14 @@ function decodeTest(value: unknown): SettingsTest {
 }
 
 function decodeTarget(value: unknown): TestTarget {
-  if (!isRecord(value) || !isText(value.targetId) || !isText(value.name) || !Array.isArray(value.tests)) {
+  if (!isRecord(value) || !isNonEmptyString(value.targetId) || !isNonEmptyString(value.name) || !Array.isArray(value.tests)) {
     throw new Error("Invalid GitHub settings target");
   }
   return { targetId: value.targetId, name: value.name, tests: value.tests.map(decodeTest) };
 }
 
 function decodeMissing(value: unknown): MissingPermission {
-  if (!isRecord(value) || !isText(value.permission) || !isTextList(value.tests)) {
+  if (!isRecord(value) || !isNonEmptyString(value.permission) || !isTextList(value.tests)) {
     throw new Error("Invalid missing permission");
   }
   return { permission: value.permission, tests: value.tests };
@@ -93,9 +89,9 @@ function decodeMissing(value: unknown): MissingPermission {
 
 function decodeReport(payload: unknown, scope: RepositoryScope): SettingsReport {
   if (!isRecord(payload) || payload.workspaceId !== scope.workspaceId || payload.memberId !== scope.memberId
-    || !isText(payload.installationId) || !Array.isArray(payload.repositories)
+    || !isNonEmptyString(payload.installationId) || !Array.isArray(payload.repositories)
     || !Array.isArray(payload.missingPermissions)
-    || (payload.lastRunAt !== null && !isTimestamp(payload.lastRunAt))) {
+    || (payload.lastRunAt !== null && !isIsoTimestamp(payload.lastRunAt))) {
     throw new Error("Invalid GitHub settings tests");
   }
   return {

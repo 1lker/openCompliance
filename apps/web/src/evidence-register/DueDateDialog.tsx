@@ -1,7 +1,8 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type ComponentProps } from "react";
 import { isControlDate } from "../controls/transport";
-import { trimProgramText } from "../program-scope/transport";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDialog } from "../ui/overlay/Dialogs";
 
@@ -27,7 +28,7 @@ export default function DueDateDialog({ subtitle, count, busy, error, onCancel, 
   const dueError = !isControlDate(dueOn) ? "Enter a valid UTC due date."
     : dueOn < today ? "Choose today or a later UTC date." : "";
   const reasonError = !trimmed || trimmed.includes("\0") ? "Enter the reason for the new due date."
-    : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
+    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
 
   function submit() {
     setSubmitted(true);

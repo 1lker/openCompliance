@@ -1,4 +1,4 @@
-import { ApiError, type Check } from "../api";
+import type { Check } from "../api";
 import type { components, paths } from "../generated/schema";
 
 export type ReviewResponse =
@@ -72,13 +72,3 @@ export type FollowUpTargetDisplay =
   | { kind: "check_wide" }
   | { kind: "observation_id"; observationId: string }
   | { kind: "observation_labeled"; observationId: string; label: string };
-
-export class ReviewApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly code?: string,
-  ) {
-    super(status);
-    this.name = "ReviewApiError";
-  }
-}

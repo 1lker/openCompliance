@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
-import { createReviewRequestId } from "../auditor-review/transport";
-import {
-  ExceptionApiError, ExceptionScopeError, loadCheckException, saveCheckException,
-  type ExceptionDraft, type ExceptionResponse, type ExceptionScope,
-} from "./transport";
-import { beyondMaximumText } from "./ExceptionForm";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { reachesSection } from "../workspace-session/capabilities";
+import { beyondMaximumText } from "./ExceptionForm";
+import {
+  ExceptionScopeError, loadCheckException, saveCheckException,
+  type ExceptionDraft, type ExceptionResponse, type ExceptionScope,
+} from "./transport";
 
 /** Why a member is not an independent approver of an exception: what the server's refusal names. */
 export type NotIndependent = "proposer" | "owner" | "control_owner";
@@ -17,7 +18,6 @@ const approverRefusals: Record<string, NotIndependent> = {
   approver_owns_control: "control_owner",
 };
 
-export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 const expiryRecheckInterval = 5_000;
 
 export function useCheckException(
@@ -92,7 +92,7 @@ export function useCheckException(
     const { controller, signal } = operation;
     setStatus("loading");
     try {
-      const result = await loadCheckException(scope, bounded(signal));
+      const result = await loadCheckException(scope, withRequestTimeout(signal));
       if (signal.aborted) return;
       setData(result);
       setStatus("ready");
@@ -161,10 +161,10 @@ export function useCheckException(
     setError("");
     setApproverError("");
     const key = input.kind === "retest" ? JSON.stringify(["retest", input.exception.id, input.remediation.id]) : JSON.stringify(input);
-    const requestId = requests.current.get(key) ?? createReviewRequestId();
+    const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
-      const result = await saveCheckException(scope, input, requestId, bounded(signal));
+      const result = await saveCheckException(scope, input, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       requests.current.delete(key);
       setData({
@@ -178,7 +178,7 @@ export function useCheckException(
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted) return;
-      const refusal = input.kind === "decision" && failure instanceof ExceptionApiError && failure.status === 403 && failure.code
+      const refusal = input.kind === "decision" && failure instanceof ApiError && failure.status === 403 && failure.code
         ? approverRefusals[failure.code] : undefined;
       if (refusal && input.kind === "decision") {
         setRefusedApprover({ exceptionId: input.exceptionId, reason: refusal });
@@ -186,14 +186,14 @@ export function useCheckException(
         return;
       }
       // A marked approval from a member the server finds independent: the control they owned has moved on.
-      if (input.kind === "decision" && input.singleOperator && failure instanceof ExceptionApiError && failure.status === 400
+      if (input.kind === "decision" && input.singleOperator && failure instanceof ApiError && failure.status === 400
         && failure.code === "invalid_request" && refusedApprover?.exceptionId === input.exceptionId) {
         setRefusedApprover(undefined);
         setError("You are now an independent approver of this exception. Save the decision again.");
         return;
       }
       if (await rejectScope(failure, signal)) return;
-      if (failure instanceof ExceptionApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "request_id_reused") {
           requests.current.delete(key);
           setError("This request conflicts with a previous submission. Try again.");
@@ -203,9 +203,9 @@ export function useCheckException(
           setFormOpen(false);
           setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible") ? "revision" : "proposal");
         }
-      } else if (failure instanceof ExceptionApiError && failure.code === "invalid_expiry") {
+      } else if (failure instanceof ApiError && failure.code === "invalid_expiry") {
         setError("Enter a future UTC expiry.");
-      } else if (failure instanceof ExceptionApiError && failure.code === "expiry_beyond_maximum") {
+      } else if (failure instanceof ApiError && failure.code === "expiry_beyond_maximum") {
         setError(beyondMaximumText(data?.maximumMonths ?? null));
       } else {
         setError(input.kind === "retest" ? "Could not link the verified retest. Try again." : "Could not save the exception update. Try again.");

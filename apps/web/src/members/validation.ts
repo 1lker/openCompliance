@@ -1,7 +1,7 @@
-import { isValidMemberId } from "../assignment-members/transport";
+import { isValidId } from "../shared/decoders";
+import { EMAIL_MAX, OIDC_SUBJECT_MAX_BYTES, TITLE_MAX } from "../shared/limits";
 import {
-  CONTACT_EMAIL_MAX_CHARS, DEFAULT_OPERATOR_PRESETS, DISPLAY_NAME_MAX_CHARS, OIDC_SUBJECT_MAX_BYTES,
-  memberRoles, type MemberPreset, type MemberRole, type NewMember, type SignInMethod,
+  DEFAULT_OPERATOR_PRESETS, memberRoles, type MemberPreset, type MemberRole, type NewMember, type SignInMethod,
 } from "./transport";
 
 export type MemberDraft = {
@@ -34,13 +34,13 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
   const displayName = draft.displayName.trim();
   const contactEmail = draft.contactEmail.trim();
   const subject = draft.oidcSubject.trim();
-  if (!isValidMemberId(memberId)) {
+  if (!isValidId(memberId)) {
     errors.memberId = "Use up to 64 lowercase letters, digits, hyphens or underscores.";
   }
-  if (!displayName || hasControl(displayName) || [...displayName].length > DISPLAY_NAME_MAX_CHARS) {
-    errors.displayName = `Enter a name of up to ${DISPLAY_NAME_MAX_CHARS} characters.`;
+  if (!displayName || hasControl(displayName) || [...displayName].length > TITLE_MAX) {
+    errors.displayName = `Enter a name of up to ${TITLE_MAX} characters.`;
   }
-  if (contactEmail && (!/^[^\s@]+@[^\s@]+$/.test(contactEmail) || [...contactEmail].length > CONTACT_EMAIL_MAX_CHARS)) {
+  if (contactEmail && (!/^[^\s@]+@[^\s@]+$/.test(contactEmail) || [...contactEmail].length > EMAIL_MAX)) {
     errors.contactEmail = "Enter an email address such as name@example.com, or leave it empty.";
   }
   if (!draft.role || !(draft.role in memberRoles)) errors.role = "Choose a role.";

@@ -5,13 +5,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { coverageHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { packKeys } from "./queries";
@@ -46,7 +47,7 @@ export default function RequirementControlTests({
   const outOfScope = withdrawn === keyHash;
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => readControlTests(access, pack, identifier, bounded(signal)),
+    queryFn: ({ signal }) => readControlTests(access, pack, identifier, withRequestTimeout(signal)),
     enabled: controlIds.length > 0 && !outOfScope,
   });
   const failure = query.error;
@@ -54,7 +55,7 @@ export default function RequirementControlTests({
   // business, and a framework or requirement that is gone or inactive is the page's; any other failure is this
   // section's, and reading again may mend it.
   const scopeChanged = failure instanceof ControlScopeError;
-  const sessionEnded = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
+  const sessionEnded = isAuthError(failure);
   const frameworkChanged = failure instanceof ApiError && (failure.status === 404 || failure.status === 409);
   useLayoutEffect(() => {
     if (scopeChanged) {

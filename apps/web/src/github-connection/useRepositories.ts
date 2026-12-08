@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import {
   decideRepository,
@@ -13,7 +13,6 @@ import {
   type RepositoryReport,
   type RepositoryScope,
 } from "./repositories";
-import { VERIFICATION_TIMEOUT_MS } from "./verification";
 
 export type RepositoriesState =
   | { kind: "loading" | "error" | "unavailable" }
@@ -61,7 +60,7 @@ export function useRepositories(
     const controller = new AbortController();
     const requestSignal = AbortSignal.any([signal, controller.signal]);
     setState((current) => (current.kind === "ready" ? current : { kind: "loading" }));
-    readRepositories({ workspaceId, memberId }, bounded(requestSignal)).then(
+    readRepositories({ workspaceId, memberId }, withRequestTimeout(requestSignal)).then(
       (report) => {
         if (!requestSignal.aborted) setState({ kind: "ready", report });
       },
@@ -81,7 +80,7 @@ export function useRepositories(
     try {
       const report = await verifyRepositories(
         { workspaceId, memberId },
-        AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)]),
+        withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS),
       );
       if (signal.aborted) return;
       setState({ kind: "ready", report });
@@ -100,7 +99,7 @@ export function useRepositories(
 
   async function decide(decision: RepositoryDecisionInput): Promise<Decided> {
     try {
-      const report = await decideRepository({ workspaceId, memberId }, decision, bounded(signal));
+      const report = await decideRepository({ workspaceId, memberId }, decision, withRequestTimeout(signal));
       if (!signal.aborted) {
         setState({ kind: "ready", report });
         decisionSaved.current?.();

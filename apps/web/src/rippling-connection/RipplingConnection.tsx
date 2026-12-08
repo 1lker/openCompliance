@@ -9,13 +9,14 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError, isControlDate } from "../controls/transport";
+import { isControlDate } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
@@ -154,7 +155,7 @@ function dayOf(value: DateInputProps["value"]): string {
 }
 
 function isRosterIncomplete(error: unknown): boolean {
-  return error instanceof ControlApiError && error.code === "roster_incomplete";
+  return error instanceof ApiError && error.code === "roster_incomplete";
 }
 
 function timestampMs(value: string): number {
@@ -665,8 +666,8 @@ export default function RipplingConnection({ access }: {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && (error.code === "rippling_run_in_progress" || error.code === "connector_disconnected")) {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && (error.code === "rippling_run_in_progress" || error.code === "connector_disconnected")) {
           toast.failed(error.code === "rippling_run_in_progress" ? "A run is already in progress" : "Rippling is disconnected");
           refresh();
         } else {
@@ -691,8 +692,8 @@ export default function RipplingConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        const message = error instanceof ControlApiError && error.code === "connector_disconnected"
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "connector_disconnected"
           ? "Rippling is disconnected" : "The schedule could not be saved. Try again.";
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -709,7 +710,7 @@ export default function RipplingConnection({ access }: {
         toast.done("Rippling is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError("Rippling could not be disconnected. Try again.");
       },
     });
@@ -719,7 +720,7 @@ export default function RipplingConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("Rippling is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed("Rippling could not be reconnected. Try again.");
       },
     });

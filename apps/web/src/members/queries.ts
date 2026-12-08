@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 
 /** Query keys of the workspace's member directory, one server page at a time, scoped to the signed-in session. */
 export const memberKeys = {

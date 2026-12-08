@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import type { Check, WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { mergeScheduleRuns, selectEligibleProofCandidates } from "./selectors";
 import {
   findRemediationForCheck,

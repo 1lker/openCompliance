@@ -1,14 +1,16 @@
-import { isNonNegativeSafeInteger, isRecord } from "../api";
 import type { ConnectorHealth } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
+import { apiErrorCode } from "../shared/apiError";
+import {
+  isIsoTimestamp,
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isOneOf,
+  isRecord,
+} from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import { connectorRequest } from "./request";
-import { isTimestamp } from "./verification";
 
 export const REPOSITORIES_PATH = "/api/connectors/github/repositories";
-
-/** The longest out-of-scope reason the server stores. */
-export const REASON_MAX_CHARS = 1000;
 
 export type RepositoryScope = { workspaceId: string; memberId: string };
 
@@ -70,19 +72,15 @@ export type RepositoryDecisionInput =
   | { repositoryId: string; decision: "selected"; scopeEntryId: string }
   | { repositoryId: string; decision: "out_of_scope"; reason: string };
 
-const decisions: readonly string[] = ["selected", "out_of_scope"] satisfies RepositoryDecision[];
-const coverages: readonly string[] = ["complete", "incomplete", "not_collected", "not_covered"] satisfies RepositoryCoverage[];
-const healths: readonly string[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"] satisfies ConnectorHealth[];
-const changes: readonly string[] = [
+const decisions: readonly RepositoryDecision[] = ["selected", "out_of_scope"];
+const coverages: readonly RepositoryCoverage[] = ["complete", "incomplete", "not_collected", "not_covered"];
+const healths: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
+const changes: readonly RepositoryChange[] = [
   "undecided", "no_scope_entry", "scope_entry_retired", "no_longer_accessible", "renamed", "transferred", "archived",
-] satisfies RepositoryChange[];
+];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
 }
 
 function orNull<T>(value: unknown, guard: (item: unknown) => item is T): T | null | undefined {
@@ -90,36 +88,32 @@ function orNull<T>(value: unknown, guard: (item: unknown) => item is T): T | nul
 }
 
 function isPerson(value: unknown): value is PersonRecord {
-  return isRecord(value) && isText(value.id) && typeof value.displayName === "string"
+  return isRecord(value) && isNonEmptyString(value.id) && typeof value.displayName === "string"
     && (value.active === undefined || typeof value.active === "boolean");
 }
 
 function isWindow(value: unknown): value is RepositoryWindow {
-  return isRecord(value) && isTimestamp(value.from) && isTimestamp(value.until) && isTimestamp(value.recordedAt)
+  return isRecord(value) && isIsoTimestamp(value.from) && isIsoTimestamp(value.until) && isIsoTimestamp(value.recordedAt)
     && typeof value.complete === "boolean" && (value.reason === null || typeof value.reason === "string");
 }
 
 function isScopeEntry(value: unknown): value is { id: string; name: string } {
-  return isRecord(value) && isId(value.id) && isText(value.name);
-}
-
-function oneOf<T extends string>(values: readonly string[], value: unknown): value is T {
-  return typeof value === "string" && values.includes(value);
+  return isRecord(value) && isId(value.id) && isNonEmptyString(value.name);
 }
 
 function decodeRepository(value: unknown): Repository {
   if (!isRecord(value)) throw new Error("Invalid GitHub repository");
-  const decision = value.decision === null ? null : oneOf<RepositoryDecision>(decisions, value.decision) ? value.decision : undefined;
-  const coverage = value.coverage === null ? null : oneOf<RepositoryCoverage>(coverages, value.coverage) ? value.coverage : undefined;
-  const health = value.health === null ? null : oneOf<ConnectorHealth>(healths, value.health) ? value.health : undefined;
+  const decision = value.decision === null ? null : isOneOf(decisions, value.decision) ? value.decision : undefined;
+  const coverage = value.coverage === null ? null : isOneOf(coverages, value.coverage) ? value.coverage : undefined;
+  const health = value.health === null ? null : isOneOf(healths, value.health) ? value.health : undefined;
   const scopeEntry = orNull(value.scopeEntry, isScopeEntry);
   const reason = orNull(value.reason, (item): item is string => typeof item === "string");
   const decidedBy = orNull(value.decidedBy, isPerson);
-  const decidedAt = orNull(value.decidedAt, isTimestamp);
-  const checkpoint = orNull(value.checkpoint, isTimestamp);
+  const decidedAt = orNull(value.decidedAt, isIsoTimestamp);
+  const checkpoint = orNull(value.checkpoint, isIsoTimestamp);
   const lastWindow = orNull(value.lastWindow, isWindow);
-  if (!isId(value.repositoryId) || !isText(value.fullName) || !Array.isArray(value.previousNames)
-    || !value.previousNames.every(isText) || typeof value.accessible !== "boolean"
+  if (!isId(value.repositoryId) || !isNonEmptyString(value.fullName) || !Array.isArray(value.previousNames)
+    || !value.previousNames.every(isNonEmptyString) || typeof value.accessible !== "boolean"
     || typeof value.archived !== "boolean" || typeof value.decidedAtUpgrade !== "boolean"
     || decision === undefined || coverage === undefined || health === undefined || scopeEntry === undefined
     || reason === undefined || decidedBy === undefined || decidedAt === undefined || checkpoint === undefined
@@ -146,9 +140,9 @@ function decodeRepository(value: unknown): Repository {
 }
 
 function decodeNotCovered(value: unknown): NotCovered {
-  if (!isRecord(value) || !isId(value.repositoryId) || !isText(value.fullName)
-    || !oneOf<RepositoryChange>(changes, value.change)
-    || (value.previousName !== null && !isText(value.previousName))) {
+  if (!isRecord(value) || !isId(value.repositoryId) || !isNonEmptyString(value.fullName)
+    || !isOneOf(changes, value.change)
+    || (value.previousName !== null && !isNonEmptyString(value.previousName))) {
     throw new Error("Invalid not-covered repository");
   }
   return { repositoryId: value.repositoryId, fullName: value.fullName, change: value.change, previousName: value.previousName };
@@ -169,7 +163,7 @@ function decodeReport(payload: unknown, scope: RepositoryScope): RepositoryRepor
     throw new Error("Invalid GitHub repositories");
   }
   const rollUp = decodeRollUp(payload.rollUp);
-  const lastVerifiedAt = orNull(payload.lastVerifiedAt, isTimestamp);
+  const lastVerifiedAt = orNull(payload.lastVerifiedAt, isIsoTimestamp);
   if (!rollUp || lastVerifiedAt === undefined) throw new Error("Invalid GitHub repositories");
   return {
     ...scope,
@@ -213,8 +207,9 @@ const listingMessages = new Map([
 ]);
 
 export function listingFailureMessage(failure: unknown): string {
-  if (failure instanceof ControlApiError && failure.code && listingMessages.has(failure.code)) {
-    return listingMessages.get(failure.code) as string;
+  const code = apiErrorCode(failure);
+  if (code && listingMessages.has(code)) {
+    return listingMessages.get(code) as string;
   }
   if (failure instanceof DOMException && failure.name === "TimeoutError") return "Listing timed out. Try again.";
   return "Could not list the repositories. Try again.";
@@ -224,7 +219,7 @@ export function listingFailureMessage(failure: unknown): string {
 export type DecisionFailure = { field?: "scopeEntry"; message: string };
 
 export function decisionFailure(failure: unknown): DecisionFailure {
-  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  const code = apiErrorCode(failure);
   switch (code) {
     case "invalid_scope_entry":
       return { field: "scopeEntry", message: "Choose an entry that is in scope today." };

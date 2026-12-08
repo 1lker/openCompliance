@@ -1,6 +1,13 @@
-import { isConnectorHealth, isRecord, type WorkspaceAccess } from "../api";
+import { isConnectorHealth, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import {
+  isNonNegativeSafeInteger,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type HerokuConnection = components["schemas"]["HerokuConnection"];
 export type HerokuConnectionDetails = components["schemas"]["HerokuConnectionDetails"];
@@ -66,28 +73,15 @@ const BOOLEAN_PARAM_KEYS = [
   "requireTokenExpiry",
 ] as const;
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+function isOptionalStringArray(value: unknown): value is string[] | null | undefined {
+  return value === null || value === undefined || isStringArray(value);
 }
 
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
+function isOptionalNonNegativeInt(value: unknown): value is number | null | undefined {
+  return value === null || value === undefined || isNonNegativeSafeInteger(value);
 }
 
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isNullableStringArray(value: unknown): value is string[] | null {
-  return value === null || value === undefined
-    || (Array.isArray(value) && value.every((item) => typeof item === "string"));
-}
-
-function isNullableNonNegativeInt(value: unknown): value is number | null {
-  return value === null || value === undefined || isNonNegativeInt(value);
-}
-
-function isNullableBoolean(value: unknown): value is boolean | null {
+function isOptionalBoolean(value: unknown): value is boolean | null | undefined {
   return value === null || value === undefined || typeof value === "boolean";
 }
 
@@ -101,13 +95,13 @@ function isPersonRef(value: unknown): boolean {
 function isParameters(value: unknown): value is HerokuParameters {
   if (!isRecord(value)) return false;
   for (const key of STRING_ARRAY_PARAM_KEYS) {
-    if (!isNullableStringArray(value[key])) return false;
+    if (!isOptionalStringArray(value[key])) return false;
   }
   for (const key of NUMBER_PARAM_KEYS) {
-    if (!isNullableNonNegativeInt(value[key])) return false;
+    if (!isOptionalNonNegativeInt(value[key])) return false;
   }
   for (const key of BOOLEAN_PARAM_KEYS) {
-    if (!isNullableBoolean(value[key])) return false;
+    if (!isOptionalBoolean(value[key])) return false;
   }
   return true;
 }
@@ -117,7 +111,7 @@ function isConnectionDetails(value: unknown): value is HerokuConnectionDetails {
     && typeof value.targetId === "string" && value.targetId.length > 0
     && typeof value.targetName === "string"
     && typeof value.plan === "string" && PLANS.has(value.plan)
-    && isTime(value.connectedAt)
+    && isTimestamp(value.connectedAt)
     && isPersonRef(value.connectedBy)
     && isParameters(value.parameters);
 }
@@ -143,8 +137,8 @@ function isTestResult(value: unknown): value is HerokuTestResult {
 function isRun(value: unknown): value is HerokuRun {
   return isRecord(value)
     && typeof value.trigger === "string" && TRIGGERS.has(value.trigger)
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && typeof value.complete === "boolean"
     && (value.failure === null || (typeof value.failure === "string" && RUN_FAILURES.has(value.failure)))
     && Array.isArray(value.checks) && value.checks.every(isTestResult);
@@ -167,7 +161,7 @@ function decodeConnection(payload: unknown): HerokuConnection {
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error("Invalid Heroku connection");

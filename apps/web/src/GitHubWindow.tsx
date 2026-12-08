@@ -6,9 +6,9 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, isRecord } from "./api";
 import { collectionRefusals } from "./connectors/CollectionNotice";
-import { ControlApiError } from "./controls/transport";
+import { ApiError, apiErrorCode, errorCodeFromPayload } from "./shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { DateText } from "./ui/DateText";
 import { Actions, ContentStack, TightStack } from "./ui/layout";
 import type { components } from "./generated/schema";
@@ -58,30 +58,28 @@ async function collectWindow(
   });
   if (!response.ok && response.status !== 409) {
     const body: unknown = await response.json().catch(() => undefined);
-    throw new ControlApiError(response.status, isRecord(body) && typeof body.error === "string" ? body.error : undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(body));
   }
 
   const payload: unknown = await response.json();
-  if (typeof payload !== "object" || payload === null) {
+  if (!isRecord(payload)) {
     throw new Error("Invalid collection result");
   }
-  if (response.status === 409 && "error" in payload && typeof payload.error === "string"
+  if (response.status === 409 && typeof payload.error === "string"
     && collectionRefusals.has(payload.error)) {
-    throw new ControlApiError(response.status, payload.error);
+    throw new ApiError(response.status, payload.error);
   }
   if (response.status === 409 && backfillRunId !== undefined
-    && "error" in payload && payload.error === "backfill_scope_changed") {
+    && payload.error === "backfill_scope_changed") {
     throw new BackfillScopeChangedError();
   }
-  if (!("status" in payload) || (payload.status !== "complete" && payload.status !== "incomplete")
-    || !("checkpoint" in payload) || (payload.checkpoint !== null
-      && (typeof payload.checkpoint !== "string" || !Number.isFinite(Date.parse(payload.checkpoint))))
-    || !("captured" in payload) || typeof payload.captured !== "number"
-    || !Number.isSafeInteger(payload.captured) || payload.captured < 0) {
+  if ((payload.status !== "complete" && payload.status !== "incomplete")
+    || (payload.checkpoint !== null && !isTimestamp(payload.checkpoint))
+    || !isNonNegativeSafeInteger(payload.captured)) {
     throw new Error("Invalid collection result");
   }
 
-  const reason = "reason" in payload && typeof payload.reason === "string" ? payload.reason : undefined;
+  const reason = typeof payload.reason === "string" ? payload.reason : undefined;
   if (response.status === 409
     && (payload.status !== "incomplete" || reason !== "non_contiguous_window" || !payload.checkpoint)) {
     throw new Error("Invalid checkpoint conflict");
@@ -90,7 +88,7 @@ async function collectWindow(
 }
 
 function collectionError(failure: unknown) {
-  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  const code = apiErrorCode(failure);
   const refusal = code && collectionRefusals.get(code);
   if (refusal) return refusal;
   if (failure instanceof BackfillScopeChangedError) {
@@ -205,7 +203,7 @@ export default function GitHubWindow({
     } catch (failure) {
       if (!requestSignal.aborted && !(await onAccessFailure(failure)) && !requestSignal.aborted) {
         setError(collectionError(failure));
-        if (!(failure instanceof BackfillScopeChangedError) && !(failure instanceof ControlApiError && failure.status === 409)) {
+        if (!(failure instanceof BackfillScopeChangedError) && !(failure instanceof ApiError && failure.status === 409)) {
           onHealthChanged?.();
         }
       }

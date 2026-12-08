@@ -1,6 +1,7 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableString, isNullableTimestamp, isRecord, isStringArray } from "../shared/decoders";
 
 export type Connector = components["schemas"]["ConnectorInventoryItem"];
 export type ConnectorCollectionState = components["schemas"]["ConnectorCollectionState"];
@@ -62,27 +63,23 @@ function isCollectionState(value: unknown): value is ConnectorCollectionState {
   return typeof value === "string" && Object.hasOwn(collectionStates, value);
 }
 
-function isTime(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
-}
-
 function isConnector(value: unknown): value is Connector {
   return isRecord(value)
     && typeof value.provider === "string" && isInventoryProvider(value.provider as ConnectorProvider)
     && isCollectionState(value.collection)
     && healthStates.includes(value.health as ConnectorHealth)
     && (value.healthReason === null || healthReasons.includes(value.healthReason as HealthReason))
-    && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")
+    && isStringArray(value.resources)
     && isRecord(value.secretReference) && typeof value.secretReference.reference === "string"
     && (value.secretReference.source === "file" || value.secretReference.source === "setting")
-    && (value.previousSecretReference === null || typeof value.previousSecretReference === "string")
-    && isTime(value.rotatedAt) && isTime(value.lastAttemptAt) && isTime(value.lastCompleteRunAt)
-    && isTime(value.nextRunAt)
+    && isNullableString(value.previousSecretReference)
+    && isNullableTimestamp(value.rotatedAt) && isNullableTimestamp(value.lastAttemptAt) && isNullableTimestamp(value.lastCompleteRunAt)
+    && isNullableTimestamp(value.nextRunAt)
     && (value.collectedResource === null || (isRecord(value.collectedResource)
       && typeof value.collectedResource.resource === "string" && typeof value.collectedResource.selected === "boolean"))
     && (value.secretProblem === null || secretProblems.includes(value.secretProblem as SecretProblem))
     && (value.lastRunCoverage === null || value.lastRunCoverage === "complete" || value.lastRunCoverage === "incomplete")
-    && (value.disconnected === null || (isRecord(value.disconnected) && isTime(value.disconnected.at)
+    && (value.disconnected === null || (isRecord(value.disconnected) && isNullableTimestamp(value.disconnected.at)
       && isRecord(value.disconnected.by) && typeof value.disconnected.by.id === "string"
       && typeof value.disconnected.by.displayName === "string" && typeof value.disconnected.by.active === "boolean"))
     && isRecord(value.actions) && typeof value.actions.validate === "boolean"

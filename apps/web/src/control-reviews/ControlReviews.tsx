@@ -7,15 +7,17 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { loadSourceTasks } from "../connector-remediation/transport";
 import ControlDefinitionForm from "../controls/ControlDefinitionForm";
 import {
-  ControlApiError, ControlScopeError, listControlRevisions, type Control, type ControlDefinition,
+  ControlScopeError, listControlRevisions, type Control, type ControlDefinition,
 } from "../controls/transport";
-import { createRequestId } from "../external-findings/helpers";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
@@ -61,15 +63,14 @@ const REMEDIATION_COPY: DecisionCopy = {
 };
 
 function failureMessage(failure: unknown, messages: Record<string, string> = FAILURES) {
-  return failure instanceof ControlApiError && failure.code && messages[failure.code]
+  return failure instanceof ApiError && failure.code && messages[failure.code]
     ? messages[failure.code]!
     : "Could not save. Try again.";
 }
 
 /** A failure that ends the session or the operator's access: the page handles it, not the drawer. */
 function isAccessFailure(failure: unknown) {
-  return failure instanceof ControlScopeError
-    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+  return failure instanceof ControlScopeError || isAuthError(failure);
 }
 
 function intervalText(months: number | null) {
@@ -92,7 +93,7 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   const key = [...controlReviewKeys.control(access, control.id), "remediation", review.id] as const;
   const tasks = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => loadSourceTasks("control_review", review.id, bounded(signal)),
+    queryFn: ({ signal }) => loadSourceTasks("control_review", review.id, withRequestTimeout(signal)),
   });
   const failure = tasks.error;
   useEffect(() => {
@@ -146,7 +147,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const key = controlReviewKeys.control(access, control.id);
   const reviews = useInfiniteQuery({
     queryKey: key,
-    queryFn: ({ pageParam, signal }) => listControlReviews(access, control.id, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listControlReviews(access, control.id, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
   });
@@ -211,7 +212,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   async function save(review: Omit<ReviewRequest, "requestId" | "expectedRevision">, message: string) {
     setError("");
     try {
-      const signal = bounded(new AbortController().signal);
+      const signal = withRequestTimeout();
       const saved = await record.mutateAsync({
         review: { ...review, requestId: requestIdOf(review), expectedRevision: control.revision }, signal,
       });
@@ -250,9 +251,9 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
           outcome: "changed", note: choice.note, definition, requestId: id, expectedRevision: control.revision,
           ...(choice.nextReviewOn !== undefined ? { nextReviewOn: choice.nextReviewOn } : {}),
         },
-        signal: bounded(signal),
+        signal: withRequestTimeout(signal),
       });
-      const { revisions } = await listControlRevisions(access, control.id, null, bounded(signal));
+      const { revisions } = await listControlRevisions(access, control.id, null, withRequestTimeout(signal));
       const latest = revisions[0];
       if (!latest || latest.revision < control.revision + 1) throw new Error("Latest revision unavailable");
       return { status: saved.status === 200 ? 200 as const : 201 as const, control: latest };
@@ -266,7 +267,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   async function saveInterval(months: number | null) {
     setError("");
     try {
-      scheduleChanged(await interval.mutateAsync({ months, signal: bounded(new AbortController().signal) }));
+      scheduleChanged(await interval.mutateAsync({ months, signal: withRequestTimeout() }));
       close();
       toast.done("Review interval saved.");
     } catch (failure) {

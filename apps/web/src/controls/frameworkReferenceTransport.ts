@@ -1,7 +1,11 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isRecord, isTimestamp } from "../shared/decoders";
+import { EXTERNAL_CODE_MAX, FRAMEWORK_EDITION_MAX, REGISTER_PAGE_SIZE } from "../shared/limits";
 import type { FieldProblem } from "../ui/feedback";
+import { isRevisionNumber } from "./controlChoices";
 import { ControlScopeError, requestControlResponse } from "./transport";
 
 type Endpoint = paths["/api/controls/{id}/framework-references"];
@@ -31,11 +35,11 @@ export function checkFrameworkCitation(
   if (typeof framework !== "string" || !Object.hasOwn(frameworkLabels, framework)) {
     return { error: { field: "framework", message: "Select a framework." } };
   }
-  if (editionValue.length > 32 || !identifier.test(editionValue)) {
-    return { error: { field: "edition", message: `Enter an edition of up to 32 characters. ${identifierRule}` } };
+  if (editionValue.length > FRAMEWORK_EDITION_MAX || !identifier.test(editionValue)) {
+    return { error: { field: "edition", message: `Enter an edition of up to ${FRAMEWORK_EDITION_MAX} characters. ${identifierRule}` } };
   }
-  if (codeValue.length > 64 || !identifier.test(codeValue)) {
-    return { error: { field: "referenceCode", message: `Enter a code of up to 64 characters. ${identifierRule}` } };
+  if (codeValue.length > EXTERNAL_CODE_MAX || !identifier.test(codeValue)) {
+    return { error: { field: "referenceCode", message: `Enter a code of up to ${EXTERNAL_CODE_MAX} characters. ${identifierRule}` } };
   }
   return {
     value: {
@@ -51,19 +55,14 @@ export function normalizeFrameworkCitation(framework: unknown, edition: string, 
   return "value" in checked ? checked.value : undefined;
 }
 
-function referenceId(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
-}
-
 function decodeReference(value: unknown): FrameworkReference {
-  if (typeof value !== "object" || value === null) throw new ControlScopeError();
-  const { id, controlRevision, framework, edition, referenceCode, mappedAt, mappedByMemberId } = value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ControlScopeError();
+  const { id, controlRevision, framework, edition, referenceCode, mappedAt, mappedByMemberId } = value;
   const citation = typeof edition === "string" && typeof referenceCode === "string"
     ? normalizeFrameworkCitation(framework, edition, referenceCode) : undefined;
   if (!citation || citation.edition !== edition || citation.referenceCode !== referenceCode
-    || !referenceId(id) || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
-    || controlRevision < 1 || controlRevision > 2147483647
-    || typeof mappedAt !== "string" || !Number.isFinite(Date.parse(mappedAt))
+    || !isProgramRecordId(id) || !isRevisionNumber(controlRevision)
+    || !isTimestamp(mappedAt)
     || !isValidMemberId(mappedByMemberId)) throw new ControlScopeError();
   return { id, controlRevision, ...citation, mappedAt, mappedByMemberId };
 }
@@ -78,7 +77,7 @@ export async function listFrameworkReferences(
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const { payload, status } = await requestControlResponse(referencePath(controlId) + query, access, { signal });
   const { references, nextBefore } = payload;
-  if (status !== 200 || !Array.isArray(references) || references.length > 30) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(references) || references.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
   const records = references.map(decodeReference);
   let upperBound = before === null ? null : BigInt(before);
   for (const record of records) {
@@ -86,7 +85,7 @@ export async function listFrameworkReferences(
     if (upperBound !== null && id >= upperBound) throw new ControlScopeError();
     upperBound = id;
   }
-  if (nextBefore !== null && (!referenceId(nextBefore) || nextBefore !== records.at(-1)?.id)) throw new ControlScopeError();
+  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== records.at(-1)?.id)) throw new ControlScopeError();
   return { access, references: records, nextBefore };
 }
 

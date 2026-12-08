@@ -1,6 +1,7 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableTimestamp, isRecord, isStringArray, isTimestamp } from "../shared/decoders";
 
 export type EmailDomains = components["schemas"]["EmailDomains"];
 export type EmailDomain = components["schemas"]["EmailDomain"];
@@ -12,28 +13,24 @@ export const EMAIL_DOMAINS_PATH = "/api/email-domains";
 const outcomes = ["passed", "failed", "insufficient_evidence", "not_applicable"];
 const dnssecStates = ["validated", "not_signed", "not_determinable"];
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function isObservation(value: unknown): value is EmailDomainObservation {
   return isRecord(value) && typeof value.label === "string" && typeof value.detail === "string"
-    && typeof value.source === "string" && isTime(value.observedAt);
+    && typeof value.source === "string" && isTimestamp(value.observedAt);
 }
 
 function isResult(value: unknown): value is EmailDomainResult {
   return isRecord(value) && typeof value.ruleId === "string" && typeof value.title === "string"
     && typeof value.statement === "string" && typeof value.howToFix === "string"
     && typeof value.outcome === "string" && outcomes.includes(value.outcome)
-    && typeof value.coverage === "string" && typeof value.description === "string" && isTime(value.checkedAt)
+    && typeof value.coverage === "string" && typeof value.description === "string" && isTimestamp(value.checkedAt)
     && Array.isArray(value.observations) && value.observations.every(isObservation);
 }
 
 function isDomain(value: unknown): value is EmailDomain {
   return isRecord(value) && typeof value.name === "string" && typeof value.sendsMail === "boolean"
-    && Array.isArray(value.selectors) && value.selectors.every((item) => typeof item === "string")
+    && isStringArray(value.selectors)
     && (value.dnssec === null || (typeof value.dnssec === "string" && dnssecStates.includes(value.dnssec)))
-    && (value.lastCheckedAt === null || isTime(value.lastCheckedAt)) && isTime(value.addedAt)
+    && isNullableTimestamp(value.lastCheckedAt) && isTimestamp(value.addedAt)
     && Array.isArray(value.results) && value.results.every(isResult);
 }
 
@@ -44,8 +41,8 @@ function decode(payload: Record<string, unknown>): EmailDomains {
     || !Array.isArray(payload.domains) || !payload.domains.every(isDomain)
     || typeof payload.running !== "boolean"
     || !(schedule === null || (isRecord(schedule) && typeof schedule.intervalHours === "number"
-      && isTime(schedule.nextRunAt)))
-    || !(lastRun === null || (isRecord(lastRun) && isTime(lastRun.finishedAt) && typeof lastRun.complete === "boolean"))) {
+      && isTimestamp(schedule.nextRunAt)))
+    || !(lastRun === null || (isRecord(lastRun) && isTimestamp(lastRun.finishedAt) && typeof lastRun.complete === "boolean"))) {
     throw new Error("Invalid email domains");
   }
   return payload as unknown as EmailDomains;
