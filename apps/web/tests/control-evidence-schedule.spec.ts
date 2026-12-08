@@ -156,6 +156,16 @@ async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = read
     route.fulfill({ json: { access: actor, pins: [], nextBefore: null } }));
   await page.route(`**/api/controls/${accessReview.id}/prowler-evidence*`, (route) =>
     route.fulfill({ json: { access: actor, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/prowler-findings*`, (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+    return route.fulfill({
+      json: {
+        access: actor, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
 }
 
 async function capture(page: Page, name: string) {

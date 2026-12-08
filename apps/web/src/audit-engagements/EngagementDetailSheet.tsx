@@ -56,7 +56,7 @@ import PinnedRisks from "./PinnedRisks";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
-import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
+import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget, PinnedSelection } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
@@ -337,6 +337,12 @@ export function EngagementDetailSheet({
   }
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
+  const prowlerChecks = canReadPinned
+    ? selections.filter(
+      (selection): selection is Extract<PinnedSelection, { kind: "check" }> =>
+        selection.kind === "check" && selection.checkId.startsWith("prowler-"),
+    )
+    : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
   const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
   const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || selections.length > 0
@@ -752,8 +758,16 @@ export function EngagementDetailSheet({
             />
           )}
 
-          {prowlerEvidence.length > 0 && (
-            <PinnedProwlerEvidence items={prowlerEvidence} />
+          {(prowlerEvidence.length > 0 || prowlerChecks.length > 0) && (
+            <PinnedProwlerEvidence
+              items={prowlerEvidence}
+              prowlerChecks={prowlerChecks}
+              access={access}
+              engagementId={engagement.id}
+              activeSelection={activeSelection}
+              onInspectCheck={onSelectItem}
+              onAuthFailure={onAuthFailure}
+            />
           )}
 
           {documentVersions.length > 0 && (

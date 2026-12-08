@@ -3,16 +3,22 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import {
   attachProwlerEvidence,
   createProwlerRequestId,
+  listControlProwlerFindings,
   listProwlerEvidence,
   mapProwlerAttachError,
   mergeProwlerEvidence,
+  mergeProwlerFindings,
   prowlerRetryKey,
+  readProwlerFindingVerification,
   readProwlerReportFile,
+  type FindingVerificationReceipt,
+  type ProwlerControlFindingsResponse,
   type ProwlerEvidence,
   type ProwlerEvidencePage,
+  type ProwlerFindingView,
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
-import { ControlScopeError, type Control } from "./transport";
+import { ControlApiError, ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
@@ -22,8 +28,25 @@ export type ProwlerScopeUnavailableReason =
   | "demo_workspace"
   | "control_unavailable";
 
+export type ProwlerFindingsState =
+  | { kind: "loading" }
+  | { kind: "scope_unavailable"; reason: ProwlerScopeUnavailableReason }
+  | { kind: "error"; message: string }
+  | {
+      kind: "ready";
+      data: ProwlerControlFindingsResponse;
+      pagingStatus: "idle" | "loading" | "error";
+    };
+
+export type ProwlerVerificationState =
+  | { kind: "closed" }
+  | { kind: "loading"; finding: ProwlerFindingView }
+  | { kind: "error"; finding: ProwlerFindingView; message: string; retryable: boolean }
+  | { kind: "ready"; finding: ProwlerFindingView; receipt: FindingVerificationReceipt };
+
 export type ProwlerListState =
   | { kind: "loading" }
+  | { kind: "unavailable" }
   | { kind: "scope_unavailable"; reason: ProwlerScopeUnavailableReason }
   | { kind: "error"; message: string }
   | { kind: "ready"; page: ProwlerEvidencePage; pagingStatus: "idle" | "loading" | "error" };
@@ -80,15 +103,26 @@ export function useControlProwlerEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
-  const { workspaceId, memberId, role } = access;
+  const { workspaceId, memberId, role, presets, capabilities } = access;
   const stableAccess = useMemo<WorkspaceAccess>(
-    () => ({ workspaceId, memberId, role }),
-    [workspaceId, memberId, role],
+    () => ({
+      workspaceId,
+      memberId,
+      role,
+      ...(presets !== undefined ? { presets } : {}),
+      ...(capabilities !== undefined ? { capabilities } : {}),
+    }),
+    [workspaceId, memberId, role, presets, capabilities],
   );
   const { id, revision } = control;
   const effectiveCurrentRevision = currentRevision ?? revision;
 
+  const [findingsState, setFindingsState] = useState<ProwlerFindingsState>({ kind: "loading" });
+  const [includeSuperseded, setIncludeSuperseded] = useState(false);
+  const [verificationState, setVerificationState] = useState<ProwlerVerificationState>({ kind: "closed" });
+
   const [listState, setListState] = useState<ProwlerListState>({ kind: "loading" });
+  const [legacyDisabledMidSession, setLegacyDisabledMidSession] = useState(false);
   const [uploadState, setUploadState] = useState<ProwlerUploadState>({ kind: "closed" });
   const [revisionFilter, setRevisionFilter] = useState<ProwlerRevisionFilter>("all");
   const toast = useActionToast();
@@ -96,7 +130,11 @@ export function useControlProwlerEvidence({
   const [reloadError, setReloadError] = useState("");
 
   const lifetime = useRef<AbortController | null>(null);
-  const reading = useRef(false);
+  const findingsRead = useRef<AbortController | null>(null);
+  const verificationRead = useRef<AbortController | null>(null);
+  const findingsSeq = useRef(0);
+  const verificationSeq = useRef(0);
+  const readingLegacy = useRef(false);
   const acting = useRef(false);
   const fileReadSeq = useRef(0);
   const pendingRequest = useRef<{ key: string; requestId: string } | undefined>(undefined);
@@ -105,34 +143,218 @@ export function useControlProwlerEvidence({
   const onStaleControlRef = useRef(onStaleControl);
   const onReloadControlRef = useRef(onReloadControl);
   const effectiveCurrentRevisionRef = useRef(effectiveCurrentRevision);
+  const includeSupersededRef = useRef(includeSuperseded);
 
   useLayoutEffect(() => {
     onAccessErrorRef.current = onAccessError;
     onStaleControlRef.current = onStaleControl;
     onReloadControlRef.current = onReloadControl;
     effectiveCurrentRevisionRef.current = effectiveCurrentRevision;
+    includeSupersededRef.current = includeSuperseded;
   });
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (!onAccessErrorRef.current(failure)) return false;
     lifetime.current?.abort();
+    findingsRead.current?.abort();
+    verificationRead.current?.abort();
     pendingRequest.current = undefined;
     fileReadSeq.current += 1;
     setUploadState({ kind: "closed" });
-    setListState({
-      kind: "scope_unavailable",
-      reason:
-        failure instanceof ApiError && (failure.status === 401 || failure.status === 403)
-          ? "unauthorized"
-          : "control_unavailable",
-    });
+    setVerificationState({ kind: "closed" });
+    const reason: ProwlerScopeUnavailableReason =
+      failure instanceof ApiError && (failure.status === 401 || failure.status === 403)
+        ? "unauthorized"
+        : "control_unavailable";
+    setFindingsState({ kind: "scope_unavailable", reason });
+    setListState({ kind: "scope_unavailable", reason });
     return true;
   }, []);
 
-  const load = useCallback(
+  const loadFindings = useCallback(
+    async (after: string | null = null, nextIncludeSuperseded?: boolean) => {
+      const rootSignal = lifetime.current?.signal;
+      if (!rootSignal || rootSignal.aborted) return;
+      if (stableAccess.role !== "operator") {
+        setFindingsState({ kind: "scope_unavailable", reason: "unauthorized" });
+        return;
+      }
+      if (stableAccess.workspaceId === "demo") {
+        setFindingsState({ kind: "scope_unavailable", reason: "demo_workspace" });
+        return;
+      }
+
+      findingsRead.current?.abort();
+      const controller = new AbortController();
+      findingsRead.current = controller;
+      const seq = ++findingsSeq.current;
+      const signal = AbortSignal.any([rootSignal, controller.signal]);
+      const supersededFlag = nextIncludeSuperseded ?? includeSupersededRef.current;
+
+      if (after === null) {
+        setFindingsState({ kind: "loading" });
+      } else {
+        setFindingsState((prev) =>
+          prev.kind === "ready" ? { ...prev, pagingStatus: "loading" } : prev,
+        );
+      }
+
+      try {
+        const next = await listControlProwlerFindings(
+          stableAccess,
+          id,
+          { includeSuperseded: supersededFlag, after },
+          bounded(signal),
+        );
+        if (signal.aborted || findingsSeq.current !== seq) return;
+        setFindingsState((prev) => {
+          if (after !== null && prev.kind === "ready") {
+            return {
+              kind: "ready",
+              data: {
+                ...next,
+                findings: mergeProwlerFindings(prev.data.findings, next.findings),
+              },
+              pagingStatus: "idle",
+            };
+          }
+          return { kind: "ready", data: next, pagingStatus: "idle" };
+        });
+      } catch (failure) {
+        if (signal.aborted || findingsSeq.current !== seq) return;
+        if (
+          failure instanceof ApiError
+          && (failure.status === 401 || failure.status === 403 || failure.status === 404)
+          && handleAccessError(failure)
+        ) {
+          return;
+        }
+        if (failure instanceof ControlScopeError && handleAccessError(failure)) {
+          return;
+        }
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          setFindingsState({ kind: "scope_unavailable", reason: "unauthorized" });
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 404) {
+          setFindingsState({ kind: "scope_unavailable", reason: "control_unavailable" });
+          return;
+        }
+        if (after !== null) {
+          setFindingsState((prev) =>
+            prev.kind === "ready" ? { ...prev, pagingStatus: "error" } : prev,
+          );
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 409) {
+          setFindingsState({
+            kind: "error",
+            message: "Prowler findings changed while loading. Retry to refresh.",
+          });
+          return;
+        }
+        setFindingsState({
+          kind: "error",
+          message: "Could not load Prowler scan findings.",
+        });
+      }
+    },
+    [handleAccessError, id, stableAccess],
+  );
+
+  const changeIncludeSuperseded = useCallback(
+    (next: boolean) => {
+      setIncludeSuperseded(next);
+      includeSupersededRef.current = next;
+      void loadFindings(null, next);
+    },
+    [loadFindings],
+  );
+
+  const openVerification = useCallback(
+    async (finding: ProwlerFindingView) => {
+      const rootSignal = lifetime.current?.signal;
+      if (!rootSignal || rootSignal.aborted) return;
+      if (stableAccess.role !== "operator" || stableAccess.workspaceId === "demo") {
+        setVerificationState({
+          kind: "error",
+          finding,
+          message: "Verification receipts are unavailable in this workspace scope.",
+          retryable: false,
+        });
+        return;
+      }
+
+      verificationRead.current?.abort();
+      const controller = new AbortController();
+      verificationRead.current = controller;
+      const seq = ++verificationSeq.current;
+      const signal = AbortSignal.any([rootSignal, controller.signal]);
+
+      setVerificationState({ kind: "loading", finding });
+      try {
+        const receipt = await readProwlerFindingVerification(
+          stableAccess,
+          finding.scanId,
+          finding.id,
+          bounded(signal),
+        );
+        if (signal.aborted || verificationSeq.current !== seq) return;
+        setVerificationState({ kind: "ready", finding, receipt });
+      } catch (failure) {
+        if (signal.aborted || verificationSeq.current !== seq) return;
+        if (failure instanceof ApiError && failure.status === 401 && handleAccessError(failure)) {
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 403) {
+          setVerificationState({
+            kind: "error",
+            finding,
+            message: "You do not have permission to view this offline verification receipt.",
+            retryable: false,
+          });
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 404) {
+          setVerificationState({
+            kind: "error",
+            finding,
+            message: "This scan finding is no longer available in this workspace.",
+            retryable: false,
+          });
+          return;
+        }
+        if (failure instanceof ControlApiError && failure.status === 409) {
+          setVerificationState({
+            kind: "error",
+            finding,
+            message: "The finding verification receipt could not be read due to a conflict. Retry to reload.",
+            retryable: true,
+          });
+          return;
+        }
+        setVerificationState({
+          kind: "error",
+          finding,
+          message: "Could not load the offline verification receipt.",
+          retryable: true,
+        });
+      }
+    },
+    [handleAccessError, stableAccess],
+  );
+
+  const closeVerification = useCallback(() => {
+    verificationRead.current?.abort();
+    verificationRead.current = null;
+    verificationSeq.current += 1;
+    setVerificationState({ kind: "closed" });
+  }, []);
+
+  const loadLegacy = useCallback(
     async (before: string | null = null) => {
       const signal = lifetime.current?.signal;
-      if (!signal || signal.aborted || reading.current || acting.current) return;
+      if (!signal || signal.aborted || readingLegacy.current || acting.current) return;
       if (stableAccess.role !== "operator") {
         setListState({ kind: "scope_unavailable", reason: "unauthorized" });
         return;
@@ -142,7 +364,7 @@ export function useControlProwlerEvidence({
         return;
       }
 
-      reading.current = true;
+      readingLegacy.current = true;
       if (before === null) {
         setListState({ kind: "loading" });
       } else {
@@ -174,13 +396,18 @@ export function useControlProwlerEvidence({
           return { kind: "ready", page: next, pagingStatus: "idle" };
         });
       } catch (failure) {
-        if (signal.aborted || handleAccessError(failure)) return;
+        if (signal.aborted) return;
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          if (handleAccessError(failure)) return;
           setListState({ kind: "scope_unavailable", reason: "unauthorized" });
           return;
         }
         if (failure instanceof ApiError && failure.status === 404) {
-          setListState({ kind: "scope_unavailable", reason: "control_unavailable" });
+          setListState({ kind: "unavailable" });
+          return;
+        }
+        if (failure instanceof ControlScopeError) {
+          setListState({ kind: "unavailable" });
           return;
         }
         if (before !== null) {
@@ -190,11 +417,11 @@ export function useControlProwlerEvidence({
         } else {
           setListState({
             kind: "error",
-            message: "Could not load Prowler scanner results.",
+            message: "Could not load single-check Prowler attachments.",
           });
         }
       } finally {
-        if (!signal.aborted) reading.current = false;
+        if (!signal.aborted) readingLegacy.current = false;
       }
     },
     [handleAccessError, id, stableAccess],
@@ -203,19 +430,32 @@ export function useControlProwlerEvidence({
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    reading.current = false;
+    findingsRead.current?.abort();
+    findingsRead.current = null;
+    verificationRead.current?.abort();
+    verificationRead.current = null;
+    findingsSeq.current += 1;
+    verificationSeq.current += 1;
+    readingLegacy.current = false;
     acting.current = false;
     fileReadSeq.current += 1;
     pendingRequest.current = undefined;
+    setIncludeSuperseded(false);
+    includeSupersededRef.current = false;
+    setVerificationState({ kind: "closed" });
     setUploadState({ kind: "closed" });
+    setLegacyDisabledMidSession(false);
     setRevisionFilter("all");
     setReloading(false);
     setReloadError("");
-    void load(null);
+    void loadFindings(null, false);
+    void loadLegacy(null);
     return () => {
       controller.abort();
+      findingsRead.current?.abort();
+      verificationRead.current?.abort();
     };
-  }, [stableAccess, id, revision, load]);
+  }, [stableAccess, id, revision, loadFindings, loadLegacy]);
 
   const latestObservedRevision = useMemo(() => {
     if (listState.kind !== "ready") return revision;
@@ -306,7 +546,7 @@ export function useControlProwlerEvidence({
   }, [effectiveCurrentRevision]);
 
   const openUploadForm = useCallback(() => {
-    if (attachAvailability?.kind !== "allowed" || reading.current || acting.current) return;
+    if (attachAvailability?.kind !== "allowed" || readingLegacy.current || acting.current) return;
     fileReadSeq.current += 1;
     pendingRequest.current = undefined;
     setUploadState({
@@ -389,7 +629,7 @@ export function useControlProwlerEvidence({
       !signal
       || signal.aborted
       || acting.current
-      || reading.current
+      || readingLegacy.current
       || uploadState.kind !== "open"
       || attachAvailability?.kind !== "allowed"
       || uploadState.readingFile
@@ -498,6 +738,7 @@ export function useControlProwlerEvidence({
           }
           if (refreshed.configuredAccountId === null) {
             pendingRequest.current = undefined;
+            setLegacyDisabledMidSession(true);
             setListState({ kind: "ready", page: refreshed, pagingStatus: "idle" });
             setUploadState({ kind: "closed" });
             return;
@@ -567,11 +808,11 @@ export function useControlProwlerEvidence({
         );
       }
     }
-  }, [attachAvailability, handleAccessError, id, revision, stableAccess, uploadState]);
+  }, [attachAvailability, handleAccessError, id, revision, stableAccess, toast, uploadState]);
 
   const reloadControl = useCallback(async () => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || acting.current || reading.current) return;
+    if (!signal || signal.aborted || acting.current || readingLegacy.current) return;
     acting.current = true;
     setReloading(true);
     setReloadError("");
@@ -590,7 +831,15 @@ export function useControlProwlerEvidence({
   }, [handleAccessError]);
 
   return {
+    findingsState,
+    includeSuperseded,
+    verificationState,
+    loadFindings,
+    changeIncludeSuperseded,
+    openVerification,
+    closeVerification,
     listState,
+    legacyDisabledMidSession,
     uploadState,
     attachAvailability,
     effectiveCurrentRevision,
@@ -599,7 +848,7 @@ export function useControlProwlerEvidence({
     visibleEvidence,
     reloading,
     reloadError,
-    load,
+    load: loadLegacy,
     changeRevisionFilter,
     openUploadForm,
     closeUploadForm,

@@ -623,10 +623,13 @@ function CreateEngagementForm({
           periodFrom={periodFrom}
           periodUntil={periodUntil}
           selected={prowlerEvidence}
+          selections={canonicalSelections}
           atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           disabled={submitting}
           onPin={pinProwlerEvidence}
           onRemove={removeProwlerEvidence}
+          onPinCheck={addSelection}
+          onRemoveCheck={removeSelection}
           onAuthFailure={guardAccess}
         />
 

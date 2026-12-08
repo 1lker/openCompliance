@@ -156,6 +156,16 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     route.fulfill({ json: { access: session, pins: [], nextBefore: null } }));
   await page.route("**/api/controls/12/prowler-evidence*", (route) =>
     route.fulfill({ json: { access: session, configuredAccountId: null, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/prowler-findings*", (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+    return route.fulfill({
+      json: {
+        access: session, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
   await page.route("**/api/controls/12/policies*", (route) => route.fulfill({ json: { access: session, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-items/library-changes", async (route) => {
     if (route.request().method() === "POST") {
