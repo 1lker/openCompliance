@@ -222,7 +222,6 @@ export default function RiskMethodDrawer({
         label="Method title"
         value={title}
         onChange={(value) => { setTitle(value); setError(""); }}
-        maxLength={TITLE_MAX}
         isDisabled={busy}
         status={fieldError(title, "Method title", TITLE_MAX)}
       />

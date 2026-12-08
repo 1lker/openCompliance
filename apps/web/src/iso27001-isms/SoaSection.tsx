@@ -159,7 +159,6 @@ function NewDraftDialog({
           requestIdRef.current = createRequestId("soa-draft");
           setError("");
         }}
-        maxLength={TITLE_MAX}
         isOptional
         isDisabled={busy}
         status={titleTooLong ? { type: "error", message: `Keep the title within ${TITLE_MAX} characters.` } : undefined}

@@ -131,7 +131,6 @@ function FreezeSnapshotDialog({
           requestIdRef.current = createRequestId("risk-snap");
           setError("");
         }}
-        maxLength={TITLE_MAX}
         isDisabled={busy}
         status={
           submitted && titleMissing
