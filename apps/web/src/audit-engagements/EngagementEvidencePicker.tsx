@@ -1,0 +1,1285 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ApiError, CheckStatus, WorkspaceAccess } from "../api";
+import { checkSubjectText } from "../evidence/CheckSourceFacts";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { SEVERITY_LABELS } from "../internal-audits/constants";
+import { AuditStatusText, NonconformityStatusText, ReviewStatusText } from "../internal-audits/StatusBadges";
+import { riskLevels, treatmentStrategies } from "../risk-register/transport";
+import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
+import {
+  RecordPicker, SelectionTray, type PickerFilter, type PickerRecord, type TrayItem,
+} from "../ui/pickers/RecordPicker";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { StatusMark } from "../ui/status/StatusMark";
+import { truncateMiddle } from "../ui/truncate";
+import {
+  candidateRowKey,
+  type EvidenceCandidate,
+  type EvidenceCandidateDetail,
+  type EvidenceCandidateFilterKind,
+  type ProwlerEffectiveVerdict,
+} from "./candidatesTransport";
+import { PeriodAnswerText, PeriodCheckFailure, RefusedMarker } from "./EngagementStates";
+import {
+  formatSelectionLabel,
+  isValidSha256,
+  periodKey,
+  pinnedSelectionLabel,
+  prowlerRecordKey,
+  selectionKey,
+  selectionRecord,
+  type SelectionTitles,
+} from "./helpers";
+import {
+  MAX_ENGAGEMENT_SELECTIONS,
+  type AuditSelection,
+  type HeldDocumentVersion,
+  type PeriodRecord,
+  type RecordPeriod,
+} from "./types";
+import { useEngagementEvidenceCandidates, type CheckResolutionTarget } from "./useEngagementEvidenceCandidates";
+import { usePeriodPreview } from "./usePeriodPreview";
+
+export type ChosenManualEvidence = {
+  controlId: string;
+  controlTitle: string;
+  controlRevision: number;
+  manualEvidenceId: string;
+  title: string;
+};
+
+export type ChosenDocumentVersion = {
+  controlId: string;
+  controlTitle: string;
+  pinId: string;
+  documentId: string;
+  version: number;
+  title: string;
+  fileName: string;
+  uploadedThrough?: string;
+};
+
+export type ChosenProwlerEvidence = {
+  controlId: string;
+  controlTitle: string;
+  controlRevision: number;
+  prowlerEvidenceId: string;
+  title: string;
+  reportedVerdict: "pass" | "fail";
+  reportedCoverage: "complete" | "partial" | "unknown";
+  freshnessAtImport: "recent" | "stale";
+};
+
+export type ChosenNamedRecord = {
+  id: string;
+  title: string;
+};
+
+export type ChosenStatement = {
+  id: string;
+  title: string;
+  entryCount: number;
+};
+
+export type EvidenceSelectionBundle = {
+  selections: AuditSelection[];
+  manualEvidence: ChosenManualEvidence[];
+  prowlerEvidence: ChosenProwlerEvidence[];
+  documents: ChosenDocumentVersion[];
+  policies: ChosenNamedRecord[];
+  risks: ChosenNamedRecord[];
+  internalAudits: ChosenNamedRecord[];
+  managementReviews: ChosenNamedRecord[];
+  nonconformities: ChosenNamedRecord[];
+  statement?: ChosenStatement;
+};
+
+export function emptyEvidenceSelectionBundle(): EvidenceSelectionBundle {
+  return {
+    selections: [],
+    manualEvidence: [],
+    prowlerEvidence: [],
+    documents: [],
+    policies: [],
+    risks: [],
+    internalAudits: [],
+    managementReviews: [],
+    nonconformities: [],
+  };
+}
+
+export type HeldEvidence = {
+  policyIds?: readonly string[];
+  riskIds?: readonly string[];
+  documents?: readonly HeldDocumentVersion[];
+  internalAuditIds?: readonly string[];
+  managementReviewIds?: readonly string[];
+  nonconformityIds?: readonly string[];
+};
+
+const CREATE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
+  { value: "check", label: "Check" },
+  { value: "report", label: "External report" },
+  { value: "manual_evidence", label: "Manual evidence" },
+  { value: "document_version", label: "Document version" },
+  { value: "prowler", label: "Prowler result" },
+  { value: "policy", label: "Policy" },
+  { value: "applicability_statement", label: "Applicability statement" },
+  { value: "internal_audit", label: "Internal audit" },
+  { value: "management_review", label: "Management review" },
+  { value: "nonconformity", label: "Corrective action" },
+];
+
+const ADD_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
+  { value: "policy", label: "Policy" },
+  { value: "document_version", label: "Document version" },
+  { value: "risk", label: "Risk" },
+  { value: "internal_audit", label: "Internal audit" },
+  { value: "management_review", label: "Management review" },
+  { value: "nonconformity", label: "Corrective action" },
+];
+
+const RESULT_FILTER: readonly { value: CheckStatus; label: string }[] = [
+  { value: "failed", label: "Failed" },
+  { value: "insufficient_evidence", label: "Insufficient evidence" },
+  { value: "passed", label: "Passed" },
+  { value: "not_applicable", label: "Not applicable" },
+];
+
+function isResult(value: string): value is CheckStatus {
+  return RESULT_FILTER.some((option) => option.value === value);
+}
+
+function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
+  switch (verdict) {
+    case "passed":
+      return <CheckResultBadge result="passed" />;
+    case "failed":
+      return <CheckResultBadge result="failed" />;
+    case "insufficient_evidence":
+      return <CheckResultBadge result="insufficient_evidence" />;
+    case "excepted":
+      return <StatusMark form="done" label="Excepted" />;
+  }
+}
+
+function candidatePeriodRecord(detail: EvidenceCandidateDetail): PeriodRecord | undefined {
+  switch (detail.kind) {
+    case "check":
+    case "prowler_finding":
+      return { kind: "check", checkId: detail.checkId };
+    case "report":
+      return { kind: "report", findingId: detail.findingId, reportId: detail.reportId };
+    case "manual_evidence":
+      return { kind: "manual_evidence", controlId: detail.controlId, manualEvidenceId: detail.manualEvidenceId };
+    case "prowler_evidence":
+      return {
+        kind: "prowler",
+        controlId: detail.controlId,
+        controlRevision: detail.controlRevision,
+        prowlerEvidenceId: detail.prowlerEvidenceId,
+      };
+    case "document_version":
+      return { kind: "document_version", controlId: detail.controlId, pinId: detail.pinId };
+    case "policy":
+      return { kind: "policy", policyId: detail.policyId };
+    case "risk":
+    case "internal_audit":
+    case "management_review":
+    case "nonconformity":
+    case "applicability_statement":
+      return undefined;
+  }
+}
+
+function candidateFallbackDate(detail: EvidenceCandidateDetail): string {
+  switch (detail.kind) {
+    case "check":
+      return detail.checkedAt;
+    case "prowler_finding":
+    case "prowler_evidence":
+      return detail.observedAt;
+    case "report":
+      return detail.assessedOn;
+    case "manual_evidence":
+    case "document_version":
+      return detail.evidenceOn;
+    case "policy":
+      return detail.effectiveFrom ?? detail.lastPublishedAt;
+    case "risk":
+      return detail.revisedAt;
+    case "internal_audit":
+      return detail.auditDate ?? detail.plannedDate;
+    case "management_review":
+      return detail.reviewDate;
+    case "nonconformity":
+      return detail.dueOn;
+    case "applicability_statement":
+      return detail.createdAt;
+  }
+}
+
+function candidateKindLabel(detail: EvidenceCandidateDetail): string {
+  switch (detail.kind) {
+    case "check":
+      return "Check";
+    case "report":
+      return "External report";
+    case "manual_evidence":
+      return "Manual evidence";
+    case "document_version":
+      return "Document version";
+    case "prowler_finding":
+    case "prowler_evidence":
+      return "Prowler result";
+    case "policy":
+      return "Policy";
+    case "risk":
+      return "Risk";
+    case "internal_audit":
+      return "Internal audit";
+    case "management_review":
+      return "Management review";
+    case "nonconformity":
+      return "Corrective action";
+    case "applicability_statement":
+      return "Applicability statement";
+  }
+}
+
+function candidateReference(detail: EvidenceCandidateDetail): string | undefined {
+  switch (detail.kind) {
+    case "check":
+      return checkSubjectText(detail) || undefined;
+    case "report":
+      return [`Revision ${detail.revisionNumber}`, detail.fileName ?? detail.documentReference].filter(Boolean).join(" · ");
+    case "manual_evidence":
+      return [detail.controlTitle, detail.documentReference].filter(Boolean).join(" · ");
+    case "document_version":
+      return `${detail.controlTitle} · Version ${detail.version} · ${detail.fileName}`;
+    case "prowler_finding":
+      return [
+        detail.prowlerCheckId,
+        detail.region,
+        `Scan #${detail.scanId}`,
+        detail.scannerSuppressed ? `Muted in scanner (${detail.rawStatusCode})` : undefined,
+      ].filter(Boolean).join(" · ");
+    case "prowler_evidence":
+      return `${detail.controlTitle} · ${detail.prowlerCheckId}`;
+    case "policy":
+      return `Version ${detail.latestPublishedRevision}`;
+    case "risk":
+    case "internal_audit":
+    case "management_review":
+      return `Revision ${detail.revision}`;
+    case "nonconformity":
+      return `Revision ${detail.revision} · ${SEVERITY_LABELS[detail.severity]}`;
+    case "applicability_statement":
+      return `${detail.entryCount} ${detail.entryCount === 1 ? "control" : "controls"}`;
+  }
+}
+
+function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
+  switch (detail.kind) {
+    case "check":
+      return <CheckResultBadge result={detail.status} />;
+    case "prowler_finding":
+      return (
+        <InlineRow>
+          <FindingVerdictMark verdict={detail.effectiveVerdict} />
+          {detail.superseded && <LifecycleText kind="record" state="superseded" />}
+        </InlineRow>
+      );
+    case "prowler_evidence":
+      return (
+        <TightStack>
+          <ScannerVerdictText verdict={detail.reportedVerdict} />
+          <ImportFreshnessText freshness={detail.freshnessAtImport} />
+        </TightStack>
+      );
+    case "report":
+      return <LifecycleText kind="finding" state={detail.outcome} />;
+    case "manual_evidence":
+      return <Text color="secondary">Revision {detail.controlRevision}</Text>;
+    case "document_version":
+      return (
+        <TightStack>
+          <Text color="secondary">{detail.newerVersionExists ? "Newer version exists" : "Pinned"}</Text>
+          {detail.uploadedThrough && (
+            <Text type="supporting" color="secondary">
+              Uploaded<ThroughApiToken name={detail.uploadedThrough} />
+            </Text>
+          )}
+        </TightStack>
+      );
+    case "policy":
+      return <Text color="secondary">{detail.retiredAt ? "Retired" : "Published"}</Text>;
+    case "risk": {
+      const rating = detail.likelihood && detail.impact
+        ? `${riskLevels[detail.likelihood]} × ${riskLevels[detail.impact]}`
+        : detail.likelihood
+          ? `Likelihood: ${riskLevels[detail.likelihood]}`
+          : detail.impact
+            ? `Impact: ${riskLevels[detail.impact]}`
+            : undefined;
+      const summary = [
+        rating,
+        detail.treatmentStrategy ? treatmentStrategies[detail.treatmentStrategy] : undefined,
+      ].filter(Boolean).join(" · ");
+      return <Text color="secondary">{summary || "Unrated"}</Text>;
+    }
+    case "internal_audit":
+      return <AuditStatusText status={detail.status} />;
+    case "management_review":
+      return <ReviewStatusText status={detail.status} />;
+    case "nonconformity":
+      return <NonconformityStatusText status={detail.status} />;
+    case "applicability_statement":
+      return <Text color="secondary">Complete</Text>;
+  }
+}
+
+/** The server's answer for a chosen record when it needs attention before submitting; nothing when it is in the period. */
+function trayWarning(answer: RecordPeriod | undefined, refused: RecordPeriod | undefined, failed: boolean): ReactNode {
+  if (refused) {
+    return (
+      <InlineRow>
+        <PeriodAnswerText answer={refused} failed={failed} />
+        <RefusedMarker />
+      </InlineRow>
+    );
+  }
+  if (answer?.status === "in_period") return undefined;
+  return <PeriodAnswerText answer={answer} failed={failed} />;
+}
+
+function documentVersionKey(documentId: string, version: number): string {
+  return `${documentId}:${version}`;
+}
+
+function documentPinKey(controlId: string, pinId: string): string {
+  return `${controlId}:${pinId}`;
+}
+
+function manualKey(controlId: string, manualEvidenceId: string): string {
+  return `${controlId}:${manualEvidenceId}`;
+}
+
+/**
+ * Unified engagement evidence picker shared by `CreateEngagementForm` (`mode="create"`) and
+ * `AddEvidenceDrawer` (`mode="add"`). Searches and filters every allowed evidence kind on the
+ * server through `RecordPicker` and renders the single drawer-footer `SelectionTray`.
+ */
+export function EngagementEvidencePicker({
+  access,
+  mode,
+  periodFrom,
+  periodUntil,
+  bundle,
+  canonicalSelections = bundle.selections,
+  selectionLabels = new Map(),
+  committedCount,
+  held,
+  refusals = new Map(),
+  extraTrayItems = [],
+  submitting,
+  onChangeBundle,
+  onAddSelection,
+  onRemoveSelection,
+  onPendingCountChange,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  mode: "create" | "add";
+  periodFrom: string;
+  periodUntil: string;
+  bundle: EvidenceSelectionBundle;
+  canonicalSelections?: readonly AuditSelection[];
+  selectionLabels?: SelectionTitles;
+  /** Committed count against `MAX_ENGAGEMENT_SELECTIONS` (includes held items in `"add"` mode and scope entries in `"create"` mode). */
+  committedCount: number;
+  held?: HeldEvidence;
+  refusals?: ReadonlyMap<string, RecordPeriod>;
+  extraTrayItems?: readonly TrayItem[];
+  submitting: boolean;
+  onChangeBundle: (updater: (prev: EvidenceSelectionBundle) => EvidenceSelectionBundle) => void;
+  onAddSelection?: (selection: AuditSelection, label?: string) => void;
+  onRemoveSelection?: (selection: AuditSelection) => void;
+  onPendingCountChange?: (count: number) => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selectedKinds, setSelectedKinds] = useState<EvidenceCandidateFilterKind[]>([]);
+  const [selectedResults, setSelectedResults] = useState<CheckStatus[]>([]);
+  const [showExactId, setShowExactId] = useState(false);
+  const [manualKind, setManualKind] = useState<"check" | "report">("check");
+  const [manualCheckId, setManualCheckId] = useState("");
+  const [manualDigest, setManualDigest] = useState("");
+  const [manualFindingId, setManualFindingId] = useState("");
+  const [manualReportId, setManualReportId] = useState("");
+  const [manualError, setManualError] = useState("");
+
+  const typeOptions = useMemo(() => {
+    if (mode === "add") return ADD_TYPE_OPTIONS;
+    return access.workspaceId === "demo"
+      ? CREATE_TYPE_OPTIONS.filter((option) => option.value !== "prowler")
+      : CREATE_TYPE_OPTIONS;
+  }, [access.workspaceId, mode]);
+
+  const allowedKindSet = useMemo(
+    () => new Set<EvidenceCandidateFilterKind>(typeOptions.map((option) => option.value)),
+    [typeOptions],
+  );
+  const allowedKinds = useMemo(() => typeOptions.map((option) => option.value), [typeOptions]);
+  const effectiveKinds = useMemo(
+    () => (selectedKinds.length > 0 ? selectedKinds : allowedKinds),
+    [allowedKinds, selectedKinds],
+  );
+  const supportsResultFilter = mode === "create"
+    && (selectedKinds.length === 0 || selectedKinds.includes("check") || selectedKinds.includes("prowler"));
+  const effectiveResults = useMemo(
+    () => (supportsResultFilter ? selectedResults : []),
+    [selectedResults, supportsResultFilter],
+  );
+
+  const selectedCheckIds = useMemo(
+    () => new Set(canonicalSelections.flatMap((entry) => (entry.kind === "check" ? [entry.checkId] : []))),
+    [canonicalSelections],
+  );
+  const selectedReportKeys = useMemo(
+    () => new Set(canonicalSelections.flatMap((entry) => (entry.kind === "report" ? [`${entry.findingId}:${entry.reportId}`] : []))),
+    [canonicalSelections],
+  );
+  const selectedManualKeys = useMemo(
+    () => new Set(bundle.manualEvidence.map((item) => manualKey(item.controlId, item.manualEvidenceId))),
+    [bundle.manualEvidence],
+  );
+  const selectedProwlerKeys = useMemo(
+    () => new Set(bundle.prowlerEvidence.map((item) => prowlerRecordKey(item.controlId, item.prowlerEvidenceId))),
+    [bundle.prowlerEvidence],
+  );
+  const selectedDocumentPinKeys = useMemo(
+    () => new Set(bundle.documents.map((doc) => documentPinKey(doc.controlId, doc.pinId))),
+    [bundle.documents],
+  );
+  const selectedDocumentVersionKeys = useMemo(
+    () => new Set(bundle.documents.map((doc) => documentVersionKey(doc.documentId, doc.version))),
+    [bundle.documents],
+  );
+  const selectedPolicyIds = useMemo(() => new Set(bundle.policies.map(({ id }) => id)), [bundle.policies]);
+  const selectedRiskIds = useMemo(() => new Set(bundle.risks.map(({ id }) => id)), [bundle.risks]);
+  const selectedInternalAuditIds = useMemo(() => new Set(bundle.internalAudits.map(({ id }) => id)), [bundle.internalAudits]);
+  const selectedManagementReviewIds = useMemo(() => new Set(bundle.managementReviews.map(({ id }) => id)), [bundle.managementReviews]);
+  const selectedNonconformityIds = useMemo(() => new Set(bundle.nonconformities.map(({ id }) => id)), [bundle.nonconformities]);
+
+  const heldPolicySet = useMemo(() => new Set(held?.policyIds ?? []), [held?.policyIds]);
+  const heldRiskSet = useMemo(() => new Set(held?.riskIds ?? []), [held?.riskIds]);
+  const heldDocumentSet = useMemo(
+    () => new Set((held?.documents ?? []).map((doc) => documentVersionKey(doc.documentId, doc.version))),
+    [held?.documents],
+  );
+  const heldInternalAuditSet = useMemo(() => new Set(held?.internalAuditIds ?? []), [held?.internalAuditIds]);
+  const heldManagementReviewSet = useMemo(() => new Set(held?.managementReviewIds ?? []), [held?.managementReviewIds]);
+  const heldNonconformitySet = useMemo(() => new Set(held?.nonconformityIds ?? []), [held?.nonconformityIds]);
+
+  const canonicalSelectionsRef = useRef(canonicalSelections);
+  canonicalSelectionsRef.current = canonicalSelections;
+  const onRemoveSelectionRef = useRef(onRemoveSelection);
+  onRemoveSelectionRef.current = onRemoveSelection;
+  const onAddSelectionRef = useRef(onAddSelection);
+  onAddSelectionRef.current = onAddSelection;
+
+  const handleResolvedCheck = useCallback((selection: Extract<AuditSelection, { kind: "check" }>, title: string) => {
+    onAddSelectionRef.current?.(selection, title);
+  }, []);
+
+  const handleRemoveCheck = useCallback((checkId: string) => {
+    for (const entry of canonicalSelectionsRef.current) {
+      if (entry.kind === "check" && entry.checkId === checkId) {
+        onRemoveSelectionRef.current?.(entry);
+      }
+    }
+  }, []);
+
+  const candidates = useEngagementEvidenceCandidates({
+    access,
+    search,
+    kinds: effectiveKinds,
+    results: effectiveResults,
+    selectedCheckIds,
+    onResolvedCheck: handleResolvedCheck,
+    onRemoveCheck: handleRemoveCheck,
+    onAuthFailure,
+  });
+
+  const onPendingCountChangeRef = useRef(onPendingCountChange);
+  onPendingCountChangeRef.current = onPendingCountChange;
+  useEffect(() => {
+    onPendingCountChangeRef.current?.(candidates.pendingCount);
+  }, [candidates.pendingCount]);
+
+  const totalCount = committedCount + candidates.pendingCount;
+  const atLimit = totalCount >= MAX_ENGAGEMENT_SELECTIONS;
+
+  const periodRecords = useMemo<PeriodRecord[]>(() => {
+    const unique = new Map<string, PeriodRecord>();
+    const add = (record: PeriodRecord | undefined) => {
+      if (!record) return;
+      unique.set(periodKey(record), record);
+    };
+    for (const item of candidates.items) add(candidatePeriodRecord(item.detail));
+    for (const selection of canonicalSelections) add(selectionRecord(selection));
+    for (const item of bundle.manualEvidence) {
+      add({ kind: "manual_evidence", controlId: item.controlId, manualEvidenceId: item.manualEvidenceId });
+    }
+    for (const item of bundle.prowlerEvidence) {
+      add({
+        kind: "prowler",
+        controlId: item.controlId,
+        controlRevision: item.controlRevision,
+        prowlerEvidenceId: item.prowlerEvidenceId,
+      });
+    }
+    for (const doc of bundle.documents) {
+      add({ kind: "document_version", controlId: doc.controlId, pinId: doc.pinId });
+    }
+    for (const policy of bundle.policies) {
+      add({ kind: "policy", policyId: policy.id });
+    }
+    return [...unique.values()];
+  }, [
+    bundle.documents,
+    bundle.manualEvidence,
+    bundle.policies,
+    bundle.prowlerEvidence,
+    candidates.items,
+    canonicalSelections,
+  ]);
+
+  const preview = usePeriodPreview({ periodFrom, periodUntil, records: periodRecords, onAuthFailure });
+  const answerFor = (record: PeriodRecord) => (preview.periodValid ? preview.answerFor(record) : undefined);
+  const refusalFor = (record: PeriodRecord) => refusals.get(periodKey(record));
+  const trayPeriodWarning = (record: PeriodRecord) => (
+    preview.periodValid ? trayWarning(answerFor(record), refusalFor(record), preview.failed) : undefined
+  );
+
+  const isSelected = useCallback((detail: EvidenceCandidateDetail): boolean => {
+    switch (detail.kind) {
+      case "check":
+      case "prowler_finding":
+        return selectedCheckIds.has(detail.checkId);
+      case "report":
+        return selectedReportKeys.has(`${detail.findingId}:${detail.reportId}`);
+      case "manual_evidence":
+        return selectedManualKeys.has(manualKey(detail.controlId, detail.manualEvidenceId));
+      case "prowler_evidence":
+        return selectedProwlerKeys.has(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId));
+      case "document_version":
+        return selectedDocumentPinKeys.has(documentPinKey(detail.controlId, detail.pinId));
+      case "policy":
+        return selectedPolicyIds.has(detail.policyId);
+      case "risk":
+        return selectedRiskIds.has(detail.riskId);
+      case "internal_audit":
+        return selectedInternalAuditIds.has(detail.auditId);
+      case "management_review":
+        return selectedManagementReviewIds.has(detail.reviewId);
+      case "nonconformity":
+        return selectedNonconformityIds.has(detail.nonconformityId);
+      case "applicability_statement":
+        return bundle.statement?.id === detail.statementId;
+    }
+  }, [
+    bundle.statement?.id,
+    selectedCheckIds,
+    selectedDocumentPinKeys,
+    selectedInternalAuditIds,
+    selectedManagementReviewIds,
+    selectedManualKeys,
+    selectedNonconformityIds,
+    selectedPolicyIds,
+    selectedProwlerKeys,
+    selectedReportKeys,
+    selectedRiskIds,
+  ]);
+
+  const byRowKey = useMemo(
+    () => new Map(candidates.items.map((item) => [candidateRowKey(item), item])),
+    [candidates.items],
+  );
+
+  const selectedRowKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of candidates.items) {
+      if (isSelected(item.detail)) keys.add(candidateRowKey(item));
+    }
+    return keys;
+  }, [candidates.items, isSelected]);
+
+  const pickerRecords: PickerRecord[] = useMemo(() => candidates.items.map((item) => {
+    const { detail } = item;
+    const rowKey = candidateRowKey(item);
+    const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
+    const periodRecord = candidatePeriodRecord(detail);
+
+    let disabledReason: string | undefined;
+    let conflictGroup: string | undefined;
+    switch (detail.kind) {
+      case "document_version": {
+        const verKey = documentVersionKey(detail.documentId, detail.version);
+        conflictGroup = `document_version:${verKey}`;
+        if (heldDocumentSet.has(verKey)) {
+          disabledReason = "Already in this engagement.";
+        } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
+          disabledReason = "This document version is already selected.";
+        }
+        break;
+      }
+      case "policy":
+        if (heldPolicySet.has(detail.policyId)) disabledReason = "Already in this engagement.";
+        break;
+      case "risk":
+        if (heldRiskSet.has(detail.riskId)) disabledReason = "Already in this engagement.";
+        break;
+      case "internal_audit":
+        if (heldInternalAuditSet.has(detail.auditId)) disabledReason = "Already in this engagement.";
+        break;
+      case "management_review":
+        if (heldManagementReviewSet.has(detail.reviewId)) disabledReason = "Already in this engagement.";
+        break;
+      case "nonconformity":
+        if (heldNonconformitySet.has(detail.nonconformityId)) disabledReason = "Already in this engagement.";
+        break;
+      case "applicability_statement":
+        conflictGroup = "applicability_statement";
+        if (!checked && bundle.statement !== undefined) {
+          disabledReason = "An engagement can include only one applicability statement.";
+        }
+        break;
+      default:
+        break;
+    }
+
+    return {
+      key: rowKey,
+      title: item.title,
+      kind: candidateKindLabel(detail),
+      reference: candidateReference(detail),
+      result: candidateResult(detail),
+      date: periodRecord && preview.periodValid
+        ? <PeriodAnswerText answer={preview.answerFor(periodRecord)} failed={preview.failed} />
+        : <DateText value={candidateFallbackDate(detail)} />,
+      disabledReason,
+      conflictGroup,
+    };
+  }), [
+    bundle.statement,
+    candidates.items,
+    candidates.pendingRowKeys,
+    heldDocumentSet,
+    heldInternalAuditSet,
+    heldManagementReviewSet,
+    heldNonconformitySet,
+    heldPolicySet,
+    heldRiskSet,
+    preview,
+    selectedDocumentVersionKeys,
+    selectedRowKeys,
+  ]);
+
+  function applyToggle(rows: readonly EvidenceCandidate[], checked: boolean) {
+    const checkTargets: CheckResolutionTarget[] = [];
+    const checkIdsToRemove: string[] = [];
+    const immediate: EvidenceCandidate[] = [];
+    let reportAdds = 0;
+
+    for (const item of rows) {
+      const { detail } = item;
+      if (detail.kind === "check" || detail.kind === "prowler_finding") {
+        if (checked) {
+          checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+        } else {
+          checkIdsToRemove.push(detail.checkId);
+        }
+      } else if (detail.kind === "report") {
+        const selection: AuditSelection = { kind: "report", findingId: detail.findingId, reportId: detail.reportId };
+        if (checked) {
+          if (!selectedReportKeys.has(`${detail.findingId}:${detail.reportId}`)
+            && totalCount + reportAdds < MAX_ENGAGEMENT_SELECTIONS) {
+            reportAdds += 1;
+            onAddSelection?.(
+              selection,
+              pinnedSelectionLabel({
+                ...selection,
+                title: detail.findingTitle,
+                revisionNumber: detail.revisionNumber,
+              }),
+            );
+          }
+        } else {
+          onRemoveSelection?.(selection);
+        }
+      } else {
+        immediate.push(item);
+      }
+    }
+
+    if (immediate.length > 0) {
+      if (checked) {
+        const room = Math.max(MAX_ENGAGEMENT_SELECTIONS - totalCount - reportAdds, 0);
+        onChangeBundle((prev) => {
+          let added = 0;
+          const manualEvidence = [...prev.manualEvidence];
+          const prowlerEvidence = [...prev.prowlerEvidence];
+          const documents = [...prev.documents];
+          const policies = [...prev.policies];
+          const risks = [...prev.risks];
+          const internalAudits = [...prev.internalAudits];
+          const managementReviews = [...prev.managementReviews];
+          const nonconformities = [...prev.nonconformities];
+          let statement = prev.statement;
+
+          const seenManual = new Set(manualEvidence.map((m) => manualKey(m.controlId, m.manualEvidenceId)));
+          const seenProwler = new Set(prowlerEvidence.map((p) => prowlerRecordKey(p.controlId, p.prowlerEvidenceId)));
+          const seenDocPins = new Set(documents.map((d) => documentPinKey(d.controlId, d.pinId)));
+          const seenDocVers = new Set(documents.map((d) => documentVersionKey(d.documentId, d.version)));
+          const seenPolicies = new Set(policies.map(({ id }) => id));
+          const seenRisks = new Set(risks.map(({ id }) => id));
+          const seenAudits = new Set(internalAudits.map(({ id }) => id));
+          const seenReviews = new Set(managementReviews.map(({ id }) => id));
+          const seenNonconformities = new Set(nonconformities.map(({ id }) => id));
+
+          for (const item of immediate) {
+            if (added >= room) break;
+            const { detail } = item;
+            switch (detail.kind) {
+              case "manual_evidence": {
+                const key = manualKey(detail.controlId, detail.manualEvidenceId);
+                if (seenManual.has(key)) break;
+                seenManual.add(key);
+                manualEvidence.push({
+                  controlId: detail.controlId,
+                  controlTitle: detail.controlTitle,
+                  controlRevision: detail.controlRevision,
+                  manualEvidenceId: detail.manualEvidenceId,
+                  title: item.title,
+                });
+                added += 1;
+                break;
+              }
+              case "prowler_evidence": {
+                const key = prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId);
+                if (seenProwler.has(key)) break;
+                seenProwler.add(key);
+                prowlerEvidence.push({
+                  controlId: detail.controlId,
+                  controlTitle: detail.controlTitle,
+                  controlRevision: detail.controlRevision,
+                  prowlerEvidenceId: detail.prowlerEvidenceId,
+                  title: item.title,
+                  reportedVerdict: detail.reportedVerdict,
+                  reportedCoverage: detail.reportedCoverage,
+                  freshnessAtImport: detail.freshnessAtImport,
+                });
+                added += 1;
+                break;
+              }
+              case "document_version": {
+                const pinKey = documentPinKey(detail.controlId, detail.pinId);
+                const verKey = documentVersionKey(detail.documentId, detail.version);
+                if (seenDocPins.has(pinKey) || seenDocVers.has(verKey) || heldDocumentSet.has(verKey)) break;
+                seenDocPins.add(pinKey);
+                seenDocVers.add(verKey);
+                documents.push({
+                  controlId: detail.controlId,
+                  controlTitle: detail.controlTitle,
+                  pinId: detail.pinId,
+                  documentId: detail.documentId,
+                  version: detail.version,
+                  title: item.title,
+                  fileName: detail.fileName,
+                  ...(detail.uploadedThrough ? { uploadedThrough: detail.uploadedThrough } : {}),
+                });
+                added += 1;
+                break;
+              }
+              case "policy":
+                if (seenPolicies.has(detail.policyId) || heldPolicySet.has(detail.policyId)) break;
+                seenPolicies.add(detail.policyId);
+                policies.push({ id: detail.policyId, title: item.title });
+                added += 1;
+                break;
+              case "risk":
+                if (seenRisks.has(detail.riskId) || heldRiskSet.has(detail.riskId)) break;
+                seenRisks.add(detail.riskId);
+                risks.push({ id: detail.riskId, title: item.title });
+                added += 1;
+                break;
+              case "internal_audit":
+                if (seenAudits.has(detail.auditId) || heldInternalAuditSet.has(detail.auditId)) break;
+                seenAudits.add(detail.auditId);
+                internalAudits.push({ id: detail.auditId, title: item.title });
+                added += 1;
+                break;
+              case "management_review":
+                if (seenReviews.has(detail.reviewId) || heldManagementReviewSet.has(detail.reviewId)) break;
+                seenReviews.add(detail.reviewId);
+                managementReviews.push({ id: detail.reviewId, title: item.title });
+                added += 1;
+                break;
+              case "nonconformity":
+                if (seenNonconformities.has(detail.nonconformityId) || heldNonconformitySet.has(detail.nonconformityId)) break;
+                seenNonconformities.add(detail.nonconformityId);
+                nonconformities.push({ id: detail.nonconformityId, title: item.title });
+                added += 1;
+                break;
+              case "applicability_statement":
+                if (statement !== undefined) break;
+                statement = { id: detail.statementId, title: item.title, entryCount: detail.entryCount };
+                added += 1;
+                break;
+              default:
+                break;
+            }
+          }
+
+          if (added === 0) return prev;
+          return {
+            ...prev,
+            manualEvidence,
+            prowlerEvidence,
+            documents,
+            policies,
+            risks,
+            internalAudits,
+            managementReviews,
+            nonconformities,
+            statement,
+          };
+        });
+      } else {
+        const removeManual = new Set<string>();
+        const removeProwler = new Set<string>();
+        const removeDocs = new Set<string>();
+        const removePolicies = new Set<string>();
+        const removeRisks = new Set<string>();
+        const removeAudits = new Set<string>();
+        const removeReviews = new Set<string>();
+        const removeNonconformities = new Set<string>();
+        const removeStatements = new Set<string>();
+
+        for (const item of immediate) {
+          const { detail } = item;
+          switch (detail.kind) {
+            case "manual_evidence":
+              removeManual.add(manualKey(detail.controlId, detail.manualEvidenceId));
+              break;
+            case "prowler_evidence":
+              removeProwler.add(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId));
+              break;
+            case "document_version":
+              removeDocs.add(documentPinKey(detail.controlId, detail.pinId));
+              break;
+            case "policy":
+              removePolicies.add(detail.policyId);
+              break;
+            case "risk":
+              removeRisks.add(detail.riskId);
+              break;
+            case "internal_audit":
+              removeAudits.add(detail.auditId);
+              break;
+            case "management_review":
+              removeReviews.add(detail.reviewId);
+              break;
+            case "nonconformity":
+              removeNonconformities.add(detail.nonconformityId);
+              break;
+            case "applicability_statement":
+              removeStatements.add(detail.statementId);
+              break;
+            default:
+              break;
+          }
+        }
+
+        onChangeBundle((prev) => ({
+          ...prev,
+          manualEvidence: removeManual.size > 0
+            ? prev.manualEvidence.filter((m) => !removeManual.has(manualKey(m.controlId, m.manualEvidenceId)))
+            : prev.manualEvidence,
+          prowlerEvidence: removeProwler.size > 0
+            ? prev.prowlerEvidence.filter((p) => !removeProwler.has(prowlerRecordKey(p.controlId, p.prowlerEvidenceId)))
+            : prev.prowlerEvidence,
+          documents: removeDocs.size > 0
+            ? prev.documents.filter((d) => !removeDocs.has(documentPinKey(d.controlId, d.pinId)))
+            : prev.documents,
+          policies: removePolicies.size > 0
+            ? prev.policies.filter(({ id }) => !removePolicies.has(id))
+            : prev.policies,
+          risks: removeRisks.size > 0
+            ? prev.risks.filter(({ id }) => !removeRisks.has(id))
+            : prev.risks,
+          internalAudits: removeAudits.size > 0
+            ? prev.internalAudits.filter(({ id }) => !removeAudits.has(id))
+            : prev.internalAudits,
+          managementReviews: removeReviews.size > 0
+            ? prev.managementReviews.filter(({ id }) => !removeReviews.has(id))
+            : prev.managementReviews,
+          nonconformities: removeNonconformities.size > 0
+            ? prev.nonconformities.filter(({ id }) => !removeNonconformities.has(id))
+            : prev.nonconformities,
+          statement: prev.statement && removeStatements.has(prev.statement.id) ? undefined : prev.statement,
+        }));
+      }
+    }
+
+    if (checkTargets.length > 0) void candidates.selectChecks(checkTargets);
+    if (checkIdsToRemove.length > 0) candidates.unselectChecks(checkIdsToRemove);
+  }
+
+  function addManualSelection() {
+    setManualError("");
+    if (atLimit) {
+      setManualError(`At most ${MAX_ENGAGEMENT_SELECTIONS} selections can be included in one engagement.`);
+      return;
+    }
+    if (manualKind === "check") {
+      const checkId = manualCheckId.trim();
+      const digest = manualDigest.trim();
+      if (!checkId || !isValidSha256(digest)) {
+        setManualError("Enter a check ID and a valid sha256: evidence revision digest.");
+        return;
+      }
+      onAddSelection?.({ kind: "check", checkId, evidenceRevisionDigest: digest });
+      setManualCheckId("");
+      setManualDigest("");
+    } else {
+      const findingId = manualFindingId.trim();
+      const reportId = manualReportId.trim();
+      if (!findingId || !reportId) {
+        setManualError("Enter both a finding ID and a report ID.");
+        return;
+      }
+      onAddSelection?.({ kind: "report", findingId, reportId });
+      setManualFindingId("");
+      setManualReportId("");
+    }
+  }
+
+  const trayItems: TrayItem[] = [
+    ...canonicalSelections.map((selection): TrayItem => {
+      const record = selectionRecord(selection);
+      const label = formatSelectionLabel(selection, selectionLabels);
+      const typedId = selectionLabels.has(selectionKey(selection))
+        ? null
+        : selection.kind === "check"
+          ? selection.checkId
+          : `${selection.findingId}/${selection.reportId}`;
+      return {
+        key: selectionKey(selection),
+        label: typedId === null ? label : `${label} ${truncateMiddle(typedId)}`,
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onRemoveSelection?.(selection),
+      };
+    }),
+    ...bundle.manualEvidence.map((item): TrayItem => {
+      const record: PeriodRecord = {
+        kind: "manual_evidence",
+        controlId: item.controlId,
+        manualEvidenceId: item.manualEvidenceId,
+      };
+      return {
+        key: `manual:${manualKey(item.controlId, item.manualEvidenceId)}`,
+        label: item.title,
+        detail: <Text type="supporting" color="secondary">Manual evidence</Text>,
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onChangeBundle((prev) => ({
+          ...prev,
+          manualEvidence: prev.manualEvidence.filter(
+            (entry) => manualKey(entry.controlId, entry.manualEvidenceId) !== manualKey(item.controlId, item.manualEvidenceId),
+          ),
+        })),
+      };
+    }),
+    ...bundle.prowlerEvidence.map((item): TrayItem => {
+      const record: PeriodRecord = {
+        kind: "prowler",
+        controlId: item.controlId,
+        controlRevision: item.controlRevision,
+        prowlerEvidenceId: item.prowlerEvidenceId,
+      };
+      const key = prowlerRecordKey(item.controlId, item.prowlerEvidenceId);
+      return {
+        key: `prowler:${item.controlId}:${item.controlRevision}:${item.prowlerEvidenceId}`,
+        label: item.title,
+        detail: (
+          <InlineRow>
+            <ScannerVerdictText verdict={item.reportedVerdict} />
+            <ScannerCoverageText coverage={item.reportedCoverage} />
+            <ImportFreshnessText freshness={item.freshnessAtImport} />
+          </InlineRow>
+        ),
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onChangeBundle((prev) => ({
+          ...prev,
+          prowlerEvidence: prev.prowlerEvidence.filter(
+            (entry) => prowlerRecordKey(entry.controlId, entry.prowlerEvidenceId) !== key,
+          ),
+        })),
+      };
+    }),
+    ...bundle.documents.map((doc): TrayItem => {
+      const record: PeriodRecord = { kind: "document_version", controlId: doc.controlId, pinId: doc.pinId };
+      const pinKey = documentPinKey(doc.controlId, doc.pinId);
+      return {
+        key: `document:${pinKey}`,
+        label: `${doc.title} · v${doc.version}`,
+        detail: <Text type="supporting" color="secondary">{doc.controlTitle}</Text>,
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onChangeBundle((prev) => ({
+          ...prev,
+          documents: prev.documents.filter((entry) => documentPinKey(entry.controlId, entry.pinId) !== pinKey),
+        })),
+      };
+    }),
+    ...bundle.policies.map((policy): TrayItem => {
+      const record: PeriodRecord = { kind: "policy", policyId: policy.id };
+      return {
+        key: `policy:${policy.id}`,
+        label: policy.title,
+        detail: <Text type="supporting" color="secondary">Policy</Text>,
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onChangeBundle((prev) => ({
+          ...prev,
+          policies: prev.policies.filter(({ id }) => id !== policy.id),
+        })),
+      };
+    }),
+    ...bundle.risks.map((risk): TrayItem => ({
+      key: `risk:${risk.id}`,
+      label: risk.title,
+      detail: <Text type="supporting" color="secondary">Risk</Text>,
+      onRemove: () => onChangeBundle((prev) => ({
+        ...prev,
+        risks: prev.risks.filter(({ id }) => id !== risk.id),
+      })),
+    })),
+    ...bundle.internalAudits.map((audit): TrayItem => ({
+      key: `internal_audit:${audit.id}`,
+      label: audit.title,
+      detail: <Text type="supporting" color="secondary">Internal audit</Text>,
+      onRemove: () => onChangeBundle((prev) => ({
+        ...prev,
+        internalAudits: prev.internalAudits.filter(({ id }) => id !== audit.id),
+      })),
+    })),
+    ...bundle.managementReviews.map((review): TrayItem => ({
+      key: `management_review:${review.id}`,
+      label: review.title,
+      detail: <Text type="supporting" color="secondary">Management review</Text>,
+      onRemove: () => onChangeBundle((prev) => ({
+        ...prev,
+        managementReviews: prev.managementReviews.filter(({ id }) => id !== review.id),
+      })),
+    })),
+    ...bundle.nonconformities.map((nc): TrayItem => ({
+      key: `nonconformity:${nc.id}`,
+      label: nc.title,
+      detail: <Text type="supporting" color="secondary">Corrective action</Text>,
+      onRemove: () => onChangeBundle((prev) => ({
+        ...prev,
+        nonconformities: prev.nonconformities.filter(({ id }) => id !== nc.id),
+      })),
+    })),
+    ...(bundle.statement
+      ? [{
+        key: `statement:${bundle.statement.id}`,
+        label: bundle.statement.title,
+        detail: <Text type="supporting" color="secondary">Applicability statement</Text>,
+        onRemove: () => onChangeBundle((prev) => ({ ...prev, statement: undefined })),
+      } satisfies TrayItem]
+      : []),
+    ...extraTrayItems,
+  ];
+
+  const filters: PickerFilter[] = [
+    {
+      label: "Type",
+      options: typeOptions,
+      value: selectedKinds,
+      onChange: (values) => {
+        const next = values.filter((value): value is EvidenceCandidateFilterKind =>
+          allowedKindSet.has(value as EvidenceCandidateFilterKind));
+        setSelectedKinds(next);
+        if (next.length > 0 && !next.includes("check") && !next.includes("prowler")) {
+          setSelectedResults([]);
+        }
+      },
+    },
+    ...(supportsResultFilter
+      ? [{
+        label: "Result",
+        options: RESULT_FILTER,
+        value: selectedResults,
+        onChange: (values: string[]) => setSelectedResults(values.filter(isResult)),
+      } satisfies PickerFilter]
+      : []),
+  ];
+
+  return (
+    <ContentStack as="section" aria-labelledby="engagement-evidence-picker-heading">
+      <TightStack>
+        <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
+          {mode === "create" ? "Evidence" : "Choose evidence to add"}
+        </Heading>
+        <Text color="secondary">
+          {mode === "create"
+            ? "Search and filter across checks, reports, documents, policies, statements and governance records. Selecting a record pins its current revision."
+            : "Search and filter across policies, document versions, risks and governance records. Records already in this engagement cannot be added again."}
+        </Text>
+      </TightStack>
+
+      {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
+
+      <RecordPicker
+        label="Evidence records"
+        records={pickerRecords}
+        selectedKeys={selectedRowKeys}
+        pendingKeys={candidates.pendingRowKeys}
+        count={totalCount}
+        limit={MAX_ENGAGEMENT_SELECTIONS}
+        onToggle={(record, checked) => {
+          const item = byRowKey.get(record.key);
+          if (item) applyToggle([item], checked);
+        }}
+        onToggleAll={(rows, checked) => {
+          const matched = rows.flatMap((row) => {
+            const item = byRowKey.get(row.key);
+            return item ? [item] : [];
+          });
+          if (matched.length > 0) applyToggle(matched, checked);
+        }}
+        search={search}
+        onSearch={setSearch}
+        searchLabel="Search evidence"
+        searchDescription="Matches title, control, repository, file name or identifier. Press Enter to search."
+        filters={filters}
+        loading={candidates.loading}
+        error={candidates.error}
+        onRetry={candidates.retry}
+        hasMore={candidates.hasMore}
+        loadingMore={candidates.loadingMore}
+        onLoadMore={candidates.loadMore}
+        isDisabled={submitting}
+        emptyText={mode === "add"
+          ? "No records are available to add in this workspace."
+          : "No workspace evidence is available yet."}
+        noMatchText="No evidence matches this search."
+      />
+
+      {mode === "create" && (
+        <ContentStack>
+          <Actions stretchBelow="narrow">
+            <Button
+              type="button"
+              label={showExactId ? "Hide exact ID entry" : "Add by exact ID"}
+              variant="secondary"
+              size="sm"
+              aria-expanded={showExactId}
+              aria-controls={showExactId ? "engagement-exact-id-entry" : undefined}
+              isDisabled={submitting}
+              onClick={() => setShowExactId((open) => !open)}
+            />
+          </Actions>
+          {showExactId && (
+            <ContentStack id="engagement-exact-id-entry">
+              <SegmentedControl
+                label="Selection kind"
+                value={manualKind}
+                onChange={(value) => {
+                  if (value === "check" || value === "report") {
+                    setManualKind(value);
+                    setManualError("");
+                  }
+                }}
+              >
+                <SegmentedControlItem value="check" label="Check revision" />
+                <SegmentedControlItem value="report" label="External report" />
+              </SegmentedControl>
+              {manualKind === "check" ? (
+                <>
+                  <TextInput
+                    label="Check ID"
+                    value={manualCheckId}
+                    onChange={setManualCheckId}
+                    isDisabled={submitting}
+                  />
+                  <TextInput
+                    label="Evidence revision digest"
+                    description="Must start with sha256: followed by 64 lowercase hex characters."
+                    value={manualDigest}
+                    onChange={setManualDigest}
+                    autoCapitalize="none"
+                    hasAutoCorrect={false}
+                    hasSpellCheck={false}
+                    isDisabled={submitting}
+                  />
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    label="Finding ID"
+                    value={manualFindingId}
+                    onChange={setManualFindingId}
+                    isDisabled={submitting}
+                  />
+                  <TextInput
+                    label="Report ID"
+                    value={manualReportId}
+                    onChange={setManualReportId}
+                    isDisabled={submitting}
+                  />
+                </>
+              )}
+              {manualError && <Banner status="error" role="alert" title={manualError} />}
+              <Actions stretchBelow="narrow">
+                <Button
+                  type="button"
+                  label="Add exact selection"
+                  variant="secondary"
+                  isDisabled={submitting || atLimit}
+                  onClick={addManualSelection}
+                />
+              </Actions>
+            </ContentStack>
+          )}
+        </ContentStack>
+      )}
+
+      <FormDrawerFooterContent>
+        <SelectionTray
+          items={trayItems}
+          count={totalCount}
+          limit={MAX_ENGAGEMENT_SELECTIONS}
+          isDisabled={submitting}
+        />
+      </FormDrawerFooterContent>
+    </ContentStack>
+  );
+}

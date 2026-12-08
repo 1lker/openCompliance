@@ -51,6 +51,8 @@ export type SelectedManualEvidence = {
 };
 export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
 export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
+/** A document version the engagement already holds; any pin of the same version names it. */
+export type HeldDocumentVersion = { documentId: string; version: number };
 export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
 export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
 export type PinnedProwlerCandidate = {
@@ -60,7 +62,13 @@ export type PinnedProwlerCandidate = {
 };
 export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
-  & { applicabilityStatementId?: string; githubWindowSample?: WindowSampleInput };
+  & {
+    applicabilityStatementId?: string;
+    githubWindowSample?: WindowSampleInput;
+    internalAuditIds?: string[];
+    managementReviewIds?: string[];
+    nonconformityIds?: string[];
+  };
 export type EngagementActor = components["schemas"]["EngagementActor"];
 export type EngagementState = components["schemas"]["EngagementState"];
 export type EngagementReviewer = components["schemas"]["EngagementReviewer"];

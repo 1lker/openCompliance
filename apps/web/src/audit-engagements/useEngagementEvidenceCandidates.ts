@@ -1,0 +1,308 @@
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ApiError, CheckStatus, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { sessionScopeKey } from "../data/queryClient";
+import { withRequestTimeout } from "../requestTimeout";
+import {
+  candidateRowKey,
+  listEvidenceCandidates,
+  type EvidenceCandidate,
+  type EvidenceCandidateCursor,
+  type EvidenceCandidateFilterKind,
+} from "./candidatesTransport";
+import { isAuthError } from "./helpers";
+import { engagementCandidateKeys } from "./queries";
+import { loadOperatorCheckReview } from "./transport";
+import type { AuditSelection } from "./types";
+
+/** A review read answered for another workspace, member or role than the one asking. */
+class ScopeMismatch extends Error {}
+
+export type CheckResolutionTarget = {
+  rowKey: string;
+  checkId: string;
+  title: string;
+};
+
+type ResolutionFailure = {
+  message: string;
+  targets: CheckResolutionTarget[];
+};
+
+function isScopeOrAuthFailure(error: unknown): boolean {
+  return isAuthError(error) || error instanceof ControlScopeError;
+}
+
+/**
+ * Unified server-searched, filterable, keyset-paged evidence candidate hook backed by
+ * `GET /api/audit-engagements/evidence-candidates` and race-safe check revision digest resolution
+ * for `check` and `prowler_finding` rows.
+ */
+export function useEngagementEvidenceCandidates({
+  access,
+  search,
+  kinds,
+  results,
+  selectedCheckIds,
+  onResolvedCheck,
+  onRemoveCheck,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  search: string;
+  kinds: readonly EvidenceCandidateFilterKind[];
+  results: readonly CheckStatus[];
+  selectedCheckIds: ReadonlySet<string>;
+  onResolvedCheck: (selection: Extract<AuditSelection, { kind: "check" }>, title: string) => void;
+  onRemoveCheck: (checkId: string) => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [unavailable, setUnavailable] = useState(false);
+  const [resolving, setResolving] = useState<Record<string, string>>({});
+  const [resolutionFailure, setResolutionFailure] = useState<ResolutionFailure>();
+
+  const lifetimeRef = useRef<AbortController | null>(null);
+  const awaitedRef = useRef(new Map<string, symbol>());
+  const resolvingRef = useRef<Record<string, string>>({});
+  const digestsRef = useRef<Record<string, string>>({});
+  const selectedCheckIdsRef = useRef(selectedCheckIds);
+  selectedCheckIdsRef.current = selectedCheckIds;
+  const onResolvedCheckRef = useRef(onResolvedCheck);
+  onResolvedCheckRef.current = onResolvedCheck;
+  const onRemoveCheckRef = useRef(onRemoveCheck);
+  onRemoveCheckRef.current = onRemoveCheck;
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const handledFailure = useRef<unknown>(null);
+
+  const scopeSession = sessionScopeKey(access).join("|");
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetimeRef.current = controller;
+    setUnavailable(false);
+    awaitedRef.current.clear();
+    resolvingRef.current = {};
+    digestsRef.current = {};
+    setResolving({});
+    setResolutionFailure(undefined);
+    return () => controller.abort();
+  }, [scopeSession]);
+
+  const queryKey = useMemo(
+    () => engagementCandidateKeys.page(access, { search, kinds, results }),
+    [access, kinds, results, search],
+  );
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) => listEvidenceCandidates(
+      access,
+      { search, kinds, results, cursor: pageParam },
+      withRequestTimeout(signal),
+    ),
+    initialPageParam: null as EvidenceCandidateCursor | null,
+    getNextPageParam: (last) => last.nextCursor,
+    retry: false,
+    enabled: !unavailable,
+  });
+
+  const failure = query.error;
+  useLayoutEffect(() => {
+    if (!failure || handledFailure.current === failure) return;
+    if (!isScopeOrAuthFailure(failure)) return;
+    handledFailure.current = failure;
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    onAuthFailureRef.current(isAuthError(failure) ? failure : undefined);
+  }, [failure, queryClient]);
+
+  const scopeFailed = unavailable || (failure !== null && isScopeOrAuthFailure(failure));
+  const data = scopeFailed ? undefined : query.data;
+
+  const items = useMemo<EvidenceCandidate[]>(() => {
+    if (!data) return [];
+    const seen = new Set<string>();
+    const merged: EvidenceCandidate[] = [];
+    for (const page of data.pages) {
+      for (const item of page.items) {
+        const key = candidateRowKey(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }, [data]);
+
+  /**
+   * Resolves the current evidence revision digest for each check or Prowler finding and selects
+   * each one that stays waited on. Taking a check back removes its wait token immediately so an
+   * earlier read that finishes later never re-adds it.
+   */
+  const selectChecks = useCallback(async (targets: readonly CheckResolutionTarget[]) => {
+    const signal = lifetimeRef.current?.signal;
+    if (!signal || signal.aborted) return;
+
+    const known = digestsRef.current;
+    const pending = resolvingRef.current;
+    const seenIds = new Set<string>();
+    const chosen: CheckResolutionTarget[] = [];
+    for (const target of targets) {
+      if (seenIds.has(target.checkId)) continue;
+      if (target.checkId in pending || selectedCheckIdsRef.current.has(target.checkId)) continue;
+      seenIds.add(target.checkId);
+      chosen.push(target);
+    }
+    if (chosen.length === 0) return;
+
+    const reads = new Map(chosen.map((target) => [target.checkId, Symbol(target.checkId)] as const));
+    for (const [id, read] of reads) awaitedRef.current.set(id, read);
+    const current = (id: string) => awaitedRef.current.get(id) === reads.get(id);
+
+    const waiting = chosen.filter((target) => !known[target.checkId]);
+    if (waiting.length > 0) {
+      const nextResolving = { ...resolvingRef.current };
+      for (const target of waiting) nextResolving[target.checkId] = target.rowKey;
+      resolvingRef.current = nextResolving;
+      setResolving(nextResolving);
+      setResolutionFailure(undefined);
+    }
+
+    const outcomes = await Promise.allSettled(chosen.map(async (target) => {
+      const cached = known[target.checkId];
+      if (cached) return cached;
+      const review = await loadOperatorCheckReview(target.checkId, withRequestTimeout(signal));
+      if (
+        review.workspaceId !== access.workspaceId
+        || review.memberId !== access.memberId
+        || review.role !== access.role
+      ) {
+        throw new ScopeMismatch();
+      }
+      return review.evidenceRevisionDigest;
+    }));
+    if (signal.aborted) return;
+
+    const resolved: Record<string, string> = {};
+    const failed: CheckResolutionTarget[] = [];
+    let refusal: unknown;
+    outcomes.forEach((outcome, index) => {
+      const target = chosen[index];
+      if (!target) return;
+      if (outcome.status === "fulfilled") resolved[target.checkId] = outcome.value;
+      else if (outcome.reason instanceof ScopeMismatch || isAuthError(outcome.reason)) refusal ??= outcome.reason;
+      else if (current(target.checkId)) failed.push(target);
+    });
+
+    if (Object.keys(resolved).length > 0) {
+      digestsRef.current = { ...digestsRef.current, ...resolved };
+    }
+    const waitingIds = new Set(waiting.map((target) => target.checkId));
+    const ended = new Set([...waitingIds].filter((id) => current(id) || !awaitedRef.current.has(id)));
+    if (ended.size > 0) {
+      const nextResolving: Record<string, string> = {};
+      for (const [id, rowKey] of Object.entries(resolvingRef.current)) {
+        if (!ended.has(id)) nextResolving[id] = rowKey;
+      }
+      resolvingRef.current = nextResolving;
+      setResolving(nextResolving);
+    }
+    if (failed.length > 0) {
+      setResolutionFailure({
+        message: `Could not select ${failed[0]!.title}. Your other choices are kept.`,
+        targets: failed,
+      });
+    }
+    if (refusal !== undefined) {
+      if (refusal instanceof ScopeMismatch) onAuthFailureRef.current();
+      else onAuthFailureRef.current(refusal as ApiError);
+      return;
+    }
+    for (const target of chosen) {
+      if (!current(target.checkId)) continue;
+      awaitedRef.current.delete(target.checkId);
+      const digest = resolved[target.checkId];
+      if (digest) {
+        onResolvedCheckRef.current(
+          { kind: "check", checkId: target.checkId, evidenceRevisionDigest: digest },
+          target.title,
+        );
+      }
+    }
+  }, [access]);
+
+  /** Takes checks out of the selection, including any whose revision digest is still in flight. */
+  const unselectChecks = useCallback((checkIds: readonly string[]) => {
+    const ids = new Set(checkIds);
+    for (const checkId of ids) {
+      awaitedRef.current.delete(checkId);
+      onRemoveCheckRef.current(checkId);
+    }
+    let changed = false;
+    const nextResolving: Record<string, string> = {};
+    for (const [id, rowKey] of Object.entries(resolvingRef.current)) {
+      if (ids.has(id)) {
+        changed = true;
+      } else {
+        nextResolving[id] = rowKey;
+      }
+    }
+    if (changed) {
+      resolvingRef.current = nextResolving;
+      setResolving(nextResolving);
+    }
+  }, []);
+
+  const hasPages = data !== undefined;
+  const loading = !scopeFailed && !hasPages && (query.isPending || query.isFetching);
+  const loadingMore = !scopeFailed && query.isFetchingNextPage;
+  const hasMore = !scopeFailed && Boolean(query.hasNextPage);
+  const queryError = !scopeFailed && !query.isFetching && (query.isError || query.isFetchNextPageError)
+    ? (query.isFetchNextPageError ? "Could not load additional evidence records." : "Could not load evidence records.")
+    : undefined;
+  const error = resolutionFailure?.message ?? queryError;
+
+  const pendingRowKeys = useMemo(() => new Set(Object.values(resolving)), [resolving]);
+  const pendingCount = useMemo(
+    () => Object.keys(resolving).filter((checkId) => !selectedCheckIds.has(checkId)).length,
+    [resolving, selectedCheckIds],
+  );
+
+  /** Repeats strictly the failed operation: failed check revisions, next page, or page 1. */
+  const retry = useCallback(() => {
+    if (resolutionFailure) {
+      const targets = resolutionFailure.targets;
+      setResolutionFailure(undefined);
+      void selectChecks(targets);
+    } else if (query.isFetchNextPageError) {
+      void query.fetchNextPage();
+    } else {
+      void query.refetch();
+    }
+  }, [query, resolutionFailure, selectChecks]);
+
+  const loadMore = useCallback(() => {
+    if (!query.isFetchingNextPage && query.hasNextPage) {
+      void query.fetchNextPage();
+    }
+  }, [query]);
+
+  return {
+    items,
+    loading,
+    loadingMore,
+    hasMore,
+    error,
+    pendingRowKeys,
+    pendingCount,
+    selectChecks,
+    unselectChecks,
+    retry,
+    loadMore,
+  };
+}

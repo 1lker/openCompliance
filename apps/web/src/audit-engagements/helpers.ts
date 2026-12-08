@@ -62,7 +62,7 @@ function isFeedbackKind(value: unknown): value is AuditFeedbackKind {
   return value === "disposition" || value === "follow_up" || value === "response" || value === "resolution";
 }
 
-function isReportOutcome(value: unknown): value is ReportOutcome {
+export function isReportOutcome(value: unknown): value is ReportOutcome {
   return value === "finding_confirmed"
     || value === "resolved"
     || value === "still_open"

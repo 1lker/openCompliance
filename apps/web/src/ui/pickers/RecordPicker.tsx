@@ -18,6 +18,16 @@ import "../ui.css";
 /** Narrower than the narrowest wide drawer: the drawer fills the screen and a row stacks its columns. */
 const NARROW_QUERY = `(width < ${WIDE_DRAWER_MIN_WIDTH_REM}rem)`;
 
+/** Column headings for the shared record picker table. */
+export type PickerColumns = {
+  /** Heading for the record/checkbox column (used in wide and narrow modes). Defaults to "Record". */
+  record?: string;
+  /** Heading for the second column (`record.result`). Defaults to "Result". Pass `null` to omit on wide screens. */
+  result?: string | null;
+  /** Heading for the third column (`record.date`). Defaults to "Date". Pass `null` to omit on wide screens. */
+  date?: string | null;
+};
+
 /** One row the record picker offers. */
 export type PickerRecord = {
   key: string;
@@ -30,6 +40,10 @@ export type PickerRecord = {
   result?: ReactNode;
   /** The governing date, with the server's answer for it (outside the period, unavailable). */
   date?: ReactNode;
+  /** When present on an unselected row, disables its checkbox with this explanation and excludes it from Select all. */
+  disabledReason?: string;
+  /** Optional mutual-exclusion group key; at most one unselected row per group is included in Select all room math and `onToggleAll` (first shown row wins). */
+  conflictGroup?: string;
 };
 
 /** One filter above the list. The host applies it, on the server when the list is paged. */
@@ -38,6 +52,8 @@ export type PickerFilter = {
   options: readonly { value: string; label: string }[];
   value: string[];
   onChange: (value: string[]) => void;
+  /** Defaults to "Any". */
+  placeholder?: string;
 };
 
 /** One chosen record in the tray. `warning` is the server's answer the person should see before submitting. */
@@ -77,6 +93,7 @@ const LOADING_ROWS = ["first", "second", "third"] as const;
  */
 export function RecordPicker({
   label,
+  columns,
   records,
   selectedKeys,
   pendingKeys,
@@ -101,6 +118,8 @@ export function RecordPicker({
 }: {
   /** Plural noun for the records (`Checks`). */
   label: string;
+  /** Domain-specific headings for the table columns; omitted fields default to Record, Result, Date. */
+  columns?: PickerColumns;
   records: readonly PickerRecord[];
   selectedKeys: ReadonlySet<string>;
   /** Rows whose choice is still being confirmed by the server. */
@@ -131,45 +150,70 @@ export function RecordPicker({
   const atLimit = count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
   const isChosen = (key: string) => selectedKeys.has(key) || (pendingKeys?.has(key) ?? false);
-  const unselected = records.filter((record) => !isChosen(record.key));
-  const shownSelected = records.length - unselected.length;
-  const allShown = records.length > 0 && unselected.length === 0;
+  const selectable = records.filter((record) => isChosen(record.key) || record.disabledReason === undefined);
+  const chosenOnPage = selectable.filter((record) => isChosen(record.key));
+  const rawUnselected = selectable.filter((record) => !isChosen(record.key));
+  const chosenGroups = new Set(chosenOnPage.flatMap((record) => (record.conflictGroup ? [record.conflictGroup] : [])));
+  const seenGroups = new Set<string>(chosenGroups);
+  const addable: PickerRecord[] = [];
+  for (const record of rawUnselected) {
+    if (record.conflictGroup) {
+      if (seenGroups.has(record.conflictGroup)) continue;
+      seenGroups.add(record.conflictGroup);
+    }
+    addable.push(record);
+  }
+  const shownSelected = chosenOnPage.length;
+  const totalSelectable = shownSelected + addable.length;
+  const allShown = totalSelectable > 0 && addable.length === 0;
   const roomLeft = Math.max(limit - count, 0);
-  const allFit = unselected.length <= roomLeft;
-  // The box adds the unticked rows shown when they all fit; otherwise it clears the ticked ones.
-  const canAddAll = unselected.length > 0 && allFit;
+  // The box adds the selectable unticked rows shown when they all fit; otherwise it clears the ticked ones.
+  const canAddAll = addable.length > 0 && addable.length <= roomLeft;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
+  const recordHeader = columns?.record ?? "Record";
+  const resultHeader = columns?.result === undefined ? "Result" : columns.result;
+  const dateHeader = columns?.date === undefined ? "Date" : columns.date;
 
   const choose = (record: PickerRecord) => {
     const checked = isChosen(record.key);
+    const rowDisabledReason = !checked
+      ? (record.disabledReason ?? (atLimit ? limitReason(limit) : undefined))
+      : undefined;
     return (
       <CheckboxInput
         label={record.title}
         description={[record.kind, record.reference].filter(Boolean).join(" · ")}
         value={checked}
-        isDisabled={isDisabled || (!checked && atLimit)}
-        disabledMessage={!checked && atLimit ? limitReason(limit) : undefined}
+        isDisabled={isDisabled || rowDisabledReason !== undefined}
+        disabledMessage={rowDisabledReason}
         onChange={(next) => onToggle(record, next)}
       />
     );
   };
   // On a narrow screen the result and the date wrap under the title instead of squeezing it.
-  const columns: TableColumn<PickerRecord>[] = isNarrow
-    ? [{
+  const tableColumns: TableColumn<PickerRecord>[] = [];
+  if (isNarrow) {
+    tableColumns.push({
       key: "title",
-      header: "Record",
+      header: recordHeader,
       renderCell: (record) => (
         <VStack gap={1}>
           {choose(record)}
-          <HStack gap={2} vAlign="center" wrap="wrap">{record.result}{record.date}</HStack>
+          {Boolean(record.result || record.date) && (
+            <HStack gap={2} vAlign="center" wrap="wrap">{record.result}{record.date}</HStack>
+          )}
         </VStack>
       ),
-    }]
-    : [
-      { key: "title", header: "Record", renderCell: choose },
-      { key: "result", header: "Result", renderCell: (record) => record.result },
-      { key: "date", header: "Date", renderCell: (record) => record.date },
-    ];
+    });
+  } else {
+    tableColumns.push({ key: "title", header: recordHeader, renderCell: choose });
+    if (resultHeader !== null) {
+      tableColumns.push({ key: "result", header: resultHeader, renderCell: (record) => record.result });
+    }
+    if (dateHeader !== null) {
+      tableColumns.push({ key: "date", header: dateHeader, renderCell: (record) => record.date });
+    }
+  }
 
   return (
     <VStack as="section" gap={3} aria-label={`Choose ${noun}`}>
@@ -201,7 +245,7 @@ export function RecordPicker({
               options={filter.options.map((option) => ({ ...option }))}
               value={filter.value}
               onChange={filter.onChange}
-              placeholder="Any"
+              placeholder={filter.placeholder ?? "Any"}
               hasClear
               isDisabled={isDisabled}
             />
@@ -225,24 +269,24 @@ export function RecordPicker({
         !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
       ) : (
         <>
-          {limit > 1 && (
+          {limit > 1 && totalSelectable > 0 && (
             <CheckboxInput
-              label={`Select all ${records.length} shown`}
+              label={`Select all ${totalSelectable} shown`}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
-              disabledMessage={shownSelected === 0 && !canAddAll && unselected.length > 0
+              disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0
                 ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
                 : undefined}
               onChange={() => {
-                if (canAddAll) onToggleAll(unselected, true);
-                else onToggleAll(records.filter((record) => isChosen(record.key)), false);
+                if (canAddAll) onToggleAll(addable, true);
+                else onToggleAll(chosenOnPage, false);
               }}
             />
           )}
           <Table
             aria-label={label}
             data={[...records]}
-            columns={columns}
+            columns={tableColumns}
             idKey="key"
             density="compact"
             dividers="rows"

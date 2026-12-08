@@ -1,41 +1,31 @@
 import { Button } from "@astryxdesign/core/Button";
-import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Selector, SelectorOption } from "@astryxdesign/core/Selector";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
 import { packKey } from "../framework-packs/transport";
-import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
-import { Actions } from "../ui/layout";
+import { ScopeEntryPicker, type ScopeSelectionItem } from "../program-scope/ScopeEntryPicker";
+import { ContentStack, RowWithAction, TightStack } from "../ui/layout";
 import {
-  ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
+  ASSURANCE_TYPES, inScopeText, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
+import type { EngagementPeriod } from "./queries";
+import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
 import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices";
 
 export type AssuranceInput = {
   type?: AssuranceType;
   firm: string;
   pack?: string;
-  scopeIds: string[];
-  policyIds: string[];
+  scopeEntries: ScopeSelectionItem[];
 };
-
-/** How policies are pinned for the chosen type, while the engagement is open and once it closes. */
-function policiesDescription(type: AssuranceType | undefined) {
-  if (type === undefined) return "Each policy is pinned to the versions in force on the engagement's dates.";
-  return isPointInTime(type)
-    ? "Each policy is pinned to the version in force on the as-of date. Until the engagement closes, a version published later for that date replaces it."
-    : "Each policy is pinned to every version in force during the period. Until the engagement closes, versions published later for the period are added.";
-}
 
 /** A register that could not be read leaves the engagement creatable without it. */
 function registerDescription(choices: RegisterChoices<unknown>, ready: string) {
   return choices.status === "error" ? "This list could not be loaded. You can create the engagement without it." : ready;
-}
-
-/** `In scope <dates>` of the register's latest period; a period that held no day says `0 days in scope` on its own. */
-function scopeOptionDescription({ inScopeFrom, retiredOn }: { inScopeFrom: string; retiredOn: string | null }) {
-  const dates = scopeDatesText(inScopeFrom, retiredOn);
-  return neverInScopeRetiredOn(inScopeFrom, retiredOn) ? dates : `In scope ${dates}`;
 }
 
 /** Whether a register's picker takes input: loaded, with at least one record. */
@@ -45,31 +35,49 @@ function usable(choices: RegisterChoices<unknown>) {
 
 /**
  * What the engagement assures: its type, then the dates the type takes, auditor firm, framework
- * pack, program scope and policies.
+ * pack and program scope.
  */
 export function EngagementAssuranceFields({
-  value, onChange, choices, disabled, atLimit, refusedPolicyIds, refusedScopeEntries, dates,
+  access,
+  value,
+  onChange,
+  choices,
+  period,
+  effectiveCount,
+  disabled,
+  refusedScopeEntries,
+  onScopeAccessError,
+  dates,
 }: {
+  access: WorkspaceAccess;
   value: AssuranceInput;
   onChange: (next: AssuranceInput) => void;
   choices: ReturnType<typeof useAssuranceChoices>;
+  period: EngagementPeriod | undefined;
+  /** Shared engagement selection count across all evidence kinds and scope entries. */
+  effectiveCount: number;
   disabled: boolean;
-  atLimit: boolean;
-  /** Policies the server refused on submit: none of their versions was in force on the dates. */
-  refusedPolicyIds: readonly string[];
   /** Scope entries the server refused on submit: not in scope on any of the dates, with the days they are. */
   refusedScopeEntries: readonly EngagementScopeEntry[];
+  onScopeAccessError: (failure: unknown) => void;
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
 }) {
-  const { packs, scopeEntries, policies } = choices;
-  const refusedTitles = policies.items
-    .filter((policy) => refusedPolicyIds.includes(policy.id))
-    .map((policy) => policy.title);
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const { packs } = choices;
   const firm = value.firm.trim();
   const refusedScope = refusedScopeEntries
     .map((entry) => `${entry.name} (in scope ${inScopeText(entry) ?? "on no day"})`)
     .join("; ");
+  const refusedScopeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of refusedScopeEntries) {
+      const datesText = inScopeText(entry);
+      map.set(entry.id, datesText ? `In scope ${datesText}` : "Not in scope on any day");
+    }
+    return map;
+  }, [refusedScopeEntries]);
+
   return (
     <>
       <Selector
@@ -86,7 +94,7 @@ export function EngagementAssuranceFields({
       <TextInput
         label="Auditor firm"
         value={value.firm}
-        onChange={(firm) => onChange({ ...value, firm })}
+        onChange={(nextFirm) => onChange({ ...value, firm: nextFirm })}
         isOptional
         isDisabled={disabled}
         status={firm.length > MAX_FIRM_CHARS
@@ -103,48 +111,50 @@ export function EngagementAssuranceFields({
         isOptional
         isDisabled={disabled || !usable(packs)}
       />
-      <MultiSelector
-        label="Program scope"
-        description={registerDescription(scopeEntries, "Systems, entities and environments this audit covers.")}
-        placeholder={scopeEntries.items.length > 0 ? "Choose scope entries" : "No program scope entries yet"}
-        options={scopeEntries.items.map((entry) => ({
-          value: entry.id, label: entry.name, description: scopeOptionDescription(entry),
-        }))}
-        renderOption={(option) => <SelectorOption label={option.label ?? option.value} description={option.description} />}
-        value={value.scopeIds}
-        onChange={(scopeIds) => onChange({ ...value, scopeIds })}
-        isOptional
-        isDisabled={disabled || !usable(scopeEntries)}
-        status={refusedScope ? { type: "error", message: `Not in scope on these dates: ${refusedScope}.` } : undefined}
-      />
-      {scopeEntries.loadMore && (
-        <Actions stretchBelow="narrow">
-          <Button label="Load more scope entries" variant="secondary" size="sm"
-            isDisabled={disabled} onClick={scopeEntries.loadMore} />
-        </Actions>
-      )}
-      <MultiSelector
-        label="Policies"
-        description={registerDescription(policies, policiesDescription(value.type))}
-        placeholder={policies.items.length > 0 ? "Choose policies" : "No published policies yet"}
-        options={policies.items.map((policy) => ({ value: policy.id, label: policy.title }))}
-        value={value.policyIds}
-        onChange={(policyIds) => onChange({
-          ...value,
-          policyIds: atLimit && policyIds.length > value.policyIds.length ? value.policyIds : policyIds,
-        })}
-        isOptional
-        isDisabled={disabled || !usable(policies)}
-        status={refusedTitles.length > 0
-          ? { type: "error", message: `No version in force on these dates: ${refusedTitles.join(", ")}.` }
-          : undefined}
-      />
-      {policies.loadMore && (
-        <Actions stretchBelow="narrow">
-          <Button label="Load more policies" variant="secondary" size="sm"
-            isDisabled={disabled} onClick={policies.loadMore} />
-        </Actions>
-      )}
+      <ContentStack as="section" aria-labelledby="engagement-scope-heading">
+        <RowWithAction
+          summary={(
+            <TightStack>
+              <Heading id="engagement-scope-heading" level={3} accessibilityLevel={2}>Program scope</Heading>
+              <Text color="secondary">
+                Systems, entities and environments this audit covers.
+                {value.scopeEntries.length > 0 ? ` ${value.scopeEntries.length} selected.` : ""}
+              </Text>
+            </TightStack>
+          )}
+          action={(
+            <Button
+              type="button"
+              label={scopeOpen ? "Hide scope choices" : "Choose scope entries"}
+              variant="secondary"
+              aria-expanded={scopeOpen}
+              aria-controls={scopeOpen ? "engagement-scope-choices" : undefined}
+              isDisabled={disabled}
+              onClick={() => setScopeOpen((open) => !open)}
+            />
+          )}
+        />
+        {refusedScope && (
+          <FieldStatus type="error" variant="detached" message={`Not in scope on these dates: ${refusedScope}.`} />
+        )}
+        {scopeOpen && (
+          <ContentStack id="engagement-scope-choices">
+            <ScopeEntryPicker
+              access={access}
+              mode="engagement"
+              selected={value.scopeEntries}
+              onChange={(scopeEntries) => onChange({ ...value, scopeEntries })}
+              limit={MAX_ENGAGEMENT_SELECTIONS}
+              count={effectiveCount}
+              period={period}
+              refusedIds={refusedScopeMap}
+              trayPlacement="none"
+              disabled={disabled}
+              onAccessError={onScopeAccessError}
+            />
+          </ContentStack>
+        )}
+      </ContentStack>
     </>
   );
 }
