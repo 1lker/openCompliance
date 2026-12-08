@@ -1,0 +1,2167 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { ReviewResponse } from "../src/auditor-review/types";
+import type {
+  DataSubjectRequestDetail,
+  DataSubjectRequestSummary,
+  DsrEventKind,
+  DsrSettings,
+} from "../src/data-subject-requests/types";
+import type { DocumentVersion, EvidenceDocument, RedactionRecord } from "../src/evidence-documents/transport";
+import type { components } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
+import { mockPeriodPreview } from "./periodPreviewMock";
+import { releasedTeam } from "./support/auditTeam";
+import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+
+type EvidenceRetentionClass = components["schemas"]["EvidenceRetentionClass"];
+type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
+type RetentionRuleSummary = components["schemas"]["RetentionRuleSummary"];
+type RetentionRuleResponse = components["schemas"]["RetentionRuleResponse"];
+type RetentionPreviewResponse = components["schemas"]["RetentionPreviewResponse"];
+type RetentionRunResponse = components["schemas"]["RetentionRunResponse"];
+type RetentionTombstone = components["schemas"]["RetentionTombstone"];
+type RetentionTombstonePage = components["schemas"]["RetentionTombstonePage"];
+type LegalHold = components["schemas"]["LegalHold"];
+type LegalHoldPage = components["schemas"]["LegalHoldPage"];
+type LegalHoldResponse = components["schemas"]["LegalHoldResponse"];
+type RecordRetentionStatusResponse = components["schemas"]["RecordRetentionStatusResponse"];
+type DocumentRedactionListResponse = components["schemas"]["DocumentRedactionListResponse"];
+type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
+type RedactionResponse = components["schemas"]["RedactionResponse"];
+type AuditEngagement = components["schemas"]["AuditEngagement"];
+type PinnedSelection = components["schemas"]["PinnedSelection"];
+type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
+type EngagementExportRestrictionsResponse = components["schemas"]["EngagementExportRestrictionsResponse"];
+type WithdrawnCheckResponse = components["schemas"]["WithdrawnCheckResponse"];
+type WithdrawnReportResponse = components["schemas"]["WithdrawnReportResponse"];
+type HandoffExport = components["schemas"]["HandoffExport"];
+type DsrErasureResultResponse = components["schemas"]["DsrErasureResultResponse"];
+type DsrErasureRetainedItem = components["schemas"]["DsrErasureRetainedItem"];
+type ActivityEvent = components["schemas"]["ActivityEvent"];
+type WireActivityEvent = Omit<ActivityEvent, "lifecycleEvent"> & {
+  lifecycleEvent?: {
+    evidenceClass?: string | null;
+    targetKind?: string | null;
+    targetRef?: string | null;
+    reason?: string | null;
+    metadata: Record<string, unknown>;
+  } | null;
+};
+
+const WORKSPACE_ID = "northwind";
+const priya = person("priya-shah", "Priya Shah");
+const ada = person("ada-lin", "Ada Lin");
+const marco = person("marco-ruiz", "Marco Ruiz");
+
+const complianceManager: WorkspaceAccess = {
+  workspaceId: WORKSPACE_ID,
+  memberId: priya.id,
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "privacy", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const legalHoldAdmin: WorkspaceAccess = {
+  workspaceId: WORKSPACE_ID,
+  memberId: ada.id,
+  role: "operator",
+  presets: ["administrator"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+
+const fullOperator: WorkspaceAccess = {
+  workspaceId: WORKSPACE_ID,
+  memberId: priya.id,
+  role: "operator",
+  presets: ["administrator", "compliance_manager"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+
+const reviewerAccess: WorkspaceAccess = {
+  workspaceId: WORKSPACE_ID,
+  memberId: marco.id,
+  role: "reviewer",
+};
+
+const participantAccess: WorkspaceAccess = {
+  workspaceId: WORKSPACE_ID,
+  memberId: "sam-patel",
+  role: "participant",
+};
+
+const DIGEST_CHECK_ORIG = `sha256:${"11".repeat(32)}`;
+const DIGEST_CHECK_REDACTED = `sha256:${"22".repeat(32)}`;
+const DIGEST_CHECK_MISSING = `sha256:${"33".repeat(32)}`;
+const DIGEST_CHECK_WITHDRAWN = `sha256:${"44".repeat(32)}`;
+const DIGEST_DOC_V1 = `sha256:${"55".repeat(32)}`;
+const DIGEST_DOC_V2 = `sha256:${"66".repeat(32)}`;
+const DIGEST_DOC_REDACTED_1 = `sha256:${"77".repeat(32)}`;
+const DIGEST_DOC_REDACTED_2 = `sha256:${"88".repeat(32)}`;
+const DIGEST_DOC_MISSING = `sha256:${"99".repeat(32)}`;
+const DIGEST_DOC_WITHDRAWN = `sha256:${"aa".repeat(32)}`;
+const DIGEST_OLD_CHECK = `sha256:${"bb".repeat(32)}`;
+const DIGEST_EXPORT_MANIFEST = `sha256:${"dd".repeat(32)}`;
+
+const DOCUMENT_LIMITS = {
+  maxBytes: 8 * 1024 * 1024,
+  contentTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"],
+};
+
+const RETENTION_CLASSES: readonly EvidenceRetentionClass[] = [
+  "connector_receipts",
+  "uploaded_documents",
+  "people_records",
+  "activity_log",
+];
+
+function unsetRules(): RetentionRuleSummary[] {
+  return RETENTION_CLASSES.map((evidenceClass, index) => ({
+    evidenceClass,
+    retentionDays: null,
+    recordCount: (index + 1) * 4,
+    nextDueAt: null,
+    updatedBy: null,
+    updatedAt: null,
+  }));
+}
+
+async function routeBaseSession(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: memberPage(access, [
+        [priya.id, priya.displayName],
+        [ada.id, ada.displayName],
+        [marco.id, marco.displayName],
+      ]),
+    }),
+  );
+}
+
+const sampleCheck: Check = {
+  id: "check-1",
+  title: "Production change approval",
+  description: "Verify independent approval before production merge.",
+  repository: "northwind/payments",
+  checkedAt: "2026-10-10T10:15:00Z",
+  status: "passed",
+  rule: "Every production merge requires an independent approval.",
+  bundleAvailable: true,
+  observations: [
+    {
+      id: "obs-1",
+      label: "Independent review",
+      detail: "Approved by alice@northwind.test before merge.",
+      recordedAt: "2026-10-10T10:10:00Z",
+      source: "GitHub PR #412 (alice@northwind.test)",
+      identifiers: [{ label: "Pull request", value: "412" }],
+    },
+  ],
+};
+
+const redactedSampleCheck: Check = {
+  ...sampleCheck,
+  observations: [
+    {
+      ...sampleCheck.observations[0]!,
+      detail: "[REDACTED]",
+      source: "[REDACTED]",
+    },
+  ],
+};
+
+test("evidence retention page starts unset, saves rules, previews held vs eligible records, runs retention, and shows tombstones", async ({ page }) => {
+  await routeBaseSession(page, complianceManager);
+
+  const rules = unsetRules();
+  const ruleWrites: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const runWrites: Array<Record<string, unknown>> = [];
+  const tombstoneQueries: string[] = [];
+  let tombstones: RetentionTombstone[] = [];
+  let eligible: RetentionPreviewResponse["eligible"] = [
+    {
+      evidenceClass: "connector_receipts",
+      recordId: "check-old-1",
+      label: "Legacy branch protection check",
+      originalDigest: DIGEST_OLD_CHECK,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+  ];
+  const held: RetentionPreviewResponse["held"] = [
+    {
+      evidenceClass: "uploaded_documents",
+      recordId: "7:v1",
+      label: "Access review register",
+      recordedAt: "2026-07-01T08:00:00Z",
+      retentionDueAt: "2026-07-31T08:00:00Z",
+      blockers: [
+        {
+          id: "hold-10",
+          kind: "legal_hold",
+          label: "Litigation hold 2026-Q4",
+          reason: "Counsel preservation order",
+        },
+        {
+          id: "12",
+          kind: "control_pin",
+          label: "Quarterly access review",
+          reason: "Pinned to control current evidence",
+        },
+      ],
+    },
+  ];
+  let lastRun: RetentionOverviewResponse["lastRun"] = null;
+
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canConfigureRetention: true,
+        canManageLegalHolds: false,
+        rules,
+        activeHoldCount: 1,
+        tombstoneCount: tombstones.length,
+        lastRun,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+
+  await page.route(/\/api\/retention\/rules\/([^/?]+)$/, (route) => {
+    const evidenceClass = decodeURIComponent(/\/api\/retention\/rules\/([^/?]+)$/.exec(route.request().url())![1]!) as EvidenceRetentionClass;
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ruleWrites.push({ path: new URL(route.request().url()).pathname, body });
+    const index = rules.findIndex((item) => item.evidenceClass === evidenceClass);
+    const updatedRule: RetentionRuleSummary = {
+      ...rules[index]!,
+      retentionDays: (body.retentionDays as number | null) ?? null,
+      nextDueAt: body.retentionDays ? "2026-12-30T09:00:00Z" : null,
+      updatedBy: priya,
+      updatedAt: "2026-12-08T10:00:00Z",
+    };
+    rules[index] = updatedRule;
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        rule: updatedRule,
+        updatedRecordCount: updatedRule.recordCount,
+      } satisfies RetentionRuleResponse,
+    });
+  });
+
+  await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) => {
+    const evidenceClass = new URL(route.request().url()).searchParams.get("evidenceClass");
+    const filteredEligible = evidenceClass ? eligible.filter((item) => item.evidenceClass === evidenceClass) : eligible;
+    const filteredHeld = evidenceClass ? held.filter((item) => item.evidenceClass === evidenceClass) : held;
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        evaluatedAt: "2026-12-08T10:05:00Z",
+        eligibleCount: filteredEligible.length,
+        heldCount: filteredHeld.length,
+        eligible: filteredEligible,
+        held: filteredHeld,
+      } satisfies RetentionPreviewResponse,
+    });
+  });
+
+  await page.route("**/api/retention/run", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    runWrites.push(body);
+    const createdTombstone: RetentionTombstone = {
+      id: "tomb-1",
+      evidenceClass: "connector_receipts",
+      recordId: "check-old-1",
+      originalDigest: DIGEST_OLD_CHECK,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+      deletedAt: "2026-12-08T10:10:00Z",
+      deletedBy: priya,
+      deletionTrigger: "manual",
+      deletionReason: String(body.reason ?? "Manual retention run"),
+      dsrRequestId: null,
+    };
+    tombstones = [createdTombstone];
+    eligible = [];
+    lastRun = {
+      id: "run-1",
+      trigger: "manual",
+      actor: priya,
+      reason: (body.reason as string | undefined) ?? null,
+      startedAt: "2026-12-08T10:09:58Z",
+      completedAt: "2026-12-08T10:10:00Z",
+      deletedCount: 1,
+      heldCount: 1,
+      summary: { connector_receipts: 1 },
+    };
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        run: lastRun,
+        deletedCount: 1,
+        heldCount: 1,
+        tombstones,
+      } satisfies RetentionRunResponse,
+    });
+  });
+
+  await page.route(/\/api\/retention\/tombstones(?:\?|$)/, (route) => {
+    tombstoneQueries.push(route.request().url());
+    const evidenceClass = new URL(route.request().url()).searchParams.get("evidenceClass");
+    const matching = evidenceClass ? tombstones.filter((row) => row.evidenceClass === evidenceClass) : tombstones;
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        tombstones: matching,
+        nextBefore: null,
+      } satisfies RetentionTombstonePage,
+    });
+  });
+
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canManageLegalHolds: false,
+        holds: [],
+        nextBefore: null,
+      } satisfies LegalHoldPage,
+    }),
+  );
+
+  await page.goto("/evidence-retention");
+
+  const rulesTable = page.getByRole("table", { name: "Retention rules by evidence class" });
+  await expect(rulesTable).toBeVisible();
+  for (const label of ["Connector receipts", "Uploaded documents", "People records", "Activity log"]) {
+    const row = rulesTable.getByRole("row").filter({ hasText: label });
+    await expect(row).toContainText("Not set");
+  }
+  await expect(page.getByText("0 of 4")).toBeVisible();
+
+  await page.getByRole("button", { name: "Configure Connector receipts" }).click();
+  const configDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
+  await expect(configDrawer).toBeVisible();
+  await configDrawer.getByRole("checkbox", { name: "No retention rule (keep indefinitely)" }).uncheck();
+  await configDrawer.getByLabel("Retention period (days)").fill("30");
+  await configDrawer.getByLabel("Reason").fill("GDPR storage limitation for connector receipts");
+  await configDrawer.getByRole("button", { name: "Save retention rule" }).click();
+
+  await expect(configDrawer).toHaveCount(0);
+  expect(ruleWrites).toEqual([
+    {
+      path: "/api/retention/rules/connector_receipts",
+      body: {
+        workspaceId: WORKSPACE_ID,
+        memberId: priya.id,
+        retentionDays: 30,
+        reason: "GDPR storage limitation for connector receipts",
+      },
+    },
+  ]);
+  await expect(rulesTable.getByRole("row").filter({ hasText: "Connector receipts" })).toContainText("30 days");
+  await expect(page.getByText("1 of 4")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+
+  const eligibleTable = page.getByRole("table", { name: "Records eligible for deletion" });
+  await expect(eligibleTable).toContainText("Legacy branch protection check");
+  await expect(eligibleTable).toContainText("check-old-1");
+  await expect(eligibleTable).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
+
+  const heldTable = page.getByRole("table", { name: "Held records skipped on next run" });
+  await expect(heldTable).toContainText("Access review register");
+  await expect(heldTable).toContainText("Litigation hold 2026-Q4");
+  await expect(heldTable).toContainText("Counsel preservation order");
+  await expect(heldTable).toContainText("Quarterly access review");
+
+  await page.getByRole("button", { name: "Run retention now" }).click();
+  const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
+  await expect(runDialog).toBeVisible();
+  await runDialog.getByLabel("Reason").fill("Quarterly retention cleanup");
+  await runDialog.getByRole("button", { name: "Run retention now" }).click();
+
+  await expect(runDialog).toHaveCount(0);
+  expect(runWrites).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      reason: "Quarterly retention cleanup",
+    },
+  ]);
+  await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
+  await expect(tombstonesTable).toContainText("check-old-1");
+  await expect(tombstonesTable).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
+  await expect(tombstonesTable).toContainText("Quarterly retention cleanup");
+  await expect(tombstonesTable).not.toContainText("alice@northwind.test");
+
+  await page.goto("/evidence-retention?tab=tombstones&evidenceClass=connector_receipts");
+  await expect(tombstonesTable).toContainText("check-old-1");
+  expect(tombstoneQueries.some((url) => new URL(url).searchParams.get("evidenceClass") === "connector_receipts")).toBe(true);
+
+  await page.goto("/evidence-retention?tab=holds");
+  await expect(page.getByRole("tab", { name: "Legal holds", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("legal hold capability separates ComplianceManager retention operators from Administrator legal hold managers", async ({ page }) => {
+  const existingHold: LegalHold = {
+    id: "hold-1",
+    evidenceClass: "connector_receipts",
+    recordId: null,
+    title: "Baseline compliance inquiry",
+    reason: "Preserve all connector receipts while inquiry is open",
+    placedBy: ada,
+    placedAt: "2026-11-01T12:00:00Z",
+    releasedBy: null,
+    releasedAt: null,
+    releaseReason: null,
+  };
+
+  await routeBaseSession(page, complianceManager);
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canConfigureRetention: true,
+        canManageLegalHolds: false,
+        rules: unsetRules(),
+        activeHoldCount: 1,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        evaluatedAt: "2026-12-08T10:00:00Z",
+        eligibleCount: 1,
+        heldCount: 0,
+        eligible: [
+          {
+            evidenceClass: "connector_receipts",
+            recordId: "check-old-1",
+            label: "Old check",
+            originalDigest: DIGEST_OLD_CHECK,
+            recordedAt: "2026-08-01T00:00:00Z",
+            retentionDueAt: "2026-09-01T00:00:00Z",
+          },
+        ],
+        held: [],
+      } satisfies RetentionPreviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canManageLegalHolds: false,
+        holds: [existingHold],
+        nextBefore: null,
+      } satisfies LegalHoldPage,
+    }),
+  );
+
+  // ComplianceManager-only operator sees Configure and Run retention now, but NO legal hold actions.
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("button", { name: "Configure Connector receipts" })).toBeVisible();
+  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  const holdsTable = page.getByRole("table", { name: "Legal holds" });
+  await expect(holdsTable).toContainText("Baseline compliance inquiry");
+  await expect(page.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Release/ })).toHaveCount(0);
+
+  // Switch to Administrator with legal_hold:workspace — places and releases a legal hold with required reasons.
+  const holds: LegalHold[] = [existingHold];
+  const placedPayloads: Array<Record<string, unknown>> = [];
+  const releasedPayloads: Array<{ path: string; body: Record<string, unknown> }> = [];
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: legalHoldAdmin }));
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: legalHoldAdmin,
+        canConfigureRetention: false,
+        canManageLegalHolds: true,
+        rules: unsetRules(),
+        activeHoldCount: holds.filter((hold) => hold.releasedAt === null).length,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      placedPayloads.push(body);
+      const created: LegalHold = {
+        id: "hold-2",
+        evidenceClass: body.evidenceClass as EvidenceRetentionClass,
+        recordId: (body.recordId as string | undefined) ?? null,
+        title: String(body.title),
+        reason: String(body.reason),
+        placedBy: ada,
+        placedAt: "2026-12-08T11:00:00Z",
+        releasedBy: null,
+        releasedAt: null,
+        releaseReason: null,
+      };
+      holds.unshift(created);
+      return route.fulfill({
+        status: 201,
+        json: { access: legalHoldAdmin, hold: created } satisfies LegalHoldResponse,
+      });
+    }
+    const status = new URL(route.request().url()).searchParams.get("status") ?? "active";
+    const filtered = holds.filter((hold) => {
+      if (status === "active") return hold.releasedAt === null;
+      if (status === "released") return hold.releasedAt !== null;
+      return true;
+    });
+    return route.fulfill({
+      json: {
+        access: legalHoldAdmin,
+        canManageLegalHolds: true,
+        holds: filtered,
+        nextBefore: null,
+      } satisfies LegalHoldPage,
+    });
+  });
+  await page.route(/\/api\/retention\/legal-holds\/([^/]+)\/release$/, (route) => {
+    const id = decodeURIComponent(/\/api\/retention\/legal-holds\/([^/]+)\/release$/.exec(route.request().url())![1]!);
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    releasedPayloads.push({ path: new URL(route.request().url()).pathname, body });
+    const index = holds.findIndex((hold) => hold.id === id);
+    const updated: LegalHold = {
+      ...holds[index]!,
+      releasedBy: ada,
+      releasedAt: "2026-12-08T11:30:00Z",
+      releaseReason: String(body.reason),
+    };
+    holds[index] = updated;
+    return route.fulfill({
+      json: { access: legalHoldAdmin, hold: updated } satisfies LegalHoldResponse,
+    });
+  });
+
+  await page.goto("/evidence-retention?tab=holds");
+  await page.getByRole("button", { name: "Place legal hold" }).click();
+  const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
+  await expect(holdDrawer).toBeVisible();
+  await holdDrawer.getByRole("radio", { name: "Specific record" }).click();
+  await holdDrawer.getByLabel("Record ID").fill("7:v1");
+  await holdDrawer.getByLabel("Title").fill("Matter 2026-09");
+  await holdDrawer.getByLabel("Reason").fill("Pending regulatory inquiry");
+  await holdDrawer.getByRole("button", { name: "Place legal hold" }).click();
+
+  await expect(holdDrawer).toHaveCount(0);
+  expect(placedPayloads).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: ada.id,
+      requestId: expect.stringMatching(/^hold_/),
+      evidenceClass: "uploaded_documents",
+      recordId: "7:v1",
+      title: "Matter 2026-09",
+      reason: "Pending regulatory inquiry",
+    },
+  ]);
+
+  const placedRow = holdsTable.getByRole("row").filter({ hasText: "Matter 2026-09" });
+  await expect(placedRow).toContainText("Active hold");
+  await expect(placedRow).toContainText("7:v1");
+
+  await page.getByRole("button", { name: "Release legal hold Matter 2026-09" }).click();
+  const releaseDialog = page.getByRole("dialog", { name: 'Release legal hold "Matter 2026-09"?' });
+  await expect(releaseDialog).toBeVisible();
+
+  // Submitting without a reason is refused client-side with zero API calls.
+  await releaseDialog.getByRole("button", { name: "Release hold" }).click();
+  expect(releasedPayloads).toHaveLength(0);
+  await expect(releaseDialog).toBeVisible();
+
+  await releaseDialog.getByLabel("Release reason").fill("Inquiry closed by counsel");
+  await releaseDialog.getByRole("button", { name: "Release hold" }).click();
+
+  await expect(releaseDialog).toHaveCount(0);
+  expect(releasedPayloads).toEqual([
+    {
+      path: "/api/retention/legal-holds/hold-2/release",
+      body: {
+        workspaceId: WORKSPACE_ID,
+        memberId: ada.id,
+        reason: "Inquiry closed by counsel",
+      },
+    },
+  ]);
+
+  await page.getByRole("combobox", { name: "Hold status" }).click();
+  await page.getByRole("option", { name: "Released holds" }).click();
+  await expect(page).toHaveURL(/status=released/);
+  const releasedRow = holdsTable.getByRole("row").filter({ hasText: "Matter 2026-09" });
+  await expect(releasedRow).toContainText("Released");
+  await expect(releasedRow).toContainText("Inquiry closed by counsel");
+});
+
+test("evidence retention refuses reviewer and participant with zero retention API calls and handles 500, 409, and 403 errors", async ({ page }) => {
+  const retentionCalls: string[] = [];
+
+  // Role boundary: Reviewer is refused with zero /api/retention/* calls.
+  await routeBaseSession(page, reviewerAccess);
+  await page.route("**/api/retention/**", (route) => {
+    retentionCalls.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  expect(retentionCalls).toEqual([]);
+
+  // Role boundary: Participant is refused with zero /api/retention/* calls.
+  await page.route("**/api/session", (route) => route.fulfill({ json: participantAccess }));
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  expect(retentionCalls).toEqual([]);
+
+  // Operator error handling: 500 retry banner, 409 retention_run_in_progress, 409 legal_hold_already_released, and 403 refusal.
+  let overviewAttempts = 0;
+  let overviewStatus = 500;
+  await page.route("**/api/session", (route) => route.fulfill({ json: fullOperator }));
+  await page.route("**/api/retention/overview", (route) => {
+    overviewAttempts += 1;
+    if (overviewStatus === 500 && overviewAttempts === 1) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (overviewStatus === 403) {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        canConfigureRetention: true,
+        canManageLegalHolds: true,
+        rules: unsetRules(),
+        activeHoldCount: 1,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    });
+  });
+  await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evaluatedAt: "2026-12-08T10:00:00Z",
+        eligibleCount: 1,
+        heldCount: 0,
+        eligible: [
+          {
+            evidenceClass: "connector_receipts",
+            recordId: "check-old-1",
+            label: "Old check",
+            originalDigest: DIGEST_OLD_CHECK,
+            recordedAt: "2026-08-01T00:00:00Z",
+            retentionDueAt: "2026-09-01T00:00:00Z",
+          },
+        ],
+        held: [],
+      } satisfies RetentionPreviewResponse,
+    }),
+  );
+  await page.route("**/api/retention/run", (route) =>
+    route.fulfill({ status: 409, json: { error: "retention_run_in_progress" } }),
+  );
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canManageLegalHolds: true,
+        holds: [
+          {
+            id: "hold-9",
+            evidenceClass: "uploaded_documents",
+            recordId: "7:v1",
+            title: "Concurrent release hold",
+            reason: "Already released by another admin",
+            placedBy: ada,
+            placedAt: "2026-11-10T09:00:00Z",
+            releasedBy: null,
+            releasedAt: null,
+            releaseReason: null,
+          },
+        ],
+        nextBefore: null,
+      } satisfies LegalHoldPage,
+    }),
+  );
+  await page.route("**/api/retention/legal-holds/hold-9/release", (route) =>
+    route.fulfill({ status: 409, json: { error: "legal_hold_already_released" } }),
+  );
+
+  // 500 -> Retry -> 200 recovery
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load evidence retention" })).toBeVisible();
+  overviewStatus = 200;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toBeVisible();
+
+  // 409 retention_run_in_progress inside Run retention dialog
+  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await page.getByRole("button", { name: "Run retention now" }).click();
+  const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
+  await runDialog.getByRole("button", { name: "Run retention now" }).click();
+  await expect(runDialog.getByRole("alert")).toContainText(/already in progress/i);
+  await runDialog.getByRole("button", { name: "Cancel" }).click();
+
+  // 409 legal_hold_already_released inside Release hold dialog
+  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await page.getByRole("button", { name: "Release legal hold Concurrent release hold" }).click();
+  const releaseDialog = page.getByRole("dialog", { name: 'Release legal hold "Concurrent release hold"?' });
+  await releaseDialog.getByLabel("Release reason").fill("Closing duplicate hold");
+  await releaseDialog.getByRole("button", { name: "Release hold" }).click();
+  await expect(releaseDialog.getByRole("alert")).toContainText(/already been released/i);
+  await releaseDialog.getByRole("button", { name: "Cancel" }).click();
+
+  // 403 on overview routes through the workspace refusal path
+  overviewStatus = 403;
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+});
+
+test("DocumentPeek shows retention due date, active holders, tombstoned state, existing redactions, and creates a text-term redacted derivative", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  const v2: DocumentVersion = {
+    version: 2,
+    digest: DIGEST_DOC_V2,
+    sizeBytes: 2048,
+    contentType: "text/csv",
+    fileName: "joiners-q4.csv",
+    uploadedByMemberId: priya.id,
+    uploadedBy: priya,
+    uploadedAt: "2026-11-01T09:00:00Z",
+    retentionDueAt: "2027-03-01T00:00:00Z",
+    tombstonedAt: null,
+  };
+  const v1Tombstoned: DocumentVersion = {
+    version: 1,
+    digest: DIGEST_DOC_V1,
+    sizeBytes: 1536,
+    contentType: "text/csv",
+    fileName: "[deleted]",
+    uploadedByMemberId: priya.id,
+    uploadedBy: priya,
+    uploadedAt: "2026-01-01T09:00:00Z",
+    retentionDueAt: "2026-11-01T00:00:00Z",
+    tombstonedAt: "2026-11-15T12:00:00Z",
+  };
+  const doc: EvidenceDocument = {
+    id: "7",
+    title: "Joiner and leaver roster",
+    classification: "confidential",
+    ownerMemberId: priya.id,
+    owner: priya,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: v1Tombstoned.uploadedAt,
+    versionCount: 2,
+    currentVersion: v2,
+  };
+
+  const v2Redactions: RedactionRecord[] = [
+    {
+      id: "red-doc-1",
+      targetKind: "document_version",
+      documentId: "7",
+      documentVersion: 2,
+      originalDigest: DIGEST_DOC_V2,
+      redactedDigest: DIGEST_DOC_REDACTED_1,
+      redactedFileName: "joiners-q4-redacted.csv",
+      redactedContentType: "text/csv",
+      redactedSizeBytes: 1800,
+      redactedFields: ["email"],
+      reason: "Initial PII redaction for Q4 review",
+      createdBy: priya,
+      createdAt: "2026-11-10T10:00:00Z",
+    },
+  ];
+  const textRedactionWrites: Array<Record<string, unknown>> = [];
+
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        limits: DOCUMENT_LIMITS,
+        documents: [doc],
+        total: 1,
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/documents\/7(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        limits: DOCUMENT_LIMITS,
+        document: doc,
+        versions: [v2, v1Tombstoned],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/retention/records/uploaded_documents/7%3Av2/status", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "uploaded_documents",
+        recordId: "7:v2",
+        retentionDueAt: v2.retentionDueAt ?? null,
+        tombstonedAt: null,
+        blockers: [
+          { id: "hold-2", kind: "legal_hold", label: "Matter 2026-09", reason: "Counsel hold" },
+          { id: "12", kind: "control_pin", label: "Quarterly access review", reason: "Pinned to control" },
+        ],
+      } satisfies RecordRetentionStatusResponse,
+    }),
+  );
+  await page.route("**/api/retention/records/uploaded_documents/7%3Av1/status", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "uploaded_documents",
+        recordId: "7:v1",
+        retentionDueAt: v1Tombstoned.retentionDueAt ?? null,
+        tombstonedAt: v1Tombstoned.tombstonedAt ?? null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    }),
+  );
+  await page.route("**/api/documents/7/versions/2/redactions", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_DOC_V2,
+        redactions: v2Redactions,
+      } satisfies DocumentRedactionListResponse,
+    }),
+  );
+  await page.route("**/api/documents/7/versions/1/redactions", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_DOC_V1,
+        redactions: [],
+      } satisfies DocumentRedactionListResponse,
+    }),
+  );
+  await page.route("**/api/documents/7/versions/2/redactions/text", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    textRedactionWrites.push(body);
+    const created: RedactionRecord = {
+      id: "red-doc-2",
+      targetKind: "document_version",
+      documentId: "7",
+      documentVersion: 2,
+      originalDigest: DIGEST_DOC_V2,
+      redactedDigest: DIGEST_DOC_REDACTED_2,
+      redactedFileName: "joiners-q4-redacted-v2.csv",
+      redactedContentType: "text/csv",
+      redactedSizeBytes: 1750,
+      redactedFields: body.redactedFields as string[],
+      reason: String(body.reason),
+      createdBy: priya,
+      createdAt: "2026-12-08T12:00:00Z",
+    };
+    v2Redactions.unshift(created);
+    return route.fulfill({
+      status: 201,
+      json: { access: fullOperator, redaction: created } satisfies RedactionResponse,
+    });
+  });
+
+  await page.goto("/evidence?section=documents&document=7");
+  const peek = page.getByRole("dialog", { name: "Joiner and leaver roster" });
+  await expect(peek).toBeVisible();
+
+  const versionsList = peek.getByRole("list", { name: "Versions" });
+  const v2Item = versionsList.getByRole("listitem").filter({ hasText: "Version 2" });
+  await expect(v2Item.locator('time[datetime="2027-03-01T00:00:00Z"]')).toBeVisible();
+  await expect(v2Item).toContainText("Active hold");
+  await expect(v2Item).toContainText("Matter 2026-09 (Counsel hold)");
+  await expect(v2Item).toContainText("Quarterly access review (Pinned to control)");
+  await expect(v2Item.getByRole("link", { name: "Download version 2" })).toBeVisible();
+
+  const v1Item = versionsList.getByRole("listitem").filter({ hasText: "Version 1" });
+  await expect(v1Item).toContainText("Tombstoned");
+  await expect(v1Item).toContainText("Deleted under retention");
+  await expect(v1Item.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
+
+  const redactionsList = peek.getByRole("list", { name: "Redacted derivatives for version 2" });
+  await expect(redactionsList).toContainText(DIGEST_DOC_REDACTED_1);
+  await expect(redactionsList).toContainText(DIGEST_DOC_V2);
+  await expect(redactionsList).toContainText("Redacted fields: email");
+
+  await peek.getByRole("button", { name: "Create redacted copy" }).click();
+  const redactDrawer = page.getByRole("dialog", { name: "Create redacted copy" });
+  await expect(redactDrawer).toBeVisible();
+  await redactDrawer.getByLabel("Values to redact").fill("alice@northwind.test\nbob@northwind.test");
+  await redactDrawer.getByLabel("Redacted fields").fill("email, employee_id");
+  await redactDrawer.getByLabel("Reason").fill("Remove personal emails before auditor sharing");
+  await redactDrawer.getByRole("button", { name: "Create redacted copy" }).click();
+
+  await expect(redactDrawer).toHaveCount(0);
+  expect(textRedactionWrites).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      requestId: expect.stringMatching(/^doc-redact-/),
+      redactedFields: ["email", "employee_id"],
+      redactTerms: ["alice@northwind.test", "bob@northwind.test"],
+      reason: "Remove personal emails before auditor sharing",
+    },
+  ]);
+
+  await expect(peek).toBeVisible();
+  await expect(redactionsList).toContainText(DIGEST_DOC_REDACTED_2);
+  await expect(redactionsList).toContainText("Redacted fields: email, employee_id");
+});
+
+test("CheckDetail displays retention due date and active holders and creates a check receipt redacted derivative", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  const checkRedactions: RedactionRecord[] = [];
+  const redactionWrites: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+            retentionDueAt: "2027-04-01T00:00:00Z",
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        check: sampleCheck,
+        retentionDueAt: "2027-04-01T00:00:00Z",
+      },
+    }),
+  );
+  await page.route("**/api/checks/check-1/review", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: fullOperator.workspaceId,
+        memberId: fullOperator.memberId,
+        role: fullOperator.role,
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: sampleCheck,
+      } satisfies ReviewResponse,
+    }),
+  );
+  await page.route("**/api/retention/records/connector_receipts/check-1/status", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "connector_receipts",
+        recordId: "check-1",
+        retentionDueAt: "2027-04-01T00:00:00Z",
+        tombstonedAt: null,
+        blockers: [
+          { id: "eng-1", kind: "open_engagement", label: "Q4 SOC 2 Audit", reason: "Selected in open engagement" },
+          { id: "hold-3", kind: "legal_hold", label: "Audit preservation", reason: "Active legal hold" },
+        ],
+      } satisfies RecordRetentionStatusResponse,
+    }),
+  );
+  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      redactionWrites.push(body);
+      const created: RedactionRecord = {
+        id: "red-chk-1",
+        targetKind: "check_receipt",
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        originalDigest: DIGEST_CHECK_ORIG,
+        redactedDigest: DIGEST_CHECK_REDACTED,
+        redactedFields: body.redactedFields as string[],
+        reason: String(body.reason),
+        createdBy: priya,
+        createdAt: "2026-12-08T12:15:00Z",
+      };
+      checkRedactions.unshift(created);
+      return route.fulfill({
+        status: 201,
+        json: { access: fullOperator, redaction: created } satisfies RedactionResponse,
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_CHECK_ORIG,
+        redactions: checkRedactions,
+      } satisfies CheckRedactionListResponse,
+    });
+  });
+
+  await page.goto("/evidence?check=check-1");
+
+  const detail = page.locator("#check-detail");
+  await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
+  await expect(detail.locator('time[datetime="2027-04-01T00:00:00Z"]')).toBeVisible();
+  await expect(detail).toContainText("Active hold");
+  await expect(detail).toContainText("Q4 SOC 2 Audit (Selected in open engagement)");
+  await expect(detail).toContainText("Audit preservation (Active legal hold)");
+
+  await detail.getByRole("button", { name: "Create redacted derivative" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create redacted derivative" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("checkbox", { name: "Observation sources (observations.source)" }).check();
+  await drawer.getByLabel("Reason").fill("Mask author emails in GitHub review observations");
+  await drawer.getByRole("button", { name: "Create redacted derivative" }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(redactionWrites).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      requestId: expect.stringMatching(/^chk-redact-/),
+      redactedFields: ["observations.detail", "observations.source"],
+      reason: "Mask author emails in GitHub review observations",
+    },
+  ]);
+
+  const checkRedactionsList = detail.getByRole("list", { name: "Check redacted derivatives" });
+  await expect(checkRedactionsList).toContainText(DIGEST_CHECK_REDACTED);
+  await expect(checkRedactionsList).toContainText(DIGEST_CHECK_ORIG);
+  await expect(checkRedactionsList).toContainText("Redacted fields: observations.detail, observations.source");
+});
+
+test("operator configures restricted exports, handles 409 redacted_derivative_required on handoff, and withdraws check and report while preserving export history", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+  await routeAssuranceChoices(page, fullOperator);
+  await routeContinuity(page, fullOperator);
+  await mockPeriodPreview(page, { "check-1": { date: "2026-10-10", kind: "checked" } });
+
+  const createPayloads: Array<Record<string, unknown>> = [];
+  const restrictionPayloads: Array<Record<string, unknown>> = [];
+  const checkWithdrawPayloads: Array<Record<string, unknown>> = [];
+  const reportWithdrawPayloads: Array<Record<string, unknown>> = [];
+
+  let restrictedExportClasses: components["schemas"]["RestrictedExportClass"][] = [];
+  let checkWithdrawn: {
+    withdrawnAt: string | null;
+    withdrawnByMemberId: string | null;
+    withdrawnByName: string | null;
+    withdrawnReason: string | null;
+  } = { withdrawnAt: null, withdrawnByMemberId: null, withdrawnByName: null, withdrawnReason: null };
+  let reportWithdrawn: typeof checkWithdrawn = {
+    withdrawnAt: null,
+    withdrawnByMemberId: null,
+    withdrawnByName: null,
+    withdrawnReason: null,
+  };
+
+  const makeEngagement = (): AuditEngagement => ({
+    id: "eng-1",
+    workspaceId: WORKSPACE_ID,
+    title: "Q4 SOC 2 Audit",
+    ...releasedTeam,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: "2026-10-15T09:00:00Z",
+    periodFrom: "2026-10-01",
+    periodUntil: "2026-11-01",
+    periodState: "ended",
+    restrictedExportClasses,
+  });
+
+  const pastExport: HandoffExport = {
+    id: "exp-1",
+    exportedAt: "2026-11-05T14:00:00Z",
+    exportedBy: priya,
+    packageDigest: DIGEST_EXPORT_MANIFEST,
+    packageSize: 64_512,
+    keyFingerprint: `sha256:${"ee".repeat(32)}`,
+    engagementState: "open",
+  };
+
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/api/checks/check-1/review", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: WORKSPACE_ID,
+        memberId: priya.id,
+        role: "operator",
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: sampleCheck,
+      },
+    }),
+  );
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, risks: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls", (route) =>
+    route.fulfill({ json: { access: fullOperator, controls: [], nextBefore: null } }),
+  );
+  await page.route("**/api/members*", (route) =>
+    route.fulfill({ json: { access: fullOperator, signInMethod: "accessCode", nextAfter: null, members: [] } }),
+  );
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      createPayloads.push(body);
+      restrictedExportClasses = (body.restrictedExportClasses as typeof restrictedExportClasses | undefined) ?? [];
+      return route.fulfill({ status: 201, json: { ...makeEngagement(), id: "eng-created", title: String(body.title) } });
+    }
+    return route.fulfill({
+      json: { access: fullOperator, engagements: [makeEngagement()], nextAfter: null },
+    });
+  });
+
+  await page.route("**/api/audit-engagements/eng-1", (route) => {
+    const selections: PinnedSelection[] = [
+      {
+        kind: "check",
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        title: sampleCheck.title,
+        ...checkWithdrawn,
+      },
+      {
+        kind: "report",
+        findingId: "finding-1",
+        reportId: "report-1",
+        title: "External API penetration test",
+        revisionNumber: 1,
+        ...reportWithdrawn,
+      },
+    ];
+    const documentVersions: SelectedDocumentVersion[] = [
+      {
+        controlId: "12",
+        pinId: "41",
+        documentId: "7",
+        documentTitle: "Access review register",
+        version: 1,
+        digest: DIGEST_DOC_V1,
+        fileName: "access-review.pdf",
+        contentType: "application/pdf",
+        sizeBytes: 42_000,
+        uploadedAt: "2026-10-02T08:00:00Z",
+        evidenceOn: "2026-10-02",
+        withdrawnByMemberId: null,
+        withdrawnByName: null,
+        withdrawnAt: null,
+        withdrawnReason: null,
+      },
+    ];
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        engagement: makeEngagement(),
+        selections,
+        documentVersions,
+        reviewers: [],
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
+    route.fulfill({ json: { access: fullOperator, entries: [], nextBefore: null } }),
+  );
+  await page.route(`**/api/audit-engagements/eng-1/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}`, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        captureDigest: null,
+        evidence: sampleCheck,
+        exception: null,
+        coveredBy: null,
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-1/export-restrictions", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    restrictionPayloads.push(body);
+    restrictedExportClasses = body.restrictedExportClasses as components["schemas"]["RestrictedExportClass"][];
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        engagementId: "eng-1",
+        restrictedExportClasses,
+      } satisfies EngagementExportRestrictionsResponse,
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/exports*", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        signingConfigured: true,
+        signingFingerprint: pastExport.keyFingerprint,
+        exports: [pastExport],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-1/export", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: "redacted_derivative_required",
+        missing: [
+          { targetKind: "document_version", recordId: "7:v1" },
+          { targetKind: "check_receipt", recordId: "check-1" },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    `**/api/audit-engagements/eng-1/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/withdraw`,
+    (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      checkWithdrawPayloads.push(body);
+      checkWithdrawn = {
+        withdrawnAt: "2026-12-08T13:00:00Z",
+        withdrawnByMemberId: priya.id,
+        withdrawnByName: priya.displayName,
+        withdrawnReason: String(body.reason),
+      };
+      return route.fulfill({
+        json: {
+          access: fullOperator,
+          checkId: sampleCheck.id,
+          digest: DIGEST_CHECK_ORIG,
+          withdrawnAt: checkWithdrawn.withdrawnAt!,
+          withdrawnByMemberId: priya.id,
+          withdrawnByName: priya.displayName,
+          withdrawnReason: checkWithdrawn.withdrawnReason,
+        } satisfies WithdrawnCheckResponse,
+      });
+    },
+  );
+  await page.route("**/api/audit-engagements/eng-1/findings/finding-1/reports/report-1/withdraw", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reportWithdrawPayloads.push(body);
+    reportWithdrawn = {
+      withdrawnAt: "2026-12-08T13:05:00Z",
+      withdrawnByMemberId: priya.id,
+      withdrawnByName: priya.displayName,
+      withdrawnReason: String(body.reason),
+    };
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        findingId: "finding-1",
+        reportId: "report-1",
+        withdrawnAt: reportWithdrawn.withdrawnAt!,
+        withdrawnByMemberId: priya.id,
+        withdrawnByName: priya.displayName,
+        withdrawnReason: reportWithdrawn.withdrawnReason,
+      } satisfies WithdrawnReportResponse,
+    });
+  });
+
+  // 1. Creating an engagement with restrictedExportClasses sends sorted classes in POST /api/audit-engagements.
+  await page.goto("/audit-engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const createForm = page.getByRole("dialog", { name: "Create audit engagement" });
+  await createForm.getByLabel("Engagement title").fill("Restricted Q4 Audit");
+  await chooseAuditType(page);
+  await createForm.getByLabel("Audit period start").fill("2026-10-01");
+  await createForm.getByLabel("Audit period end").fill("2026-11-01");
+  await createForm.getByLabel("Access starts").fill("2026-12-01");
+  await createForm.getByLabel("Access ends").fill("2027-01-31");
+  await createForm.getByRole("checkbox", { name: "Uploaded documents" }).check();
+  await createForm.getByRole("checkbox", { name: "Connector check receipts" }).check();
+  await createForm.getByRole("checkbox", { name: sampleCheck.title, exact: true }).check();
+  await createForm.getByRole("button", { name: "Create engagement" }).click();
+  await expect(createForm).toHaveCount(0);
+  expect(createPayloads).toHaveLength(1);
+  expect(createPayloads[0]!.restrictedExportClasses).toEqual(["check_receipts", "document_versions"]);
+
+  // 2. Editing export restrictions on an open engagement submits PUT /export-restrictions with reason.
+  restrictedExportClasses = [];
+  await page.goto("/audit-engagements?engagement=eng-1");
+  const detail = page.locator("#engagement-detail");
+  await expect(detail.getByRole("heading", { name: "Q4 SOC 2 Audit" })).toBeVisible();
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit export restrictions" }).click();
+  const restrictDrawer = page.getByRole("dialog", { name: "Edit export restrictions" });
+  await restrictDrawer.getByRole("checkbox", { name: "Uploaded documents" }).check();
+  await restrictDrawer.getByRole("checkbox", { name: "Connector check receipts" }).check();
+  await restrictDrawer.getByLabel("Reason").fill("SOC 2 external auditor receives redacted copies only");
+  await restrictDrawer.getByRole("button", { name: "Save export restrictions" }).click();
+
+  await expect(restrictDrawer).toHaveCount(0);
+  expect(restrictionPayloads).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      restrictedExportClasses: ["document_versions", "check_receipts"],
+      reason: "SOC 2 external auditor receives redacted copies only",
+    },
+  ]);
+  await expect(detail).toContainText("Restricted export");
+  await expect(detail).toContainText("Uploaded documents, Connector check receipts");
+
+  // 3. Handoff export 409 redacted_derivative_required shows actionable banner listing missing records.
+  await detail.getByRole("button", { name: "Export handoff" }).click();
+  const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(exportPanel.getByRole("list", { name: "Past exports" })).toContainText(truncateMiddle(DIGEST_EXPORT_MANIFEST));
+  await exportPanel.getByRole("button", { name: "Export package" }).click();
+  const exportAlert = exportPanel.getByRole("alert");
+  await expect(exportAlert).toBeVisible();
+  await expect(exportAlert).toContainText("Document 7:v1");
+  await expect(exportAlert).toContainText("Check check-1");
+  await page.keyboard.press("Escape");
+  await expect(exportPanel).toHaveCount(0);
+
+  // 4. Withdraw selected check with required reason.
+  await detail.getByRole("button", { name: `More actions for ${sampleCheck.title}` }).click();
+  await page.getByRole("menuitem", { name: "Withdraw access" }).click();
+  const withdrawCheckDialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  await withdrawCheckDialog.getByLabel("Reason").fill("Receipt includes unredacted personal email");
+  await withdrawCheckDialog.getByRole("button", { name: "Withdraw access" }).click();
+  await expect(withdrawCheckDialog).toHaveCount(0);
+  expect(checkWithdrawPayloads).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      reason: "Receipt includes unredacted personal email",
+    },
+  ]);
+
+  const selectionsList = detail.getByRole("list", { name: "Pinned checks and reports" });
+  const checkRow = selectionsList.getByRole("listitem").filter({ hasText: sampleCheck.title });
+  await expect(checkRow).toContainText("Withdrawn");
+  await expect(checkRow).toContainText("Priya Shah");
+  await expect(checkRow).toContainText("Reason: Receipt includes unredacted personal email");
+
+  // 5. Withdraw selected external report with required reason.
+  await detail
+    .getByRole("button", { name: "More actions for External report · External API penetration test, revision 1" })
+    .click();
+  await page.getByRole("menuitem", { name: "Withdraw access" }).click();
+  const withdrawReportDialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  await withdrawReportDialog.getByLabel("Reason").fill("Superseded by retest report");
+  await withdrawReportDialog.getByRole("button", { name: "Withdraw access" }).click();
+  await expect(withdrawReportDialog).toHaveCount(0);
+  expect(reportWithdrawPayloads).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      reason: "Superseded by retest report",
+    },
+  ]);
+
+  const reportRow = selectionsList.getByRole("listitem").filter({ hasText: "External API penetration test" });
+  await expect(reportRow).toContainText("Withdrawn");
+  await expect(reportRow).toContainText("Priya Shah");
+  await expect(reportRow).toContainText("Reason: Superseded by retest report");
+
+  // 6. Earlier handoff export history remains visible and untouched after withdrawals.
+  await detail.getByRole("button", { name: "Export handoff" }).click();
+  const reopenedExportPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(reopenedExportPanel.getByRole("list", { name: "Past exports" })).toContainText(
+    truncateMiddle(DIGEST_EXPORT_MANIFEST),
+  );
+  await expect(reopenedExportPanel.getByRole("list", { name: "Past exports" })).toContainText("Priya Shah");
+});
+
+test("reviewer sees redacted derivative digests, missing-redaction notices, and withdrawn records with zero forbidden fetches", async ({ page }) => {
+  await routeBaseSession(page, reviewerAccess);
+  await routeContinuity(page, reviewerAccess);
+
+  const forbiddenFetches: string[] = [];
+  const checkReadUrls: string[] = [];
+
+  const restrictedEngagement: AuditEngagement = {
+    id: "eng-restricted",
+    workspaceId: WORKSPACE_ID,
+    title: "Restricted External Audit",
+    ...releasedTeam,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: "2026-10-15T09:00:00Z",
+    periodFrom: "2026-10-01",
+    periodUntil: "2026-11-01",
+    periodState: "ended",
+    restrictedExportClasses: ["document_versions", "check_receipts"],
+  };
+
+  const checkRedactionSummary = {
+    id: "red-chk-1",
+    originalDigest: DIGEST_CHECK_ORIG,
+    redactedDigest: DIGEST_CHECK_REDACTED,
+    redactedFields: ["observations.detail", "observations.source"],
+    reason: "Mask reviewer email addresses",
+    createdAt: "2026-11-01T10:00:00Z",
+  };
+  const docRedactionSummary = {
+    id: "red-doc-1",
+    originalDigest: DIGEST_DOC_V2,
+    redactedDigest: DIGEST_DOC_REDACTED_1,
+    redactedFields: ["email", "phone"],
+    reason: "Remove personal contact fields",
+    createdAt: "2026-11-01T10:05:00Z",
+  };
+
+  const selections: PinnedSelection[] = [
+    {
+      kind: "check",
+      checkId: "check-1",
+      evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+      title: "Production change approval",
+      redacted: true,
+      redactionMissing: false,
+      originalDigest: DIGEST_CHECK_ORIG,
+      redaction: checkRedactionSummary,
+      withdrawnAt: null,
+      withdrawnByMemberId: null,
+      withdrawnByName: null,
+      withdrawnReason: null,
+    },
+    {
+      kind: "check",
+      checkId: "check-missing",
+      evidenceRevisionDigest: DIGEST_CHECK_MISSING,
+      title: "Pending redaction check",
+      redacted: false,
+      redactionMissing: true,
+      withdrawnAt: null,
+      withdrawnByMemberId: null,
+      withdrawnByName: null,
+      withdrawnReason: null,
+    },
+    {
+      kind: "check",
+      checkId: "check-withdrawn",
+      evidenceRevisionDigest: DIGEST_CHECK_WITHDRAWN,
+      title: "Withdrawn identity check",
+      withdrawnAt: "2026-11-20T15:00:00Z",
+      withdrawnByMemberId: priya.id,
+      withdrawnByName: priya.displayName,
+      withdrawnReason: "Pulled back after scope change",
+    },
+    {
+      kind: "report",
+      findingId: "finding-2",
+      reportId: "report-withdrawn",
+      title: "Withdrawn pentest draft",
+      revisionNumber: 1,
+      withdrawnAt: "2026-11-21T16:00:00Z",
+      withdrawnByMemberId: priya.id,
+      withdrawnByName: priya.displayName,
+      withdrawnReason: "Draft uploaded in error",
+    },
+  ];
+
+  const documentVersions: SelectedDocumentVersion[] = [
+    {
+      controlId: "12",
+      pinId: "51",
+      documentId: "7",
+      documentTitle: "Redacted access roster",
+      version: 1,
+      digest: DIGEST_DOC_REDACTED_1,
+      originalDigest: DIGEST_DOC_V2,
+      redacted: true,
+      redactionMissing: false,
+      redaction: docRedactionSummary,
+      fileName: "access-roster-redacted.csv",
+      contentType: "text/csv",
+      sizeBytes: 1800,
+      uploadedAt: "2026-10-05T09:00:00Z",
+      evidenceOn: "2026-10-05",
+      withdrawnAt: null,
+      withdrawnByMemberId: null,
+      withdrawnByName: null,
+      withdrawnReason: null,
+    },
+    {
+      controlId: "12",
+      pinId: "52",
+      documentId: "8",
+      documentTitle: "Unredacted HR export",
+      version: 2,
+      digest: DIGEST_DOC_MISSING,
+      redacted: false,
+      redactionMissing: true,
+      fileName: "hr-export.csv",
+      contentType: "text/csv",
+      sizeBytes: 9400,
+      uploadedAt: "2026-10-06T09:00:00Z",
+      evidenceOn: "2026-10-06",
+      withdrawnAt: null,
+      withdrawnByMemberId: null,
+      withdrawnByName: null,
+      withdrawnReason: null,
+    },
+    {
+      controlId: "12",
+      pinId: "53",
+      documentId: "9",
+      documentTitle: "Withdrawn customer export",
+      version: 3,
+      digest: DIGEST_DOC_WITHDRAWN,
+      fileName: "customers.csv",
+      contentType: "text/csv",
+      sizeBytes: 3100,
+      uploadedAt: "2026-10-07T09:00:00Z",
+      evidenceOn: "2026-10-07",
+      withdrawnAt: "2026-11-22T11:00:00Z",
+      withdrawnByMemberId: priya.id,
+      withdrawnByName: priya.displayName,
+      withdrawnReason: "Contains customer national identifiers",
+    },
+  ];
+
+  await page.route("**/api/documents/**", (route) => {
+    forbiddenFetches.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.route("**/api/checks/**", (route) => {
+    forbiddenFetches.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "unredacted_export_restricted" } });
+  });
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewerAccess, engagements: [restrictedEngagement], nextAfter: null } }),
+  );
+  await page.route("**/api/audit-engagements/eng-restricted", (route) =>
+    route.fulfill({
+      json: {
+        access: reviewerAccess,
+        engagement: restrictedEngagement,
+        selections,
+        documentVersions,
+        reviewers: [
+          {
+            memberId: marco.id,
+            displayName: marco.displayName,
+            lead: true,
+            invitedAt: "2026-10-16T09:00:00Z",
+            invitedByMemberId: priya.id,
+            invitedByDisplayName: priya.displayName,
+            removedAt: null,
+            removedByDisplayName: null,
+            signedIn: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-restricted/feedback*", (route) =>
+    route.fulfill({ json: { access: reviewerAccess, entries: [], nextBefore: null } }),
+  );
+  await page.route("**/api/audit-engagements/eng-restricted/checks/**", (route) => {
+    const url = route.request().url();
+    checkReadUrls.push(url);
+    if (
+      url.includes("variant=original")
+      || url.includes("check-missing")
+      || url.includes("check-withdrawn")
+    ) {
+      forbiddenFetches.push(url);
+      return route.fulfill({ status: 403, json: { error: "unredacted_export_restricted" } });
+    }
+    return route.fulfill({
+      json: {
+        access: reviewerAccess,
+        evidenceRevisionDigest: DIGEST_CHECK_REDACTED,
+        captureDigest: null,
+        evidence: redactedSampleCheck,
+        exception: null,
+        coveredBy: null,
+        redacted: true,
+        redaction: checkRedactionSummary,
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-restricted/findings/**", (route) => {
+    forbiddenFetches.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "audit_record_withdrawn" } });
+  });
+
+  await page.goto("/audit-engagements?engagement=eng-restricted");
+  const detail = page.locator("#engagement-detail");
+  await expect(detail.getByRole("heading", { name: "Restricted External Audit" })).toBeVisible();
+
+  const selectionsList = detail.getByRole("list", { name: "Pinned checks and reports" });
+
+  // Redacted check row and detail panel show redacted markers and both digests.
+  const redactedCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Production change approval" });
+  await expect(redactedCheckRow).toContainText("Redacted derivative");
+  await expect(redactedCheckRow).toContainText(DIGEST_CHECK_REDACTED);
+  await expect(redactedCheckRow).toContainText(DIGEST_CHECK_ORIG);
+  await expect(redactedCheckRow).toContainText("Redacted fields: observations.detail, observations.source");
+  await expect(detail.getByText("[REDACTED]").first()).toBeVisible();
+
+  // Missing-redaction check shows notice without open link.
+  const missingCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Pending redaction check" });
+  await expect(missingCheckRow).toContainText("redacted derivative has not yet been prepared");
+  await expect(missingCheckRow.getByRole("link")).toHaveCount(0);
+
+  // Withdrawn check & withdrawn report show Withdrawn + actor + reason without open link.
+  const withdrawnCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Withdrawn identity check" });
+  await expect(withdrawnCheckRow).toContainText("Withdrawn");
+  await expect(withdrawnCheckRow).toContainText("Priya Shah");
+  await expect(withdrawnCheckRow).toContainText("Reason: Pulled back after scope change");
+  await expect(withdrawnCheckRow.getByRole("link")).toHaveCount(0);
+
+  const withdrawnReportRow = selectionsList.getByRole("listitem").filter({ hasText: "Withdrawn pentest draft" });
+  await expect(withdrawnReportRow).toContainText("Withdrawn");
+  await expect(withdrawnReportRow).toContainText("Priya Shah");
+  await expect(withdrawnReportRow).toContainText("Reason: Draft uploaded in error");
+  await expect(withdrawnReportRow.getByRole("link")).toHaveCount(0);
+
+  // Document rows: redacted shows digests + engagement download link; unredacted & withdrawn hide download links.
+  const docsList = detail.getByRole("list", { name: "Selected document versions" });
+  const redactedDocRow = docsList.getByRole("listitem").filter({ hasText: "Redacted access roster" });
+  await expect(redactedDocRow).toContainText("Redacted derivative");
+  await expect(redactedDocRow).toContainText(DIGEST_DOC_REDACTED_1);
+  await expect(redactedDocRow).toContainText(DIGEST_DOC_V2);
+  await expect(redactedDocRow).toContainText("Redacted fields: email, phone");
+  const redactedDownload = redactedDocRow.getByRole("link", { name: "Download version 1" });
+  await expect(redactedDownload).toHaveAttribute(
+    "href",
+    "/api/audit-engagements/eng-restricted/documents/7/versions/1/download",
+  );
+
+  const missingDocRow = docsList.getByRole("listitem").filter({ hasText: "Unredacted HR export" });
+  await expect(missingDocRow).toContainText("redacted copy has not yet been prepared");
+  await expect(missingDocRow.getByRole("link")).toHaveCount(0);
+
+  const withdrawnDocRow = docsList.getByRole("listitem").filter({ hasText: "Withdrawn customer export" });
+  await expect(withdrawnDocRow).toContainText("Withdrawn");
+  await expect(withdrawnDocRow).toContainText("Priya Shah");
+  await expect(withdrawnDocRow).toContainText("Reason: Contains customer national identifiers");
+  await expect(withdrawnDocRow.getByRole("link")).toHaveCount(0);
+
+  // Confirm direct navigation to a missing-redaction or withdrawn item via URL also triggers zero forbidden fetches.
+  await page.goto(
+    `/audit-engagements?engagement=eng-restricted&item=check&check=check-missing&revision=${encodeURIComponent(DIGEST_CHECK_MISSING)}`,
+  );
+  await expect(detail.getByText("Redacted derivative required")).toBeVisible();
+
+  await page.goto(
+    `/audit-engagements?engagement=eng-restricted&item=check&check=check-withdrawn&revision=${encodeURIComponent(DIGEST_CHECK_WITHDRAWN)}`,
+  );
+  await expect(detail.getByRole("heading", { name: "Withdrawn identity check" })).toBeVisible();
+
+  expect(checkReadUrls.some((url) => url.includes("/checks/check-1/revisions/"))).toBe(true);
+  expect(forbiddenFetches).toEqual([]);
+});
+
+test("open erasure DSR handles 409 retention_legal_basis_required, submits legalBasis, and displays tombstones and retained items", async ({ page }) => {
+  await routeBaseSession(page, complianceManager);
+
+  const settings: DsrSettings = { dueSoonDays: 7, retentionDays: 365, updatedAt: null };
+  const summary: DataSubjectRequestSummary = {
+    id: "201",
+    requesterRef: "DSR-2026-075",
+    receivedOn: "2026-11-15",
+    intakeChannel: "email",
+    processingRole: "controller",
+    requesterType: "customer_user",
+    requestTypes: ["erasure"],
+    summary: "Erase personal records and uploaded evidence copies.",
+    ownerMemberId: priya.id,
+    owner: priya,
+    identityVerificationStatus: "verified",
+    initialDueOn: "2026-12-15",
+    effectiveDueOn: "2026-12-15",
+    extensionApplied: false,
+    extensionMonths: 0,
+    clockPaused: false,
+    totalPausedDays: 0,
+    queueState: "on_track",
+    outcome: null,
+    respondedOn: null,
+    answeredLate: false,
+    closedAt: null,
+    anonymisedAt: null,
+    art19Applicable: false,
+    art19NoticeStatus: "not_applicable",
+    createdAt: "2026-11-15T09:00:00Z",
+    updatedAt: "2026-11-15T09:00:00Z",
+  };
+
+  type WireDsrEvent = {
+    id: string;
+    kind: DsrEventKind;
+    actor: DataSubjectRequestDetail["createdBy"];
+    occurredAt: string;
+    detail: Record<string, unknown> | null;
+  };
+  type WireDsrDetail = Omit<DataSubjectRequestDetail, "events"> & { events: WireDsrEvent[] };
+
+  let erasureTombstones: RetentionTombstone[] = [];
+  let erasureRetainedItems: DsrErasureRetainedItem[] = [];
+  const erasureCalls: Array<Record<string, unknown>> = [];
+
+  const currentDetail = (): WireDsrDetail => ({
+    ...summary,
+    identityVerificationMethod: "signed_account_email",
+    identityVerifiedOn: "2026-11-16",
+    extensionReason: null,
+    extensionNotifiedOn: null,
+    extendedDueOn: null,
+    extensionNoticeDueOn: summary.initialDueOn,
+    deadlineRuleSummary: "One calendar month from receipt.",
+    pauses: [],
+    activePause: null,
+    steps: {
+      intakeDone: true,
+      verificationDone: true,
+      assessmentDone: true,
+      executionDone: false,
+      deliveryDone: false,
+    },
+    art19RecipientsNote: null,
+    art19NotifiedOn: null,
+    thirdPartyRightsRedacted: false,
+    refusalReason: null,
+    refusalLegalBasis: null,
+    responseEvidenceRef: null,
+    effectiveDueOnAtClose: null,
+    closedBy: null,
+    anonymisedBy: null,
+    createdBy: priya,
+    updatedBy: priya,
+    affectedSystems: [],
+    selectedEngagementIds: [],
+    events: [
+      {
+        id: "ev-1",
+        kind: "created",
+        actor: priya,
+        occurredAt: "2026-11-15T09:00:00Z",
+        detail: { requestTypes: ["erasure"] },
+      },
+    ],
+    eventsTotal: 1,
+    eventsNextBefore: null,
+    erasureTombstones,
+    erasureRetainedItems,
+    requesterDetails: {
+      fullName: "Nadia Kowalski",
+      contactEmail: "nadia.kowalski@example.test",
+      contactDetails: null,
+      identifyingNotes: null,
+    },
+  });
+
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: complianceManager, entries: [], nextBefore: null } }),
+  );
+  await page.route("**/api/data-subject-requests/201", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canReadRequesterDetails: true,
+        canManage: true,
+        settings,
+        request: currentDetail(),
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests/201/erasure/execute", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    erasureCalls.push(body);
+    const retainedBases = (body.retainedLegalBases as Array<{ legalBasis: string }> | undefined) ?? [];
+    if (retainedBases.length === 0) {
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: "retention_legal_basis_required",
+          blockedItems: [
+            {
+              evidenceClass: "uploaded_documents",
+              recordId: "7:v1",
+              blockers: [
+                {
+                  id: "hold-2",
+                  kind: "legal_hold",
+                  label: "Matter 2026-09",
+                  reason: "Counsel preservation order",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }
+    const tombstone: RetentionTombstone = {
+      id: "tomb-dsr-1",
+      evidenceClass: "people_records",
+      recordId: "member:nadia-k",
+      originalDigest: DIGEST_OLD_CHECK,
+      recordedAt: "2026-06-01T00:00:00Z",
+      retentionDueAt: null,
+      deletedAt: "2026-12-08T14:00:00Z",
+      deletedBy: priya,
+      deletionTrigger: "dsr_erasure",
+      deletionReason: "DSR #201 erasure",
+      dsrRequestId: "201",
+    };
+    const retained: DsrErasureRetainedItem = {
+      id: "ret-item-1",
+      evidenceClass: "uploaded_documents",
+      recordId: "7:v1",
+      originalDigest: DIGEST_DOC_V1,
+      holdBlockers: [
+        {
+          id: "hold-2",
+          kind: "legal_hold",
+          label: "Matter 2026-09",
+          reason: "Counsel preservation order",
+        },
+      ],
+      legalBasis: retainedBases[0]!.legalBasis,
+      recordedBy: priya,
+      recordedAt: "2026-12-08T14:00:00Z",
+    };
+    erasureTombstones = [tombstone];
+    erasureRetainedItems = [retained];
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        dsrId: "201",
+        tombstones: erasureTombstones,
+        retainedItems: erasureRetainedItems,
+      } satisfies DsrErasureResultResponse,
+    });
+  });
+
+  await page.goto("/data-subject-requests?request=201");
+  const erasureRegion = page.getByRole("region", { name: "Evidence erasure and legal basis" });
+  await expect(erasureRegion).toBeVisible();
+
+  await erasureRegion.getByRole("button", { name: "Execute erasure" }).click();
+  const drawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByLabel("Record ID").fill("7:v1");
+  await drawer.getByRole("button", { name: "Execute erasure" }).click();
+
+  await expect(drawer.getByRole("status")).toContainText("Uploaded documents (7:v1)");
+  await expect(drawer.getByRole("status")).toContainText("Matter 2026-09 (Counsel preservation order)");
+
+  const legalBasisText = "GDPR Art. 17(3)(e) establishment, exercise or defence of legal claims";
+  await drawer.getByLabel("Legal basis for retention").fill(legalBasisText);
+  await drawer.getByRole("button", { name: "Record legal basis and execute" }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(erasureCalls).toHaveLength(2);
+  expect(erasureCalls[0]!.requestId).not.toBe(erasureCalls[1]!.requestId);
+  expect(erasureCalls[1]).toEqual({
+    workspaceId: WORKSPACE_ID,
+    memberId: priya.id,
+    requestId: expect.stringMatching(/^dsr-erase-/),
+    targets: [{ evidenceClass: "uploaded_documents", recordId: "7:v1" }],
+    retainedLegalBases: [
+      {
+        evidenceClass: "uploaded_documents",
+        recordId: "7:v1",
+        legalBasis: legalBasisText,
+      },
+    ],
+  });
+
+  const tombstonesList = erasureRegion.getByRole("list", { name: "Erasure tombstones" });
+  await expect(tombstonesList).toContainText("member:nadia-k");
+  await expect(tombstonesList).toContainText(DIGEST_OLD_CHECK);
+  await expect(tombstonesList).toContainText("Reason: DSR #201 erasure");
+
+  const retainedList = erasureRegion.getByRole("list", { name: "Retained items with legal basis" });
+  await expect(retainedList).toContainText("7:v1");
+  await expect(retainedList).toContainText(`Legal basis: ${legalBasisText}`);
+  await expect(retainedList).toContainText("Matter 2026-09 (Counsel preservation order)");
+  await expect(retainedList).toContainText(DIGEST_DOC_V1);
+});
+
+test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure lifecycle events with human labels and no raw internal keys", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  const baseEvent = {
+    recordedAt: "2026-12-08T14:00:00Z",
+    memberId: priya.id,
+    member: priya,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+    controlId: null,
+    controlRevision: null,
+    checkId: null,
+    externalFindingId: null,
+    auditEngagementId: null,
+    auditItemId: null,
+  };
+
+  const events: WireActivityEvent[] = [
+    {
+      ...baseEvent,
+      id: "509",
+      kind: "legal_hold_placed",
+      recordedAt: "2026-12-08T14:09:00Z",
+      memberId: ada.id,
+      member: ada,
+      retentionDueAt: "2027-12-08T14:09:00Z",
+      lifecycleEvent: {
+        evidenceClass: "uploaded_documents",
+        targetKind: "legal_hold",
+        targetRef: "7:v1",
+        reason: "Pending regulatory inquiry",
+        metadata: { title: "Matter 2026-09", recordId: "7:v1" },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "508",
+      kind: "retention_run_completed",
+      recordedAt: "2026-12-08T14:08:00Z",
+      memberId: "system:retention-scheduler",
+      member: { id: "system:retention-scheduler", displayName: "system:retention-scheduler", active: false },
+      lifecycleEvent: {
+        evidenceClass: null,
+        targetKind: "retention_run",
+        targetRef: "run-12",
+        reason: "Scheduled nightly retention run",
+        metadata: { deletedCount: 3, heldCount: 2 },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "507",
+      kind: "evidence_redacted",
+      recordedAt: "2026-12-08T14:07:00Z",
+      lifecycleEvent: {
+        evidenceClass: "uploaded_documents",
+        targetKind: "document_version",
+        targetRef: "7:v2",
+        reason: "Prepared redacted copy for external audit",
+        metadata: { redactedFields: ["email", "employee_id"] },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "506",
+      kind: "audit_record_withdrawn",
+      recordedAt: "2026-12-08T14:06:00Z",
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "Q4 SOC 2 Audit",
+      lifecycleEvent: {
+        evidenceClass: "connector_receipts",
+        targetKind: "check_receipt",
+        targetRef: "check-1",
+        reason: "Superseded before final sign-off",
+        metadata: {},
+      },
+    },
+    {
+      ...baseEvent,
+      id: "505",
+      kind: "retention_rule_updated",
+      recordedAt: "2026-12-08T14:05:00Z",
+      lifecycleEvent: {
+        evidenceClass: "connector_receipts",
+        targetKind: "retention_rule",
+        targetRef: "connector_receipts",
+        reason: "Aligned with GDPR retention schedule",
+        metadata: { retentionDays: 30 },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "504",
+      kind: "legal_hold_released",
+      recordedAt: "2026-12-08T14:04:00Z",
+      memberId: ada.id,
+      member: ada,
+      lifecycleEvent: {
+        evidenceClass: "uploaded_documents",
+        targetKind: "legal_hold",
+        targetRef: "7:v1",
+        reason: "Counsel confirmed closure",
+        metadata: { title: "Matter 2026-09", scope: "class" },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "503",
+      kind: "audit_export_restriction_updated",
+      recordedAt: "2026-12-08T14:03:00Z",
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "Q4 SOC 2 Audit",
+      lifecycleEvent: {
+        evidenceClass: null,
+        targetKind: "engagement",
+        targetRef: "eng-1",
+        reason: "Restrict handoff to redacted copies",
+        metadata: { restrictedExportClasses: ["document_versions", "check_receipts"] },
+      },
+    },
+    {
+      ...baseEvent,
+      id: "502",
+      kind: "audit_record_access_denied",
+      recordedAt: "2026-12-08T14:02:00Z",
+      memberId: marco.id,
+      member: marco,
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "Q4 SOC 2 Audit",
+      lifecycleEvent: {
+        evidenceClass: "connector_receipts",
+        targetKind: "check_receipt",
+        targetRef: "check-1",
+        reason: "unredacted_export_restricted",
+        metadata: {},
+      },
+    },
+    {
+      ...baseEvent,
+      id: "501",
+      kind: "dsr_erasure_executed",
+      recordedAt: "2026-12-08T14:01:00Z",
+      lifecycleEvent: {
+        evidenceClass: null,
+        targetKind: "dsr_erasure",
+        targetRef: "201",
+        reason: "Completed GDPR erasure execution",
+        metadata: { tombstonedCount: 1, retainedCount: 1 },
+      },
+    },
+  ];
+
+  await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, events, nextBefore: null } }),
+  );
+
+  await page.goto("/activity");
+
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toBeVisible();
+
+  const holdPlacedRow = table.getByRole("row").filter({ hasText: "Legal hold placed" });
+  await expect(holdPlacedRow).toContainText("Ada Lin");
+  await expect(holdPlacedRow).toContainText("Matter 2026-09");
+  await expect(holdPlacedRow).toContainText("7:v1");
+  await expect(holdPlacedRow).toContainText("Pending regulatory inquiry");
+  await expect(holdPlacedRow).toContainText("Retention due");
+
+  const runRow = table.getByRole("row").filter({ hasText: "Evidence retention run completed" });
+  await expect(runRow).toContainText("Retention scheduler");
+  await expect(runRow).toContainText("3 deleted to tombstones, 2 held");
+  await expect(runRow).toContainText("Scheduled nightly retention run");
+
+  const redactedRow = table.getByRole("row").filter({ hasText: "Redacted derivative created" });
+  await expect(redactedRow).toContainText("Priya Shah");
+  await expect(redactedRow).toContainText("Document version: 7:v2");
+  await expect(redactedRow).toContainText("Redacted fields: email, employee_id");
+  await expect(redactedRow).toContainText("Prepared redacted copy for external audit");
+
+  const withdrawnRow = table.getByRole("row").filter({ hasText: "Shared audit record withdrawn" });
+  await expect(withdrawnRow).toContainText("Priya Shah");
+  await expect(withdrawnRow).toContainText("Q4 SOC 2 Audit");
+  await expect(withdrawnRow).toContainText("Check receipt: check-1");
+  await expect(withdrawnRow).toContainText("Superseded before final sign-off");
+
+  await expect(table.getByRole("row").filter({ hasText: "Evidence retention rule updated" })).toContainText("30 days");
+  await expect(table.getByRole("row").filter({ hasText: "Legal hold released" })).toContainText("Counsel confirmed closure");
+  await expect(table.getByRole("row").filter({ hasText: "Audit export restrictions updated" })).toContainText(
+    "Uploaded documents, Connector check receipts",
+  );
+  await expect(table.getByRole("row").filter({ hasText: "Audit record access refused" })).toContainText(
+    "Engagement is restricted to redacted derivatives",
+  );
+  await expect(table.getByRole("row").filter({ hasText: "DSR erasure executed" })).toContainText(
+    "1 deleted to tombstones, 1 retained with legal basis",
+  );
+
+  // Raw internal event keys and system actor ID must never leak into rendered text.
+  for (const rawKey of [
+    "legal_hold_placed",
+    "retention_run_completed",
+    "evidence_redacted",
+    "audit_record_withdrawn",
+    "retention_rule_updated",
+    "legal_hold_released",
+    "audit_export_restriction_updated",
+    "audit_record_access_denied",
+    "dsr_erasure_executed",
+    "system:retention-scheduler",
+    "unredacted_export_restricted",
+  ]) {
+    await expect(table).not.toContainText(rawKey);
+  }
+});
