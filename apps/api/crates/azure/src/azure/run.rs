@@ -675,8 +675,11 @@ mod tests {
         for sub in [SUB_1, SUB_2] {
             let check = find_sub_rule(&results, sub, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
             assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-            assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
-            assert!(check.collection().coverage.reasons().is_empty());
+            assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[CoverageReason::SettingNotSet]
+            );
         }
     }
 

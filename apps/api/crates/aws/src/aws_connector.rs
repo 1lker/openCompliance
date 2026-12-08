@@ -445,7 +445,10 @@ fn health_reasons<'a>(
         .reasons()
         .iter()
         .copied()
-        .filter(move |reason| !(opt_in_only_denied && *reason == CoverageReason::MissingPermission))
+        .filter(move |reason| {
+            reason.is_connection_gap()
+                && !(opt_in_only_denied && *reason == CoverageReason::MissingPermission)
+        })
 }
 
 /// Health after a run: refused credentials revoke the connection, gaps degrade it.
@@ -744,7 +747,7 @@ async fn record(
         );
         let check_id = store::record(connection, &config.workspace, &result).await?;
         let coverage = &result.collection().coverage;
-        complete &= coverage.state() == CoverageState::Complete;
+        complete &= coverage.complete_for_connection();
         for region in &unread {
             if !unread_regions.contains(region) {
                 unread_regions.push(region.clone());

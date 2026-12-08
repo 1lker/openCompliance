@@ -36,8 +36,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity,
-        Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{Judge, Judged},
     },
@@ -1377,8 +1377,33 @@ fn finalize_judged<T: Serialize>(
             facts,
         },
         settings: Some(settings.clone()),
+        blocking_settings: Vec::new(),
         judged: Some(serialize_evaluated(inputs)),
     }
+}
+
+fn with_setting_not_set(
+    mut eval: RuleEvaluation,
+    blocking_settings: impl IntoIterator<Item = &'static str>,
+    observed_any: bool,
+) -> RuleEvaluation {
+    let mut blocking = Vec::new();
+    for key in blocking_settings {
+        if !blocking.contains(&key) {
+            blocking.push(key);
+        }
+    }
+    if !blocking.is_empty() && eval.evaluation.outcome == Outcome::InsufficientEvidence {
+        let observed = observed_any
+            && eval.evaluation.coverage.state()
+                != crate::connector_contract::CoverageState::Unknown;
+        eval.evaluation.coverage = eval
+            .evaluation
+            .coverage
+            .and(observed, CoverageReason::SettingNotSet);
+        eval.blocking_settings = blocking;
+    }
+    eval
 }
 
 fn unread_source(rule_id: &str) -> &'static str {
@@ -1905,7 +1930,13 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     };
     let outcome = backupdr_vault_iam_outcome(&inputs, settings);
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        allowlist
+            .is_none()
+            .then_some(APPROVED_BACKUP_ADMIN_PRINCIPALS.key),
+        observed_any,
+    )
 }
 
 /// Returns `true` when an OS Config v1 `VulnerabilityReport.Vulnerability` has at least one
@@ -2844,7 +2875,13 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
         vm_profiles: vm_profiles.into_iter().collect(),
     };
     let outcome = osconfig_app_control_outcome(&inputs, settings);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        configured_ids
+            .is_none()
+            .then_some(APP_CONTROL_POLICY_ASSIGNMENT_IDS.key),
+        observed_any,
+    )
 }
 
 fn is_ie11_application(display_name_lower: &str, display_version_lower: &str) -> bool {
@@ -3602,7 +3639,18 @@ fn backupdr_plan_coverage_and_jobs(
         oldest_succeeded_backup_time,
     };
     let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    let mut blocking = Vec::new();
+    if min_days.is_none() {
+        blocking.push(PLAN_MIN_BACKUP_RETENTION_DAYS.key);
+    }
+    if max_age_hours.is_none() {
+        blocking.push(MAX_BACKUP_AGE_HOURS.key);
+    }
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        blocking,
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -3765,7 +3813,13 @@ fn backupdr_restore_operations(
         });
     }
 
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        interval_days
+            .is_none()
+            .then_some(RESTORE_TEST_INTERVAL_DAYS.key),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -4021,7 +4075,13 @@ fn backupdr_vault_immutability_lock(
         latest_effective_time,
     };
     let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        min_days
+            .is_none()
+            .then_some(VAULT_MIN_BACKUP_RETENTION_DAYS.key),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -4284,7 +4344,18 @@ fn backupdr_vault_security_and_resilience(
         vault_locations: vault_locations.into_iter().collect(),
     };
     let outcome = backupdr_vault_resilience_outcome(&inputs, settings);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    let mut blocking = Vec::new();
+    if require_cmek.is_none() {
+        blocking.push(REQUIRE_BACKUP_VAULT_CMEK.key);
+    }
+    if allowed_locations.is_none() {
+        blocking.push(ALLOWED_BACKUP_VAULT_LOCATIONS.key);
+    }
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        blocking,
+        observed_any,
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5356,7 +5427,11 @@ fn cloud_logging_app_control_events(
             latest_blocked_entry_at: None,
         };
         let outcome = cloud_logging_app_control_outcome(&inputs, settings);
-        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        return with_setting_not_set(
+            finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+            [APP_CONTROL_LOG_WINDOW_HOURS.key],
+            observed_any,
+        );
     };
 
     let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
@@ -5653,7 +5728,11 @@ fn storage_bucket_lock_immutability(
                 buckets: Vec::new(),
             };
             let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
-            return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+            return with_setting_not_set(
+                finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+                [BACKUP_BUCKETS.key],
+                observed_any,
+            );
         }
     };
 
@@ -5824,7 +5903,13 @@ fn storage_bucket_lock_immutability(
 
     let inputs = StorageBucketLockInputs { buckets: records };
     let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        min_days
+            .is_none()
+            .then_some(BUCKET_MIN_BACKUP_RETENTION_DAYS.key),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]

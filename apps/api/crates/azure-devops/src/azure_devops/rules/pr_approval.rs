@@ -19,8 +19,8 @@ use crate::{
         },
     },
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
-        RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
         settle,
@@ -943,6 +943,29 @@ pub(crate) fn check_result(
         observed_at: finished_at,
     };
 
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if evaluation.outcome == Outcome::InsufficientEvidence {
+        if evaluation
+            .receipts
+            .iter()
+            .any(|r| r.verdict == PrVerdict::MissingEmergencyLabelSetting)
+        {
+            blocking_settings.push(PARAM_EMERGENCY_LABEL.key);
+        }
+        if evaluation
+            .receipts
+            .iter()
+            .any(|r| r.verdict == PrVerdict::MissingRetroApprovalTimeSetting)
+        {
+            blocking_settings.push(PARAM_RETRO_DAYS.key);
+        }
+    }
+    let coverage = if !blocking_settings.is_empty() {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
+
     // Prioritize failed and insufficient PRs first so truncation never hides violations.
     let mut ordered: Vec<&PrReceipt> = evaluation.receipts.iter().collect();
     ordered.sort_by_key(|r| {
@@ -1012,6 +1035,7 @@ pub(crate) fn check_result(
             format!("{} on {repository_name}.", RULE.title),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(judged_value)
     };
 
