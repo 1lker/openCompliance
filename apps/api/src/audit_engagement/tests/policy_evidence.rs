@@ -1561,7 +1561,15 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{revoked}");
-    let auditor_after_revoke = f.member_with_name("auditor", Role::Reviewer, "Elena Vance").await;
+    let auditor_after_revoke = sign_in(
+        &f.app,
+        &f.pool,
+        &f.workspace,
+        "auditor",
+        Role::Reviewer,
+        None,
+    )
+    .await;
     for path in [
         format!("{ENGAGEMENTS}/{eng_id}/policies/{policy_id}/revisions/1"),
         format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}"),
