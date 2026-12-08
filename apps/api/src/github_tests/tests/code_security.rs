@@ -893,10 +893,7 @@ fn unset_or_empty_required_features_and_missing_feature_field_are_insufficient_e
         let result = judged(&facts, &selected, &setting);
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
-        assert_eq!(
-            result.collection().coverage.state(),
-            CoverageState::Partial
-        );
+        assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
         assert_eq!(
             result.collection().coverage.reasons(),
             &[CoverageReason::SettingNotSet]

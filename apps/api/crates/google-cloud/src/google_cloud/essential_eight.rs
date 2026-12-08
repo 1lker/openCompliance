@@ -1388,7 +1388,8 @@ fn with_setting_not_set(
 ) -> RuleEvaluation {
     if missing_setting && eval.evaluation.outcome == Outcome::InsufficientEvidence {
         let observed = observed_any
-            && eval.evaluation.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+            && eval.evaluation.coverage.state()
+                != crate::connector_contract::CoverageState::Unknown;
         eval.evaluation.coverage = eval
             .evaluation
             .coverage

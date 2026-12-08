@@ -488,7 +488,8 @@ impl Evaluation {
 
     pub(super) fn note_setting_not_set(&mut self) {
         if self.outcome == Outcome::InsufficientEvidence {
-            let observed = self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+            let observed =
+                self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
             self.note_gap(observed, CoverageReason::SettingNotSet);
         }
     }

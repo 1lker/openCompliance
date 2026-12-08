@@ -1,3 +1,4 @@
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -15,7 +16,16 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   source_unavailable: "The source was unavailable",
   out_of_licence: "Outside the provider licence",
   unconfirmed_roster: "A roster difference is not yet decided",
+  setting_not_set: "A test setting is not set",
 };
+
+const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+function settingNotSetText(unsetSettings?: readonly string[]): string {
+  if (!unsetSettings || unsetSettings.length === 0) return REASON_LABELS.setting_not_set;
+  if (unsetSettings.length === 1) return `${unsetSettings[0]} is not set`;
+  return `${settingListFormat.format(unsetSettings)} are not set`;
+}
 
 export function testHref(ruleId?: string) {
   return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
@@ -32,20 +42,26 @@ export function cadenceText(cadence: TestCadence) {
   return cadence.intervalHours === 1 ? "Every hour" : `Every ${cadence.intervalHours} hours`;
 }
 
-export function reasonText(reasons: CoverageReason[]) {
-  return reasons.map((reason) => REASON_LABELS[reason]).join(", ");
+export function reasonText(reasons: CoverageReason[], unsetSettings?: readonly string[]) {
+  return reasons
+    .map((reason) => (reason === "setting_not_set" ? settingNotSetText(unsetSettings) : REASON_LABELS[reason]))
+    .join(", ");
 }
 
 /** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
-export function partialReadReason(runReason: string | null, coverageReasons: CoverageReason[]) {
+export function partialReadReason(
+  runReason: string | null,
+  coverageReasons: CoverageReason[],
+  unsetSettings?: readonly string[],
+) {
   const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
   if (scheduled) return scheduled;
-  return coverageReasons.length > 0 ? reasonText(coverageReasons) : undefined;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings) : undefined;
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
-  const reason = partialReadReason(scope.runReason, scope.coverageReasons);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings);
   if (reason) return reason;
   return scope.coverage === "complete" ? undefined : "Coverage incomplete";
 }
@@ -54,19 +70,22 @@ function scopeReason(scope: TestScopeState) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, settingsHref }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
+  settingsHref?: string;
 }) {
   const reason = scopeReason(scope);
+  const showSettingsLink = settingsHref && scope.coverageReasons.includes("setting_not_set");
   return (
     <TightStack>
       <InlineRow>
         <CheckResultBadge result={scope.result} />
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
-      {reason && <Text type="supporting" color="secondary">{reason}</Text>}
+      {reason && <Text color="secondary">{reason}</Text>}
+      {showSettingsLink && <Link href={settingsHref} hasUnderline>Open test settings</Link>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
   );
@@ -85,12 +104,12 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
 }
 
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
-export function EntryState({ entry }: { entry: TestCatalogEntry }) {
+export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; settingsHref?: string }) {
   if (entry.state === "disabled") {
     return (
       <TightStack>
         <LifecycleText kind="test" state="disabled" />
-        <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
+        <Text color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
       </TightStack>
     );
   }
@@ -98,7 +117,12 @@ export function EntryState({ entry }: { entry: TestCatalogEntry }) {
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
-        <ScopeResult key={scope.targetId} scope={scope} showTarget={entry.scopes.length > 1 || entry.provider === "github"} />
+        <ScopeResult
+          key={scope.targetId}
+          scope={scope}
+          showTarget={entry.scopes.length > 1 || entry.provider === "github"}
+          settingsHref={settingsHref}
+        />
       ))}
     </TightStack>
   );

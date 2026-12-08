@@ -53,12 +53,13 @@ import {
 import {
   buildTestRecordSearch,
   catalogHref,
+  testRecordHref,
   type CatalogFilters,
   type TestTab,
 } from "./route";
 import type { TestSetting } from "./settings";
 import { testMappingsCount } from "./TestPeek";
-import { TestSettingsSection } from "./TestSettings";
+import { changesSettings, TestSettingsSection } from "./TestSettings";
 import {
   readRule,
   type TestCatalogEntry,
@@ -93,7 +94,7 @@ function RunResult({ run }: { run: TestRun }) {
     <TightStack>
       <CheckResultBadge result={run.result} />
       {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-        <Text type="supporting" color="secondary">{reasonText(run.coverageReasons)}</Text>
+        <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings)}</Text>
       )}
     </TightStack>
   );
@@ -524,6 +525,10 @@ export default function TestRecord({
     </TabList>
   );
 
+  const settingsHref = changesSettings(access) && settings.length > 0
+    ? testRecordHref(entry.ruleId, "settings", filters)
+    : undefined;
+
   const facts = (
     <Facts placement="page">
       {entry.state === "disabled" ? (
@@ -531,7 +536,9 @@ export default function TestRecord({
           <ConnectorHealthText state={entry.connectorHealth} />
         </MetadataListItem>
       ) : (
-        <MetadataListItem label="Latest result"><EntryState entry={entry} /></MetadataListItem>
+        <MetadataListItem label="Latest result">
+          <EntryState entry={entry} settingsHref={settingsHref} />
+        </MetadataListItem>
       )}
       <MetadataListItem label="Last complete run">
         {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}

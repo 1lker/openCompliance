@@ -3297,7 +3297,8 @@ async fn test_catalog_get_serializes_setting_control_bounds_and_options() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_roster_and_earlier_records() {
+async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_roster_and_earlier_records()
+ {
     use chrono::NaiveDate;
     use open_compliance_connectors::{
         hr_roster::{Person, Recorded, Roster, Status},
@@ -3501,7 +3502,11 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
         earlier_check["check"]["source"]["coverageReasons"],
         json!(["unconfirmed_roster"])
     );
-    assert!(earlier_check["check"]["source"].get("unsetSettings").is_none());
+    assert!(
+        earlier_check["check"]["source"]
+            .get("unsetSettings")
+            .is_none()
+    );
 
     let (status, detail_with_history) = get(
         &app,
@@ -3520,7 +3525,10 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
         .find(|r| r["checkId"] == earlier_check_id)
         .unwrap();
     assert_eq!(newest_run["coverageReasons"], json!(["setting_not_set"]));
-    assert_eq!(newest_run["unsetSettings"], json!([LEAVER_GRACE_DAYS.label]));
+    assert_eq!(
+        newest_run["unsetSettings"],
+        json!([LEAVER_GRACE_DAYS.label])
+    );
     assert_eq!(older_run["coverageReasons"], json!(["unconfirmed_roster"]));
     assert!(older_run.get("unsetSettings").is_none());
 
@@ -3599,5 +3607,9 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
         roster_check["check"]["source"]["coverageReasons"],
         json!(["unconfirmed_roster"])
     );
-    assert!(roster_check["check"]["source"].get("unsetSettings").is_none());
+    assert!(
+        roster_check["check"]["source"]
+            .get("unsetSettings")
+            .is_none()
+    );
 }

@@ -790,7 +790,8 @@ fn evaluate_backup_roles(
     match listed(settings, APPROVED_BACKUP_ADMIN_PRINCIPALS.key) {
         None => {
             if settled == Outcome::InsufficientEvidence {
-                let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+                let observed =
+                    coverage.state() != crate::connector_contract::CoverageState::Unknown;
                 coverage = coverage.and(observed, CoverageReason::SettingNotSet);
             }
             fixed_facts.push(setting_missing_obs(

@@ -51363,8 +51363,21 @@
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
           },
+          "ruleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "targetName": {
             "type": "string"
+          },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as not set when `setting_not_set` is among the\ncoverage reasons."
           }
         }
       },
@@ -52364,7 +52377,8 @@
           "rate_limit",
           "source_unavailable",
           "out_of_licence",
-          "unconfirmed_roster"
+          "unconfirmed_roster",
+          "setting_not_set"
         ]
       },
       "ConnectorCoverageView": {
@@ -96168,6 +96182,13 @@
             "type": "string",
             "description": "The recorded check's title."
           },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as not set when `setting_not_set` is among the\ncoverage reasons."
+          },
           "versionKnown": {
             "type": "boolean"
           }
@@ -96236,6 +96257,13 @@
           },
           "targetName": {
             "type": "string"
+          },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as not set when `setting_not_set` is among the\ncoverage reasons."
           },
           "versionKnown": {
             "type": "boolean",

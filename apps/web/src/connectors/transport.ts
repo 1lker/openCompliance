@@ -32,7 +32,8 @@ export function isInventoryProvider(provider: ConnectorProvider): provider is In
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
-  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence", "unconfirmed_roster",
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set",
 ];
 
 function isTime(value: unknown): value is string | null {
