@@ -666,11 +666,11 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await switchedOverview;
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   const deepLinkHref = `/activity?before=${deepLinkBefore}&peek=${first.id}`;
-  await page.evaluate((href) => {
+  await page.getByRole("main").evaluate((main, href) => {
     const link = document.createElement("a");
     link.href = href;
     link.textContent = "Open activity deep link";
-    document.querySelector("main")?.appendChild(link);
+    main.appendChild(link);
   }, deepLinkHref);
   await page.getByRole("link", { name: "Open activity deep link", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));

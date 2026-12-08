@@ -621,7 +621,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   const sessionsAfterLoad = sessionRequests;
   const queriesAfterLoad = activityQueries.length;
 
-  await page.clock.pauseAt(new Date("2026-12-07T12:01:00Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.focus();
   await searchInput.pressSequentially("access");
@@ -657,7 +657,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Leading and trailing spaces stay in the input while the API query receives trimmed q=access review.
-  await page.clock.pauseAt(new Date("2026-12-07T12:02:00Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
   const queriesBeforePadded = activityQueries.length;
   await searchInput.focus();
   await searchInput.pressSequentially("  access review  ");
@@ -1369,7 +1369,7 @@ test("keeps peek open when clicking an event row before the search debounce time
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toContainText("Backup policy");
 
-  await page.clock.pauseAt(new Date("2026-12-07T12:01:00Z"));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.fill("pol");
   await page.clock.runFor(100);
