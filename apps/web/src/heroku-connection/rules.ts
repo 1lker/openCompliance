@@ -1,5 +1,4 @@
-import { ApiError } from "../api";
-import { ControlApiError } from "../controls/transport";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { HerokuParameters, HerokuPlan, HerokuRunFailure } from "./transport";
 
 export type HerokuTestSpec = {
@@ -85,11 +84,11 @@ export const RUN_FAILURE_MESSAGES: Record<HerokuRunFailure, NoticeMessage> = {
 };
 
 export function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 function errorCodeOf(error: unknown): string | undefined {
-  return error instanceof ControlApiError ? error.code : undefined;
+  return apiErrorCode(error);
 }
 
 function statusOf(error: unknown): number | undefined {

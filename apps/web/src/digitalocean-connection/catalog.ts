@@ -1,4 +1,4 @@
-import { ControlApiError } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
 import type { components } from "../generated/schema";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -146,8 +146,8 @@ export type FailureNotice = { title: string; description: string };
 
 /** Translates a connect error into plain operator guidance without raw API codes. */
 export function connectErrorMessage(error: unknown): string {
-  const code = error instanceof ControlApiError ? error.code : undefined;
-  const status = error instanceof ControlApiError ? error.status : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const status = error instanceof ApiError ? error.status : undefined;
   switch (code) {
     case "digitalocean_token_unreadable":
       return "The server could not read the DigitalOcean token file. Check OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE and try again.";
@@ -171,8 +171,8 @@ export function connectErrorMessage(error: unknown): string {
 
 /** Translates a verify error into a notice title and description without raw API codes. */
 export function verifyFailureNotice(error: unknown): FailureNotice {
-  const code = error instanceof ControlApiError ? error.code : undefined;
-  const status = error instanceof ControlApiError ? error.status : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const status = error instanceof ApiError ? error.status : undefined;
   switch (code) {
     case "digitalocean_token_refused":
       return {
@@ -231,8 +231,8 @@ export function verifyFailureNotice(error: unknown): FailureNotice {
 
 /** Translates a manual run failure into a concise toast message without raw API codes. */
 export function runErrorMessage(error: unknown): string {
-  const code = error instanceof ControlApiError ? error.code : undefined;
-  const status = error instanceof ControlApiError ? error.status : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const status = error instanceof ApiError ? error.status : undefined;
   switch (code) {
     case "digitalocean_run_in_progress":
       return "A run is already in progress";
@@ -254,8 +254,8 @@ export function runErrorMessage(error: unknown): string {
 
 /** Translates a schedule mutation failure into plain operator text. */
 export function scheduleErrorMessage(error: unknown): string {
-  const code = error instanceof ControlApiError ? error.code : undefined;
-  const status = error instanceof ControlApiError ? error.status : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const status = error instanceof ApiError ? error.status : undefined;
   if (code === "connector_disconnected") return "DigitalOcean is disconnected.";
   if (code === "invalid_schedule_interval" || status === 400) return "Enter a whole number of hours from 1 to 168.";
   if (status === 404) return "DigitalOcean is not connected.";
@@ -264,7 +264,7 @@ export function scheduleErrorMessage(error: unknown): string {
 
 /** Translates a disconnect failure into plain operator text. */
 export function disconnectErrorMessage(error: unknown): string {
-  const status = error instanceof ControlApiError ? error.status : undefined;
+  const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) return "DigitalOcean is already disconnected.";
   return "DigitalOcean could not be disconnected. Try again.";
 }

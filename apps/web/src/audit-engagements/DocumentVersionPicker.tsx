@@ -5,19 +5,17 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
-import { isAuthError } from "./helpers";
 import type { PeriodRecord } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
 /** Appends a further page, skipping records the earlier pages already hold. */
 function appendPage<T extends { id: string }>(current: T[] | undefined, page: T[], before: string | null): T[] {
@@ -74,7 +72,7 @@ export default function DocumentVersionPicker({
     controlsRead.current = controller;
     setLoadingControls(true);
     setError("");
-    listControls(access, before, bounded(controller.signal)).then(
+    listControls(access, before, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
         setControls((current) => appendPage(current, page.controls, before));
@@ -103,7 +101,7 @@ export default function DocumentVersionPicker({
     const controller = new AbortController();
     reading.current = controller;
     setLoadingPins(true);
-    listDocumentPins(access, next.id, before, bounded(controller.signal)).then(
+    listDocumentPins(access, next.id, before, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
         setPins((current) => appendPage(current, page.pins, before));

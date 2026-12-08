@@ -1,5 +1,5 @@
-import { isRecord } from "../api";
 import { workspaceHref } from "../routes/paths";
+import { isNonEmptyString, isRecord } from "../shared/decoders";
 import { connectorRequest } from "./request";
 import type { RepositoryScope } from "./repositories";
 
@@ -17,10 +17,6 @@ export type CreatedApp = {
   owner: string | null;
   privateKey: string;
 };
-
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
 
 /** An organization login as GitHub accepts it, or empty for a personal account. */
 export function validOwner(owner: string): boolean {
@@ -90,9 +86,9 @@ export async function convertManifest(scope: RepositoryScope, code: string, sign
     body: JSON.stringify({ workspaceId: scope.workspaceId, memberId: scope.memberId, code }),
     signal,
   });
-  if (!isRecord(payload) || !isText(payload.appId) || !isText(payload.slug) || !isText(payload.name)
-    || !isText(payload.htmlUrl) || !isText(payload.privateKey)
-    || (payload.owner !== null && !isText(payload.owner))) {
+  if (!isRecord(payload) || !isNonEmptyString(payload.appId) || !isNonEmptyString(payload.slug) || !isNonEmptyString(payload.name)
+    || !isNonEmptyString(payload.htmlUrl) || !isNonEmptyString(payload.privateKey)
+    || (payload.owner !== null && !isNonEmptyString(payload.owner))) {
     throw new Error("Invalid created GitHub App");
   }
   return {

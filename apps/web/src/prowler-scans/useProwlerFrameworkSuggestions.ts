@@ -1,16 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
-import { withRequestTimeout } from "../requestTimeout";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   decideFrameworkSuggestion,
   isSuggestionsAuthFailure,
   listFrameworkSuggestions,
-  newSuggestionRequestId,
-  ProwlerSuggestionsApiError,
   ProwlerSuggestionsScopeError,
   type DecideSuggestionInput,
   type ProwlerFrameworkSuggestion,
@@ -94,7 +93,7 @@ async function fetchAllWorkspaceControls(access: WorkspaceAccess, signal: AbortS
   let cursor: string | null = null;
 
   while (true) {
-    const page = await listControls(access, cursor, bounded(signal));
+    const page = await listControls(access, cursor, withRequestTimeout(signal));
     for (const control of page.controls) {
       if (!seenIds.has(control.id)) {
         seenIds.add(control.id);
@@ -260,7 +259,7 @@ export function useProwlerFrameworkSuggestions({
       const requestKey = variables.action === "dismiss"
         ? `dismiss:${variables.suggestion.id}`
         : `confirm:${variables.suggestion.id}:${variables.control.id}:${variables.control.revision}`;
-      const requestId = requestsRef.current.get(requestKey) ?? newSuggestionRequestId();
+      const requestId = requestsRef.current.get(requestKey) ?? createRequestId();
       requestsRef.current.set(requestKey, requestId);
 
       const input: DecideSuggestionInput = variables.action === "dismiss"
@@ -324,7 +323,7 @@ export function useProwlerFrameworkSuggestions({
         onAccessChange();
         return;
       }
-      if (error instanceof ProwlerSuggestionsApiError && error.status === 409) {
+      if (error instanceof ApiError && error.status === 409) {
         if (error.code === "suggestion_already_decided") {
           void queryClient.invalidateQueries({
             queryKey: prowlerSuggestionKeys.scanRoot(access, scanId),

@@ -7,12 +7,14 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { ContentStack, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { ScopeDay } from "./ScopeStatus";
-import { isScopeDay, trimProgramText, type ScopeOpenWork, type ScopeRegisterEntry } from "./transport";
+import { isScopeDay, type ScopeOpenWork, type ScopeRegisterEntry } from "./transport";
 
 /**
  * Confirmation for retiring an entry. Names the entry, the effective day, what stops and what is kept,
@@ -43,7 +45,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
   const trimmed = trimProgramText(reason);
   const dayError = !isScopeDay(retiredOn) ? "Choose the first day out of scope."
     : retiredOn < entry.inScopeFrom ? "Choose a day on or after the day the entry entered scope." : "";
-  const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
+  const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
 
   function submit() {
     setSubmitted(true);

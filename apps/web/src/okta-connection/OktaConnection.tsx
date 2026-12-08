@@ -11,13 +11,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -280,7 +280,7 @@ function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
           <Text type="supporting" color="secondary">{roleNames(account)}</Text>
         </TightStack>
       )}
-      <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={REASON_LIMIT} isDisabled={busy} />
+      <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={TEXT_MAX} isDisabled={busy} />
       <DateField label="Excluded until (UTC)" value={expiresOn} onChange={setExpiresOn} isDisabled={busy}
         min={todayUtc() as DateInputProps["min"]} />
     </FormDrawer>
@@ -513,8 +513,8 @@ export default function OktaConnection({ access }: {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && (error.code === "okta_run_in_progress" || error.code === "connector_disconnected")) {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && (error.code === "okta_run_in_progress" || error.code === "connector_disconnected")) {
           toast.failed(error.code === "okta_run_in_progress" ? "A run is already in progress" : "Okta is disconnected");
           refresh();
         } else {
@@ -539,8 +539,8 @@ export default function OktaConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        const message = error instanceof ControlApiError && error.code === "connector_disconnected"
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "connector_disconnected"
           ? "Okta is disconnected" : "The schedule could not be saved. Try again.";
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -557,7 +557,7 @@ export default function OktaConnection({ access }: {
         toast.done("Okta is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError("Okta could not be disconnected. Try again.");
       },
     });
@@ -567,7 +567,7 @@ export default function OktaConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("Okta is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed("Okta could not be reconnected. Try again.");
       },
     });
@@ -586,7 +586,7 @@ export default function OktaConnection({ access }: {
         toast.done(change === "expected" ? "Added to the roster" : change === "excluded" ? "Excluded" : "Removed from the roster");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         if (exclusion) setExcludeError("The exclusion could not be saved. Try again.");
         else toast.failed("The roster could not be changed. Try again.");
         refresh();

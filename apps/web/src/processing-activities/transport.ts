@@ -1,6 +1,17 @@
-import { decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, readErrorCode } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import {
   DPIA_DECISIONS,
@@ -15,7 +26,6 @@ import {
   PROCESSING_ACTIVITY_STATUSES,
   PROCESSING_ROLES,
   REVIEW_STATES,
-  ProcessingActivityApiError,
   type ProcessingActivityChange,
   type ChangeActivityOwnerInput,
   type ChangeActivityReviewIntervalInput,
@@ -57,28 +67,8 @@ import {
 
 const BASE_PATH = "/api/processing-activities";
 
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function isOptionalString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isEnumValue<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === "string" && (allowed as readonly string[]).includes(value);
-}
-
 function decodeStringArray(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+  if (!isStringArray(value)) {
     throw new ControlScopeError();
   }
   return value;
@@ -134,7 +124,7 @@ function decodeLinkedRisk(value: unknown): LinkedRiskRef {
 function verifyScopeAccess(payload: Record<string, unknown>, expected: WorkspaceAccess): void {
   if (payload.access === undefined) throw new ControlScopeError();
   const actual = decodeWorkspaceAccess(payload.access);
-  if (actual.workspaceId !== expected.workspaceId || actual.memberId !== expected.memberId || actual.role !== expected.role) {
+  if (!sameMemberScope(actual, expected)) {
     throw new ControlScopeError();
   }
 }
@@ -176,32 +166,32 @@ export function decodeProcessingActivity(value: unknown): ProcessingActivity {
     !isRecord(value)
     || !isNonEmptyString(value.id)
     || typeof value.revision !== "number" || !Number.isInteger(value.revision) || value.revision < 1
-    || !isEnumValue<ProcessingActivityChange>(value.change, PROCESSING_ACTIVITY_CHANGES)
+    || !isOneOf<ProcessingActivityChange>(PROCESSING_ACTIVITY_CHANGES, value.change)
     || !isNonEmptyString(value.name)
     || !isNonEmptyString(value.purpose)
-    || !isEnumValue<ProcessingRole>(value.role, PROCESSING_ROLES)
-    || !isEnumValue<ProcessingActivityStatus>(value.status, PROCESSING_ACTIVITY_STATUSES)
-    || (value.legalBasis !== null && !isEnumValue<LegalBasis>(value.legalBasis, LEGAL_BASES))
-    || !isOptionalString(value.legalBasisNotes)
-    || !isOptionalString(value.controllerDetails)
+    || !isOneOf<ProcessingRole>(PROCESSING_ROLES, value.role)
+    || !isOneOf<ProcessingActivityStatus>(PROCESSING_ACTIVITY_STATUSES, value.status)
+    || (value.legalBasis !== null && !isOneOf<LegalBasis>(LEGAL_BASES, value.legalBasis))
+    || !isNullableString(value.legalBasisNotes)
+    || !isNullableString(value.controllerDetails)
     || typeof value.specialCategories !== "boolean"
     || typeof value.largeScale !== "boolean"
-    || !isOptionalString(value.thirdCountryTransfers)
-    || !isOptionalString(value.transferSafeguard)
-    || !isOptionalString(value.retentionPeriod)
+    || !isNullableString(value.thirdCountryTransfers)
+    || !isNullableString(value.transferSafeguard)
+    || !isNullableString(value.retentionPeriod)
     || !isNonEmptyString(value.ownerMemberId)
     || typeof value.ownerActive !== "boolean"
     || typeof value.reviewIntervalDays !== "number"
     || !Number.isInteger(value.reviewIntervalDays)
     || value.reviewIntervalDays < 1
     || value.reviewIntervalDays > MAX_WHOLE_NUMBER
-    || !isOptionalString(value.lastReviewedOn)
+    || !isNullableString(value.lastReviewedOn)
     || (value.lastReviewedAt !== null && !isTimestamp(value.lastReviewedAt))
-    || !isOptionalString(value.reviewNote)
-    || !isOptionalString(value.nextReviewDueOn)
-    || !isEnumValue<ReviewState>(value.reviewState, REVIEW_STATES)
+    || !isNullableString(value.reviewNote)
+    || !isNullableString(value.nextReviewDueOn)
+    || !isOneOf<ReviewState>(REVIEW_STATES, value.reviewState)
     || typeof value.overdue !== "boolean"
-    || !isEnumValue<DpiaStatus>(value.dpiaStatus, DPIA_STATUSES)
+    || !isOneOf<DpiaStatus>(DPIA_STATUSES, value.dpiaStatus)
     || typeof value.dpiaScreeningStale !== "boolean"
     || !isNonEmptyString(value.createdByMemberId)
     || !isTimestamp(value.createdAt)
@@ -280,9 +270,9 @@ export function decodeDpiaScreening(value: unknown): DpiaScreening {
     || !isNonEmptyString(value.id)
     || !isNonEmptyString(value.activityId)
     || typeof value.activityRevision !== "number" || !Number.isInteger(value.activityRevision) || value.activityRevision < 1
-    || !isEnumValue<DpiaScreeningOutcome>(value.outcome, DPIA_SCREENING_OUTCOMES)
-    || !isOptionalString(value.reason)
-    || !isOptionalString(value.approverMemberId)
+    || !isOneOf<DpiaScreeningOutcome>(DPIA_SCREENING_OUTCOMES, value.outcome)
+    || !isNullableString(value.reason)
+    || !isNullableString(value.approverMemberId)
     || !isNonEmptyString(value.screenedByMemberId)
     || !isTimestamp(value.screenedAt)
   ) {
@@ -314,8 +304,8 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     || !isNonEmptyString(value.necessityAndProportionality)
     || !Array.isArray(value.risks)
     || !isNonEmptyString(value.measures)
-    || !isOptionalString(value.dpoAdvice)
-    || !isEnumValue<DpiaDecision>(value.decision, DPIA_DECISIONS)
+    || !isNullableString(value.dpoAdvice)
+    || !isOneOf<DpiaDecision>(DPIA_DECISIONS, value.decision)
     || !isNonEmptyString(value.approverMemberId)
     || !isTimestamp(value.decidedAt)
     || !isNonEmptyString(value.recordedByMemberId)
@@ -347,10 +337,10 @@ export function decodeExportSummary(value: unknown): ProcessingActivityExportSum
   if (
     !isRecord(value)
     || !isNonEmptyString(value.id)
-    || !isEnumValue<ProcessingRole>(value.role, PROCESSING_ROLES)
+    || !isOneOf<ProcessingRole>(PROCESSING_ROLES, value.role)
     || !isNonEmptyString(value.article)
-    || !isEnumValue<ExportFormat>(value.format, EXPORT_FORMATS)
-    || !isOptionalString(value.asOf)
+    || !isOneOf<ExportFormat>(EXPORT_FORMATS, value.format)
+    || !isNullableString(value.asOf)
     || (value.stateRevisedAt !== null && !isTimestamp(value.stateRevisedAt))
     || !isNonNegativeSafeInteger(value.activityCount)
     || !isNonEmptyString(value.contentDigest)
@@ -400,18 +390,12 @@ function decodeNextBefore(value: unknown): string | null {
   return value;
 }
 
-async function parseError(response: Response): Promise<ProcessingActivityApiError | DpiaApproverRefusal> {
-  let code: string | undefined;
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") code = body.error;
-  } catch {
-    code = undefined;
-  }
+async function parseError(response: Response): Promise<ApiError | DpiaApproverRefusal> {
+  const code = await readErrorCode(response);
   if (response.status === 403 && code === "independent_approver_required") {
     return new DpiaApproverRefusal();
   }
-  return new ProcessingActivityApiError(response.status, code);
+  return new ApiError(response.status, code);
 }
 
 async function requestJson(
@@ -420,7 +404,7 @@ async function requestJson(
   init: RequestInit,
   signal: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const response = await fetch(path, { ...init, cache: "no-store", signal: timed(signal) });
+  const response = await fetch(path, { ...init, cache: "no-store", signal: withRequestTimeout(signal) });
   if (!response.ok) throw await parseError(response);
   let body: unknown;
   try {
@@ -766,7 +750,7 @@ export async function exportProcessingActivitiesRegister(
   const response = await fetch(`${BASE_PATH}/export?${params}`, {
     method: "GET",
     cache: "no-store",
-    signal: timed(signal),
+    signal: withRequestTimeout(signal),
   });
   if (!response.ok) throw await parseError(response);
   const blob = await response.blob();
@@ -826,7 +810,7 @@ export async function downloadSavedProcessingExport(
   const response = await fetch(`${BASE_PATH}/exports/${encodeURIComponent(exportSummary.id)}/download`, {
     method: "GET",
     cache: "no-store",
-    signal: timed(signal),
+    signal: withRequestTimeout(signal),
   });
   if (!response.ok) throw await parseError(response);
   const blob = await response.blob();

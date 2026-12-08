@@ -9,7 +9,8 @@ import type { ComponentProps } from "react";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
 import type { UploadTargetPage } from "./transport";
@@ -49,7 +50,7 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
   const [unavailable, setUnavailable] = useState(false);
   const query = useInfiniteQuery({
     queryKey: key,
-    queryFn: ({ pageParam, signal }) => read(access, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => read(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
     enabled: enabled && !unavailable,

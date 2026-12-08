@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, loadAuthentication, type WorkspaceAccess } from "../api";
+import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
   decideGoogleRosterDifference,
   disconnectGoogleWorkspace,
@@ -24,8 +26,6 @@ import type {
 } from "./types";
 import { useActionToast } from "../ui/feedback";
 
-const REQUEST_TIMEOUT_MS = 10_000;
-const EXPORT_TIMEOUT_MS = 20_000;
 /** How often a connector screen reads its state again while it is open. */
 export const REVALIDATE_INTERVAL_MS = 15_000;
 
@@ -38,10 +38,6 @@ class RosterChangedError extends Error {
     super("The roster changed");
     this.name = "RosterChangedError";
   }
-}
-
-function isAuthError(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
 /** The connector's status; null when the server has no Google Workspace settings for this workspace. */
@@ -148,11 +144,7 @@ export function useGoogleWorkspaceConnector(
       checking = true;
       const read = new AbortController();
       refreshControllerRef.current = read;
-      const boundedSignal = AbortSignal.any([
-        controller.signal,
-        read.signal,
-        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ]);
+      const boundedSignal = withRequestTimeout(AbortSignal.any([controller.signal, read.signal]));
       const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
         const [oidc, latestResult, connector] = await Promise.all([
@@ -251,11 +243,7 @@ export function useGoogleWorkspaceConnector(
     const controller = new AbortController();
     consentControllerRef.current = controller;
     setConsentState({ kind: "starting" });
-    const signal = AbortSignal.any([
-      lifetime.signal,
-      controller.signal,
-      AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    ]);
+    const signal = withRequestTimeout(AbortSignal.any([lifetime.signal, controller.signal]));
 
     try {
       const { authorizationUrl } = await startGoogleWorkspaceConsent(access, signal);
@@ -290,11 +278,7 @@ export function useGoogleWorkspaceConnector(
       const controller = new AbortController();
       exportControllerRef.current = controller;
       setExportState({ kind: "exporting", runId: targetRun.id });
-      const signal = AbortSignal.any([
-        lifetime.signal,
-        controller.signal,
-        AbortSignal.timeout(EXPORT_TIMEOUT_MS),
-      ]);
+      const signal = withRequestTimeout(AbortSignal.any([lifetime.signal, controller.signal]), EXPORT_TIMEOUT_MS);
 
       try {
         const verified = await exportGoogleDirectoryRun(access, targetRun, signal);
@@ -359,7 +343,7 @@ export function useGoogleWorkspaceConnector(
       refreshControllerRef.current?.abort();
       // Leaving the screen or cancelling ends the change; running out of time only ends the request in flight.
       const cancelled = AbortSignal.any([lifetime.signal, controller.signal]);
-      const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+      const signal = withRequestTimeout(cancelled);
       try {
         const status = await request(signal, cancelled);
         if (cancelled.aborted) return failed;
@@ -455,7 +439,7 @@ export function useGoogleWorkspaceConnector(
           // The read has its own time limit, and one that fails never undoes the disconnect: the screen keeps
           // what it knew, and its next refresh reads it again.
           try {
-            const read = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+            const read = withRequestTimeout(cancelled);
             const connector = (await loadInventory(access, read)).find((item) => item.provider === "google_workspace");
             if (!cancelled.aborted) {
               shownConnectorRef.current = connector;

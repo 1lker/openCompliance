@@ -1,6 +1,8 @@
 import type { MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { sameMemberScope } from "../shared/access";
+import { isRecord } from "../shared/decoders";
 
 export type ScopedDrillDownSnapshot = {
   workspaceId: string;
@@ -14,10 +16,6 @@ export type ScopedDrillDownSnapshot = {
 
 const historyStateKey = "ocScopedEvidenceReturn";
 const maxRestoreDepth = 50;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isPositiveDepth(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= maxRestoreDepth;
@@ -114,9 +112,7 @@ export function peekScopedDrillDown(access: WorkspaceAccess): ScopedDrillDownSna
     !decoded
     || access.role !== "operator"
     || access.workspaceId === "demo"
-    || decoded.workspaceId !== access.workspaceId
-    || decoded.memberId !== access.memberId
-    || decoded.role !== access.role
+    || !sameMemberScope(decoded, access)
   ) {
     clearScopedDrillDownState();
     return undefined;
