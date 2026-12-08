@@ -2010,3 +2010,128 @@ async fn owner_count_below_min_mismatch_and_owner_roster_unlisted_ids() {
     assert_eq!(map[OWNER_COUNT.id].outcome(), Outcome::InsufficientEvidence);
     assert_eq!(map[OWNER_ROSTER_APPROVED.id].outcome(), Outcome::Failed);
 }
+
+#[tokio::test]
+async fn secrets_scanning_observations_and_catalog_disclose_netlify_toml_and_omit_value_limits() {
+    // Catalog metadata stays @1 and explicitly narrows the claim to Netlify-managed env vars.
+    assert_eq!(
+        SECRETS_SCANNING_NOT_DISABLED.version,
+        "netlify-secrets-scanning-not-disabled@1"
+    );
+    assert!(
+        SECRETS_SCANNING_NOT_DISABLED
+            .statement
+            .contains("netlify.toml")
+    );
+    let catalog_entry = &rules::CATALOG[8];
+    assert_eq!(catalog_entry.rule.id, SECRETS_SCANNING_NOT_DISABLED.id);
+    assert!(catalog_entry.resource_scope.contains("netlify.toml"));
+    assert!(catalog_entry.how_to_fix.contains("netlify.toml"));
+    assert_eq!(catalog_entry.versions.len(), 1);
+    let version = &catalog_entry.versions[0];
+    assert!(version.checks.contains("netlify.toml"));
+    assert!(version.checks.contains("SECRETS_SCAN_OMIT_PATHS"));
+    assert!(version.checks.contains("SECRETS_SCAN_OMIT_KEYS"));
+    assert!(
+        version
+            .checks
+            .contains("SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES")
+    );
+    assert!(version.passes_when.contains("netlify.toml"));
+
+    let fake = FakeNetlify::start().await;
+    let settings = full_settings();
+
+    // 1) Passing run without omission variables still discloses the netlify.toml scope boundary in
+    //    its recorded summary observation.
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        collected.receipt.replay(),
+        Some(collected.receipt.outcomes.clone())
+    );
+    let scan = by_rule(&results)[SECRETS_SCANNING_NOT_DISABLED.id];
+    assert_eq!(scan.outcome(), Outcome::Passed);
+    let summary = scan
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .expect("summary observation must be recorded");
+    assert!(
+        summary.detail.contains("netlify.toml"),
+        "passing summary must disclose netlify.toml scope boundary: {}",
+        summary.detail
+    );
+
+    // 2) Passing run with omission keys records `bypass-flags` naming all present omission keys,
+    //    warns that values are not inspected/stored, and never leaks the omission values.
+    let omit_path_canary = "omit-path-canary-build-dir";
+    let omit_key_canary = "OMIT_KEY_CANARY_NAME";
+    let omit_value_canary = "omit-value-canary-secret-token";
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([
+            env_var_json("SECRETS_SCAN_ENABLED", false, &[("all", "true")]),
+            env_var_json(
+                "SECRETS_SCAN_OMIT_PATHS",
+                false,
+                &[("all", omit_path_canary)]
+            ),
+            env_var_json("SECRETS_SCAN_OMIT_KEYS", false, &[("all", omit_key_canary)]),
+            env_var_json(
+                "SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES",
+                false,
+                &[("all", omit_value_canary)]
+            )
+        ]))],
+    );
+    let with_omissions = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(
+        WORKSPACE,
+        &with_omissions.receipt.inputs,
+        with_omissions.started_at,
+    );
+    verify_all_portable(&results);
+    assert_eq!(
+        with_omissions.receipt.replay(),
+        Some(with_omissions.receipt.outcomes.clone())
+    );
+    let scan = by_rule(&results)[SECRETS_SCANNING_NOT_DISABLED.id];
+    assert_eq!(scan.outcome(), Outcome::Passed);
+    let summary = scan
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .expect("summary observation must be recorded");
+    assert!(summary.detail.contains("netlify.toml"));
+    let bypass = scan
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "bypass-flags")
+        .expect("bypass-flags observation must be recorded when omission keys exist");
+    assert!(bypass.detail.contains("SECRETS_SCAN_OMIT_PATHS"));
+    assert!(bypass.detail.contains("SECRETS_SCAN_OMIT_KEYS"));
+    assert!(
+        bypass
+            .detail
+            .contains("SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES")
+    );
+    assert!(
+        bypass.detail.to_ascii_lowercase().contains("not inspected"),
+        "bypass-flags must warn that omission values are not inspected: {}",
+        bypass.detail
+    );
+
+    let serialized = format!(
+        "{}{}",
+        serde_json::to_string(&with_omissions.receipt).unwrap(),
+        serde_json::to_string(&results).unwrap()
+    );
+    for canary in [omit_path_canary, omit_key_canary, omit_value_canary] {
+        assert!(
+            !serialized.contains(canary),
+            "omission variable value leaked: {canary}"
+        );
+    }
+}

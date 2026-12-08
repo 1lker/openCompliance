@@ -416,12 +416,19 @@ impl FakeVercel {
                     "version": 1,
                     "firewallEnabled": true,
                     "botIdEnabled": false,
+                    "managedRules": {
+                        "owasp": { "active": true }
+                    },
+                    "crs": {
+                        "sqli": { "active": true, "action": "deny" },
+                        "xss": { "active": true, "action": "deny" }
+                    },
                     "rules": [],
                     "ips": []
                 }))],
             );
             self.set(
-                &format!("/v10/projects/{project_id}/env?decrypt=false&teamId={TEAM_ID}"),
+                &format!("/v10/projects/{project_id}/env?teamId={TEAM_ID}"),
                 vec![Page::ok(json!({
                     "envs": [
                         env_json(
