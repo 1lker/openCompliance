@@ -786,11 +786,15 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   await chooseEvidenceTypes(page, ["Manual evidence"], drawer);
   await drawer.getByRole("checkbox", { name: manualItem.title, exact: true }).check();
 
-  // 4. Document version (sibling pin to same document+version disables automatically)
+  // 4. Document version (Select all respects conflictGroup so only 1 sibling pin to same document+version is selectable)
   await chooseEvidenceTypes(page, ["Document version"], drawer);
   const docRows = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox") });
   await expect(docRows).toHaveCount(2);
-  await docRows.nth(0).getByRole("checkbox").check();
+  const selectAllDocs = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
+  await expect(selectAllDocs).toBeVisible();
+  await selectAllDocs.check();
+  await expect(docRows.nth(0).getByRole("checkbox")).toBeChecked();
+  await expect(docRows.nth(1).getByRole("checkbox")).not.toBeChecked();
   await expect(docRows.nth(1).getByRole("checkbox")).toBeDisabled();
 
   // 5. Prowler result (both #330 scan finding and legacy control Prowler result)
@@ -803,9 +807,13 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   await chooseEvidenceTypes(page, ["Policy"], drawer);
   await drawer.getByRole("checkbox", { name: policyItem.title, exact: true }).check();
 
-  // 7. Applicability statement (single-slot enforcement disables second statement)
+  // 7. Applicability statement (Select all respects single-slot conflictGroup and disables second statement)
   await chooseEvidenceTypes(page, ["Applicability statement"], drawer);
-  await drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true }).check();
+  const selectAllStatements = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
+  await expect(selectAllStatements).toBeVisible();
+  await selectAllStatements.check();
+  await expect(drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).not.toBeChecked();
   await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).toBeDisabled();
 
   // 8. Internal audit
@@ -860,4 +868,86 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
     managementReviewIds: ["61"],
     nonconformityIds: ["71"],
   });
+});
+
+test("retrying a failed check selection after reaching the 50-record limit never exceeds 50 selected", async ({ page }) => {
+  const failingCheck = checkCandidate({
+    id: "check-retry-limit",
+    title: "Delayed check selection",
+    repository: "northwind/core-api",
+    checkedAt: "2026-12-01T12:00:00Z",
+    status: "passed",
+  });
+  const policies = Array.from({ length: LIMIT }, (_, index) => policyCandidate({
+    id: String(index + 1),
+    title: `Control policy ${String(index + 1).padStart(2, "0")}`,
+    latestPublishedRevision: 1,
+    effectiveFrom: "2026-11-01",
+    lastPublishedAt: new Date(Date.UTC(2026, 10, 30) - index * 3_600_000).toISOString(),
+  }));
+
+  let failReview = true;
+  await routeEvidenceCandidates(page, operator, [failingCheck, ...policies]);
+  await page.route(`**/api/checks/${failingCheck.key}/review`, (route) => {
+    if (failReview) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        role: operator.role,
+        checkId: failingCheck.key,
+        evidenceRevisionDigest: digest,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: {
+          id: failingCheck.key,
+          title: failingCheck.title,
+          repository: "northwind/core-api",
+          checkedAt: "2026-12-01T12:00:00Z",
+          status: "passed",
+          description: "Automated check.",
+          rule: "Rule.",
+          observations: [],
+        },
+      },
+    });
+  });
+
+  await prepareCheckPicker(
+    page,
+    [failingCheck.key],
+    { [failingCheck.key]: "2026-12-01" },
+    Object.fromEntries(policies.map((item) => [item.key, { date: "2026-11-01", kind: "in_force" }])),
+  );
+  await openEngagementDrawer(page);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
+
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  await drawer.getByRole("checkbox", { name: failingCheck.title, exact: true }).check();
+  await expect(drawer.getByRole("alert").filter({ hasText: `Could not select ${failingCheck.title}.` })).toBeVisible();
+  const retry = drawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+
+  // Fill all 50 slots with published policies.
+  await chooseEvidenceTypes(page, ["Policy"], drawer);
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+  await drawer.getByRole("checkbox", { name: `Select all ${MOCK_PAGE_SIZE} shown`, exact: true }).check();
+  await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE} of ${LIMIT} selected`);
+  await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(rows(drawer)).toHaveCount(LIMIT);
+  await drawer.getByRole("checkbox", { name: `Select all ${LIMIT} shown`, exact: true }).check();
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+
+  // Retrying the failed check at 50/50 must never push the selection past 50.
+  failReview = false;
+  if (await retry.isVisible() && await retry.isEnabled()) {
+    await retry.click();
+  }
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await showTrayItems(drawer);
+  await expect(tokens(drawer)).toHaveCount(LIMIT);
+  await expect(tokens(drawer).filter({ hasText: failingCheck.title })).toHaveCount(0);
 });

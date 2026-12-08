@@ -828,19 +828,15 @@ test("policies the workspace no longer answers for are not offered a Retry that 
           nextCursor: { sortAt: firstPolicy.sortAt, kind: firstPolicy.detail.kind, key: firstPolicy.key },
         },
       })
-      : route.fulfill({
-        json: {
-          access: { ...operator, workspaceId: "other-workspace" },
-          items: [policyCandidate(olderPolicy)],
-          nextCursor: null,
-        },
-      });
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
   await page.goto("/?view=engagements&engagement=audit-1");
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: changePolicy.title, exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("checkbox", { name: olderPolicy.title, exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });
