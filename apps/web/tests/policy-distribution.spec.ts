@@ -473,7 +473,8 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   await expect(ackRegion.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   const summaryFacts = ackRegion.getByLabel("Round acknowledgement summary");
   await expect(summaryFacts).toContainText("1 of 3");
-  await expect(summaryFacts).toContainText("1 overdue");
+  await expect(summaryFacts).toContainText("Overdue");
+  await expect(summaryFacts).toContainText("1 recipient");
 
   const recipientsTable = ackRegion.getByRole("table", {
     name: "Policy acknowledgement recipients",
@@ -822,7 +823,7 @@ test("operator overview links overdue policy acknowledgements to the filtered ta
               {
                 id: POLICY_ID,
                 label: POLICY_TITLE,
-                recordKind: "policy_acknowledgement_round",
+                recordKind: "policy_acknowledgement",
                 revision: 2,
                 since: "2026-11-15",
                 ownerMemberId: operator.memberId,
@@ -1053,4 +1054,300 @@ test("participant deep-link opens exact assigned policy with agreement statement
     memberId: participant.memberId,
     revisionDigest: revDigest,
   });
+});
+
+test("policy library deep-links to page 2 and closes cleanly via browser back and sidebar navigation", async ({
+  page,
+}) => {
+  const newerPolicy: Policy = {
+    ...policySummary,
+    id: "50",
+    title: "Data retention policy",
+  };
+  const newerRevision: Revision = {
+    ...inForceRevision,
+    policyId: "50",
+    title: "Data retention policy",
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "50") {
+      return route.fulfill({
+        json: { access: operator, policies: [policySummary], nextBefore: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, policies: [newerPolicy], nextBefore: "50" },
+    });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, required: [], nextAfter: null } }),
+  );
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        policy: policySummary,
+        currentRevision: inForceRevision,
+        lastPublishedRevision: inForceRevision,
+        inForceRevision,
+      },
+    }),
+  );
+  await page.route("**/api/program/policies/50", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        policy: newerPolicy,
+        currentRevision: newerRevision,
+        lastPublishedRevision: newerRevision,
+        inForceRevision: newerRevision,
+      },
+    }),
+  );
+
+  // Direct deep-link to a page-2 policy loads that record immediately.
+  await page.goto(`/policies?policy=${POLICY_ID}`);
+  await expect(page.getByRole("heading", { level: 1, name: POLICY_TITLE, exact: true })).toBeVisible();
+
+  // Clicking Policies in sidebar navigation returns cleanly to the register instead of reopening.
+  await page
+    .getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("link", { name: "Policies", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+
+  // Opening a policy from the list and pressing browser Back closes the record cleanly.
+  await page
+    .getByRole("table", { name: "Policies" })
+    .getByRole("button", { name: "Data retention policy", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/policies\?policy=50/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Data retention policy", exact: true }),
+  ).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+});
+
+test("starting a renewal round after assign stays on round 2 and switching to a failing round clears stale rows until retry", async ({
+  page,
+}) => {
+  await routePolicyBase(page);
+
+  const round1Recipients = makeRound1Recipients();
+  const round1Summary: RoundSummary = {
+    ...makeRoundSummary("801", 1, round1Recipients, "initial"),
+    renewalDue: true,
+    nextRenewalOn: "2026-12-01",
+  };
+  const round2Recipients: RoundRecipient[] = [
+    {
+      ...round1Recipients[0],
+      id: "951",
+      state: "pending",
+      acknowledgedAt: null,
+      acknowledgedRevisionDigest: null,
+      dueOn: "2026-12-22",
+    },
+    {
+      id: "952",
+      personId: "504",
+      memberId: "nadia-patel",
+      displayName: "Nadia Patel",
+      email: "nadia@northwind.example",
+      sourceKind: "direct",
+      sourceGroupId: null,
+      sourceGroupName: null,
+      addedAt: "2026-12-08T10:00:00Z",
+      addedReason: "initial_snapshot",
+      dueOn: "2026-12-22",
+      assignmentId: "99",
+      state: "pending",
+      acknowledgedAt: null,
+      acknowledgedRevisionDigest: null,
+      closedReason: null,
+      closedAt: null,
+      lastRemindedAt: null,
+      reminderCount: 0,
+    },
+  ];
+  const round2Summary = makeRoundSummary("802", 2, round2Recipients, "renewal");
+
+  let rounds: RoundSummary[] = [];
+  const roundDetails = new Map<string, RoundDetail>();
+  let failRound1Once = false;
+  const roundRequests: string[] = [];
+
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) => {
+    const overview: DistributionOverview = {
+      access: operator,
+      policyId: POLICY_ID,
+      inForceRevision: 2,
+      settings: {
+        dueDays: 14,
+        renewalIntervalMonths: 12,
+        updatedAt: "2026-12-01T09:00:00Z",
+        updatedByMemberId: operator.memberId,
+        updatedBy: person(operator.memberId, "Priya Shah"),
+      },
+      audienceRules: {
+        groups: [
+          {
+            groupId: engineeringGroup.id,
+            groupName: engineeringGroup.name,
+            memberCount: engineeringGroup.memberCount,
+            addedAt: "2026-11-01T09:00:00Z",
+          },
+        ],
+        people: [],
+      },
+      rounds,
+      latestOpenRoundId: rounds[0]?.id ?? null,
+      latestOpenCounts: rounds[0]?.counts ?? null,
+      renewalDueOn: rounds[0]?.renewalDue ? "2026-12-01" : null,
+      legacyAssignmentsCount: 0,
+      legacyAcknowledgedCount: 0,
+    };
+    return route.fulfill({ json: overview });
+  });
+
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/rounds`, (route) => {
+    const body = route.request().postDataJSON() as Schemas["CreatePolicyDistributionRound"];
+    if (body.trigger === "renewal") {
+      const detail: RoundDetail = {
+        access: operator,
+        policyId: POLICY_ID,
+        policyTitle: POLICY_TITLE,
+        round: round2Summary,
+        counts: round2Summary.counts,
+        recipients: round2Recipients,
+        nextBefore: null,
+        snapshotHistory: [],
+      };
+      rounds = [round2Summary, round1Summary];
+      roundDetails.set("802", detail);
+      return route.fulfill({ status: 201, json: detail });
+    }
+    const detail: RoundDetail = {
+      access: operator,
+      policyId: POLICY_ID,
+      policyTitle: POLICY_TITLE,
+      round: round1Summary,
+      counts: round1Summary.counts,
+      recipients: round1Recipients,
+      nextBefore: null,
+      snapshotHistory: [],
+    };
+    rounds = [round1Summary];
+    roundDetails.set("801", detail);
+    return route.fulfill({ status: 201, json: detail });
+  });
+
+  await page.route(
+    new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/(\\d+)(?:\\?|$)`),
+    (route) => {
+      const roundId = new URL(route.request().url()).pathname.split("/").at(-1)!;
+      roundRequests.push(roundId);
+      if (roundId === "801" && failRound1Once) {
+        failRound1Once = false;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
+      return route.fulfill({ json: roundDetails.get(roundId)! });
+    },
+  );
+
+  await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
+  await expect(page.getByRole("heading", { name: "No distribution rounds yet" })).toBeVisible();
+
+  // Assign Round 1 via header button (sets preferredRoundId="801").
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
+  await assignDrawer.getByRole("button", { name: /^Audience groups/ }).click();
+  await page.getByRole("option", { name: /Engineering/ }).click();
+  await page.keyboard.press("Escape");
+  await assignDrawer.getByRole("button", { name: "Assign policy", exact: true }).click();
+
+  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+
+  // Trigger renewal round -> must stay on Round 2 after overview refresh (not snap back to Round 1).
+  await ackRegion.getByRole("button", { name: "Start renewal round", exact: true }).click();
+  const renewalDialog = page.getByRole("dialog", { name: `Start renewal round for ${POLICY_TITLE}?` });
+  await renewalDialog.getByRole("button", { name: "Start renewal round", exact: true }).click();
+  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 2");
+  await expect(
+    ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
+  ).toContainText("Nadia Patel");
+
+  // Switching to Round 1 when its read fails must hide stale Round 2 rows and retry Round 1 on click.
+  failRound1Once = true;
+  roundRequests.length = 0;
+  await ackRegion.getByRole("combobox", { name: "Distribution round", exact: true }).click();
+  await page.getByRole("option", { name: /Round 1/ }).click();
+  await expect(ackRegion.getByRole("alert")).toContainText("Could not load recipients for this round.");
+  await expect(
+    ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
+  ).toHaveCount(0);
+
+  await ackRegion.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
+  ).toContainText("Elena Rostova");
+  expect(roundRequests).toEqual(["801", "801"]);
+});
+
+test("missing deep-linked assignment handles unavailable ID cleanly without infinite paging", async ({
+  page,
+}) => {
+  const assignment2: Schemas["PolicyAcknowledgementAssignment"] = {
+    id: "20",
+    policyId: POLICY_ID,
+    revision: 2,
+    title: POLICY_TITLE,
+    publishedAt: inForceRevision.publication!.publishedAt,
+    recipientMemberId: participant.memberId,
+    recipient: person(participant.memberId, "Marco Alvarez"),
+    assignedAt: "2026-12-02T09:00:00Z",
+    active: true,
+    acknowledgedAt: null,
+    dueOn: "2026-12-16",
+    revisionDigest: revDigest,
+    roundNumber: 1,
+    state: "pending",
+  };
+  const assignment1: Schemas["PolicyAcknowledgementAssignment"] = {
+    ...assignment2,
+    id: "10",
+    title: "Older assigned policy",
+    assignedAt: "2026-11-01T09:00:00Z",
+  };
+
+  let listRequests = 0;
+  await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => {
+    listRequests += 1;
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "20") {
+      return route.fulfill({
+        json: { access: participant, assignments: [assignment1], nextBefore: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: participant, assignments: [assignment2], nextBefore: "20" },
+    });
+  });
+
+  await page.goto("/assigned-policies?assignment=999");
+  await expect(notifications(page).getByText("This assignment is unavailable.", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/assigned-policies$/);
+  await expect(page.getByText(POLICY_TITLE)).toBeVisible();
+  expect(listRequests).toBeLessThanOrEqual(2);
 });

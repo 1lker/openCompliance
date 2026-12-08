@@ -1027,7 +1027,7 @@ test("lists overdue policy acknowledgements and renewals due on Home with direct
           rows: [{
             id: "49",
             label: "Acceptable use policy",
-            recordKind: "policy_acknowledgement_round",
+            recordKind: "policy_acknowledgement",
             revision: 2,
             since: "2026-11-25",
             ownerMemberId: operator.memberId,
@@ -1044,7 +1044,7 @@ test("lists overdue policy acknowledgements and renewals due on Home with direct
           rows: [{
             id: "12",
             label: "Information security policy",
-            recordKind: "policy_acknowledgement_round",
+            recordKind: "policy_acknowledgement",
             revision: 1,
             since: "2026-12-01",
             ownerMemberId: operator.memberId,

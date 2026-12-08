@@ -530,11 +530,7 @@ async fn joiner_added_to_group_receives_fresh_due_date_and_snapshot_history() {
     let _ = f.participant("initial-member").await;
     let joiner_cookie = f.participant("joiner-member").await;
     let joiner_staff = f
-        .create_directory_person(
-            "joiner-staff",
-            "Jordan Joiner",
-            Some("jordan@example.test"),
-        )
+        .create_directory_person("joiner-staff", "Jordan Joiner", Some("jordan@example.test"))
         .await;
     let joiner_staff_id = joiner_staff["id"].as_str().unwrap().to_owned();
 
@@ -848,7 +844,10 @@ async fn leaver_deactivation_and_directory_leave_close_pending_as_not_required_p
     // Overview overdue policy acknowledgements count drops to 0.
     let (status, attention) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{attention}");
-    assert_eq!(attention["groups"]["overduePolicyAcknowledgements"]["total"], 0);
+    assert_eq!(
+        attention["groups"]["overduePolicyAcknowledgements"]["total"],
+        0
+    );
 
     // 3. Ending p-excl's exclusion reopens their open-round recipient and restores participant grant.
     let (status, empty_mine) = call(&f.app, MINE, Some(&p_excl_cookie), None).await;
@@ -895,7 +894,10 @@ async fn leaver_deactivation_and_directory_leave_close_pending_as_not_required_p
         .iter()
         .map(|ev| ev["kind"].as_str().unwrap())
         .collect();
-    assert!(history_kinds.contains(&"leaver_closed"), "{history_kinds:?}");
+    assert!(
+        history_kinds.contains(&"leaver_closed"),
+        "{history_kinds:?}"
+    );
     assert!(
         history_kinds.contains(&"exclusion_lifted"),
         "{history_kinds:?}"
@@ -1195,6 +1197,30 @@ async fn renewal_round_opens_fresh_pending_while_preserving_prior_acknowledgemen
     assert_eq!(status, StatusCode::OK, "{r1_after}");
     assert_eq!(r1_after["counts"]["acknowledged"], 1);
 
+    // Verify setup-checklist does not double-count renewal rounds (counts only active round 2).
+    let read_ack_step = |checklist: &Value| -> (i64, i64) {
+        let step = checklist["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| stage["steps"].as_array().unwrap().iter())
+            .find(|step| step["key"] == "policies_acknowledged")
+            .expect("policies_acknowledged step");
+        (
+            step["counts"][0]["done"].as_i64().unwrap(),
+            step["counts"][0]["total"].as_i64().unwrap(),
+        )
+    };
+    let (status, checklist_before_r2_ack) = call(
+        &f.app,
+        "/api/workspace/setup-checklist",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{checklist_before_r2_ack}");
+    assert_eq!(read_ack_step(&checklist_before_r2_ack), (0, 2));
+
     // Participant p1 receives a fresh pending assignment for Round 2 and can acknowledge it.
     let p1_r2_assignment = find_recipient(&round2, |r| r["memberId"] == "p1")["assignmentId"]
         .as_str()
@@ -1204,6 +1230,60 @@ async fn renewal_round_opens_fresh_pending_while_preserving_prior_acknowledgemen
     let _ = f
         .acknowledge_as(&p1_cookie, "p1", &p1_r2_assignment, "ack-r2")
         .await;
+
+    let (status, checklist_after_r2_ack) = call(
+        &f.app,
+        "/api/workspace/setup-checklist",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{checklist_after_r2_ack}");
+    assert_eq!(read_ack_step(&checklist_after_r2_ack), (1, 2));
+
+    // Link a control to the policy and verify GET /api/controls/{id}/policies reflects in-force rev.
+    let (status, ctrl) = call(
+        &f.app,
+        "/api/controls",
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-renewal",
+            "title": "Annual Policy Review",
+            "objective": "Ensure staff acknowledge the security policy annually.",
+            "scope": "All staff",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": (today + Days::new(90)).format("%Y-%m-%d").to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ctrl}");
+    let control_id = ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let (status, linked) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/controls"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "link-renewal",
+            "controlIds": [control_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let (status, ctrl_policies) = call(
+        &f.app,
+        &format!("/api/controls/{control_id}/policies"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ctrl_policies}");
+    assert_eq!(ctrl_policies["links"].as_array().unwrap().len(), 1);
+    assert_eq!(ctrl_policies["links"][0]["policy"]["inForceRevision"], 1);
 
     // Periodic renewal worker helper (`open_due_renewals_in_tx`) is idempotent.
     sqlx::query(
@@ -1550,8 +1630,9 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
         .as_str()
         .unwrap()
         .to_owned();
-    let reassign_path =
-        format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients/{p1_rec_id}/reassign");
+    let reassign_path = format!(
+        "{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients/{p1_rec_id}/reassign"
+    );
     let new_due = (today + Days::new(21)).format("%Y-%m-%d").to_string();
     let (status, updated_due) = call(
         &f.app,
@@ -1633,7 +1714,8 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
         )]
     );
 
-    // Second remind on the same UTC day deduplicates cleanly.
+    // Second remind on the same UTC day deduplicates the sent participant while keeping the
+    // suppressed non-member retryable.
     let (status, deduped) = call(
         &f.app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/remind"),
@@ -1647,9 +1729,42 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
     .await;
     assert_eq!(status, StatusCode::OK, "{deduped}");
     assert_eq!(deduped["remindedCount"], 0);
-    assert_eq!(deduped["suppressedCount"], 0);
-    assert_eq!(deduped["alreadyRemindedTodayCount"], 2);
+    assert_eq!(deduped["suppressedCount"], 1);
+    assert_eq!(deduped["alreadyRemindedTodayCount"], 1);
     assert_eq!(deduped["skippedClosedCount"], 2);
+
+    // Exact requestId replay returns 200 with original counts; mismatched payload returns 409.
+    let (status, replayed) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/remind"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "remind-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["remindedCount"], 1);
+    assert_eq!(replayed["suppressedCount"], 1);
+    assert_eq!(replayed["alreadyRemindedTodayCount"], 0);
+    assert_eq!(replayed["skippedClosedCount"], 2);
+
+    let (status, conflict) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/remind"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "remind-1",
+            "recipientIds": [p1_rec_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "request_id_reused");
 
     // Activity events recorded for reassignment and reminder.
     let event_kinds: Vec<String> = sqlx::query_scalar(
@@ -1663,11 +1778,15 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
     .await
     .unwrap();
     assert!(
-        event_kinds.iter().any(|k| k == "policy_acknowledgement_reassigned"),
+        event_kinds
+            .iter()
+            .any(|k| k == "policy_acknowledgement_reassigned"),
         "{event_kinds:?}"
     );
     assert!(
-        event_kinds.iter().any(|k| k == "policy_acknowledgement_reminded"),
+        event_kinds
+            .iter()
+            .any(|k| k == "policy_acknowledgement_reminded"),
         "{event_kinds:?}"
     );
 }
@@ -1675,7 +1794,7 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audience_or_cross_workspace()
-{
+ {
     let f = Fixture::new().await;
     let (policy_id, _) = f
         .publish_v1(
@@ -1907,9 +2026,13 @@ async fn policy_timeline_point_in_time_and_period_and_dated_roster_accuracy() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{round}");
-    let round_id = round["round"]["id"].as_str().unwrap().parse::<i64>().unwrap();
+    let round_id = round["round"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
 
-    // Legacy pre-0164 direct assignment (round_id IS NULL) for p-legacy on revision 1.
+    // Legacy pre-0165 direct assignment (round_id IS NULL) for p-legacy on revision 1.
     let (status, legacy_assign) = call(
         &f.app,
         &format!("{POLICIES}/{policy_id}/revisions/1/acknowledgements"),
@@ -2222,4 +2345,645 @@ async fn policy_timeline_point_in_time_and_period_and_dated_roster_accuracy() {
             .unwrap()["state"],
         "overdue"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_renewal() {
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let _ = f.participant("p1").await;
+    let _ = f.participant("p2").await;
+    let p3 = f
+        .create_directory_person("p3-extra", "Extra Staff", Some("extra@example.test"))
+        .await;
+    let p3_id = p3["id"].as_str().unwrap().to_owned();
+
+    // 1. Explicit-dueOn Round 1 (no dueDays) closes and auto-reissues on material Rev 2.
+    let (policy_id, _) = f
+        .publish_v1("sup-v1", "Access Standard", "Version 1 text.")
+        .await;
+    let explicit_due = (today + Days::new(15)).format("%Y-%m-%d").to_string();
+    let (status, r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "sup-r1",
+            "trigger": "initial",
+            "memberIds": ["p1"],
+            "dueOn": explicit_due,
+            "renewalIntervalMonths": 6,
+            "saveAsPolicyDefaults": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r1}");
+    let r1_id = r1["round"]["id"].as_str().unwrap().to_owned();
+    let r1_rec_id = r1["recipients"][0]["id"].as_str().unwrap().to_owned();
+
+    let today_str = today.format("%Y-%m-%d").to_string();
+    f.publish_revision(RevisionSpec {
+        policy_id: &policy_id,
+        expected_revision: 1,
+        req: "sup-v2",
+        title: "Access Standard",
+        content: "Version 2 material text.",
+        change_class: "material",
+        change_reason: Some("Material update"),
+        effective_from: Some(&today_str),
+    })
+    .await;
+
+    let (status, overview) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    let rounds = overview["rounds"].as_array().unwrap();
+    assert_eq!(rounds.len(), 2, "{overview}");
+    let r1_summary = rounds.iter().find(|r| r["id"] == r1_id).unwrap();
+    assert!(r1_summary["closedAt"].is_string(), "{r1_summary}");
+    let r2_summary = rounds.iter().find(|r| r["roundNumber"] == 2).unwrap();
+    assert_eq!(r2_summary["revision"], 2);
+    assert_eq!(r2_summary["trigger"], "material_revision");
+    let r2_id = r2_summary["id"].as_str().unwrap().to_owned();
+
+    // 2. Also verify explicit-dueOn Round 1 with saveAsPolicyDefaults: false still closes on Rev 2.
+    let (p_no_def, _) = f
+        .publish_v1("nodef-v1", "No Default Policy", "Initial text.")
+        .await;
+    let (status, nd_r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_no_def}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "nodef-r1",
+            "trigger": "initial",
+            "memberIds": ["p1"],
+            "dueOn": explicit_due,
+            "saveAsPolicyDefaults": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nd_r1}");
+    f.publish_revision(RevisionSpec {
+        policy_id: &p_no_def,
+        expected_revision: 1,
+        req: "nodef-v2",
+        title: "No Default Policy",
+        content: "Material v2 text.",
+        change_class: "material",
+        change_reason: Some("Major change"),
+        effective_from: Some(&today_str),
+    })
+    .await;
+    let (status, nd_overview) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_no_def}/distribution"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{nd_overview}");
+    assert!(nd_overview["rounds"][0]["closedAt"].is_string());
+
+    // 3. Mutating or reminding a superseded round returns 409 policy_revision_not_in_force.
+    let (status, add_err) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/recipients"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "add-superseded",
+            "personIds": [p3_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{add_err}");
+    assert_eq!(add_err["error"], "policy_revision_not_in_force");
+
+    let reas_superseded_url = format!(
+        "{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/recipients/{r1_rec_id}/reassign"
+    );
+    let (status, reas_err) = call(
+        &f.app,
+        &reas_superseded_url,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "reas-superseded",
+            "dueOn": explicit_due,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reas_err}");
+    assert_eq!(reas_err["error"], "policy_revision_not_in_force");
+
+    let (status, rem_err) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/remind"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "rem-superseded",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{rem_err}");
+    assert_eq!(rem_err["error"], "policy_revision_not_in_force");
+
+    // 4. Periodic renewal survives a minor revision (opens Round 3 on in-force Rev 3).
+    f.publish_revision(RevisionSpec {
+        policy_id: &policy_id,
+        expected_revision: 2,
+        req: "sup-v3-minor",
+        title: "Access Standard",
+        content: "Version 3 typo fix.",
+        change_class: "minor",
+        change_reason: Some("Fix typo"),
+        effective_from: Some(&today_str),
+    })
+    .await;
+    sqlx::query(
+        "UPDATE policy_distribution_rounds
+         SET next_renewal_on = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(r2_id.parse::<i64>().unwrap())
+    .bind(today)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let mut tx = f.pool.begin().await.unwrap();
+    let opened =
+        open_compliance_controls::control_register::policies::distribution::open_due_renewals_in_tx(
+            &mut tx,
+            Some(&f.workspace),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(opened, 1);
+
+    let (status, after_renewal) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_renewal}");
+    let r3 = after_renewal["rounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["roundNumber"] == 3)
+        .unwrap();
+    assert_eq!(r3["revision"], 3);
+    assert_eq!(r3["trigger"], "renewal");
+    assert!(r3["nextRenewalOn"].is_string());
+
+    // 5. Clearing renewalIntervalMonths: null clears nextRenewalOn on the open round.
+    let (status, cleared) = call_method(
+        &f.app,
+        Method::PUT,
+        &format!("{POLICIES}/{policy_id}/distribution/settings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "clear-renewal",
+            "dueDays": 14,
+            "renewalIntervalMonths": null,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    let r3_after = cleared["rounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["roundNumber"] == 3)
+        .unwrap();
+    assert!(r3_after["nextRenewalOn"].is_null(), "{r3_after}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_workspace_mutations() {
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let _ = f.participant("p1").await;
+    let _ = f.participant("p2").await;
+    let _ = f.participant("-hyphen-id").await;
+
+    // 1. POST /people/sync imports workspace members cleanly.
+    let (status, synced) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "sync-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    assert!(synced["addedCount"].as_i64().unwrap() >= 3, "{synced}");
+
+    // 2. Group + direct deduplication keeps 1 row with sourceKind: "group".
+    let (status, people_page) = call(&f.app, &format!("{AUDIENCE}/people"), Some(&f.operator), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{people_page}");
+    let p1_person_id = people_page["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["memberId"] == "p1")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let p2_person_id = people_page["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["memberId"] == "p2")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let group = f
+        .create_group("dedup-grp", "Core", vec![p1_person_id.clone()], vec![])
+        .await;
+    let group_id = group["id"].as_str().unwrap().to_owned();
+
+    let (policy_id, _) = f
+        .publish_v1("edge-v1", "Edge Case Policy", "Approved v1 content.")
+        .await;
+    let round_req = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "requestId": "idem-round-1",
+        "trigger": "initial",
+        "groupIds": [group_id],
+        "personIds": [p1_person_id],
+        "memberIds": ["-hyphen-id"],
+        "dueDays": 14,
+    });
+    let (status, created) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(round_req.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["counts"]["total"], 2, "{created}");
+    let p1_row = find_recipient(&created, |r| r["memberId"] == "p1");
+    assert_eq!(p1_row["sourceKind"], "group");
+    assert_eq!(p1_row["sourceGroupName"], "Core");
+    let round_id = created["round"]["id"].as_str().unwrap().to_owned();
+    let r1_id = p1_row["id"].as_str().unwrap().to_owned();
+
+    // 3. create_round exact requestId replay -> 200; mismatched payload -> 409 request_id_reused.
+    let (status, replayed) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(round_req),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["round"]["id"], round_id);
+
+    let (status, bad_replay) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "idem-round-1",
+            "trigger": "initial",
+            "memberIds": ["p2"],
+            "dueDays": 30,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{bad_replay}");
+    assert_eq!(bad_replay["error"], "request_id_reused");
+
+    // 4. POST .../remind when notifications Config is None suppresses cleanly without 500.
+    let (status, rem_none) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/remind"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "rem-no-config",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rem_none}");
+    assert_eq!(rem_none["remindedCount"], 0);
+    assert_eq!(rem_none["suppressedCount"], 2);
+
+    // 5. reassign_recipient exact replay -> 200, mismatch -> 409, A -> B -> A -> 409 closed.
+    let due_a = (today + Days::new(12)).format("%Y-%m-%d").to_string();
+    let due_b = (today + Days::new(20)).format("%Y-%m-%d").to_string();
+    let reas_url = format!(
+        "{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients/{r1_id}/reassign"
+    );
+    let reas_req = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "requestId": "idem-reas-1",
+        "dueOn": due_a,
+        "replacementPersonId": p2_person_id,
+    });
+    let (status, reas_ok) =
+        call(&f.app, &reas_url, Some(&f.operator), Some(reas_req.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{reas_ok}");
+    let p2_rec_id = find_recipient(&reas_ok, |r| r["memberId"] == "p2")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, reas_retry) = call(&f.app, &reas_url, Some(&f.operator), Some(reas_req)).await;
+    assert_eq!(status, StatusCode::OK, "{reas_retry}");
+
+    let (status, reas_conflict) = call(
+        &f.app,
+        &reas_url,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "idem-reas-1",
+            "dueOn": due_b,
+            "replacementPersonId": p2_person_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reas_conflict}");
+    assert_eq!(reas_conflict["error"], "request_id_reused");
+
+    // Reassigning B back to already-closed A is refused with 409 policy_recipient_closed.
+    let (status, aba_err) = call(
+        &f.app,
+        &format!(
+            "{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients/{p2_rec_id}/reassign"
+        ),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "reas-b-to-a",
+            "dueOn": due_b,
+            "replacementPersonId": p1_person_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{aba_err}");
+    assert_eq!(aba_err["error"], "policy_recipient_closed");
+
+    // 6. Draft revision excluded on /timeline and 409 on /revisions/{draft}/roster.
+    let (status, draft_rev) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "draft-rev-2",
+            "expectedRevision": 1,
+            "title": "Edge Case Policy",
+            "content": "Unpublished draft content.",
+            "changeClass": "material",
+            "changeReason": "Drafting",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{draft_rev}");
+
+    let today_str = today.format("%Y-%m-%d").to_string();
+    let (status, timeline) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/timeline?asOf={today_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{timeline}");
+    let draft_entry = timeline["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["revision"] == 2)
+        .unwrap();
+    assert_eq!(draft_entry["inForceForQuery"], false);
+
+    let (status, draft_roster) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/2/roster"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{draft_roster}");
+    assert_eq!(draft_roster["error"], "policy_revision_not_in_force");
+
+    // 7. Backdated leftOn appears not_required in roster?asOf= and BCE date returns 400 (never 500).
+    let (status, bce_err) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{p2_person_id}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "leave-bce",
+            "leftOn": "-05000-01-01",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bce_err}");
+
+    let eff_past = today - Days::new(30);
+    let left_day = today - Days::new(10);
+    let query_day = today - Days::new(5);
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&f.workspace)
+    .bind(policy_id.parse::<i64>().unwrap())
+    .bind(eff_past)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_distribution_recipients
+         SET added_at = statement_timestamp() - interval '25 days',
+             due_on = $3
+         WHERE workspace_id = $1 AND round_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(round_id.parse::<i64>().unwrap())
+    .bind(today - Days::new(15))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, left_ok) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{p2_person_id}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "leave-backdated",
+            "leftOn": left_day.format("%Y-%m-%d").to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{left_ok}");
+
+    let (status, hist_roster) = call(
+        &f.app,
+        &format!(
+            "{POLICIES}/{policy_id}/revisions/1/roster?asOf={}",
+            query_day.format("%Y-%m-%d")
+        ),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{hist_roster}");
+    let p2_hist = hist_roster["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["memberId"] == "p2")
+        .unwrap();
+    assert_eq!(p2_hist["state"], "not_required");
+
+    // 8. CSV neutralization of leading whitespace/newline and hyphen-prefixed member_id.
+    use open_compliance_controls::control_register::policies::roster::csv_safe_cell;
+    assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
+    assert_eq!(csv_safe_cell("\n=cmd"), "'\n=cmd");
+    let (status, _, csv_bytes) = call_raw(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/export?format=csv"),
+        Some(&f.operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv_text = String::from_utf8(csv_bytes).unwrap();
+    assert!(csv_text.contains("'-hyphen-id"), "{csv_text}");
+
+    // 9. Cross-workspace 404 on audience and distribution mutation routes.
+    let (status, excl) = call(
+        &f.app,
+        &format!("{AUDIENCE}/exclusions"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "excl-xws",
+            "personId": p1_person_id,
+            "policyId": policy_id,
+            "reason": "Cross-workspace check",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{excl}");
+    let excl_id = excl["exclusion"]["id"].as_str().unwrap().to_owned();
+
+    let foreign_ws = f.foreign_workspace.clone();
+    let foreign_op = f.foreign_operator.clone();
+    for (path, body) in [
+        (
+            format!("{AUDIENCE}/groups/{group_id}/members"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-1",
+                "personIds": [p1_person_id],
+            }),
+        ),
+        (
+            format!("{AUDIENCE}/people/{p1_person_id}/leave"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-2",
+            }),
+        ),
+        (
+            format!("{AUDIENCE}/exclusions/{excl_id}/end"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-3",
+            }),
+        ),
+        (
+            format!("{POLICIES}/{policy_id}/distribution/rounds"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-4",
+                "trigger": "initial",
+                "dueDays": 14,
+            }),
+        ),
+        (
+            format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-5",
+                "personIds": [p1_person_id],
+            }),
+        ),
+        (
+            format!(
+                "{POLICIES}/{policy_id}/distribution/rounds/{round_id}/recipients/{r1_id}/reassign"
+            ),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-6",
+                "dueOn": due_a,
+            }),
+        ),
+        (
+            format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/remind"),
+            json!({
+                "workspaceId": foreign_ws,
+                "memberId": "operator",
+                "requestId": "xws-7",
+            }),
+        ),
+    ] {
+        let (st, res) = call(&f.app, &path, Some(&foreign_op), Some(body)).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "path={path} res={res}");
+    }
 }
