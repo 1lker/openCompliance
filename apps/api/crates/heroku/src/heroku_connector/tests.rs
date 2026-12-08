@@ -3808,9 +3808,7 @@ fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
         find_rule(&replayed_results, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id)
             .observations()
             .iter()
-            .any(|o| {
-                o.key == "ok-team-default-role-team-nw-1" && o.detail.contains("'none'")
-            })
+            .any(|o| { o.key == "ok-team-default-role-team-nw-1" && o.detail.contains("'none'") })
     );
     assert!(
         find_rule(
@@ -3833,8 +3831,7 @@ fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
             .iter()
             .any(|o| {
                 o.key == "fail-pg-ha-pg-follower-1"
-                    && o.detail
-                        .contains("lack automatic multi-AZ HA failover")
+                    && o.detail.contains("lack automatic multi-AZ HA failover")
             })
     );
     assert!(
@@ -3859,10 +3856,7 @@ fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
     //    on all 5 bumped Heroku rules.
     let v2_receipt = Receipt::new(v1_receipt.inputs.clone());
     assert_eq!(v2_receipt.replay(), v2_receipt);
-    fn assessment_of<'a>(
-        receipt: &'a Receipt,
-        id: &str,
-    ) -> &'a super::rules::RuleAssessment {
+    fn assessment_of<'a>(receipt: &'a Receipt, id: &str) -> &'a super::rules::RuleAssessment {
         receipt
             .assessments
             .iter()

@@ -3448,7 +3448,10 @@ fn f13_monitoring_and_insights_alerts_isolate_droplet_and_database_types_and_req
             vec!["prod".to_owned()],
         ),
         ("v1/insights/lbaas/avg_cpu_utilization_percent", vec![]),
-        ("v1/droplet/autoscale_alerts/scale_up", vec!["prod".to_owned()]),
+        (
+            "v1/droplet/autoscale_alerts/scale_up",
+            vec!["prod".to_owned()],
+        ),
         ("v1/droplet/autoscale_alerts/scale_up", vec![]),
     ] {
         let mut inputs = passing_inputs(now);
@@ -4569,7 +4572,8 @@ fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
             .iter()
             .any(|o| {
                 o.key == "doks-sso-doks-prod-1"
-                    && o.detail.contains("insufficientEvidence: per-cluster OIDC SSO")
+                    && o.detail
+                        .contains("insufficientEvidence: per-cluster OIDC SSO")
             })
     );
     assert!(
