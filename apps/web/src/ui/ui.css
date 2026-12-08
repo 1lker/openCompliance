@@ -675,17 +675,14 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
-.oc-peek-header-compact {
+.oc-peek-header-stacked {
+  min-inline-size: 0;
   padding-inline: var(--spacing-4);
-  padding-block: var(--spacing-2) var(--spacing-4);
+  padding-block: var(--spacing-1) var(--spacing-4);
 }
 
-.oc-peek-header-stacked,
 .oc-peek-header-title {
   min-inline-size: 0;
-}
-
-.oc-peek-header-title {
   overflow-wrap: break-word;
 }
 
