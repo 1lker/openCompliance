@@ -840,7 +840,10 @@ mod tests {
             assert!(description.contains(citation), "missing {citation}");
         }
         for term in ["granted beforehand", "requested", "24 hours", "48 hours"] {
-            assert!(description.contains(term), "authorisation-records missing {term}");
+            assert!(
+                description.contains(term),
+                "authorisation-records missing {term}"
+            );
         }
         assert!(
             !description.contains("Pre-use FRIA and EU database registration checks"),
