@@ -600,7 +600,10 @@ fn large_failing_device_fleet_stays_within_export_limit_and_still_replays() {
 fn oversized_chrome_report_trims_provenance_before_flagged_apps_and_replays() {
     let mut reading = passing_reading();
     // Emit 280 distinct supported Chrome browser majors (via overrides) so browser-provenance-*
-    // rows alone push the bundle past 64 KiB, followed by a flagged unsupported extension.
+    // rows alone push the bundle past 64 KiB, alongside an EOL browser (`browser-unsupported-*`)
+    // and an unparseable version (`version-unparseable-*`) that both sort lexicographically AFTER
+    // `browser-provenance-*`, plus a flagged unsupported extension (`app-flagged-*`). Removing
+    // `trimmable_provenance` priority from `within_export` drops the tail failure observations.
     let mut chrome_versions = Vec::new();
     let mut override_entries = Vec::new();
     for major in 200..480 {
@@ -613,6 +616,20 @@ fn oversized_chrome_report_trims_provenance_before_flagged_apps_and_replays() {
         });
         override_entries.push(format!("chrome:{major}=2029-12-31"));
     }
+    chrome_versions.push(BrowserVersionReport {
+        version: "120.0.0.1".to_owned(),
+        channel: Some("STABLE".to_owned()),
+        count: 2,
+        system: Some("SYSTEM_MAC".to_owned()),
+        device_os_version: None,
+    });
+    chrome_versions.push(BrowserVersionReport {
+        version: "not-a-version".to_owned(),
+        channel: Some("STABLE".to_owned()),
+        count: 1,
+        system: Some("SYSTEM_MAC".to_owned()),
+        device_os_version: None,
+    });
     reading.chrome_reports = Ok(ChromeReportsSnapshot {
         browser_versions: chrome_versions,
         installed_apps: vec![InstalledAppReport {
@@ -658,6 +675,20 @@ fn oversized_chrome_report_trims_provenance_before_flagged_apps_and_replays() {
             .iter()
             .any(|o| o.key.starts_with("app-flagged-")),
         "app-flagged-* failure observation must survive ahead of browser-provenance-*"
+    );
+    assert!(
+        chrome_result
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("browser-unsupported-")),
+        "browser-unsupported-* failure observation (sorting after browser-provenance-*) must survive trimming"
+    );
+    assert!(
+        chrome_result
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("version-unparseable-")),
+        "version-unparseable-* gap observation (sorting after browser-provenance-*) must survive trimming"
     );
     assert!(
         chrome_result

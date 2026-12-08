@@ -6487,4 +6487,64 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         verify_exported_bundle(unmapped_curr).outcome,
         Outcome::InsufficientEvidence
     );
+
+    // 7. 349-21: Live evaluation and offline replay enforce the same gate for oracle-linux-*,
+    //    cos, major-only opensuse-leap-*, platform aliases ("redhat"), and unrecognised licenses.
+    let ol8_license =
+        "https://www.googleapis.com/compute/v1/projects/oracle-linux-cloud/global/licenses/oracle-linux-8";
+    let ol9_upgraded_vm = make_vm_source("ol", "9.4", Some(ol8_license));
+    let ol8_stale_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["oracle-linux-8=older"]);
+    let ol9_results = run_with_times(
+        &ol9_upgraded_vm,
+        project(),
+        &ol8_stale_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let ol9_curr = result_of(&ol9_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(ol9_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(ol9_curr).outcome, Outcome::Passed);
+
+    let rhel_alias_vm = make_vm_source(
+        "redhat",
+        "8.9",
+        Some("https://www.googleapis.com/compute/v1/projects/rhel-cloud/global/licenses/rhel-8-byos"),
+    );
+    let rhel_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["rhel-8-byos=previous"]);
+    let rhel_results = run_with_times(&rhel_alias_vm, project(), &rhel_ovr, run_time, run_time).await;
+    let rhel_curr = result_of(&rhel_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(rhel_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(rhel_curr).outcome, Outcome::Passed);
+
+    let unknown_lic_vm = make_vm_source(
+        "custom-os",
+        "1.0",
+        Some("https://www.googleapis.com/compute/v1/projects/vendor-cloud/global/licenses/custom-vendor-lic"),
+    );
+    let unknown_lic_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["custom-vendor-lic=2035-01-01"])
+        .with_vm_os_release_currency_overrides(&["custom-vendor-lic=latest"]);
+    let unknown_lic_results = run_with_times(
+        &unknown_lic_vm,
+        project(),
+        &unknown_lic_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let unknown_eol = result_of(&unknown_lic_results, VM_OS_VERSION_AND_EOL);
+    let unknown_curr = result_of(&unknown_lic_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(unknown_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(unknown_curr.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(unknown_eol).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        verify_exported_bundle(unknown_curr).outcome,
+        Outcome::InsufficientEvidence
+    );
 }

@@ -2886,3 +2886,133 @@ fn azure_vm_windows_11_deallocated_enterprise_and_avd_skus_match_running_verdict
     );
     assert_eq!(pro_edu.status, SupportStatus::Unsupported);
 }
+
+#[test]
+fn gcp_vm_boot_disk_license_gate_covers_non_ubuntu_aliases_and_rejects_unknown() {
+    let catalog = shipped();
+    let run_date = date(2026, 12, 8);
+
+    // 1. oracle-linux-* gates both platform (including aliases ol/oracle/oracle-linux) and major.
+    let ol8_lic = vec![
+        "https://www.googleapis.com/compute/v1/projects/oracle-linux-cloud/global/licenses/oracle-linux-8".to_owned(),
+    ];
+    let mut ol8_older = BTreeMap::new();
+    ol8_older.insert("oracle-linux-8".to_owned(), ReleaseCurrency::Older);
+    let ol9_upgraded = catalog.evaluate_gcp_vm_currency("ol", "9.4", &ol8_lic, &ol8_older);
+    assert_eq!(ol9_upgraded.status, CurrencyStatus::Current);
+    assert!(ol9_upgraded.matched_license.is_none());
+
+    let mut ol8_dates = BTreeMap::new();
+    ol8_dates.insert("oracle-linux-8".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("custom-os", "1.0", &ol8_lic, run_date, &ol8_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    for alias in ["ol", "oracle", "oracle-linux"] {
+        let matched = catalog.evaluate_gcp_vm(alias, "8.10", &ol8_lic, run_date, &ol8_dates);
+        assert_eq!(matched.status, SupportStatus::Supported, "alias={alias}");
+        assert_eq!(
+            matched.matched_license.as_deref(),
+            Some("oracle-linux-8"),
+            "alias={alias}"
+        );
+    }
+
+    // 2. cos / cos-<milestone> gate platform and milestone when present.
+    let cos_lic = vec![
+        "https://www.googleapis.com/compute/v1/projects/cos-cloud/global/licenses/cos".to_owned(),
+    ];
+    let mut cos_dates = BTreeMap::new();
+    cos_dates.insert("cos".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("ubuntu", "24.04", &cos_lic, run_date, &cos_dates)
+            .matched_license,
+        None
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("custom-os", "1.0", &cos_lic, run_date, &cos_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    let cos_ok = catalog.evaluate_gcp_vm("cos", "125", &cos_lic, run_date, &cos_dates);
+    assert_eq!(cos_ok.matched_license.as_deref(), Some("cos"));
+
+    let cos_117_lic = vec!["cos-117-lts".to_owned()];
+    let mut cos_117_dates = BTreeMap::new();
+    cos_117_dates.insert("cos-117-lts".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("cos", "125", &cos_117_lic, run_date, &cos_117_dates)
+            .matched_license,
+        None
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("cos", "117", &cos_117_lic, run_date, &cos_117_dates)
+            .matched_license
+            .as_deref(),
+        Some("cos-117-lts")
+    );
+
+    // 3. Major-only opensuse-leap-15 and unversioned opensuse-leap gate platform (incl. alias
+    //    "opensuse") and major version.
+    let leap_15_lic = vec!["opensuse-leap-15".to_owned()];
+    let mut leap_15_dates = BTreeMap::new();
+    leap_15_dates.insert("opensuse-leap-15".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("opensuse-leap", "16.0", &leap_15_lic, run_date, &leap_15_dates)
+            .matched_license,
+        None
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("opensuse", "15.6", &leap_15_lic, run_date, &leap_15_dates)
+            .matched_license
+            .as_deref(),
+        Some("opensuse-leap-15")
+    );
+
+    // 4. Catalog platformAliases ("redhat", "rocky-linux", "opensuse") match their licenses.
+    for (short, ver, lic) in [
+        ("redhat", "8.9", "rhel-8-byos"),
+        ("rocky-linux", "9.4", "rocky-linux-9"),
+        ("opensuse", "15.6", "opensuse-leap-15-6"),
+    ] {
+        let lics = vec![lic.to_owned()];
+        let mut ovr = BTreeMap::new();
+        ovr.insert(lic.to_owned(), date(2035, 1, 1));
+        let dec = catalog.evaluate_gcp_vm(short, ver, &lics, run_date, &ovr);
+        assert_eq!(
+            dec.matched_license.as_deref(),
+            Some(lic),
+            "alias {short}/{ver} must match license {lic}"
+        );
+    }
+
+    // 5. Unrecognised boot-disk licenses never fall through to "matches".
+    let unknown_lic = vec![
+        "https://www.googleapis.com/compute/v1/projects/vendor-cloud/global/licenses/custom-vendor-lic"
+            .to_owned(),
+    ];
+    let mut unknown_dates = BTreeMap::new();
+    unknown_dates.insert("custom-vendor-lic".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("custom-os", "1.0", &unknown_lic, run_date, &unknown_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    let mut unknown_curr = BTreeMap::new();
+    unknown_curr.insert("custom-vendor-lic".to_owned(), ReleaseCurrency::Latest);
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("custom-os", "1.0", &unknown_lic, &unknown_curr)
+            .status,
+        CurrencyStatus::Unknown
+    );
+}

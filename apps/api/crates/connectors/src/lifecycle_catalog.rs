@@ -1142,7 +1142,7 @@ fn gcp_license_release_constraints(
         && !major.is_empty()
         && major.bytes().all(|b| b.is_ascii_digit())
     {
-        return Some((&["rhel"], vec![major.to_owned()]));
+        return Some((&["rhel", "redhat"], vec![major.to_owned()]));
     }
     if license.starts_with("sles-") {
         let norm = normalize_sles_sp_version(license);
@@ -1156,15 +1156,16 @@ fn gcp_license_release_constraints(
     if license.starts_with("opensuse-leap-")
         && let Some(ver) = first_dotted_version(license)
             .or_else(|| first_hyphenated_version(license, &["16", "15"]))
+            .or_else(|| first_major_number(license, &["16", "15"]))
     {
-        return Some((&["opensuse-leap"], vec![ver]));
+        return Some((&["opensuse-leap", "opensuse"], vec![ver]));
     }
     if let Some(rest) = license.strip_prefix("rocky-linux-")
         && let Some(major) = rest.split('-').next()
         && !major.is_empty()
         && major.bytes().all(|b| b.is_ascii_digit())
     {
-        return Some((&["rocky"], vec![major.to_owned()]));
+        return Some((&["rocky", "rocky-linux"], vec![major.to_owned()]));
     }
     if let Some(rest) = license.strip_prefix("almalinux-")
         && let Some(major) = rest.split('-').next()
@@ -1187,6 +1188,20 @@ fn gcp_license_release_constraints(
     {
         return Some((&["centos"], vec![major.to_owned()]));
     }
+    if let Some(rest) = license.strip_prefix("oracle-linux-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["ol", "oracle", "oracle-linux"], vec![major.to_owned()]));
+    }
+    if let Some(rest) = license.strip_prefix("cos-")
+        && let Some(milestone) = rest.split('-').next()
+        && !milestone.is_empty()
+        && milestone.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["cos"], vec![milestone.to_owned()]));
+    }
     if license.starts_with("windows-server-")
         && let Some(year) = extract_windows_server_year(license)
     {
@@ -1208,10 +1223,11 @@ fn gcp_license_release_constraints(
 /// (`osInfo.shortName`, `osInfo.version`).
 ///
 /// Versioned boot-disk licenses (such as `ubuntu-pro-2004-lts`, `rhel-8-byos`, `sles-15-sp6`,
-/// `windows-server-2022-dc`) apply only when both `short_name` and `version` match the license's
-/// release, preventing an immutable boot-disk license override from applying after an in-place OS
-/// upgrade or onto an unrelated/unmapped OS. Unversioned rolling stream licenses (such as
-/// `fedora-coreos-stable`) still verify their OS platform.
+/// `oracle-linux-8`, `opensuse-leap-15`, `windows-server-2022-dc`) apply only when both
+/// `short_name` (including catalog `platformAliases`) and `version` match the license's release,
+/// preventing an immutable boot-disk license override from applying after an in-place OS upgrade
+/// or onto an unrelated/unmapped OS. Unversioned platform licenses (`cos`, `opensuse-leap`,
+/// `fedora-coreos-*`) still verify their OS platform, and unrecognised licenses never match.
 pub fn gcp_vm_license_matches_os(license: &str, short_name: &str, version: &str) -> bool {
     let Some(lic) = normalize_license_token(license) else {
         return false;
@@ -1227,10 +1243,21 @@ pub fn gcp_vm_license_matches_os(license: &str, short_name: &str, version: &str)
                 .iter()
                 .any(|expected| version_matches(&ver, expected, VersionMatch::Prefix));
     }
-    if lic.starts_with("fedora-coreos-") {
+    if lic == "cos"
+        || matches!(
+            lic.as_str(),
+            "cos-stable" | "cos-beta" | "cos-dev" | "cos-lts" | "cos-arm64"
+        )
+    {
+        return short == "cos";
+    }
+    if lic == "opensuse-leap" {
+        return matches!(short.as_str(), "opensuse-leap" | "opensuse");
+    }
+    if lic == "fedora-coreos" || lic.starts_with("fedora-coreos-") {
         return matches!(short.as_str(), "fedora" | "fedora-coreos");
     }
-    true
+    false
 }
 
 fn strip_windows_nt_prefix(version: &str) -> Option<&str> {
