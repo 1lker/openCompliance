@@ -252,6 +252,25 @@ pub(crate) async fn insert_pin(
     request_id: &str,
     api_token_id: Option<i64>,
 ) -> Result<i64, AppError> {
+    let version_row: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
+        "SELECT tombstoned_at FROM evidence_document_versions
+         WHERE (workspace_id, document_id, version) = ($1, $2, $3)
+         FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(document)
+    .bind(version)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some((tombstoned_at,)) = version_row else {
+        return Err(not_found());
+    };
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
     let pin = sqlx::query_scalar::<_, i64>(
         "INSERT INTO control_document_pins
              (workspace_id, control_id, control_revision, document_id, document_version, content_digest,
@@ -259,6 +278,7 @@ pub(crate) async fn insert_pin(
          SELECT v.workspace_id, $2, $3, v.document_id, v.version, v.content_digest, $6, $7, $8
          FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $4, $5)
+           AND v.tombstoned_at IS NULL
          RETURNING id",
     )
     .bind(&member.workspace_id)

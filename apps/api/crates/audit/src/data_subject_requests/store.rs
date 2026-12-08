@@ -1,7 +1,7 @@
 //! PostgreSQL storage, authorization scoping, restricted requester table isolation, retention
 //! anonymisation, and pseudonymised period exports for Data Subject Requests (IAN-97).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -2782,6 +2782,17 @@ pub async fn execute_erasure(
         return Err(conflict(ErrorCode::RetentionRunInProgress));
     }
 
+    let target_keys: BTreeSet<(EvidenceRetentionClass, &str)> = targets
+        .iter()
+        .map(|target| (target.evidence_class, target.record_id.as_str()))
+        .collect();
+    if retained_legal_bases
+        .iter()
+        .any(|item| !target_keys.contains(&(item.evidence_class, item.record_id.as_str())))
+    {
+        return Err(invalid());
+    }
+
     let retained_map: BTreeMap<(EvidenceRetentionClass, String), String> = retained_legal_bases
         .iter()
         .map(|item| {
@@ -2812,6 +2823,10 @@ pub async fn execute_erasure(
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
 
+        if meta.tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+
         let blockers = evaluate_blockers(
             &mut *connection,
             &member.workspace_id,
@@ -2832,9 +2847,6 @@ pub async fn execute_erasure(
                 blockers,
             });
             continue;
-        }
-        if blockers.is_empty() && legal_basis.is_none() && meta.tombstoned_at.is_some() {
-            return Err(conflict(ErrorCode::EvidenceTombstoned));
         }
         plans.push(TargetPlan {
             target: target.clone(),
@@ -2862,8 +2874,9 @@ pub async fn execute_erasure(
     let mut candidate_digests = Vec::new();
 
     for plan in plans {
-        if let Some(legal_basis) = plan.legal_basis {
-            let original_digest = match compute_original_digest(
+        if !plan.blockers.is_empty() {
+            let legal_basis = plan.legal_basis.ok_or_else(invalid)?;
+            let (original_digest, _, _) = compute_original_digest(
                 &mut *connection,
                 &member.workspace_id,
                 plan.target.evidence_class,
@@ -2871,23 +2884,7 @@ pub async fn execute_erasure(
             )
             .await
             .map_err(errors::database_unavailable)?
-            {
-                Some((digest, _, _)) => digest,
-                None => sqlx::query_scalar::<_, String>(
-                    "SELECT original_digest
-                     FROM evidence_retention_tombstones
-                     WHERE workspace_id = $1 AND evidence_class = $2 AND record_id = $3
-                     ORDER BY deleted_at DESC, id DESC
-                     LIMIT 1",
-                )
-                .bind(&member.workspace_id)
-                .bind(plan.target.evidence_class)
-                .bind(&plan.target.record_id)
-                .fetch_optional(&mut *connection)
-                .await
-                .map_err(errors::database_unavailable)?
-                .ok_or_else(not_found)?,
-            };
+            .ok_or_else(not_found)?;
 
             let row: RawRetainedItemRow = sqlx::query_as(&format!(
                 "INSERT INTO dsr_erasure_retained_items (

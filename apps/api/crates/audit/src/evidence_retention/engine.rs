@@ -673,6 +673,15 @@ pub async fn delete_record_to_tombstone(
             .await
             .map_err(database_unavailable)?;
 
+            sqlx::query(
+                "DELETE FROM custom_rule_results WHERE workspace_id = $1 AND check_id = $2",
+            )
+            .bind(params.workspace_id)
+            .bind(params.record_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(database_unavailable)?;
+
             let capture_digest: Option<Option<String>> = sqlx::query_scalar(
                 "SELECT artifact_digest FROM github_change_captures
                  WHERE workspace_id = $1 AND check_id = $2

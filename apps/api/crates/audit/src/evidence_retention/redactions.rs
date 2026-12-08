@@ -614,14 +614,15 @@ pub async fn create_document_file_redaction(
     )
     .await?
     {
-        let same = existing.target_kind == RedactionTargetKind::DocumentVersion
-            && existing.document_id.as_deref() == Some(&document_id.to_string())
-            && existing.document_version == Some(version)
-            && existing.redacted_digest == redacted_digest
-            && existing.redacted_file_name.as_deref() == Some(verified.file_name.as_str())
-            && existing.redacted_fields == redacted_fields
-            && existing.reason == reason;
-        if !same {
+        if !same_document_file_redaction(
+            &existing,
+            document_id,
+            version,
+            &redacted_digest,
+            &verified.file_name,
+            &redacted_fields,
+            &reason,
+        ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -637,7 +638,7 @@ pub async fn create_document_file_redaction(
     }
 
     let mut wrote_object = false;
-    let outcome = async {
+    let outcome: Result<(StatusCode, RedactionRecord), AppError> = async {
         evidence_documents::lock_evidence_object_shared(&mut tx, &verified.digest).await?;
         let stored_digest = store.write(bytes.to_vec()).await.map_err(|_| {
             tracing::error!("Redacted evidence document bytes could not be stored");
@@ -648,7 +649,7 @@ pub async fn create_document_file_redaction(
         }
         wrote_object = true;
 
-        let inserted = insert_document_redaction(
+        if let Some(inserted) = insert_document_redaction(
             &mut tx,
             &member,
             document_id,
@@ -663,13 +664,36 @@ pub async fn create_document_file_redaction(
             &reason,
             &input.request_id,
         )
-        .await?;
-        Ok(inserted)
+        .await?
+        {
+            Ok((StatusCode::CREATED, inserted))
+        } else {
+            let existing = load_redaction_by_request(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                &input.request_id,
+            )
+            .await?
+            .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+            if !same_document_file_redaction(
+                &existing,
+                document_id,
+                version,
+                &redacted_digest,
+                &verified.file_name,
+                &redacted_fields,
+                &reason,
+            ) {
+                return Err(conflict(ErrorCode::RequestIdReused));
+            }
+            Ok((StatusCode::OK, existing.into()))
+        }
     }
     .await;
 
-    let mut redaction = match outcome {
-        Ok(record) => record,
+    let (status, mut redaction) = match outcome {
+        Ok(result) => result,
         Err(error) => {
             let _ = tx.rollback().await;
             if wrote_object {
@@ -694,7 +718,7 @@ pub async fn create_document_file_redaction(
 
     people::as_seen_by(member.role, [&mut redaction]);
     Ok((
-        StatusCode::CREATED,
+        status,
         Json(RedactionResponse {
             access: member,
             redaction,
@@ -719,6 +743,7 @@ pub async fn create_document_file_redaction(
         (status = 403, description = "Program management capability or session binding required", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
         (status = 409, description = "Original is tombstoned, no terms matched original text, or requestId conflicts", body = ApiError),
+        (status = 413, description = "Redacted text exceeds the workspace document size limit", body = ApiError),
         (status = 415, description = "Only text/plain and text/csv originals support server-side text redaction", body = ApiError),
         (status = 500, description = "Redacted derivative could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
@@ -756,11 +781,13 @@ pub async fn create_document_text_redaction(
     }
 
     let store = evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits);
     let original_bytes =
         evidence_documents::read_stored(store, &version_meta.content_digest).await?;
     let original_text = std::str::from_utf8(&original_bytes)
         .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
-    let (redacted_text, changed) = replace_case_insensitive_terms(original_text, &redact_terms);
+    let (redacted_text, changed) =
+        replace_case_insensitive_terms_bounded(original_text, &redact_terms, limits.max_bytes())?;
     if !changed {
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
@@ -768,7 +795,6 @@ pub async fn create_document_text_redaction(
     let redacted_bytes = redacted_text.into_bytes();
     let redacted_file_name =
         redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
-    let limits = evidence_documents::configured(limits);
     let verified =
         evidence_documents::verify_import_file(&limits, &redacted_file_name, &redacted_bytes)
             .map_err(map_import_file_error)?;
@@ -789,13 +815,14 @@ pub async fn create_document_text_redaction(
     )
     .await?
     {
-        let same = existing.target_kind == RedactionTargetKind::DocumentVersion
-            && existing.document_id.as_deref() == Some(&document_id.to_string())
-            && existing.document_version == Some(version)
-            && existing.redacted_digest == redacted_digest
-            && existing.redacted_fields == redacted_fields
-            && existing.reason == reason;
-        if !same {
+        if !same_document_text_redaction(
+            &existing,
+            document_id,
+            version,
+            &redacted_digest,
+            &redacted_fields,
+            &reason,
+        ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -811,7 +838,7 @@ pub async fn create_document_text_redaction(
     }
 
     let mut wrote_object = false;
-    let outcome = async {
+    let outcome: Result<(StatusCode, RedactionRecord), AppError> = async {
         evidence_documents::lock_evidence_object_shared(&mut tx, &verified.digest).await?;
         let stored_digest = store.write(redacted_bytes).await.map_err(|_| {
             tracing::error!("Redacted text document bytes could not be stored");
@@ -822,7 +849,7 @@ pub async fn create_document_text_redaction(
         }
         wrote_object = true;
 
-        insert_document_redaction(
+        if let Some(inserted) = insert_document_redaction(
             &mut tx,
             &member,
             document_id,
@@ -837,12 +864,35 @@ pub async fn create_document_text_redaction(
             &reason,
             &input.request_id,
         )
-        .await
+        .await?
+        {
+            Ok((StatusCode::CREATED, inserted))
+        } else {
+            let existing = load_redaction_by_request(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                &input.request_id,
+            )
+            .await?
+            .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+            if !same_document_text_redaction(
+                &existing,
+                document_id,
+                version,
+                &redacted_digest,
+                &redacted_fields,
+                &reason,
+            ) {
+                return Err(conflict(ErrorCode::RequestIdReused));
+            }
+            Ok((StatusCode::OK, existing.into()))
+        }
     }
     .await;
 
-    let mut redaction = match outcome {
-        Ok(record) => record,
+    let (status, mut redaction) = match outcome {
+        Ok(result) => result,
         Err(error) => {
             let _ = tx.rollback().await;
             if wrote_object {
@@ -867,7 +917,7 @@ pub async fn create_document_text_redaction(
 
     people::as_seen_by(member.role, [&mut redaction]);
     Ok((
-        StatusCode::CREATED,
+        status,
         Json(RedactionResponse {
             access: member,
             redaction,
@@ -1094,13 +1144,14 @@ pub async fn create_check_redaction(
     )
     .await?
     {
-        let same = existing.target_kind == RedactionTargetKind::CheckReceipt
-            && existing.check_id.as_deref() == Some(id.as_str())
-            && existing.evidence_revision_digest.as_deref() == Some(digest.as_str())
-            && existing.redacted_digest == redacted_digest
-            && existing.redacted_fields == redacted_fields
-            && existing.reason == reason;
-        if !same {
+        if !same_check_redaction(
+            &existing,
+            &id,
+            &digest,
+            &redacted_digest,
+            &redacted_fields,
+            &reason,
+        ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -1115,13 +1166,14 @@ pub async fn create_check_redaction(
         ));
     }
 
-    let inserted: RedactionRow = sqlx::query_as(&format!(
+    let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, check_id, evidence_revision_digest,
              original_digest, redacted_digest, redacted_payload,
              redacted_fields, reason, created_by_member_id, request_id
          )
          VALUES ($1, 'check_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id::text AS id, target_kind, document_id::text AS document_id,
                    document_version, check_id, evidence_revision_digest,
                    original_digest, redacted_digest, redacted_file_name,
@@ -1142,9 +1194,40 @@ pub async fn create_check_redaction(
     .bind(&reason)
     .bind(&member.member_id)
     .bind(&input.request_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(database_input)?;
+
+    let Some(inserted) = inserted else {
+        let existing = load_redaction_by_request(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &input.request_id,
+        )
+        .await?
+        .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+        if !same_check_redaction(
+            &existing,
+            &id,
+            &digest,
+            &redacted_digest,
+            &redacted_fields,
+            &reason,
+        ) {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    };
 
     let mut redaction: RedactionRecord = inserted.into();
     record_lifecycle_event(
@@ -1181,6 +1264,56 @@ pub async fn create_check_redaction(
     ))
 }
 
+fn same_document_file_redaction(
+    existing: &RedactionRow,
+    document_id: i64,
+    version: i32,
+    redacted_digest: &str,
+    file_name: &str,
+    redacted_fields: &[String],
+    reason: &str,
+) -> bool {
+    existing.target_kind == RedactionTargetKind::DocumentVersion
+        && existing.document_id.as_deref() == Some(&document_id.to_string())
+        && existing.document_version == Some(version)
+        && existing.redacted_digest == redacted_digest
+        && existing.redacted_file_name.as_deref() == Some(file_name)
+        && existing.redacted_fields == redacted_fields
+        && existing.reason == reason
+}
+
+fn same_document_text_redaction(
+    existing: &RedactionRow,
+    document_id: i64,
+    version: i32,
+    redacted_digest: &str,
+    redacted_fields: &[String],
+    reason: &str,
+) -> bool {
+    existing.target_kind == RedactionTargetKind::DocumentVersion
+        && existing.document_id.as_deref() == Some(&document_id.to_string())
+        && existing.document_version == Some(version)
+        && existing.redacted_digest == redacted_digest
+        && existing.redacted_fields == redacted_fields
+        && existing.reason == reason
+}
+
+fn same_check_redaction(
+    existing: &RedactionRow,
+    check_id: &str,
+    digest: &str,
+    redacted_digest: &str,
+    redacted_fields: &[String],
+    reason: &str,
+) -> bool {
+    existing.target_kind == RedactionTargetKind::CheckReceipt
+        && existing.check_id.as_deref() == Some(check_id)
+        && existing.evidence_revision_digest.as_deref() == Some(digest)
+        && existing.redacted_digest == redacted_digest
+        && existing.redacted_fields == redacted_fields
+        && existing.reason == reason
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn insert_document_redaction(
     connection: &mut PgConnection,
@@ -1196,8 +1329,8 @@ async fn insert_document_redaction(
     redacted_fields: &[String],
     reason: &str,
     request_id: &str,
-) -> Result<RedactionRecord, AppError> {
-    let inserted: RedactionRow = sqlx::query_as(&format!(
+) -> Result<Option<RedactionRecord>, AppError> {
+    let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, document_id, document_version,
              original_digest, redacted_digest, redacted_content_digest,
@@ -1205,6 +1338,7 @@ async fn insert_document_redaction(
              redacted_fields, reason, created_by_member_id, request_id
          )
          VALUES ($1, 'document_version', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id::text AS id, target_kind, document_id::text AS document_id,
                    document_version, check_id, evidence_revision_digest,
                    original_digest, redacted_digest, redacted_file_name,
@@ -1228,9 +1362,13 @@ async fn insert_document_redaction(
     .bind(reason)
     .bind(&member.member_id)
     .bind(request_id)
-    .fetch_one(&mut *connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(database_input)?;
+
+    let Some(inserted) = inserted else {
+        return Ok(None);
+    };
 
     let redaction: RedactionRecord = inserted.into();
     let target_ref = format!("{document_id}:v{version}");
@@ -1258,7 +1396,7 @@ async fn insert_document_redaction(
     .await
     .map_err(database_unavailable)?;
 
-    Ok(redaction)
+    Ok(Some(redaction))
 }
 
 async fn load_doc_version(
@@ -1497,32 +1635,34 @@ fn redact_by_key_recursive(node: &mut Value, key: &str, depth: usize) -> bool {
     }
 }
 
-/// Case-insensitive literal replacement of every term in `terms` with `"[REDACTED]"`,
-/// longest term first, preserving original casing on untouched text.
+/// Single-pass left-to-right case-insensitive literal replacement of every term in `terms`
+/// with `"[REDACTED]"`, testing terms longest-first at each position without re-scanning
+/// emitted placeholders.
 pub fn replace_case_insensitive_terms(input: &str, terms: &[String]) -> (String, bool) {
-    let mut ordered: Vec<&str> = terms.iter().map(String::as_str).collect();
-    ordered.sort_by(|a, b| {
-        b.chars()
-            .count()
-            .cmp(&a.chars().count())
-            .then_with(|| a.cmp(b))
-    });
-
-    let mut current = input.to_owned();
-    for term in ordered {
-        if term.is_empty() {
-            continue;
-        }
-        current = replace_case_insensitive_literal(&current, term, REDACTED_PLACEHOLDER);
-    }
-    let changed = current != input;
-    (current, changed)
+    replace_case_insensitive_terms_bounded(input, terms, usize::MAX)
+        .unwrap_or_else(|_| (input.to_owned(), false))
 }
 
-fn replace_case_insensitive_literal(input: &str, term: &str, replacement: &str) -> String {
-    let needle: Vec<char> = term.chars().flat_map(char::to_lowercase).collect();
-    if needle.is_empty() {
-        return input.to_owned();
+/// Bounded variant of [`replace_case_insensitive_terms`] that bails out immediately with
+/// `413 document_too_large` whenever the redacted output would exceed `max_bytes`.
+pub fn replace_case_insensitive_terms_bounded(
+    input: &str,
+    terms: &[String],
+    max_bytes: usize,
+) -> Result<(String, bool), AppError> {
+    let mut needles: Vec<Vec<char>> = terms
+        .iter()
+        .map(|term| term.chars().flat_map(char::to_lowercase).collect::<Vec<_>>())
+        .filter(|needle| !needle.is_empty())
+        .collect();
+    needles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    needles.dedup();
+
+    if needles.is_empty() {
+        if input.len() > max_bytes {
+            return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+        }
+        return Ok((input.to_owned(), false));
     }
 
     // Map every lowercased character back to its enclosing UTF-8 byte span in `input`.
@@ -1534,33 +1674,59 @@ fn replace_case_insensitive_literal(input: &str, term: &str, replacement: &str) 
         }
     }
 
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(max_bytes));
     let mut copied_until = 0usize;
     let mut idx = 0usize;
-    while idx + needle.len() <= lower_chars.len() {
-        let matched = needle
-            .iter()
-            .enumerate()
-            .all(|(offset, expected)| lower_chars[idx + offset].2 == *expected);
-        if matched {
-            let match_start = lower_chars[idx].0;
-            let match_end = lower_chars[idx + needle.len() - 1].1;
-            if match_start >= copied_until {
-                out.push_str(&input[copied_until..match_start]);
-                out.push_str(replacement);
-                copied_until = match_end;
-                idx += needle.len();
-                // Advance past any remaining lowered chars belonging to the same source char.
-                while idx < lower_chars.len() && lower_chars[idx].0 < match_end {
-                    idx += 1;
-                }
-                continue;
+    while idx < lower_chars.len() {
+        let match_start = lower_chars[idx].0;
+        if match_start < copied_until {
+            idx += 1;
+            continue;
+        }
+        let matched_len = needles.iter().find_map(|needle| {
+            let end = idx + needle.len();
+            if end <= lower_chars.len()
+                && needle
+                    .iter()
+                    .enumerate()
+                    .all(|(offset, expected)| lower_chars[idx + offset].2 == *expected)
+            {
+                Some(needle.len())
+            } else {
+                None
             }
+        });
+        if let Some(len) = matched_len {
+            let match_end = lower_chars[idx + len - 1].1;
+            let prefix_len = match_start - copied_until;
+            if out
+                .len()
+                .saturating_add(prefix_len)
+                .saturating_add(REDACTED_PLACEHOLDER.len())
+                > max_bytes
+            {
+                return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+            }
+            out.push_str(&input[copied_until..match_start]);
+            out.push_str(REDACTED_PLACEHOLDER);
+            copied_until = match_end;
+            idx += len;
+            // Advance past any remaining lowered chars belonging to the same source char.
+            while idx < lower_chars.len() && lower_chars[idx].0 < match_end {
+                idx += 1;
+            }
+            continue;
         }
         idx += 1;
     }
+
+    let tail_len = input.len() - copied_until;
+    if out.len().saturating_add(tail_len) > max_bytes {
+        return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+    }
     out.push_str(&input[copied_until..]);
-    out
+    let changed = out != input;
+    Ok((out, changed))
 }
 
 #[cfg(test)]
@@ -1651,5 +1817,46 @@ mod tests {
             replace_case_insensitive_terms(input, &["not-present".to_owned()]);
         assert!(!unchanged);
         assert_eq!(unchanged_out, input);
+    }
+
+    #[test]
+    fn text_redaction_does_not_rescan_emitted_redacted_placeholders() {
+        let (out, changed) = replace_case_insensitive_terms(
+            "alice@example.com, red team",
+            &["alice@example.com".to_owned(), "red".to_owned()],
+        );
+        assert!(changed);
+        assert_eq!(out, "[REDACTED], [REDACTED] team");
+    }
+
+    #[test]
+    fn text_redaction_with_nested_placeholder_substrings_stays_linear() {
+        let terms: Vec<String> = [
+            "x", "redacted", "redact", "acted", "red", "act", "ted", "ed", "re", "da", "ct", "te",
+            "ac", "e", "d", "r", "a", "c", "t", "[", "]",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let (out, changed) = replace_case_insensitive_terms("x", &terms);
+        assert!(changed);
+        assert_eq!(out, "[REDACTED]");
+    }
+
+    #[test]
+    fn text_redaction_bounded_rejects_output_exceeding_max_bytes() {
+        let Err(error) = replace_case_insensitive_terms_bounded("a b c", &["a".to_owned()], 10)
+        else {
+            panic!("expected payload too large error");
+        };
+        assert_eq!(error.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(error.code(), ErrorCode::DocumentTooLarge);
+
+        let Err(multi) = replace_case_insensitive_terms_bounded("a a a", &["a".to_owned()], 25)
+        else {
+            panic!("expected payload too large error during scan");
+        };
+        assert_eq!(multi.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(multi.code(), ErrorCode::DocumentTooLarge);
     }
 }

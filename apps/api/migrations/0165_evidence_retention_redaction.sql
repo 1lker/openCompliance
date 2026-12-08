@@ -249,6 +249,13 @@ BEGIN
         RETURN NEW;
     END IF;
 
+    PERFORM pg_advisory_xact_lock_shared(
+        hashtextextended(
+            'evidence-retention-rule:' || NEW.workspace_id || ':' || target_class::text,
+            0
+        )
+    );
+
     SELECT retention_days INTO days
     FROM evidence_retention_rules
     WHERE workspace_id = NEW.workspace_id AND evidence_class = target_class;

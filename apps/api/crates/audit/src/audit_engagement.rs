@@ -871,7 +871,8 @@ pub async fn read(
 ) -> Result<Json<AuditEngagementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selections = named_selections(&mut tx, &engagement, (MAX_SELECTIONS + 1) as i64).await?;
+    let selections =
+        named_selections(&mut tx, &member, &engagement, (MAX_SELECTIONS + 1) as i64).await?;
     let manual_evidence_selections = manual_evidence::pinned(&mut tx, &engagement).await?;
     let mut prowler_evidence = prowler::named(&mut tx, &engagement).await?;
     let mut applicability_statement =
@@ -977,6 +978,7 @@ struct NamedReportRow {
 /// withdrawal metadata, in the order `selections` lists them.
 async fn named_selections(
     connection: &mut PgConnection,
+    member: &Member,
     engagement: &AuditEngagement,
     limit: i64,
 ) -> Result<Vec<PinnedSelection>, AppError> {
@@ -1035,13 +1037,14 @@ async fn named_selections(
     let mut out = Vec::with_capacity(checks.len() + reports.len());
     for row in checks {
         let mut title = row.title;
+        let mut self_reported = row.self_reported.map(|SqlJson(source)| Box::new(source));
         let mut original_digest = None;
         let mut redacted = false;
         let mut redaction = None;
         let mut redaction_missing = false;
 
         let restricted = engagement.restricts_checks() || row.redaction_id.is_some();
-        if restricted {
+        if restricted && row.withdrawn_at.is_none() {
             if let Some(resolved) = redactions::resolve_check_redaction(
                 connection,
                 &engagement.workspace_id,
@@ -1058,19 +1061,34 @@ async fn named_selections(
                 {
                     title = redacted_title.to_owned();
                 }
+                self_reported = resolved
+                    .payload
+                    .get("selfReported")
+                    .cloned()
+                    .and_then(|value| serde_json::from_value::<SelfReportedSource>(value).ok())
+                    .map(Box::new);
                 original_digest = Some(row.evidence_revision_digest.clone());
                 redacted = true;
                 redaction = Some(Box::new(resolved.summary));
-            } else if row.withdrawn_at.is_none() && row.tombstoned_at.is_none() {
+            } else if row.tombstoned_at.is_none() {
                 redaction_missing = true;
             }
+        }
+
+        if member.is_reviewer() && (redaction_missing || row.withdrawn_at.is_some()) {
+            self_reported = None;
+            title = if row.withdrawn_at.is_some() {
+                "[Withdrawn]".to_owned()
+            } else {
+                "[Redacted]".to_owned()
+            };
         }
 
         out.push(PinnedSelection::Check {
             check_id: row.check_id,
             evidence_revision_digest: row.evidence_revision_digest,
             title,
-            self_reported: row.self_reported.map(|SqlJson(source)| Box::new(source)),
+            self_reported,
             original_digest,
             redacted,
             redaction,
@@ -1546,6 +1564,11 @@ async fn selected_report(
     finding_id: &str,
     report_id: &str,
 ) -> Result<Report, AppError> {
+    let withdrawn =
+        selected_report_withdrawal(&mut *tx, member, engagement, finding_id, report_id).await?;
+    if withdrawn.withdrawn_at.is_some() {
+        return Err(errors::forbidden(ErrorCode::AuditRecordWithdrawn));
+    }
     sqlx::query_as(&format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =

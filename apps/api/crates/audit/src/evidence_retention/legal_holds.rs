@@ -11,7 +11,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 
 use super::{
     activity::{
@@ -142,6 +142,41 @@ pub async fn list_holds(
     }))
 }
 
+async fn find_hold_by_request_id(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    placed_by_member_id: &str,
+    request_id: &str,
+) -> Result<Option<LegalHoldRow>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT h.id::text AS id, h.evidence_class, h.record_id, h.title, h.reason, ",
+        person_sql!("h.workspace_id", "h.placed_by_member_id"),
+        " AS placed_by, h.placed_at, ",
+        person_sql!("h.workspace_id", "h.released_by_member_id"),
+        " AS released_by, h.released_at, h.release_reason
+         FROM evidence_legal_holds h
+         WHERE h.workspace_id = $1 AND h.placed_by_member_id = $2 AND h.request_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(placed_by_member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+}
+
+fn hold_matches_request(
+    existing: &LegalHoldRow,
+    evidence_class: EvidenceRetentionClass,
+    record_id: &Option<String>,
+    title: &str,
+    reason: &str,
+) -> bool {
+    existing.evidence_class == evidence_class
+        && existing.record_id == *record_id
+        && existing.title == title
+        && existing.reason == reason
+}
+
 #[utoipa::path(
     post,
     path = "/api/retention/legal-holds",
@@ -154,7 +189,7 @@ pub async fn list_holds(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Legal hold capability required", body = ApiError),
         (status = 404, description = "Workspace or targeted record not found", body = ApiError),
-        (status = 409, description = "Request ID was already used for a different legal hold", body = ApiError),
+        (status = 409, description = "Request ID was already used for a different legal hold or targeted record is already tombstoned", body = ApiError),
         (status = 500, description = "Legal hold could not be placed", body = ApiError)
     )
 )]
@@ -179,28 +214,16 @@ pub async fn place_hold(
         }
     };
 
-    let existing: Option<LegalHoldRow> = sqlx::query_as(concat!(
-        "SELECT h.id::text AS id, h.evidence_class, h.record_id, h.title, h.reason, ",
-        person_sql!("h.workspace_id", "h.placed_by_member_id"),
-        " AS placed_by, h.placed_at, ",
-        person_sql!("h.workspace_id", "h.released_by_member_id"),
-        " AS released_by, h.released_at, h.release_reason
-         FROM evidence_legal_holds h
-         WHERE h.workspace_id = $1 AND h.placed_by_member_id = $2 AND h.request_id = $3"
-    ))
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
+    if let Some(existing) = find_hold_by_request_id(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
     .await
-    .map_err(database_unavailable)?;
-
-    if let Some(existing) = existing {
-        if existing.evidence_class == input.evidence_class
-            && existing.record_id == record_id
-            && existing.title == title
-            && existing.reason == reason
-        {
+    .map_err(database_unavailable)?
+    {
+        if hold_matches_request(&existing, input.evidence_class, &record_id, &title, &reason) {
             tx.commit().await.map_err(database_unavailable)?;
             return Ok((
                 StatusCode::OK,
@@ -213,8 +236,8 @@ pub async fn place_hold(
         return Err(conflict(ErrorCode::RequestIdReused));
     }
 
-    if let Some(ref target_record_id) = record_id
-        && lookup_record(
+    if let Some(ref target_record_id) = record_id {
+        let Some(meta) = lookup_record(
             &mut tx,
             &member.workspace_id,
             input.evidence_class,
@@ -222,17 +245,21 @@ pub async fn place_hold(
         )
         .await
         .map_err(database_unavailable)?
-        .is_none()
-    {
-        return Err(not_found());
+        else {
+            return Err(not_found());
+        };
+        if meta.tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
     }
 
-    let inserted: LegalHoldRow = sqlx::query_as(concat!(
+    let inserted: Option<LegalHoldRow> = sqlx::query_as(concat!(
         "INSERT INTO evidence_legal_holds (
              workspace_id, evidence_class, record_id, title, reason,
              placed_by_member_id, request_id
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (workspace_id, placed_by_member_id, request_id) DO NOTHING
          RETURNING id::text AS id, evidence_class, record_id, title, reason, ",
         person_sql!(
             "evidence_legal_holds.workspace_id",
@@ -252,9 +279,32 @@ pub async fn place_hold(
     .bind(&reason)
     .bind(&member.member_id)
     .bind(&input.request_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(database_input)?;
+
+    let Some(inserted) = inserted else {
+        let existing = find_hold_by_request_id(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &input.request_id,
+        )
+        .await
+        .map_err(database_unavailable)?
+        .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+        if hold_matches_request(&existing, input.evidence_class, &record_id, &title, &reason) {
+            tx.commit().await.map_err(database_unavailable)?;
+            return Ok((
+                StatusCode::OK,
+                Json(LegalHoldResponse {
+                    access: member,
+                    hold: existing.into(),
+                }),
+            ));
+        }
+        return Err(conflict(ErrorCode::RequestIdReused));
+    };
 
     let hold: LegalHold = inserted.into();
 

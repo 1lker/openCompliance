@@ -14,12 +14,13 @@ use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, engagement_in_scope,
-    event, selected_check, selected_report, team,
+    event, selected_check, selected_check_meta, selected_report, selected_report_withdrawal, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     check_review_store::Disposition,
+    checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -322,7 +323,7 @@ pub async fn thread(
         (status = 200, description = "The original event for an identical retry", body = AuditFeedbackEvent),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 403, description = "Origin, actor binding, or withdrawn evidence record refused", body = ApiError),
         (status = 404, description = "Engagement, selection, or follow-up unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID conflict, follow-up already resolved, or the engagement is completed", body = ApiError)
     )
@@ -408,7 +409,7 @@ pub async fn record(
             )
         }
     };
-    verify_selection(&mut tx, &member, &engagement, &selection).await?;
+    tx = verify_selection(tx, &member, &engagement, &selection).await?;
     let query = format!(
         r#"INSERT INTO audit_engagement_feedback
             (workspace_id, engagement_id, check_id, evidence_revision_digest, finding_id, report_id,
@@ -564,23 +565,66 @@ async fn open_follow_up(
 }
 
 async fn verify_selection(
-    tx: &mut Transaction<'_, Postgres>,
+    mut tx: Transaction<'static, Postgres>,
     member: &Member,
     engagement: &AuditEngagement,
     selection: &FeedbackSelection,
-) -> Result<(), AppError> {
+) -> Result<Transaction<'static, Postgres>, AppError> {
     match selection {
         FeedbackSelection::Existing(AuditSelection::Check {
             check_id,
             evidence_revision_digest,
         }) => {
-            selected_check(tx, member, engagement, check_id, evidence_revision_digest).await?;
+            let meta = selected_check_meta(
+                &mut tx,
+                member,
+                engagement,
+                check_id,
+                evidence_revision_digest,
+            )
+            .await?;
+            if meta.withdrawn_at.is_some() {
+                return Err(deny_audit_record_access(
+                    tx,
+                    member,
+                    Some(&engagement.id),
+                    "check_receipt",
+                    check_id,
+                    "withdrawn",
+                    ErrorCode::AuditRecordWithdrawn,
+                )
+                .await);
+            }
+            selected_check(
+                &mut tx,
+                member,
+                engagement,
+                check_id,
+                evidence_revision_digest,
+            )
+            .await?;
         }
         FeedbackSelection::Existing(AuditSelection::Report {
             finding_id,
             report_id,
         }) => {
-            selected_report(tx, member, engagement, finding_id, report_id).await?;
+            let withdrawn =
+                selected_report_withdrawal(&mut tx, member, engagement, finding_id, report_id)
+                    .await?;
+            if withdrawn.withdrawn_at.is_some() {
+                let target_ref = format!("{finding_id}:{report_id}");
+                return Err(deny_audit_record_access(
+                    tx,
+                    member,
+                    Some(&engagement.id),
+                    "external_report",
+                    &target_ref,
+                    "withdrawn",
+                    ErrorCode::AuditRecordWithdrawn,
+                )
+                .await);
+            }
+            selected_report(&mut tx, member, engagement, finding_id, report_id).await?;
         }
         FeedbackSelection::Manual(ManualFeedbackTarget::ManualEvidence {
             control_id,
@@ -592,7 +636,7 @@ async fn verify_selection(
                 control_id: control_id.clone(),
                 manual_evidence_id: manual_evidence_id.clone(),
             };
-            let evidence = super::manual_evidence::selected(tx, engagement, &item).await?;
+            let evidence = super::manual_evidence::selected(&mut tx, engagement, &item).await?;
             if evidence.control_revision != *control_revision
                 || evidence.document_digest != *document_digest
             {
@@ -600,7 +644,7 @@ async fn verify_selection(
             }
         }
     }
-    Ok(())
+    Ok(tx)
 }
 
 fn parse_cursor(

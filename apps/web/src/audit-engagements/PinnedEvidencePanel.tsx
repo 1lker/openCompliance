@@ -314,9 +314,9 @@ export function PinnedEvidencePanel({
           <Heading level={3}>Observations</Heading>
           {parsedCheck.observations.length > 0 ? (
             <Rows listStyle="decimal">
-              {parsedCheck.observations.map((observation) => (
+              {parsedCheck.observations.map((observation, index) => (
                 <ListItem
-                  key={observation.id}
+                  key={`${observation.id}-${index}`}
                   align="start"
                   label={<Text>{observation.label}</Text>}
                   description={

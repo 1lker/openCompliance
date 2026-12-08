@@ -254,7 +254,7 @@ async fn hydrate_selection(
     };
 
     let restricted = engagement.restricts_documents() || row.redaction_id.is_some();
-    if restricted {
+    if restricted && !selection.withdrawn() {
         let doc_id = positive_id(&selection.document_id)?;
         if let Some(resolved) = redactions::resolve_document_redaction(
             connection,
@@ -273,7 +273,7 @@ async fn hydrate_selection(
             selection.redacted = true;
             selection.redaction = Some(resolved.summary);
             selection.redacted_content_digest = Some(resolved.content_digest);
-        } else if !selection.withdrawn() && !selection.tombstoned() {
+        } else if !selection.tombstoned() {
             selection.redaction_missing = true;
         }
     }
@@ -653,9 +653,14 @@ pub(super) async fn attach(
     selection: &DocumentVersionSelection,
 ) -> Result<(), AppError> {
     let (control, pin) = selection.ids()?;
-    let evidence_on: NaiveDate = sqlx::query_scalar(
-        "SELECT evidence_on FROM control_document_pins
-         WHERE workspace_id = $1 AND control_id = $2 AND id = $3 FOR SHARE",
+    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT p.evidence_on, v.tombstoned_at
+         FROM control_document_pins p
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (p.workspace_id, p.document_id, p.document_version, p.content_digest)
+         WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.id = $3
+         FOR SHARE OF p",
     )
     .bind(&engagement.workspace_id)
     .bind(control)
@@ -664,6 +669,9 @@ pub(super) async fn attach(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     let governing = Governing {
         date: evidence_on,
         kind: GoverningDateKind::EvidenceDated,

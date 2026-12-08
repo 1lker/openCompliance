@@ -17,7 +17,10 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{
-    format::{ALGORITHM, FORMAT, FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, SIGNATURE_FILE},
+    format::{
+        ALGORITHM, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE,
+        SIGNATURE_FILE,
+    },
     manifest::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
         sha256_hex, valid_path,
@@ -220,13 +223,11 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
     );
     check_files(file, &manifest, &by_name, &mut report);
     check_sections(&manifest, &mut report);
-    if manifest
+    let redaction_included = manifest
         .sections
         .iter()
-        .any(|section| section.name == "redaction" && section.status == SectionStatus::Included)
-    {
-        check_redactions(file, &manifest, &by_name, &mut report);
-    }
+        .any(|section| section.name == "redaction" && section.status == SectionStatus::Included);
+    check_redactions(file, &manifest, &by_name, redaction_included, &mut report);
     report.verified.insert(
         0,
         format!(
@@ -399,32 +400,127 @@ fn valid_sha256_prefixed(value: &str) -> bool {
     })
 }
 
+fn is_withdrawn(value: &Value) -> bool {
+    value.get("withdrawn").and_then(Value::as_bool) == Some(true)
+        || value.get("withdrawnAt").is_some_and(|at| !at.is_null())
+}
+
+fn is_tombstoned(value: &Value) -> bool {
+    value.get("tombstoned").and_then(Value::as_bool) == Some(true)
+        || value.get("tombstonedAt").is_some_and(|at| !at.is_null())
+}
+
+fn non_empty_redacted_fields(value: &Value) -> Option<Vec<&str>> {
+    let fields = value.get("redactedFields").and_then(Value::as_array)?;
+    if fields.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(fields.len());
+    for field in fields {
+        let text = field.as_str()?;
+        if text.trim().is_empty() {
+            return None;
+        }
+        out.push(text);
+    }
+    Some(out)
+}
+
+fn document_record_id(doc: &Value) -> Option<String> {
+    let doc_id = doc.get("documentId").and_then(Value::as_str)?;
+    let version = doc.get("version").and_then(Value::as_i64)?;
+    Some(format!("{doc_id}:v{version}"))
+}
+
+fn restricts_class(handoff: &Value, class_name: &str) -> bool {
+    handoff
+        .get("restrictedExportClasses")
+        .and_then(Value::as_array)
+        .is_some_and(|classes| classes.iter().any(|class| class.as_str() == Some(class_name)))
+}
+
 fn check_redactions(
     file: &mut (impl Read + Seek),
     manifest: &Manifest,
     by_name: &BTreeMap<&str, &zip::Entry>,
+    redaction_included: bool,
     report: &mut Report,
 ) {
     let problems_before = report.problems.len();
     let Some(entry) = by_name.get(HANDOFF_FILE) else {
-        report.problem(format!(
-            "redaction: {HANDOFF_FILE} is missing so redacted derivatives cannot be verified"
-        ));
+        if redaction_included {
+            report.problem(format!(
+                "redaction: {HANDOFF_FILE} is missing so redacted derivatives cannot be verified"
+            ));
+        }
         return;
     };
     let mut bytes = Vec::new();
     if zip::read_entry(file, entry, |chunk| bytes.extend_from_slice(chunk)).is_err() {
-        report.problem(format!(
-            "redaction: {HANDOFF_FILE} could not be read from the archive"
-        ));
+        if redaction_included {
+            report.problem(format!(
+                "redaction: {HANDOFF_FILE} could not be read from the archive"
+            ));
+        }
         return;
     }
     let Ok(handoff) = serde_json::from_slice::<Value>(&bytes) else {
-        report.problem(format!(
-            "redaction: {HANDOFF_FILE} is not valid JSON and cannot be verified"
-        ));
+        if redaction_included {
+            report.problem(format!(
+                "redaction: {HANDOFF_FILE} is not valid JSON and cannot be verified"
+            ));
+        }
         return;
     };
+
+    let doc_versions = handoff
+        .get("documentVersions")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let checks = handoff
+        .get("checks")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let restricts_documents = restricts_class(&handoff, "document_versions");
+    let restricts_checks = restricts_class(&handoff, "check_receipts");
+
+    if !redaction_included {
+        if let Some(redactions_value) = handoff.get("redactions")
+            && !redactions_value.is_null()
+            && redactions_value
+                .as_array()
+                .is_none_or(|entries| !entries.is_empty())
+        {
+            report.problem(
+                "redaction: handoff.json lists redactions while manifest marks redaction not included",
+            );
+        }
+        for (doc_idx, doc) in doc_versions.iter().enumerate() {
+            if doc.get("redacted").and_then(Value::as_bool) == Some(true) {
+                report.problem(format!(
+                    "redaction: documentVersions[{doc_idx}] claims redacted=true while manifest marks redaction not included"
+                ));
+            } else if restricts_documents && !is_withdrawn(doc) && !is_tombstoned(doc) {
+                report.problem(format!(
+                    "redaction: documentVersions[{doc_idx}] is unredacted while restrictedExportClasses restricts document_versions"
+                ));
+            }
+        }
+        for (check_idx, check) in checks.iter().enumerate() {
+            if check.get("redacted").and_then(Value::as_bool) == Some(true) {
+                report.problem(format!(
+                    "redaction: checks[{check_idx}] claims redacted=true while manifest marks redaction not included"
+                ));
+            } else if restricts_checks && !is_withdrawn(check) && !is_tombstoned(check) {
+                report.problem(format!(
+                    "redaction: checks[{check_idx}] is unredacted while restrictedExportClasses restricts check_receipts"
+                ));
+            }
+        }
+        return;
+    }
 
     let Some(entries) = handoff.get("redactions").and_then(Value::as_array) else {
         report.problem(
@@ -444,16 +540,10 @@ fn check_redactions(
         .iter()
         .map(|item| (item.path.as_str(), item.sha256.as_str()))
         .collect();
-    let doc_versions = handoff
-        .get("documentVersions")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    let checks = handoff
-        .get("checks")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
+    let documents_prefix = format!("{DOCUMENTS_FOLDER}/");
+    let mut seen_keys = BTreeSet::new();
+    let mut matched_doc_indices = BTreeSet::new();
+    let mut matched_check_indices = BTreeSet::new();
 
     for (idx, item) in entries.iter().enumerate() {
         let target_kind = item
@@ -472,101 +562,47 @@ fn check_redactions(
             .get("redactedDigest")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let redacted_fields =
-            item.get("redactedFields")
-                .and_then(Value::as_array)
-                .filter(|fields| {
-                    !fields.is_empty()
-                        && fields
-                            .iter()
-                            .all(|field| field.as_str().is_some_and(|text| !text.trim().is_empty()))
-                });
-
-        if record_id.trim().is_empty()
-            || !valid_sha256_prefixed(original_digest)
-            || !valid_sha256_prefixed(redacted_digest)
-            || redacted_digest == original_digest
-            || redacted_fields.is_none()
-        {
+        let Some(expected_fields) = non_empty_redacted_fields(item).filter(|_| {
+            !record_id.trim().is_empty()
+                && valid_sha256_prefixed(original_digest)
+                && valid_sha256_prefixed(redacted_digest)
+                && redacted_digest != original_digest
+        }) else {
             report.problem(format!(
                 "redaction: entry #{idx} has invalid or unchanged digests or missing redactedFields"
+            ));
+            continue;
+        };
+
+        if !seen_keys.insert((target_kind, record_id, original_digest)) {
+            report.problem(format!(
+                "redaction: duplicate ledger entry for {target_kind} {record_id} ({original_digest})"
             ));
             continue;
         }
 
         match target_kind {
-            "document_version" => {
-                let Some(path) = item
-                    .get("file")
-                    .and_then(Value::as_str)
-                    .filter(|path| !path.is_empty())
-                else {
-                    report.problem(format!(
-                        "redaction: document_version {record_id} is missing its package file path"
-                    ));
-                    continue;
-                };
-                match manifest_files.get(path) {
-                    Some(manifest_sha) if format!("sha256:{manifest_sha}") == redacted_digest => {}
-                    _ => {
-                        report.problem(format!(
-                            "{path}: redacted document digest in manifest.json does not match redactedDigest in handoff.json"
-                        ));
-                        continue;
-                    }
-                }
-                if !doc_versions.is_empty() {
-                    let matched_doc = doc_versions
-                        .iter()
-                        .find(|doc| doc.get("file").and_then(Value::as_str) == Some(path));
-                    let valid_doc = matched_doc.is_some_and(|doc| {
-                        doc.get("redacted").and_then(Value::as_bool) == Some(true)
-                            && doc.get("digest").and_then(Value::as_str) == Some(redacted_digest)
-                            && doc.get("originalDigest").and_then(Value::as_str)
-                                == Some(original_digest)
-                    });
-                    if !valid_doc {
-                        report.problem(format!(
-                            "{path}: documentVersions metadata does not match redacted derivative digest link"
-                        ));
-                    }
-                }
-            }
-            "check_receipt" => {
-                let matched_check = checks.iter().find(|check| {
-                    check.get("checkId").and_then(Value::as_str) == Some(record_id)
-                        && check.get("redacted").and_then(Value::as_bool) == Some(true)
-                        && check.get("evidenceRevisionDigest").and_then(Value::as_str)
-                            == Some(redacted_digest)
-                });
-                let Some(check) = matched_check else {
-                    report.problem(format!(
-                        "redaction: check_receipt {record_id} is not present as a redacted check in handoff.json"
-                    ));
-                    continue;
-                };
-                let metadata_ok = check.get("originalDigest").and_then(Value::as_str)
-                    == Some(original_digest)
-                    && check.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest);
-                if !metadata_ok {
-                    report.problem(format!(
-                        "redaction: check_receipt {record_id} digest link in checks does not match redactions ledger"
-                    ));
-                    continue;
-                }
-                let Some(evidence) = check.get("evidence").filter(|value| value.is_object()) else {
-                    report.problem(format!(
-                        "redaction: check_receipt {record_id} is missing its redacted evidence object"
-                    ));
-                    continue;
-                };
-                let computed = canonical_sha256_prefixed(evidence);
-                if computed != redacted_digest {
-                    report.problem(format!(
-                        "redaction: check_receipt {record_id} evidence canonical SHA-256 ({computed}) does not match redactedDigest ({redacted_digest})"
-                    ));
-                }
-            }
+            "document_version" => verify_document_redaction(
+                item,
+                record_id,
+                original_digest,
+                redacted_digest,
+                &expected_fields,
+                &documents_prefix,
+                &manifest_files,
+                doc_versions,
+                &mut matched_doc_indices,
+                report,
+            ),
+            "check_receipt" => verify_check_redaction(
+                record_id,
+                original_digest,
+                redacted_digest,
+                &expected_fields,
+                checks,
+                &mut matched_check_indices,
+                report,
+            ),
             other => {
                 report.problem(format!(
                     "redaction: entry #{idx} names unknown targetKind \"{other}\""
@@ -575,10 +611,228 @@ fn check_redactions(
         }
     }
 
+    verify_redacted_reverse_links(
+        doc_versions,
+        checks,
+        &matched_doc_indices,
+        &matched_check_indices,
+        restricts_documents,
+        restricts_checks,
+        report,
+    );
+
     if report.problems.len() == problems_before {
         report.verified.push(format!(
             "redaction: {} redacted derivative(s) verified with original digest links",
             entries.len()
         ));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify_document_redaction(
+    item: &Value,
+    record_id: &str,
+    original_digest: &str,
+    redacted_digest: &str,
+    expected_fields: &[&str],
+    documents_prefix: &str,
+    manifest_files: &BTreeMap<&str, &str>,
+    doc_versions: &[Value],
+    matched_doc_indices: &mut BTreeSet<usize>,
+    report: &mut Report,
+) {
+    let Some(path) = item
+        .get("file")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+    else {
+        report.problem(format!(
+            "redaction: document_version {record_id} is missing its package file path"
+        ));
+        return;
+    };
+    if !valid_path(path) || !path.starts_with(documents_prefix) {
+        report.problem(format!(
+            "redaction: document_version {record_id} path \"{path}\" must be under {documents_prefix}"
+        ));
+        return;
+    }
+    match manifest_files.get(path) {
+        Some(manifest_sha) if format!("sha256:{manifest_sha}") == redacted_digest => {}
+        _ => {
+            report.problem(format!(
+                "{path}: redacted document digest in manifest.json does not match redactedDigest in handoff.json"
+            ));
+            return;
+        }
+    }
+
+    let matching_docs: Vec<(usize, &Value)> = doc_versions
+        .iter()
+        .enumerate()
+        .filter(|(_, doc)| {
+            doc.get("file").and_then(Value::as_str) == Some(path)
+                || document_record_id(doc).as_deref() == Some(record_id)
+        })
+        .collect();
+    if matching_docs.is_empty() {
+        report.problem(format!(
+            "{path}: documentVersions is missing metadata for redacted document_version {record_id}"
+        ));
+        return;
+    }
+    if matching_docs.len() > 1 {
+        report.problem(format!(
+            "{path}: documentVersions contains duplicate entries for redacted document_version {record_id}"
+        ));
+        return;
+    }
+    let (doc_idx, doc) = matching_docs[0];
+    if is_withdrawn(doc) {
+        report.problem(format!(
+            "{path}: documentVersions entry for {record_id} cannot be both withdrawn and redacted"
+        ));
+        return;
+    }
+    let valid_doc = doc.get("file").and_then(Value::as_str) == Some(path)
+        && document_record_id(doc).as_deref() == Some(record_id)
+        && doc.get("redacted").and_then(Value::as_bool) == Some(true)
+        && doc.get("digest").and_then(Value::as_str) == Some(redacted_digest)
+        && doc.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
+        && doc.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
+        && non_empty_redacted_fields(doc).as_deref() == Some(expected_fields);
+    if !valid_doc {
+        report.problem(format!(
+            "{path}: documentVersions metadata does not match redacted derivative digest link"
+        ));
+        return;
+    }
+    if !matched_doc_indices.insert(doc_idx) {
+        report.problem(format!(
+            "{path}: documentVersions entry for {record_id} is referenced by multiple redactions"
+        ));
+    }
+}
+
+fn verify_check_redaction(
+    record_id: &str,
+    original_digest: &str,
+    redacted_digest: &str,
+    expected_fields: &[&str],
+    checks: &[Value],
+    matched_check_indices: &mut BTreeSet<usize>,
+    report: &mut Report,
+) {
+    let matching_checks: Vec<(usize, &Value)> = checks
+        .iter()
+        .enumerate()
+        .filter(|(_, check)| {
+            let matches_id = check.get("checkId").and_then(Value::as_str) == Some(record_id);
+            let orig = check.get("originalDigest").and_then(Value::as_str);
+            let rev = check.get("evidenceRevisionDigest").and_then(Value::as_str);
+            let red = check.get("redactedDigest").and_then(Value::as_str);
+            matches_id
+                && (orig == Some(original_digest)
+                    || rev == Some(original_digest)
+                    || rev == Some(redacted_digest)
+                    || red == Some(redacted_digest))
+        })
+        .collect();
+    if matching_checks.is_empty() {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} is not present as a redacted check in handoff.json"
+        ));
+        return;
+    }
+    if matching_checks.len() > 1 {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} has duplicate or conflicting entries in checks"
+        ));
+        return;
+    }
+    let (check_idx, check) = matching_checks[0];
+    if is_withdrawn(check) {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} cannot be both withdrawn and redacted"
+        ));
+        return;
+    }
+    let metadata_ok = check.get("redacted").and_then(Value::as_bool) == Some(true)
+        && check.get("evidenceRevisionDigest").and_then(Value::as_str) == Some(redacted_digest)
+        && check.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
+        && check.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
+        && non_empty_redacted_fields(check).as_deref() == Some(expected_fields);
+    if !metadata_ok {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} digest link in checks does not match redactions ledger"
+        ));
+        return;
+    }
+    let Some(evidence) = check.get("evidence").filter(|value| value.is_object()) else {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} is missing its redacted evidence object"
+        ));
+        return;
+    };
+    let computed = canonical_sha256_prefixed(evidence);
+    if computed != redacted_digest {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} evidence canonical SHA-256 ({computed}) does not match redactedDigest ({redacted_digest})"
+        ));
+        return;
+    }
+    if !matched_check_indices.insert(check_idx) {
+        report.problem(format!(
+            "redaction: check_receipt {record_id} is referenced by multiple redactions"
+        ));
+    }
+}
+
+fn verify_redacted_reverse_links(
+    doc_versions: &[Value],
+    checks: &[Value],
+    matched_doc_indices: &BTreeSet<usize>,
+    matched_check_indices: &BTreeSet<usize>,
+    restricts_documents: bool,
+    restricts_checks: bool,
+    report: &mut Report,
+) {
+    for (doc_idx, doc) in doc_versions.iter().enumerate() {
+        let is_redacted = doc.get("redacted").and_then(Value::as_bool) == Some(true);
+        let withdrawn = is_withdrawn(doc);
+        let tombstoned = is_tombstoned(doc);
+        if is_redacted && withdrawn {
+            report.problem(format!(
+                "redaction: documentVersions[{doc_idx}] cannot be both withdrawn and redacted"
+            ));
+        } else if is_redacted && !matched_doc_indices.contains(&doc_idx) {
+            report.problem(format!(
+                "redaction: documentVersions[{doc_idx}] claims redacted=true without a matching entry in redactions"
+            ));
+        } else if restricts_documents && !withdrawn && !tombstoned && !is_redacted {
+            report.problem(format!(
+                "redaction: documentVersions[{doc_idx}] is unredacted while restrictedExportClasses restricts document_versions"
+            ));
+        }
+    }
+
+    for (check_idx, check) in checks.iter().enumerate() {
+        let is_redacted = check.get("redacted").and_then(Value::as_bool) == Some(true);
+        let withdrawn = is_withdrawn(check);
+        let tombstoned = is_tombstoned(check);
+        if is_redacted && withdrawn {
+            report.problem(format!(
+                "redaction: checks[{check_idx}] cannot be both withdrawn and redacted"
+            ));
+        } else if is_redacted && !matched_check_indices.contains(&check_idx) {
+            report.problem(format!(
+                "redaction: checks[{check_idx}] claims redacted=true without a matching entry in redactions"
+            ));
+        } else if restricts_checks && !withdrawn && !tombstoned && !is_redacted {
+            report.problem(format!(
+                "redaction: checks[{check_idx}] is unredacted while restrictedExportClasses restricts check_receipts"
+            ));
+        }
     }
 }

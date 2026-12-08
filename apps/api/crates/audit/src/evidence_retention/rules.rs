@@ -361,6 +361,17 @@ pub async fn update_rule(
     let reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
 
     sqlx::query(
+        "SELECT pg_advisory_xact_lock(
+             hashtextextended('evidence-retention-rule:' || $1 || ':' || $2, 0)
+         )",
+    )
+    .bind(&member.workspace_id)
+    .bind(evidence_class.as_str())
+    .execute(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+
+    sqlx::query(
         "INSERT INTO evidence_retention_rules
              (workspace_id, evidence_class, retention_days, updated_by_member_id, updated_at)
          VALUES ($1, $2, $3, $4, statement_timestamp())

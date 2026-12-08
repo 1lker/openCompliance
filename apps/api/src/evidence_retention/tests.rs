@@ -7,7 +7,7 @@
 use std::{collections::BTreeSet, io::Cursor, panic::AssertUnwindSafe, path::Path};
 
 use axum::{
-    Router,
+    Extension, Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
@@ -25,6 +25,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
+    evidence_documents::settings::DocumentLimits,
     evidence_store::EvidenceStore,
     handoff_package, installation_identity,
 };
@@ -72,6 +73,18 @@ fn build_signed_app(pool: PgPool) -> (TempDir, EvidenceStore, Router) {
     let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
     let app =
         handoff_package::signed_app(build_state(pool, Some(store.clone())), Path::new("unused"));
+    (dir, store, app)
+}
+
+fn build_signed_app_with_limits(
+    pool: PgPool,
+    limits: DocumentLimits,
+) -> (TempDir, EvidenceStore, Router) {
+    let dir = TempDir::new().unwrap();
+    let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
+    let app =
+        handoff_package::signed_app(build_state(pool, Some(store.clone())), Path::new("unused"))
+            .layer(Extension(limits));
     (dir, store, app)
 }
 
@@ -3894,4 +3907,1454 @@ async fn paused_installation_skips_scheduled_retention_job_without_deleting_anyt
     if let Err(payload) = result {
         std::panic::resume_unwind(payload);
     }
+}
+
+async fn insert_custom_rule_with_result(
+    pool: &PgPool,
+    workspace: &str,
+    rule_id: &str,
+    check_id: &str,
+    subject: &str,
+    checked_at: &str,
+) {
+    let public_id = &access::random_token().unwrap()[..16];
+    let token_id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens
+             (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,
+              expires_at, request_id)
+         VALUES ($1, $2, decode(repeat('ab', 32), 'hex'), 'CI reporter',
+                 ARRAY['custom_rule_push']::text[], 'operator',
+                 statement_timestamp() + interval '30 days', $3)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(public_id)
+    .bind(format!("tok-{check_id}"))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO custom_rules
+             (workspace_id, id, title, description, passes_when, fails_when, cadence_hours,
+              created_by_member_id, request_id)
+         VALUES ($1, $2, 'Backup restore verification', 'Verifies encrypted backup restores.',
+                 'Latest backup restored cleanly.', 'Restore failed or stale.', 24,
+                 'operator', $3)
+         ON CONFLICT (workspace_id, id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(rule_id)
+    .bind(format!("rule-{rule_id}"))
+    .execute(pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO checks
+             (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, $3, 'Self-reported custom rule check', $4, $5::timestamptz, 'passed', $6)",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(format!("Custom check {subject}"))
+    .bind(subject)
+    .bind(checked_at)
+    .bind(rule_id)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO observations
+             (workspace_id, id, check_id, label, detail, recorded_at, source)
+         VALUES ($1, $2, $3, 'Subject', $4, $5::timestamptz, 'ci://custom-runner')",
+    )
+    .bind(workspace)
+    .bind(format!("obs-{check_id}"))
+    .bind(check_id)
+    .bind(format!("Reported for {subject}"))
+    .bind(checked_at)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO custom_rule_results
+             (workspace_id, check_id, rule_id, api_token_id, idempotency_key, request_digest,
+              subject, reported_outcome, observed_at, coverage, coverage_reason)
+         VALUES ($1, $2, $3, $4, $5, decode(repeat('cd', 32), 'hex'), $6,
+                 'passed'::check_status, $7::timestamptz, 'incomplete', 'Payroll export scope')",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(rule_id)
+    .bind(token_id)
+    .bind(format!("key-{check_id}"))
+    .bind(subject)
+    .bind(checked_at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p0_1_text_redaction_single_pass_and_max_bytes_guard() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) =
+        build_signed_app_with_limits(pool.clone(), DocumentLimits::default().with_max_bytes(128));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // (a1) 1-byte "x" with 21 nested substrings of "[REDACTED]" completes in O(n) -> "[REDACTED]".
+    let one_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p01-one",
+        "OneByte",
+        "one.txt",
+        "text/plain",
+        b"x",
+    )
+    .await;
+    let nested_terms = json!([
+        "x", "redacted", "redact", "acted", "red", "act", "ted", "ed", "re", "da", "ct", "te",
+        "ac", "e", "d", "r", "a", "c", "t", "[", "]"
+    ]);
+    let (status, one_red) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/documents/{one_doc}/versions/1/redactions/text"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p01-red-one",
+            "redactedFields": ["token"],
+            "redactTerms": nested_terms,
+            "reason": "Single-pass guard regression",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{one_red}");
+    let one_red_id = one_red["redaction"]["id"].as_str().unwrap();
+    let (status, _, one_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{one_doc}/versions/1/redactions/{one_red_id}/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(one_bytes, b"[REDACTED]");
+
+    // (a2) Overlapping placeholder substring ("red") must not corrupt earlier "[REDACTED]" output.
+    let team_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p01-team",
+        "TeamTxt",
+        "team.txt",
+        "text/plain",
+        b"alice@example.com, red team",
+    )
+    .await;
+    let (status, team_red) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/documents/{team_doc}/versions/1/redactions/text"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p01-red-team",
+            "redactedFields": ["email", "team"],
+            "redactTerms": ["alice@example.com", "red"],
+            "reason": "Mask email and team label",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{team_red}");
+    let team_red_id = team_red["redaction"]["id"].as_str().unwrap();
+    let (status, _, team_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{team_doc}/versions/1/redactions/{team_red_id}/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(team_bytes, b"[REDACTED], [REDACTED] team");
+
+    // (b) Expansion past DocumentLimits.max_bytes() fails fast with 413 document_too_large.
+    let expand_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p01-expand",
+        "NearLimitTxt",
+        "expand.txt",
+        "text/plain",
+        &[b'a'; 64],
+    )
+    .await;
+    let (status, too_large) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/documents/{expand_doc}/versions/1/redactions/text"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p01-red-expand",
+            "redactedFields": ["content"],
+            "redactTerms": ["a"],
+            "reason": "Exceeds byte limit during text expansion",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{too_large}");
+    assert_eq!(too_large["error"], "document_too_large");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p0_2_draft_and_expired_engagements_never_bypass_guard_or_leak_drafts() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "reviewer", Role::Reviewer, &[]).await;
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-p02-main",
+        "2026-01-12T00:00:00Z",
+        "sensitive.p02@example.com",
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-p02-draft",
+        "2026-01-12T00:00:00Z",
+        "draft.only@example.com",
+    )
+    .await;
+
+    // Grant direct review access ONLY to chk-p02-main (not chk-p02-draft).
+    sqlx::query(
+        "INSERT INTO review_grants (workspace_id, member_id, check_id)
+         VALUES ($1, 'reviewer', 'chk-p02-main')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let main_digest = fetch_check_revision_digest(&app, &operator, "chk-p02-main").await;
+    let draft_digest = fetch_check_revision_digest(&app, &operator, "chk-p02-draft").await;
+
+    // Engagement A: open, released, RESTRICTED on check_receipts.
+    let (status, eng_a) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p02-eng-a",
+            "title": "Restricted Open Engagement A",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "reviewer",
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-p02-main",
+                "evidenceRevisionDigest": main_digest,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_a}");
+    let eng_a_id = eng_a["id"].as_str().unwrap().to_owned();
+    release_engagement(&app, &workspace, "operator", &operator, &eng_a_id).await;
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("/api/audit-engagements/{eng_a_id}/export-restrictions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["check_receipts"],
+            "reason": "Require redacted checks",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Engagement B: UNRELEASED DRAFT unrestricted selecting chk-p02-main.
+    let (status, eng_b) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p02-eng-b",
+            "title": "Unreleased Draft Unrestricted B",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "reviewer",
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-p02-main",
+                "evidenceRevisionDigest": main_digest,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_b}");
+
+    // Engagement C: RELEASED unrestricted, but EXPIRED access window.
+    let (status, eng_c) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p02-eng-c",
+            "title": "Expired Window Unrestricted C",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "reviewer",
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-p02-main",
+                "evidenceRevisionDigest": main_digest,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_c}");
+    let eng_c_id = eng_c["id"].as_str().unwrap().to_owned();
+    release_engagement(&app, &workspace, "operator", &operator, &eng_c_id).await;
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET access_starts_on = DATE '2020-01-01', access_ends_on = DATE '2020-01-31'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(&eng_c_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Neither draft B nor expired C may bypass restricted open engagement A.
+    let (status, get_denied) = send_json(
+        &app,
+        Method::GET,
+        "/api/checks/chk-p02-main",
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{get_denied}");
+    assert_eq!(get_denied["error"], "unredacted_export_restricted");
+
+    let (status, export_denied) = send_json(
+        &app,
+        Method::POST,
+        "/api/checks/chk-p02-main/export",
+        &reviewer,
+        Some(json!({ "workspaceId": workspace })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{export_denied}");
+    assert_eq!(export_denied["error"], "unredacted_export_restricted");
+
+    // Draft existence oracle: chk-p02-draft is ONLY in unreleased restricted draft D (no grant).
+    let (status, eng_d) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p02-eng-d",
+            "title": "Unreleased Restricted Draft D",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "reviewer",
+            "selections": [
+                {
+                    "kind": "check",
+                    "checkId": "chk-p02-draft",
+                    "evidenceRevisionDigest": draft_digest
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_d}");
+    let eng_d_id = eng_d["id"].as_str().unwrap().to_owned();
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("/api/audit-engagements/{eng_d_id}/export-restrictions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["check_receipts"],
+            "reason": "Draft restriction before release",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, draft_probe) = send_json(
+        &app,
+        Method::GET,
+        "/api/checks/chk-p02-draft",
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{draft_probe}");
+    assert_eq!(draft_probe["error"], "not_found");
+
+    let draft_denials: i64 = sqlx::query_scalar(
+        "SELECT count(*)
+         FROM access_events e
+         JOIN evidence_lifecycle_event_details d
+           ON (d.workspace_id, d.id) = (e.workspace_id, e.lifecycle_event_id)
+         WHERE e.workspace_id = $1
+           AND e.kind = 'audit_record_access_denied'
+           AND d.target_ref = 'chk-p02-draft'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        draft_denials, 0,
+        "unreleased draft probe must emit zero audit_record_access_denied events"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let auditor = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
+    let tester = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+
+    // Connector checks under okta.admin-mfa (one open/visible, one restricted, one withdrawn).
+    for (check_id, title, repo, target_id) in [
+        (
+            "chk-p11-ok",
+            "Okta MFA open check",
+            "public.okta.example",
+            "org-open",
+        ),
+        (
+            "chk-p11-restr",
+            "PR #42 by alice.secret@acme.com",
+            "acme/payroll-secret",
+            "org-secret",
+        ),
+        (
+            "chk-p11-withdrawn",
+            "Withdrawn check bob.secret@acme.com",
+            "acme/withdrawn-secret",
+            "org-withdrawn",
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO checks
+                 (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, $2, $3, 'Connector check', $4, '2026-01-12T00:00:00Z'::timestamptz,
+                     'passed', 'okta.admin-mfa')",
+        )
+        .bind(&workspace)
+        .bind(check_id)
+        .bind(title)
+        .bind(repo)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO observations
+                 (workspace_id, id, check_id, label, detail, recorded_at, source)
+             VALUES ($1, $2, $3, 'Scope', $4, '2026-01-12T00:00:00Z'::timestamptz,
+                     'https://okta.example')",
+        )
+        .bind(&workspace)
+        .bind(format!("obs-{check_id}"))
+        .bind(check_id)
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO connector_check_records
+                 (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
+                  coverage, coverage_reasons, record)
+             VALUES ($1, $2, 'okta', 'okta.admin-mfa', 'okta.admin-mfa@1', $3, $4,
+                     'complete', '{}', '{\"run\":{\"requestedScope\":[]}}'::jsonb)",
+        )
+        .bind(&workspace)
+        .bind(check_id)
+        .bind(target_id)
+        .bind(repo)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Two self-reported custom-rule checks so selfReported is populated on receipts.
+    insert_custom_rule_with_result(
+        &pool,
+        &workspace,
+        "backups.p11-secret",
+        "chk-p11-custom-restr",
+        "payroll-secret-subject",
+        "2026-01-12T00:00:00Z",
+    )
+    .await;
+    insert_custom_rule_with_result(
+        &pool,
+        &workspace,
+        "backups.p11-secret",
+        "chk-p11-custom-wd",
+        "withdrawn-custom-subject",
+        "2026-01-12T00:00:00Z",
+    )
+    .await;
+
+    // Grant direct review_grants to auditor on all checks to exercise summary/overview filtering.
+    for check_id in [
+        "chk-p11-ok",
+        "chk-p11-restr",
+        "chk-p11-withdrawn",
+        "chk-p11-custom-restr",
+        "chk-p11-custom-wd",
+    ] {
+        sqlx::query(
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, 'auditor', $2)",
+        )
+        .bind(&workspace)
+        .bind(check_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let ok_digest = fetch_check_revision_digest(&app, &operator, "chk-p11-ok").await;
+    let restr_digest = fetch_check_revision_digest(&app, &operator, "chk-p11-restr").await;
+    let wd_digest = fetch_check_revision_digest(&app, &operator, "chk-p11-withdrawn").await;
+    let custom_restr_digest =
+        fetch_check_revision_digest(&app, &operator, "chk-p11-custom-restr").await;
+    let custom_wd_digest = fetch_check_revision_digest(&app, &operator, "chk-p11-custom-wd").await;
+
+    // Create an external finding + report so we can test feedback on a withdrawn report.
+    let (status, finding_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/external-findings",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p11-finding",
+            "title": "P1-1 External Finding",
+            "scope": "Billing API",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding_resp}");
+    let finding_id = finding_resp["id"].as_str().unwrap().to_owned();
+
+    let rf_uri = format!(
+        "/api/external-findings/{finding_id}/report-files?workspaceId={workspace}&memberId=tester\
+         &requestId=p11-rf&fileName=p11-report.pdf"
+    );
+    let (status, _, rf_bytes) = raw_request(
+        &app,
+        Method::POST,
+        &rf_uri,
+        &tester,
+        Some("application/pdf"),
+        PDF_REPORT.to_vec(),
+    )
+    .await;
+    let rf_json: Value = serde_json::from_slice(&rf_bytes).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{rf_json}");
+    let report_file_id = rf_json["id"].as_str().unwrap().to_owned();
+
+    let (status, report_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/external-findings/{finding_id}/reports"),
+        &tester,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "tester",
+            "requestId": "p11-report",
+            "assessedOn": "2026-01-12",
+            "reportFileId": report_file_id,
+            "summary": "Withdrawn assessment report",
+            "outcome": "finding_confirmed",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report_resp}");
+    let report_id = report_resp["id"].as_str().unwrap().to_owned();
+
+    // Open unrestricted engagement holding only chk-p11-ok.
+    let (status, eng_open) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p11-eng-open",
+            "title": "Unrestricted Open Engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [
+                { "kind": "check", "checkId": "chk-p11-ok", "evidenceRevisionDigest": ok_digest }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_open}");
+    let eng_open_id = eng_open["id"].as_str().unwrap().to_owned();
+    release_engagement(&app, &workspace, "operator", &operator, &eng_open_id).await;
+
+    // Restricted engagement holding restricted + withdrawn checks and external report.
+    let (status, eng_restr) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p11-eng-restr",
+            "title": "Restricted Engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [
+                {
+                    "kind": "check",
+                    "checkId": "chk-p11-restr",
+                    "evidenceRevisionDigest": restr_digest
+                },
+                {
+                    "kind": "check",
+                    "checkId": "chk-p11-withdrawn",
+                    "evidenceRevisionDigest": wd_digest
+                },
+                {
+                    "kind": "check",
+                    "checkId": "chk-p11-custom-restr",
+                    "evidenceRevisionDigest": custom_restr_digest
+                },
+                {
+                    "kind": "check",
+                    "checkId": "chk-p11-custom-wd",
+                    "evidenceRevisionDigest": custom_wd_digest
+                },
+                { "kind": "report", "findingId": finding_id, "reportId": report_id }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_restr}");
+    let eng_restr_id = eng_restr["id"].as_str().unwrap().to_owned();
+    release_engagement(&app, &workspace, "operator", &operator, &eng_restr_id).await;
+
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("/api/audit-engagements/{eng_restr_id}/export-restrictions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["check_receipts"],
+            "reason": "Restrict check receipts",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let base = format!("/api/audit-engagements/{eng_restr_id}");
+    for withdraw_path in [
+        format!("{base}/checks/chk-p11-withdrawn/revisions/{wd_digest}/withdraw"),
+        format!("{base}/checks/chk-p11-custom-wd/revisions/{custom_wd_digest}/withdraw"),
+        format!("{base}/findings/{finding_id}/reports/{report_id}/withdraw"),
+    ] {
+        let (status, resp) = send_json(
+            &app,
+            Method::POST,
+            &withdraw_path,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "reason": "Withdrawn from engagement",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{withdraw_path}: {resp}");
+    }
+
+    // 1. GET /api/check-summaries and GET /api/overview exclude restricted & withdrawn checks.
+    let (status, summaries) = send_json(
+        &app,
+        Method::GET,
+        "/api/check-summaries",
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summaries}");
+    let summary_ids: Vec<&str> = summaries["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["id"].as_str())
+        .collect();
+    assert_eq!(summary_ids, vec!["chk-p11-ok"]);
+    let summaries_text = summaries.to_string();
+    assert!(!summaries_text.contains("alice.secret@acme.com"));
+    assert!(!summaries_text.contains("acme/payroll-secret"));
+
+    let (status, search_resp) = send_json(
+        &app,
+        Method::GET,
+        "/api/check-summaries?search=alice.secret",
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{search_resp}");
+    assert!(search_resp["checks"].as_array().unwrap().is_empty());
+
+    let (status, overview) = send_json(&app, Method::GET, "/api/overview", &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["total"], 1);
+    let overview_text = overview.to_string();
+    assert!(!overview_text.contains("alice.secret@acme.com"));
+    assert!(!overview_text.contains("acme/payroll-secret"));
+
+    // 2. GET /api/test-catalog/{ruleId} and GET /api/custom-rules/{ruleId} exclude them too.
+    let (status, catalog_detail) = send_json(
+        &app,
+        Method::GET,
+        "/api/test-catalog/okta.admin-mfa",
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    let run_ids: Vec<&str> = catalog_detail["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["checkId"].as_str())
+        .collect();
+    assert_eq!(run_ids, vec!["chk-p11-ok"]);
+    let catalog_text = catalog_detail.to_string();
+    assert!(!catalog_text.contains("acme/payroll-secret"));
+    assert!(!catalog_text.contains("acme/withdrawn-secret"));
+
+    let (status, custom_detail) = send_json(
+        &app,
+        Method::GET,
+        "/api/custom-rules/backups.p11-secret",
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{custom_detail}");
+
+    // 3. GET /api/audit-engagements/{id} hides unredacted title & selfReported on missing/withdrawn
+    //    and derives selfReported from redacted payload once redacted.
+    let (status, detail_before) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/audit-engagements/{eng_restr_id}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail_before}");
+    let selections_before = detail_before["selections"].as_array().unwrap();
+    let restr_missing = selections_before
+        .iter()
+        .find(|s| s["checkId"] == "chk-p11-restr")
+        .unwrap();
+    assert_eq!(restr_missing["redactionMissing"], true);
+    let restr_title = restr_missing["title"].as_str().unwrap_or_default();
+    assert!(!restr_title.contains("alice.secret@acme.com"));
+
+    let custom_missing = selections_before
+        .iter()
+        .find(|s| s["checkId"] == "chk-p11-custom-restr")
+        .unwrap();
+    assert_eq!(custom_missing["redactionMissing"], true);
+    assert!(custom_missing.get("selfReported").is_none_or(Value::is_null));
+    assert!(
+        !custom_missing["title"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("payroll-secret-subject")
+    );
+
+    let custom_withdrawn = selections_before
+        .iter()
+        .find(|s| s["checkId"] == "chk-p11-custom-wd")
+        .unwrap();
+    assert!(custom_withdrawn["withdrawnAt"].is_string());
+    assert!(custom_withdrawn.get("selfReported").is_none_or(Value::is_null));
+    assert!(
+        !custom_withdrawn["title"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("withdrawn-custom-subject")
+    );
+
+    // Now redact both title and selfReported on chk-p11-custom-restr and verify detail again.
+    let (status, red_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/checks/chk-p11-custom-restr/revisions/{custom_restr_digest}/redactions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p11-red-custom",
+            "redactedFields": ["title", "selfReported"],
+            "reason": "Mask custom check title and selfReported",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{red_resp}");
+
+    let (status, detail_after) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/audit-engagements/{eng_restr_id}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail_after}");
+    let custom_redacted = detail_after["selections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["checkId"] == "chk-p11-custom-restr")
+        .unwrap();
+    assert_eq!(custom_redacted["redacted"], true);
+    assert_eq!(custom_redacted["title"], "[REDACTED]");
+    assert!(
+        custom_redacted
+            .get("selfReported")
+            .is_none_or(Value::is_null),
+        "masked selfReported must not leak unredacted object: {custom_redacted}"
+    );
+
+    // 4. POST /api/audit-engagements/{id}/feedback on withdrawn report -> 403 + denial log.
+    let (status, fb_denied) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_restr_id}/feedback"),
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "p11-fb-withdrawn-report",
+            "action": "follow_up",
+            "selection": { "kind": "report", "findingId": finding_id, "reportId": report_id },
+            "prompt": "Question on withdrawn report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{fb_denied}");
+    assert_eq!(fb_denied["error"], "audit_record_withdrawn");
+
+    let report_denials: i64 = sqlx::query_scalar(
+        "SELECT count(*)
+         FROM access_events e
+         JOIN evidence_lifecycle_event_details d
+           ON (d.workspace_id, d.id) = (e.workspace_id, e.lifecycle_event_id)
+         WHERE e.workspace_id = $1
+           AND e.kind = 'audit_record_access_denied'
+           AND d.target_kind = 'external_report'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        report_denials, 1,
+        "withdrawn report feedback refusal must commit audit_record_access_denied"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let _auditor = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
+
+    let control_id =
+        create_control(&app, &workspace, "operator", &operator, "p12-ctrl", "CC6.1").await;
+    let doc_id = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p12-doc",
+        "RedactedThenWithdrawn",
+        "evidence.pdf",
+        "application/pdf",
+        PDF_ORIGINAL,
+    )
+    .await;
+    let pin_id = pin_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        &control_id,
+        &doc_id,
+        1,
+        "p12-pin",
+    )
+    .await;
+
+    let (status, eng) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p12-eng",
+            "title": "Restricted Withdrawn Doc Engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "documentVersionSelections": [{ "controlId": control_id, "pinId": pin_id }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    release_engagement(&app, &workspace, "operator", &operator, &eng_id).await;
+
+    // Restrict document_versions, upload a redacted derivative, then withdraw the version.
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        &format!("/api/audit-engagements/{eng_id}/export-restrictions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["document_versions"],
+            "reason": "Require redacted document derivatives",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let red_uri = format!(
+        "/api/documents/{doc_id}/versions/1/redactions?workspaceId={workspace}&memberId=operator\
+         &requestId=p12-red&fileName=redacted.pdf&sha256={}&redactedFields=email\
+         &reason=Mask%20email",
+        sha256_prefixed_bytes(PDF_REDACTED)
+    );
+    let (status, _, red_body) = raw_request(
+        &app,
+        Method::POST,
+        &red_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_REDACTED.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&red_body));
+
+    let (status, wd_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/documents/{doc_id}/versions/1/withdraw"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "reason": "Withdrawn after redaction",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{wd_resp}");
+
+    // Export handoff ZIP and verify offline: withdrawn metadata, redacted=false, file=null.
+    let (status, zip_bytes) = send_bytes(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/export"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&zip_bytes));
+
+    let report = handoff_package::verify::verify(&mut Cursor::new(&zip_bytes), None);
+    assert!(
+        report.passed(),
+        "withdrawn redacted document handoff must verify cleanly offline: {report:?}"
+    );
+    let handoff = read_zip_json(&zip_bytes, "handoff.json");
+    let doc_entry = &handoff["documentVersions"][0];
+    assert!(doc_entry["withdrawnAt"].is_string(), "{doc_entry}");
+    assert!(
+        !doc_entry["redacted"].as_bool().unwrap_or(false),
+        "withdrawn document entry must not claim redacted=true: {doc_entry}"
+    );
+    assert!(
+        doc_entry.get("file").is_none_or(Value::is_null),
+        "withdrawn document entry must have no file: {doc_entry}"
+    );
+    assert!(
+        handoff
+            .get("redactions")
+            .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
+        "withdrawn document must not emit redactions ledger entry: {handoff}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publish_and_pin() {
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let control_id =
+        create_control(&app, &workspace, "operator", &operator, "p13-ctrl", "CC7.2").await;
+    let doc_bytes = format!("%PDF-1.7 p13 tombstoned doc {workspace}").into_bytes();
+    let doc_id = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p13-doc",
+        "TombstonedDoc",
+        "tombstoned.pdf",
+        "application/pdf",
+        &doc_bytes,
+    )
+    .await;
+
+    insert_custom_rule_with_result(
+        &pool,
+        &workspace,
+        "backups.p13-erased",
+        "chk-p13-custom",
+        "erased.subject@acme.com",
+        "2025-01-01T00:00:00Z",
+    )
+    .await;
+
+    // Confirm custom rule result is visible before tombstoning.
+    let (status, before_detail) = send_json(
+        &app,
+        Method::GET,
+        "/api/custom-rules/backups.p13-erased",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{before_detail}");
+    assert_eq!(before_detail["results"].as_array().unwrap().len(), 1);
+
+    // Configure 1-day retention on automated_checks and uploaded_documents, backdate, and run.
+    for class in ["automated_checks", "uploaded_documents"] {
+        let (status, resp) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/retention/rules/{class}"),
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "retentionDays": 1,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{resp}");
+    }
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(doc_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, run_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "reason": "Tombstone custom check and document",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run_resp}");
+    assert_eq!(run_resp["deletedCount"], 2, "{run_resp}");
+    assert!(store.read(&sha256_hex_bytes(&doc_bytes)).await.is_err());
+
+    // 1. Tombstoned custom_rule_results row is deleted and hidden from list & detail endpoints.
+    let crr_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM custom_rule_results
+         WHERE workspace_id = $1 AND check_id = 'chk-p13-custom'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(crr_count, 0);
+
+    let (status, list_after) = send_json(
+        &app,
+        Method::GET,
+        "/api/custom-rules",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list_after}");
+    let rule_entry = list_after["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["rule"]["id"] == "backups.p13-erased")
+        .unwrap();
+    assert_eq!(rule_entry["results"]["subjects"], 0);
+    assert_eq!(rule_entry["state"], "not_reported");
+    assert!(!list_after.to_string().contains("erased.subject@acme.com"));
+
+    let (status, detail_after) = send_json(
+        &app,
+        Method::GET,
+        "/api/custom-rules/backups.p13-erased",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail_after}");
+    assert!(detail_after["results"].as_array().unwrap().is_empty());
+    assert!(!detail_after.to_string().contains("erased.subject@acme.com"));
+
+    // 2. Tombstoned document version is rejected with 409 evidence_tombstoned on publish and pin.
+    let (status, tc_explicit) = send_json(
+        &app,
+        Method::POST,
+        "/api/trust-center/documents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p13-tc-explicit",
+            "documentId": doc_id,
+            "version": 1,
+            "publicTitle": "Should Not Publish",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{tc_explicit}");
+    assert_eq!(tc_explicit["error"], "evidence_tombstoned");
+
+    let (status, tc_latest) = send_json(
+        &app,
+        Method::POST,
+        "/api/trust-center/documents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p13-tc-latest",
+            "documentId": doc_id,
+            "publicTitle": "Should Not Publish Latest",
+        })),
+    )
+    .await;
+    assert!(
+        status == StatusCode::CONFLICT || status == StatusCode::NOT_FOUND,
+        "omitting version on tombstoned-only document must not publish: {status} {tc_latest}"
+    );
+
+    let (status, pin_err) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{control_id}/document-pins"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p13-pin-tomb",
+            "expectedRevision": 1,
+            "documentId": doc_id,
+            "version": 1,
+            "evidenceOn": "2026-01-12",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{pin_err}");
+    assert_eq!(pin_err["error"], "evidence_tombstoned");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn challenger_p2_1_tombstoned_legal_holds_and_dsr_erasure_validation() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let tomb_bytes = format!("%PDF-1.7 p21 tombstoned target {workspace}").into_bytes();
+    let tomb_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p21-doc-tomb",
+        "TombTarget",
+        "tomb.pdf",
+        "application/pdf",
+        &tomb_bytes,
+    )
+    .await;
+    let live_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "p21-doc-live",
+        "LiveTarget",
+        "live.pdf",
+        "application/pdf",
+        PDF_SECOND,
+    )
+    .await;
+
+    let (status, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-dsr",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["erasure"],
+            "summary": "Erase document target",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap().to_owned();
+
+    // Tombstone tomb_doc:v1 via DSR erasure.
+    let (status, first_erase) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-erase-1",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{tomb_doc}:v1") }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_erase}");
+    assert_eq!(first_erase["tombstones"].as_array().unwrap().len(), 1);
+
+    // 1. Placing a legal hold on an already-tombstoned record returns 409 evidence_tombstoned.
+    let (status, hold_tomb) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-hold-tomb",
+            "evidenceClass": "uploaded_documents",
+            "recordId": format!("{tomb_doc}:v1"),
+            "title": "Late hold",
+            "reason": "Should fail on tombstoned record",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{hold_tomb}");
+    assert_eq!(hold_tomb["error"], "evidence_tombstoned");
+
+    // 2. Place a class-wide legal hold on uploaded_documents and retry DSR erasure on tomb_doc:v1:
+    //    must still return 409 evidence_tombstoned both without and with retainedLegalBases!
+    let (status, class_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-class-hold",
+            "evidenceClass": "uploaded_documents",
+            "title": "Class-wide hold",
+            "reason": "Litigation freeze",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{class_hold}");
+
+    let (status, erase_tomb_no_basis) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-erase-tomb-2",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{tomb_doc}:v1") }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{erase_tomb_no_basis}");
+    assert_eq!(erase_tomb_no_basis["error"], "evidence_tombstoned");
+
+    let (status, erase_tomb_with_basis) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-erase-tomb-3",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{tomb_doc}:v1") }
+            ],
+            "retainedLegalBases": [
+                {
+                    "evidenceClass": "uploaded_documents",
+                    "recordId": format!("{tomb_doc}:v1"),
+                    "legalBasis": "GDPR Art. 17(3)(e) legal claim defense",
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{erase_tomb_with_basis}");
+    assert_eq!(erase_tomb_with_basis["error"], "evidence_tombstoned");
+
+    // 3. DSR erasure rejects retainedLegalBases entries not present in targets with 400.
+    let (status, stray_basis) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-erase-stray-basis",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{live_doc}:v1") }
+            ],
+            "retainedLegalBases": [
+                {
+                    "evidenceClass": "uploaded_documents",
+                    "recordId": "999999:v1",
+                    "legalBasis": "Unmatched record legal basis",
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{stray_basis}");
 }

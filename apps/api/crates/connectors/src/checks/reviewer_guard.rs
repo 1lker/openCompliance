@@ -101,7 +101,8 @@ pub async fn enforce_reviewer_check_access(
     let selections: Vec<ReviewerCheckSelection> = sqlx::query_as(
         "SELECT e.id AS engagement_id,
                 c.withdrawn_at IS NOT NULL AS withdrawn,
-                ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL) AS restricted
+                ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
+                    AS restricted
          FROM audit_engagement_checks c
          JOIN audit_engagements e
            ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
@@ -113,6 +114,11 @@ pub async fn enforce_reviewer_check_access(
            AND r.removed_at IS NULL
            AND e.completed_at IS NULL
            AND e.revoked_at IS NULL
+           AND e.released_at IS NOT NULL
+           AND (
+               e.access_starts_on IS NULL
+               OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+           )
          ORDER BY e.id ASC",
     )
     .bind(&member.workspace_id)

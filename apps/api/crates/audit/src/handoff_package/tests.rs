@@ -748,3 +748,200 @@ async fn tampered_redaction_digest_links_and_empty_ledgers_are_rejected() {
     });
     assert!(!check(&empty_ledger, Some(&fp)).passed());
 }
+
+fn resign_package(
+    original_bytes: &[u8],
+    key: &ActiveKey,
+    secret: &SigningSecret,
+    mutate: impl FnOnce(&mut Value, &mut Value),
+) -> Vec<u8> {
+    let mut entries = files(original_bytes);
+    let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    mutate(&mut manifest_json, &mut handoff);
+    let new_handoff = serde_json::to_vec(&handoff).unwrap();
+    let handoff_entry = manifest_json["files"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|file| file["path"] == HANDOFF_FILE)
+        .unwrap();
+    handoff_entry["size"] = json!(new_handoff.len() as u64);
+    handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
+    entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[1].1 = key.sign(secret, "northwind", &entries[0].1).unwrap();
+    entries[2].1 = new_handoff;
+    archive(&entries)
+}
+
+#[tokio::test]
+async fn redaction_marked_not_selected_or_not_available_rejects_redacted_handoff_content() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 1a: manifest marks redaction=notSelected while handoff still carries redactions[].
+    let not_selected = resign_package(&bytes, &key, &secret, |manifest_json, _| {
+        let section = manifest_json["sections"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|section| section["name"] == "redaction")
+            .unwrap();
+        section["status"] = json!("notSelected");
+        section.as_object_mut().unwrap().remove("note");
+    });
+    assert!(!check(&not_selected, Some(&fp)).passed());
+
+    // Bypass 1b: redaction=notAvailable and redactions=[] while checks[0].redacted=true.
+    let not_available = resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+        let section = manifest_json["sections"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|section| section["name"] == "redaction")
+            .unwrap();
+        section["status"] = json!("notAvailable");
+        section["note"] = json!("The product cannot redact records yet.");
+        handoff["redactions"] = json!([]);
+    });
+    assert!(!check(&not_available, Some(&fp)).passed());
+}
+
+#[tokio::test]
+async fn unlisted_redacted_entries_in_checks_or_document_versions_are_rejected() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 2a: extra redacted=true check omitted from redactions[].
+    let extra_check = resign_handoff(&bytes, &key, &secret, |handoff| {
+        let mut rogue = handoff["checks"][0].clone();
+        rogue["checkId"] = json!("gh-pr-99");
+        rogue["evidence"]["repository"] = json!("unverified/leak");
+        handoff["checks"].as_array_mut().unwrap().push(rogue);
+    });
+    assert!(!check(&extra_check, Some(&fp)).passed());
+
+    // Bypass 2b: extra redacted=true document version omitted from redactions[].
+    let extra_doc = resign_handoff(&bytes, &key, &secret, |handoff| {
+        let mut rogue = handoff["documentVersions"][0].clone();
+        rogue["documentId"] = json!("99");
+        rogue["file"] = json!("documents/99-v1-rogue.pdf");
+        handoff["documentVersions"].as_array_mut().unwrap().push(rogue);
+    });
+    assert!(!check(&extra_doc, Some(&fp)).passed());
+}
+
+#[tokio::test]
+async fn duplicate_check_entries_for_same_check_id_are_rejected() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 3a: duplicate unredacted entry alongside the valid redacted entry.
+    let with_unredacted_dup = resign_handoff(&bytes, &key, &secret, |handoff| {
+        let orig_digest = handoff["checks"][0]["originalDigest"].clone();
+        handoff["checks"].as_array_mut().unwrap().push(json!({
+            "checkId": "gh-pr-42",
+            "evidenceRevisionDigest": orig_digest,
+            "evidence": {
+                "id": "gh-pr-42",
+                "status": "passed",
+                "rule": "change-approval",
+                "checkedAt": "2026-01-10T00:00:00Z",
+                "repository": "northwind/payroll"
+            }
+        }));
+    });
+    assert!(!check(&with_unredacted_dup, Some(&fp)).passed());
+
+    // Bypass 3b: duplicate redacted entry for the same checkId and originalDigest.
+    let with_redacted_dup = resign_handoff(&bytes, &key, &secret, |handoff| {
+        let mut dup = handoff["checks"][0].clone();
+        dup["evidence"]["repository"] = json!("forged/repo");
+        handoff["checks"].as_array_mut().unwrap().push(dup);
+    });
+    assert!(!check(&with_redacted_dup, Some(&fp)).passed());
+}
+
+#[tokio::test]
+async fn missing_or_empty_document_versions_for_redacted_document_fails() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 4a: documentVersions set to empty array.
+    let empty_docs = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"] = json!([]);
+    });
+    assert!(!check(&empty_docs, Some(&fp)).passed());
+
+    // Bypass 4b: documentVersions key removed completely.
+    let missing_docs = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff.as_object_mut().unwrap().remove("documentVersions");
+    });
+    assert!(!check(&missing_docs, Some(&fp)).passed());
+}
+
+#[tokio::test]
+async fn document_redaction_pointing_outside_documents_folder_is_rejected() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 5: add a valid top-level file outside documents/ and reference it as a redaction.
+    let mut entries = files(&bytes);
+    let decoy_bytes = b"decoy top-level file\n".to_vec();
+    let decoy_hex = sha256_hex(&decoy_bytes);
+    let decoy_digest = format!("sha256:{decoy_hex}");
+    entries.push(("decoy.txt".to_owned(), decoy_bytes.clone()));
+
+    let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    handoff["redactions"][0]["file"] = json!("decoy.txt");
+    handoff["redactions"][0]["redactedDigest"] = json!(decoy_digest);
+    handoff["documentVersions"][0]["file"] = json!("decoy.txt");
+    handoff["documentVersions"][0]["digest"] = json!(decoy_digest);
+    handoff["documentVersions"][0]["redactedDigest"] = json!(decoy_digest);
+
+    let new_handoff = serde_json::to_vec(&handoff).unwrap();
+    let files_array = manifest_json["files"].as_array_mut().unwrap();
+    let handoff_entry = files_array
+        .iter_mut()
+        .find(|file| file["path"] == HANDOFF_FILE)
+        .unwrap();
+    handoff_entry["size"] = json!(new_handoff.len() as u64);
+    handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
+    files_array.push(json!({
+        "path": "decoy.txt",
+        "size": decoy_bytes.len() as u64,
+        "sha256": decoy_hex,
+    }));
+
+    entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
+    entries[2].1 = new_handoff;
+
+    let report = check(&archive(&entries), Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report.problems.iter().any(|line| line.contains("documents/")),
+        "{}",
+        report.render()
+    );
+}
+
+#[tokio::test]
+async fn duplicate_redaction_ledger_entries_and_withdrawn_redacted_contradictions_fail() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // Bypass 6: duplicate (targetKind, recordId, originalDigest) entry in redactions[].
+    let duplicate_ledger = resign_handoff(&bytes, &key, &secret, |handoff| {
+        let first = handoff["redactions"][0].clone();
+        handoff["redactions"].as_array_mut().unwrap().push(first);
+    });
+    assert!(!check(&duplicate_ledger, Some(&fp)).passed());
+
+    // Withdrawn + redacted contradiction on a document version.
+    let withdrawn_doc = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["withdrawnAt"] = json!("2026-01-15T00:00:00Z");
+    });
+    assert!(!check(&withdrawn_doc, Some(&fp)).passed());
+
+    // Withdrawn + redacted contradiction on a check receipt.
+    let withdrawn_check = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["checks"][0]["withdrawn"] = json!(true);
+    });
+    assert!(!check(&withdrawn_check, Some(&fp)).passed());
+}
