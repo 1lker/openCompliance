@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
 const operatorAccess: WorkspaceAccess = {
@@ -57,6 +58,7 @@ async function setupBaseRoutes(page: Page, access: WorkspaceAccess = operatorAcc
     }
     return route.continue();
   });
+  await routeEvidenceCandidates(page, access, [checkCandidate(sampleCheck)]);
 }
 
 async function expectAccessible(page: Page) {
