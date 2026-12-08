@@ -728,7 +728,9 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await dispDrawer.getByLabel("Disposition rationale").fill("Confirm emergency bypass rules.");
     await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(notifications(page).getByText("Disposition recorded.", { exact: true })).toBeVisible();
-    await notifications(page).getByRole("button", { name: "Dismiss notification" }).click();
+    while ((await notifications(page).getByRole("button", { name: "Dismiss notification" }).count()) > 0) {
+      await notifications(page).getByRole("button", { name: "Dismiss notification" }).first().click();
+    }
 
     // Policy inspect drawer reappears as the single open dialog; open follow-up on the policy version.
     await expect(policyDrawer).toBeVisible();
@@ -764,7 +766,9 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await rosterDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(rosterDrawer).toBeVisible();
     await expect(notifications(page).getByText("Disposition recorded.", { exact: true })).toBeVisible();
-    await notifications(page).getByRole("button", { name: "Dismiss notification" }).click();
+    while ((await notifications(page).getByRole("button", { name: "Dismiss notification" }).count()) > 0) {
+      await notifications(page).getByRole("button", { name: "Dismiss notification" }).first().click();
+    }
 
     await rosterDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
