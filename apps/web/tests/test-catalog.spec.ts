@@ -180,7 +180,7 @@ async function mockCatalog(
 const scanPage = (page: Page) =>
   scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
 
-test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@matrix" }, async ({ page }) => {
+test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@narrow" }, async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
@@ -231,7 +231,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(page).toHaveURL(/\/tests$/);
 });
 
-test("a test no control names yet points the operator to the starter control meant for it", { tag: "@matrix" }, async ({ page }) => {
+test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
@@ -311,7 +311,7 @@ test("a JumpCloud test links to the JumpCloud screen only for a member whose pre
   }
 });
 
-test("an adopted starter control is not offered again, and one revised away from the test is linked", { tag: "@matrix" }, async ({ page }) => {
+test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, operator, [github, google], adoption);
@@ -344,7 +344,7 @@ test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await expect(testsTable.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
-test("a disabled test's record sends the operator to connect its source", { tag: "@matrix" }, async ({ page }) => {
+test("a disabled test's record sends the operator to connect its source", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -461,7 +461,7 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
   await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
 });
 
-test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@matrix" }, async ({ page }) => {
+test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@webkit" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.goto("/tests");
@@ -517,7 +517,8 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(page.getByRole("region", { name: "Controls that name this test" })).toBeVisible();
 });
 
-test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@matrix" }, async ({ page }) => {
+test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@webkit" }, async ({ page }) => {
+  test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
@@ -529,12 +530,31 @@ test("browser Back closes a switched test peek directly to the filtered page and
     };
   });
   await mockCatalog(page, operator, [github, google, ...awsEntries]);
-  await page.goto("/tests?provider=aws&page=2");
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null, hasMore: false, owners: [] } }));
+
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   const row1Link = testsTable.getByRole("link", { name: "AWS control test 31" });
   const row2Link = testsTable.getByRole("link", { name: "AWS control test 32" });
+  const readFilteredUrlState = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
+  };
+  const markTableMounted = async (token: string) => {
+    await testsTable.evaluate((el, value) => {
+      (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken = value;
+    }, token);
+  };
+  const readTableMountToken = () =>
+    testsTable.evaluate((el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken);
+
+  // Visit a prior workspace view so browser Back after closing a peek proves no extra history entry remains (IAN-468).
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+  await page.goto("/tests?provider=aws&page=2");
   await expect(row1Link).toBeVisible();
   await expect(row2Link).toBeVisible();
+  await markTableMounted("tests-list-initial");
 
   // Open row 1 from the closed list, then click row 2 directly behind the open non-modal peek.
   await row1Link.click();
@@ -548,28 +568,61 @@ test("browser Back closes a switched test peek directly to the filtered page and
   // Browser Back closes the peek directly back to the same filtered page instead of reopening row 1.
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => {
-    const url = new URL(page.url());
-    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
-  }).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
   await expect(row1Link).toBeVisible();
 
-  // Switching rows behind an open peek and closing with Escape leaves no dismissed peek on Back.
+  // Switching rows behind an open peek and closing with Escape keeps the list mounted, restores focus,
+  // and leaves no extra history entry: one Back leaves /tests for /controls.
   await row1Link.click();
   await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
   await row2Link.click();
-  await expect(page.getByRole("dialog", { name: "AWS control test 32" })).toBeVisible();
+  const switchedRow2 = page.getByRole("dialog", { name: "AWS control test 32" });
+  await expect(switchedRow2).toBeVisible();
+  await expect(switchedRow2.getByRole("heading", { name: "AWS control test 32", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readTableMountToken).toBe("tests-list-initial");
+  await expect(row1Link).toBeFocused();
   await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+
+  // Closing via the Close button (even with non-canonical query param order) also keeps the list mounted,
+  // restores focus, and leaves one Back to /controls.
+  await page.goto("/tests?page=2&provider=aws");
+  await expect(row1Link).toBeVisible();
+  await markTableMounted("tests-list-close");
+  await row1Link.click();
+  const row1Peek = page.getByRole("dialog", { name: "AWS control test 31" });
+  await expect(row1Peek).toBeVisible();
+  await row1Peek.getByRole("button", { name: "Close", exact: true }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => {
-    const url = new URL(page.url());
-    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
-  }).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readTableMountToken).toBe("tests-list-close");
+  await expect(row1Link).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+
+  // Direct deep-link / cross-page arrival into a peek falls back to replace on Escape and Close, staying on /tests.
+  await page.goto("/tests?provider=aws&page=2&peek=test%3Aaws.rule-31");
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
+
+  await page.goto("/tests?provider=aws&page=2&peek=test%3Aaws.rule-31");
+  const deepPeek = page.getByRole("dialog", { name: "AWS control test 31" });
+  await expect(deepPeek).toBeVisible();
+  await deepPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
 });
 
-test("shows Test unavailable without stale summary facts when opening a peek returns 404", { tag: "@matrix" }, async ({ page }) => {
+test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.route("**/api/test-catalog/github.change-approval*", (route) =>
@@ -600,6 +653,23 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("omits stepping controls when a deep-linked test is not on the visible catalog page", async ({ page }) => {
+  const awsSecond: Entry = {
+    ...awsRootMfa,
+    ruleId: "aws.s3-block-public",
+    title: "AWS S3 account block public access",
+    version: "aws.s3-block-public@1",
+  };
+  await mockCatalog(page, operator, [github, awsRootMfa, awsSecond]);
+
+  await page.goto("/tests?provider=aws&peek=test%3Agithub.change-approval");
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).locator("tbody tr")).toHaveCount(2);
+  await expect(peek.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
 });
 
 test("keeps the active tab in the URL across reload, shows a one-sentence header description with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {

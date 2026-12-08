@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{WORKSPACE, program, program_content as text, roster};
-use crate::{AppState, access};
+use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in January 2026.
 const PERIOD_FROM: &str = "2026-01-01";
@@ -22,7 +22,7 @@ const PERIOD_UNTIL: &str = "2026-02-01";
 /// schema allows.
 const ACCESS_ENDS_ON: &str = "9999-12-31";
 /// Upper bound for one seeding response body.
-const RESPONSE_LIMIT: usize = 256 * 1024;
+pub(super) const RESPONSE_LIMIT: usize = limits::BODY_LIMIT_3M;
 
 pub(super) struct Actor {
     pub(super) member_id: &'static str,

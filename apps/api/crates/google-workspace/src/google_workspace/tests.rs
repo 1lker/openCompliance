@@ -64,7 +64,9 @@ async fn checks_only_the_selected_account_with_the_minimum_directory_fields() {
             },
         ),
     );
-    let directory = directory_serving(app).await;
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(std::time::Duration::from_millis(1));
     let scope = scope(&["123456789"]);
     let observations = directory.collect(&scope, "fixture-access").await.unwrap();
     assert_eq!(observations.len(), 1);
@@ -96,7 +98,9 @@ async fn rejects_the_collection_if_any_selected_response_is_unusable() {
             Json(body)
         }),
     );
-    let directory = directory_serving(app).await;
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(std::time::Duration::from_millis(1));
     for invalid_account in ["2", "3", "4", "5"] {
         assert_eq!(
             directory
@@ -121,7 +125,9 @@ async fn bounds_provider_data_and_never_follows_redirects() {
             }),
         )
         .route("/redirected", get(async || Json(account("1"))));
-    let directory = directory_serving(app).await;
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(std::time::Duration::from_millis(1));
     for (id, error) in [
         ("1", SourceError::Unavailable),
         ("2", SourceError::ScopeDenied),

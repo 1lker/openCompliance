@@ -50,14 +50,7 @@ fn isolated_from_aws() {
 }
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 fn app_state(pool: &PgPool) -> AppState {
@@ -212,7 +205,7 @@ async fn run_now_starts_a_run_that_records_every_test_and_the_health_it_found() 
     assert_eq!(connection["schedule"], Value::Null);
 
     let mut runs = 0;
-    for _ in 0..100 {
+    for _ in 0..1000 {
         runs = count(
             &pool,
             "SELECT count(*) FROM aws_runs WHERE workspace_id = $1",
@@ -222,7 +215,7 @@ async fn run_now_starts_a_run_that_records_every_test_and_the_health_it_found() 
         if runs > 0 {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(runs, 1);
     let connection = shown(&state, &config, &operator).await;
@@ -601,7 +594,7 @@ async fn aws_run_now_resolves_postgres_test_settings_per_workspace_and_keeps_exp
         let (status, _) = started(&state, cfg, headers, ws, member).await.unwrap();
         assert_eq!(status, StatusCode::ACCEPTED);
         let mut runs = 0;
-        for _ in 0..100 {
+        for _ in 0..1000 {
             runs = count(
                 &pool,
                 "SELECT count(*) FROM aws_runs WHERE workspace_id = $1",
@@ -611,7 +604,7 @@ async fn aws_run_now_resolves_postgres_test_settings_per_workspace_and_keeps_exp
             if runs > 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert_eq!(runs, 1);
     }

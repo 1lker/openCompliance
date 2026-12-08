@@ -69,13 +69,7 @@ fn past_approval_day() -> NaiveDate {
 }
 
 async fn fixture(due_soon_days: Option<u16>) -> Fixture {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let app = router(&pool);
     let app = match due_soon_days {

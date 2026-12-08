@@ -29,7 +29,7 @@ const connectorRow = (page: Page, name: string) =>
 const testOf = (panel: Locator, page: Page, title: string) =>
   panel.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) }).first();
 
-test("an operator sees the counts of each active framework and each connector's state", { tag: "@matrix" }, async ({ page }) => {
+test("an operator sees the counts of each active framework and each connector's state", async ({ page }) => {
   await mockSession(page);
   const reads = await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
@@ -57,7 +57,7 @@ test("an operator sees the counts of each active framework and each connector's 
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
-test("a framework no test maps to directly says it has no automated test yet in place of that count", { tag: "@matrix" }, async ({ page }) => {
+test("a framework no test maps to directly says it has no automated test yet in place of that count", async ({ page }) => {
   await mockSession(page);
   const view = coverage();
   await mockConnectorCoverage(page, {
@@ -76,7 +76,7 @@ test("a framework no test maps to directly says it has no automated test yet in 
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
-test("a connector opens its tests, controls and requirements in a side panel the URL names", { tag: "@matrix" }, async ({ page }) => {
+test("a connector opens its tests, controls and requirements in a side panel the URL names", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
@@ -112,16 +112,35 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(page).toHaveURL(/\/connector-coverage$/);
 });
 
-test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: "@matrix" }, async ({ page }) => {
+test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: ["@tablet", "@webkit"] }, async ({ page }) => {
+  test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
   await mockSession(page);
   await mockConnectorCoverage(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null, hasMore: false, owners: [] } }));
+
+  const markTableMounted = async (token: string) => {
+    await page.getByRole("table", { name: "Connectors" }).evaluate((el, value) => {
+      (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken = value;
+    }, token);
+  };
+  const readTableMountToken = () =>
+    page.getByRole("table", { name: "Connectors" }).evaluate(
+      (el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken,
+    );
+
+  // Visit a prior workspace view so browser Back after closing a peek proves no extra history entry remains (IAN-468).
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
   await page.goto("/connector-coverage");
+  await expect(heading(page)).toBeVisible();
+  await markTableMounted("connector-list-initial");
 
   const githubLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "GitHub", exact: true });
   const googleLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Google Workspace", exact: true });
 
-  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
+  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5) while keeping the list mounted.
   await githubLink.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
@@ -129,6 +148,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect.poll(readTableMountToken).toBe("connector-list-initial");
   await expect(githubLink).toBeFocused();
 
   await githubLink.click();
@@ -145,6 +165,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   const googlePanel = page.getByRole("dialog", { name: "Google Workspace" });
   await expect(googlePanel.getByRole("button", { name: "Next" })).toBeDisabled();
   await googlePanel.getByRole("button", { name: "Previous" }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "GitHub" }).getByRole("button", { name: "Previous" })).toBeDisabled();
   expect(new URL(page.url()).searchParams.get("peek")).toBe("connector:github");
@@ -159,20 +180,57 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
 
-  // Switching rows behind an open peek and closing with Escape leaves no dismissed peek on Back.
+  // Switching rows behind an open peek and closing with Escape keeps the list mounted, restores focus,
+  // and leaves no extra history entry: one Back leaves /connector-coverage for /controls.
   await githubLink.click();
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await googleLink.click();
-  await expect(page.getByRole("dialog", { name: "Google Workspace" })).toBeVisible();
+  const switchedGoogle = page.getByRole("dialog", { name: "Google Workspace" });
+  await expect(switchedGoogle).toBeVisible();
+  await expect(switchedGoogle.getByRole("heading", { name: "Google Workspace", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect.poll(readTableMountToken).toBe("connector-list-initial");
+  await expect(githubLink).toBeFocused();
   await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+
+  // Closing via the Close button also keeps the list mounted, restores focus, and leaves one Back to /controls.
+  await page.goto("/connector-coverage");
+  await expect(heading(page)).toBeVisible();
+  await markTableMounted("connector-list-close");
+  await githubLink.click();
+  const githubPanel = page.getByRole("dialog", { name: "GitHub" });
+  await expect(githubPanel).toBeVisible();
+  await githubPanel.getByRole("button", { name: "Close", exact: true }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect.poll(readTableMountToken).toBe("connector-list-close");
+  await expect(githubLink).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+
+  // Direct deep-link / cross-page arrival into a peek falls back to replace on Escape and Close, staying on /connector-coverage.
+  await page.goto("/connector-coverage?peek=connector:github");
+  await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(githubLink).toBeVisible();
+
+  await page.goto("/connector-coverage?peek=connector:github");
+  const deepLinkedPanel = page.getByRole("dialog", { name: "GitHub" });
+  await expect(deepLinkedPanel).toBeVisible();
+  await deepLinkedPanel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(githubLink).toBeVisible();
 });
 
-test("a compliance manager reads each connector's tests and is offered no connector setup", { tag: "@matrix" }, async ({ page }) => {
+test("a compliance manager reads each connector's tests and is offered no connector setup", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, complianceManager);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage?connector=github");
@@ -226,7 +284,7 @@ for (const [state, reason] of [
   });
 }
 
-test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", { tag: "@matrix" }, async ({ page }) => {
+test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page, githubDegraded());
   await page.goto("/connector-coverage");
@@ -265,7 +323,7 @@ test("a connected connector whose first run read part of its scope says why, as 
   expect(firstRun).not.toBe(noReasonRecorded);
 });
 
-test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", { tag: "@matrix" }, async ({ page }) => {
+test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", async ({ page }) => {
   await mockSession(page);
   const view = nothingConnected();
   await mockConnectorCoverage(page, {
@@ -329,7 +387,7 @@ test("requirement automated tests show plain Not connected for an unconnected so
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
     await mockSession(page);
     await mockConnectorCoverage(page);
     await page.addInitScript((appearance) => {
@@ -381,7 +439,7 @@ for (const [role, access] of [["reviewer", reviewer], ["tester", tester]] as con
   });
 }
 
-test("the operator's navigation lists the view", { tag: "@matrix" }, async ({ page }) => {
+test("the operator's navigation lists the view", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");

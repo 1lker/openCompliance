@@ -2,7 +2,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU64,
     path::Path,
-    process::Command,
     sync::Arc,
 };
 
@@ -72,37 +71,18 @@ fn time(value: &str) -> DateTime<Utc> {
 }
 
 pub(crate) async fn database() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 /// A GitHub connection serving `workspace`; nothing in these tests calls GitHub.
 fn github_connection(workspace: &str) -> Arc<Connection> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     Arc::new(Connection::for_test(
         workspace.to_owned(),
         AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap(),

@@ -337,8 +337,8 @@ async fn a_close_waits_for_a_reassignment_of_the_same_item_and_the_finding_keeps
     reassignment["ownerMemberId"] = json!("omar");
     let reassign = fx.post_later(TASKS.to_owned(), reassignment);
     let mut paused = false;
-    for _ in 0..100 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    for _ in 0..500 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
         paused = fx.finding_locked(&finding).await;
         if paused {
             break;
@@ -397,8 +397,8 @@ async fn a_reassignment_that_waited_for_a_close_is_refused_and_opens_no_second_i
         fx.closing("Closed before the owner changed."),
     );
     let mut paused = false;
-    for _ in 0..100 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    for _ in 0..500 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
         paused = fx.finding_locked(&finding).await;
         if paused {
             break;

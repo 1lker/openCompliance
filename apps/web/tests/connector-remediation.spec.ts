@@ -88,7 +88,7 @@ async function expectAccessibleAndContained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test("an operator assigns an owner, a severity and a different due date with a reason", { tag: "@matrix" }, async ({ page }) => {
+test("an operator assigns an owner, a severity and a different due date with a reason", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   let current: RemediationTask | null = null;
   await workspace(page, operator, () => current);
   const writes: unknown[] = [];
@@ -154,7 +154,7 @@ test("the severity's default due date is pre-filled and saved without a reason",
   expect(writes[0]).not.toHaveProperty("dueReason");
 });
 
-test("a default due date that has passed is shown, not pre-filled", { tag: "@matrix" }, async ({ page }) => {
+test("a default due date that has passed is shown, not pre-filled", async ({ page }) => {
   await workspace(page, operator, () => null, { ...dueDates, today: "2027-02-01" });
   await page.goto(route);
   await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
@@ -167,7 +167,7 @@ test("a default due date that has passed is shown, not pre-filled", { tag: "@mat
   await expectAccessibleAndContained(page);
 });
 
-test("a later failing run of the same subject shows the open task, and changing the owner keeps its due date", { tag: "@matrix" }, async ({ page }) => {
+test("a later failing run of the same subject shows the open task, and changing the owner keeps its due date", async ({ page }) => {
   const earlierRun = `google-directory-2sv-${"1a2b3c4d".repeat(8)}`;
   const subjectTask = { ...task, checkId: earlierRun, sourceId: earlierRun, failedAt: "2026-11-30T09:00:00Z" };
   await workspace(page, operator, () => subjectTask);
@@ -196,7 +196,7 @@ test("a later failing run of the same subject shows the open task, and changing 
     sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high" }]);
 });
 
-test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", { tag: "@matrix" }, async ({ page }) => {
+test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", { tag: "@narrow" }, async ({ page }) => {
   const proofCheckId = `google-directory-2sv-${"9b1d3e55".repeat(8)}`;
   const verified: RemediationTask = { ...task, checkId: `google-directory-2sv-${"1a2b3c4d".repeat(8)}`, status: "verified",
     closedBy: "run", proofCheckId, proofCheckedAt: "2026-12-03T08:00:00Z", verifiedAt: "2026-12-03T08:00:00Z",
@@ -217,7 +217,7 @@ test("a task fixed by a later complete passing run reads as verified, linked to 
   expect(writes).toEqual([]);
 });
 
-test("a task whose owner left has no owner and an overdue task says so", { tag: "@matrix" }, async ({ page }) => {
+test("a task whose owner left has no owner and an overdue task says so", async ({ page }) => {
   await workspace(page, operator, () => ({ ...task, owner: null, unowned: true, dueOn: "2026-11-20", overdue: true }));
   await page.goto(route);
   const remediation = section(page);
@@ -226,7 +226,7 @@ test("a task whose owner left has no owner and an overdue task says so", { tag: 
   await expectAccessibleAndContained(page);
 });
 
-test("a task whose owner is no longer an operator needs a new owner", { tag: "@matrix" }, async ({ page }) => {
+test("a task whose owner is no longer an operator needs a new owner", async ({ page }) => {
   // The owner is still a member of the workspace, so only the operator role is gone.
   await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: true }, unowned: true }));
   await page.goto(route);

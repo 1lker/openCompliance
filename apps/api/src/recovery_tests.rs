@@ -8,9 +8,7 @@
 
 use std::{
     num::NonZeroU64,
-    panic::AssertUnwindSafe,
     path::Path,
-    process::Command,
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -25,7 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use futures_util::FutureExt;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::{net::TcpListener, sync::Barrier, task::JoinSet};
@@ -52,85 +50,23 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const FIXTURE_REPOSITORY_ID: u64 = 987;
 const FIXTURE_PULL_REQUEST: u32 = 10;
 
-/// An isolated disposable PostgreSQL database created on the test server and unconditionally
-/// dropped when the test finishes, so singleton `installation_identity` mutations never affect
-/// parallel tests running on the shared `_main` database.
-struct IsolatedDb {
-    pool: PgPool,
-    admin_url: String,
-    db_name: String,
-}
-
-impl IsolatedDb {
-    async fn create() -> Self {
-        Self::create_with_max_connections(10).await
-    }
-
-    async fn create_with_max_connections(max_connections: u32) -> Self {
-        let base_url = std::env::var(MAIN_DATABASE).unwrap();
-        let mut parsed = Url::parse(&base_url).unwrap();
-        parsed.set_path("/postgres");
-        let admin_url = parsed.to_string();
-
-        let suffix = &access::random_token().unwrap()[..16];
-        let db_name = format!("oc_ian87_{suffix}");
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-            .execute(&admin_pool)
-            .await
-            .unwrap();
-        admin_pool.close().await;
-
-        let mut db_parsed = Url::parse(&base_url).unwrap();
-        db_parsed.set_path(&format!("/{db_name}"));
-        let pool = PgPoolOptions::new()
-            .max_connections(max_connections)
-            .connect(db_parsed.as_str())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-
-        Self {
-            pool,
-            admin_url,
-            db_name,
-        }
-    }
-
-    async fn cleanup(self) {
-        self.pool.close().await;
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
-            let _ = sqlx::query(
-                "SELECT pg_terminate_backend(pid)
-                 FROM pg_stat_activity
-                 WHERE datname = $1 AND pid <> pg_backend_pid()",
-            )
-            .bind(&self.db_name)
-            .execute(&admin_pool)
-            .await;
-            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
-                .execute(&admin_pool)
-                .await;
-            admin_pool.close().await;
-        }
-    }
-}
-
+/// Runs `body` against an isolated disposable PostgreSQL database created on the test server and
+/// unconditionally dropped via [`ScratchDatabase::run`], so singleton `installation_identity`
+/// mutations never affect parallel tests running on the shared `_main` database.
 async fn with_isolated_db<F, Fut>(body: F)
 where
     F: FnOnce(PgPool) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    let db = IsolatedDb::create().await;
-    let pool = db.pool.clone();
-    let result = AssertUnwindSafe(body(pool)).catch_unwind().await;
-    db.cleanup().await;
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
+    let base_url = std::env::var(MAIN_DATABASE).unwrap();
+    ScratchDatabase::run(&base_url, "oc_ian87", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        body(pool).await;
+    })
+    .await;
 }
 
 async fn counting_github_source() -> (Url, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
@@ -242,23 +178,12 @@ async fn counting_github_source() -> (Url, Arc<AtomicUsize>, tokio::task::JoinHa
 }
 
 fn github_connection_value(workspace: &str, api: &Url) -> Connection {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     Connection::fixture(
         workspace.to_owned(),
         AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(api.clone()).unwrap(),
@@ -938,13 +863,7 @@ async fn startup_reconciliation_pauses_unassisted_clone_on_fingerprint_change() 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_reviewers() {
-    let pool = PgPool::connect(&std::env::var(MAIN_DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(MAIN_DATABASE).await;
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -2086,18 +2005,7 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
         let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let okta_key_path = dir.path().join("okta.pem");
-        let key = Command::new("openssl")
-            .args([
-                "genpkey",
-                "-algorithm",
-                "RSA",
-                "-pkeyopt",
-                "rsa_keygen_bits:2048",
-            ])
-            .output()
-            .unwrap();
-        assert!(key.status.success());
-        std::fs::write(&okta_key_path, &key.stdout).unwrap();
+        std::fs::write(&okta_key_path, crate::test_support::rsa_private_key_pem()).unwrap();
         let okta_key_str = okta_key_path.to_str().unwrap().to_owned();
 
         let lookup_entries = |entries: Vec<(&'static str, String)>| {
@@ -2401,13 +2309,7 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale() {
-    let pool = PgPool::connect(&std::env::var(MAIN_DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(MAIN_DATABASE).await;
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -2615,9 +2517,12 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn concurrent_startup_reconciliation_handles_fresh_and_pending_restore_databases() {
-    let db = IsolatedDb::create_with_max_connections(12).await;
-    let pool = db.pool.clone();
-    let result = AssertUnwindSafe(async move {
+    let base_url = std::env::var(MAIN_DATABASE).unwrap();
+    ScratchDatabase::run_with_max_connections(&base_url, "oc_ian87", 12, |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         const CONCURRENCY: usize = 8;
 
         // Fresh DB (no installation_identity row): 8 concurrent replicas across multiple rounds
@@ -2707,12 +2612,7 @@ async fn concurrent_startup_reconciliation_handles_fresh_and_pending_restore_dat
             assert!(!staging_exists);
         }
     })
-    .catch_unwind()
     .await;
-    db.cleanup().await;
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
 }
 
 #[tokio::test]

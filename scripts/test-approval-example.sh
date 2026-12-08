@@ -17,4 +17,4 @@ compose up --build -d
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
 
 OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
-    pnpm --dir apps/web test tests/approval-example.spec.ts "$@"
+    pnpm --dir apps/web test:matrix tests/approval-example.spec.ts "$@"

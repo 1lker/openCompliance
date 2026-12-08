@@ -41,19 +41,12 @@ fn state(pool: &PgPool, github: Option<Arc<Connection>>) -> AppState {
 /// The workspace's GitHub App connection, for installation 2. The export reads only what the
 /// database recorded for it, so its source is never called.
 fn github_connection(workspace: &str) -> Connection {
-    let key = std::process::Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    let credentials =
-        AppCredentials::new(NonZeroU64::MIN, NonZeroU64::new(2).unwrap(), &key.stdout).unwrap();
+    let credentials = AppCredentials::new(
+        NonZeroU64::MIN,
+        NonZeroU64::new(2).unwrap(),
+        crate::test_support::rsa_private_key_pem(),
+    )
+    .unwrap();
     let transport =
         GitHubTransport::with_api(url::Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     Connection::fixture(workspace.to_owned(), credentials, transport)
@@ -78,13 +71,7 @@ async fn fixture(signing: bool) -> Fixture {
 
 /// `fixture`, on a server with or without a GitHub connection for the workspace.
 async fn fixture_with(signing: bool, github: bool) -> Fixture {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let github = github.then(|| Arc::new(github_connection(&workspace)));
     let app = if signing {

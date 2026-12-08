@@ -66,7 +66,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
           access={access}
           connector={selected}
           hasFrameworks={coverage.frameworks.length > 0}
-          onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true, settled: true })}
+          onClose={() => onNavigateSearch(LIST_SEARCH, { unwindPeek: true, settled: true })}
           onPrevious={previous ? () => onNavigateSearch(connectorPeekSearch(previous.provider), { replace: true, settled: true }) : undefined}
           onNext={next ? () => onNavigateSearch(connectorPeekSearch(next.provider), { replace: true, settled: true }) : undefined}
           hasNavigation={coverage.connectors.length > 1}

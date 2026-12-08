@@ -1,21 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, ItemLines, Rows } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { ContentStack, Facts, ItemLines, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -43,20 +38,13 @@ import { useChangeRecordQuery } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target.closest("input, textarea, select, [contenteditable='true']")) return true;
-  return (target as HTMLElement).isContentEditable === true;
-}
-
 export function ChangeRecordPeek({
   access,
   isOpen,
   changeId,
   listRecord,
   registerFilters,
-  hasPrevious,
-  hasNext,
+  hasNavigation,
   onPrevious,
   onNext,
   onClose,
@@ -68,10 +56,9 @@ export function ChangeRecordPeek({
   changeId: string | null;
   listRecord?: ChangeRecord;
   registerFilters: Omit<ChangeRegisterRoute, "peekId">;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onAction: (action: ChangeActionKind, record: ChangeRecord) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -82,26 +69,6 @@ export function ChangeRecordPeek({
     onAccessChange,
   );
   const record = detail?.change ?? listRecord ?? null;
-
-  useEffect(() => {
-    if (!isOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
-      if (event.key === "j" || event.key === "J") {
-        if (hasNext) {
-          event.preventDefault();
-          onNext();
-        }
-      } else if (event.key === "k" || event.key === "K") {
-        if (hasPrevious) {
-          event.preventDefault();
-          onPrevious();
-        }
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasNext, hasPrevious, isOpen, onNext, onPrevious]);
 
   const primary = record ? resolveChangePrimaryAction(access, record) : null;
   const fullRecordHref = record ? changeRecordHref(record.id, "overview", registerFilters) : undefined;
@@ -161,71 +128,48 @@ export function ChangeRecordPeek({
   const blockedSelfApproval = record ? isBlockedSelfApproval(access, record) : false;
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={record?.title ?? "Change record"}
       subtitle={subtitle}
       isOpen={isOpen && changeId !== null}
       onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      headerEndContent={record && menuItems.length > 0 ? (
+        <MoreMenu
+          label={`More actions for ${record.title}`}
+          alignment="end"
+          items={menuItems}
+        />
+      ) : undefined}
       footer={footer}
+      focusKey={changeId}
     >
-      <ContentStack>
-        <InlineRow justify={record ? "between" : "end"}>
-          {record && (
+      {notFound ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="Change record not found"
+          description="It may not exist, or it may not be shared with you."
+        />
+      ) : !record && loading ? (
+        <PeekSkeleton label="Loading change record" />
+      ) : !record && error ? (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load this change record."
+          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+        />
+      ) : record && (
+        <>
+          <ContentStack>
             <ChangeStateText
               state={record.state}
               implementedWithoutApproval={record.implementedWithoutApproval}
             />
-          )}
-          <Actions align="end">
-            <Tooltip content="Previous change (K)" placement="below">
-              <IconButton
-                label="Previous change"
-                icon={<Icon icon="chevronLeft" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasPrevious}
-                onClick={onPrevious}
-              />
-            </Tooltip>
-            <Tooltip content="Next change (J)" placement="below">
-              <IconButton
-                label="Next change"
-                icon={<Icon icon="chevronRight" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasNext}
-                onClick={onNext}
-              />
-            </Tooltip>
-            {record && menuItems.length > 0 && (
-              <MoreMenu
-                label={`More actions for ${record.title}`}
-                alignment="end"
-                size="sm"
-                items={menuItems}
-              />
-            )}
-          </Actions>
-        </InlineRow>
 
-        {notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title="Change record not found"
-            description="It may not exist, or it may not be shared with you."
-          />
-        ) : !record && loading ? (
-          <PeekSkeleton label="Loading change record" />
-        ) : !record && error ? (
-          <Banner
-            status="error"
-            role="alert"
-            title="Could not load this change record."
-            endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
-          />
-        ) : record && (
-          <>
             {error && (
               <Banner
                 status="warning"
@@ -296,19 +240,17 @@ export function ChangeRecordPeek({
                 </Text>
               </MetadataListItem>
             </Facts>
+          </ContentStack>
 
-            <Divider />
+          <PeekBlock title="Description">
+            {record.description.trim() ? (
+              <WrittenText>{record.description}</WrittenText>
+            ) : (
+              <Text color="secondary">No description recorded.</Text>
+            )}
+          </PeekBlock>
 
-            <PeekBlock title="Description">
-              {record.description.trim() ? (
-                <WrittenText>{record.description}</WrittenText>
-              ) : (
-                <Text color="secondary">No description recorded.</Text>
-              )}
-            </PeekBlock>
-
-            <Divider />
-
+          <PeekBlock title="Record sections">
             <Rows aria-label="Record sections">
               <ListItem
                 label={(
@@ -333,9 +275,9 @@ export function ChangeRecordPeek({
                 )}
               />
             </Rows>
-          </>
-        )}
-      </ContentStack>
-    </InfoDrawer>
+          </PeekBlock>
+        </>
+      )}
+    </PeekPanel>
   );
 }
