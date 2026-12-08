@@ -129,7 +129,11 @@ async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
       && response.request().method() === "GET"
       && response.status() === 200,
   );
-  await navigateTo(page, "Home", /\/$/);
+  if (new URL(page.url()).pathname === "/") {
+    await page.reload();
+  } else {
+    await navigateTo(page, "Home", /\/$/);
+  }
   const response = await checklistRead;
   return (await response.json()) as SetupChecklist;
 }
