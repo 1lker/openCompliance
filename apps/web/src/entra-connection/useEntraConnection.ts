@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { entraConnectionKeys, entraRunRefetchInterval } from "./queries";
 import {
@@ -32,14 +33,14 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
 
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => loadEntraConnection(access, bounded(signal)),
+    queryFn: ({ signal }) => loadEntraConnection(access, withRequestTimeout(signal)),
     enabled: !unavailable,
     refetchInterval: (current) => entraRunRefetchInterval(current.state.data),
   });
   const runMutation = useMutation({ mutationFn: () => runEntraTest(access) });
   const scheduleMutation = useMutation({
     mutationFn: ({ schedule, signal }: { schedule: EntraScheduleRequest; signal: AbortSignal }) =>
-      saveEntraSchedule(access, schedule, bounded(signal)),
+      saveEntraSchedule(access, schedule, withRequestTimeout(signal)),
     onSuccess: (connection) => queryClient.setQueryData(keyRef.current, connection),
   });
   const connectionMutation = useMutation({
@@ -59,7 +60,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange, queryClient]);
 
@@ -96,7 +97,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
       await refresh();
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
-      if (failure instanceof ControlApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         toast.failed(failure.code === "entra_run_in_progress"
           ? "A run is already in progress."
           : "Microsoft Entra ID is disconnected. Reconnect it on Connectors to run the test.");

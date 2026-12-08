@@ -7,10 +7,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
+import { BODY_LIMIT_1K } from "./shared/limits";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
-
-/** Same limit as `POST /api/oidc/start` (`DefaultBodyLimit::max(1024)` in `apps/api/src/lib.rs`). */
-const OIDC_START_BODY_LIMIT = 1024;
 
 export function EvidenceSignIn({
   onSuccess,
@@ -26,7 +25,7 @@ export function EvidenceSignIn({
 
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]);
+    const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
     void loadAuthentication(signal).then(
       (oidc) => {
@@ -76,7 +75,7 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
   const blockedId = useId();
   const blocked = !workspaceId.trim();
   const encodedReturnTo = returnTo
-    && new URLSearchParams({ workspaceId, returnTo }).toString().length <= OIDC_START_BODY_LIMIT
+    && new URLSearchParams({ workspaceId, returnTo }).toString().length <= BODY_LIMIT_1K
     ? returnTo
     : undefined;
 

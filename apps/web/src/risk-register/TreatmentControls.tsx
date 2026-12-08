@@ -8,10 +8,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import { ControlApiError, type Control } from "../controls/transport";
+import type { Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
@@ -23,7 +25,6 @@ import {
   attachTreatmentControl, listTreatmentControls, unlinkTreatmentControl, type TreatmentLink,
 } from "./treatmentControlTransport";
 import type { Risk } from "./transport";
-import { riskRequestId } from "./useRiskRegister";
 
 export default function TreatmentControls({ access, risk, needsReload, onAccessError, onStaleRisk, onReloadRisk }: {
   access: WorkspaceAccess;
@@ -92,12 +93,12 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   function save(control: Control) {
     if (!formOpen || needsReload || !links.page) return;
     void act(async (signal) => {
-      const result = await attach.mutateAsync({ control, signal: bounded(signal) });
+      const result = await attach.mutateAsync({ control, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       setFormOpen(false);
       toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
     }, (failure) => {
-      if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleRisk();
         setFormOpen(false);
       } else {
@@ -109,18 +110,18 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   function confirmUnlink(link: TreatmentLink) {
     if (!canManage || pending.current) return;
     setUnlinkError("");
-    const requestId = unlinkRequests.current.get(link.id) ?? riskRequestId();
+    const requestId = unlinkRequests.current.get(link.id) ?? createRequestId();
     unlinkRequests.current.set(link.id, requestId);
     void act(async (signal) => {
-      await unlink.mutateAsync({ link, requestId, signal: bounded(signal) });
+      await unlink.mutateAsync({ link, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       unlinkRequests.current.delete(link.id);
       setUnlinking(undefined);
       setUnlinkError("");
       toast.done("Treatment control unlinked.");
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
-      if (failure instanceof ControlApiError && failure.status === 409 && code === "link_already_ended") {
+      const code = failure instanceof ApiError ? failure.code : undefined;
+      if (failure instanceof ApiError && failure.status === 409 && code === "link_already_ended") {
         unlinkRequests.current.delete(link.id);
         setUnlinking(undefined);
         setUnlinkError("");

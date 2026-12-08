@@ -1,7 +1,9 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { CreateFindingValidation } from "./helpers";
@@ -98,7 +100,7 @@ export function CreateFindingForm({
         onBlur={() => setTouched((current) => (current.scope ? current : { ...current, scope: true }))}
         isDisabled={busy}
         rows={4}
-        maxLength={2000}
+        maxLength={TEXT_MAX}
         description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
         status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
       />

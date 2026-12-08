@@ -6,9 +6,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { buildObservationOptions, countActiveFollowUps, nextAttempt, wholeCheckScope } from "./selectors";
-import { createReviewRequestId } from "./transport";
 import type { RequestTracker, ReviewFollowUp, WriteOutcome } from "./types";
 
 export function FollowUpComposer({
@@ -96,7 +97,7 @@ export function FollowUpComposer({
             size="sm"
             isDisabled={busy}
             onClick={() => {
-              requestRef.current = { id: createReviewRequestId(), attempts: 0 };
+              requestRef.current = { id: createRequestId(), attempts: 0 };
               setFormOpen(true);
             }}
           />
@@ -121,7 +122,7 @@ export function FollowUpComposer({
                 value={prompt}
                 onChange={setPrompt}
                 rows={3}
-                maxLength={2000}
+                maxLength={TEXT_MAX}
                 isRequired
                 isDisabled={busy}
                 hasAutoFocus

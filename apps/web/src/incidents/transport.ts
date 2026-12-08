@@ -1,8 +1,9 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
-import { sameAccess } from "../workspace-session/selectors";
+import { sameAccess } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   decodeActivityPage,
   decodeFollowUpPage,
@@ -37,21 +38,12 @@ type Schemas = components["schemas"];
 
 const INCIDENTS_PATH = "/api/incidents";
 
-/** API failure carrying the server's structured error code (e.g. breach_decision_required, delay_reason_required). */
-export class IncidentApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "IncidentApiError";
-  }
-}
-
 async function requestJson(path: string, init: RequestInit): Promise<unknown> {
-  const signal = init.signal ? withRequestTimeout(init.signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = withRequestTimeout(init.signal ?? undefined);
   const response = await fetch(path, { ...init, signal, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-    throw new IncidentApiError(response.status, code);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
   return payload;
 }

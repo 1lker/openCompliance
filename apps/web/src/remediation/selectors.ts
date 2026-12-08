@@ -1,4 +1,4 @@
-import { RemediationApiError } from "./transport";
+import { ApiError } from "../shared/apiError";
 import type {
   EligibleFailureCandidate,
   EligibleProofCandidate,
@@ -31,24 +31,10 @@ const apiErrorMessages = new Map<string, string>([
 ]);
 
 export function describeRemediationError(error: unknown, fallback: string): string {
-  if (error instanceof RemediationApiError && error.code && apiErrorMessages.has(error.code)) {
+  if (error instanceof ApiError && error.code && apiErrorMessages.has(error.code)) {
     return apiErrorMessages.get(error.code) ?? fallback;
   }
   return fallback;
-}
-
-/**
- * Generates a fresh client request identifier satisfying `crate::valid_id`
- * (`1..=64` chars of `[a-z0-9_-]`).
- */
-export function createAssignmentRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `rem-${crypto.randomUUID().toLowerCase()}`;
-  }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `rem-${hex}`;
 }
 
 export function assignmentTargetKey(

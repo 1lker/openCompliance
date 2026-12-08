@@ -3,7 +3,9 @@ import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { personOf } from "../people/personRecord";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isControlDate } from "../controls/transport";
-import { trimProgramText, isProgramRecordId } from "../program-scope/transport";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isRecord, isTimestamp, isTrimmedText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 
 /**
  * Why a risk is accepted: the four reason codes of the risk acceptance playbook, with its label and
@@ -97,17 +99,8 @@ export type RiskOwnerAcceptance = {
 export class RiskAcceptanceShapeError extends Error {}
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new RiskAcceptanceShapeError();
-  return value as Record<string, unknown>;
-}
-
-function validText(value: unknown, max: number): value is string {
-  return typeof value === "string" && value === trimProgramText(value)
-    && value.length > 0 && !value.includes("\0") && [...value].length <= max;
-}
-
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+  if (!isRecord(value)) throw new RiskAcceptanceShapeError();
+  return value;
 }
 
 function reasonCode(value: unknown): value is RiskAcceptanceReason {
@@ -122,7 +115,7 @@ function decodeDecision(value: unknown): RiskAcceptanceDecision | null {
   if (value === null) return null;
   const raw = record(value);
   const { decision, reason, decidedAt, decidedByMemberId, singleOperator } = raw;
-  if ((decision !== "approved" && decision !== "rejected") || !validText(reason, 2000) || !timestamp(decidedAt)
+  if ((decision !== "approved" && decision !== "rejected") || !isTrimmedText(reason, TEXT_MAX) || !isTimestamp(decidedAt)
     || typeof decidedByMemberId !== "string" || !isValidMemberId(decidedByMemberId)
     || typeof singleOperator !== "boolean" || (singleOperator && decision !== "approved")) {
     throw new RiskAcceptanceShapeError();
@@ -141,8 +134,8 @@ export function decodeRiskAcceptance(value: unknown, currentRevision: number): R
   const raw = record(value);
   const { id, riskRevision, reasonCode: code, reason, reviewOn, proposedAt, proposedByMemberId, state } = raw;
   if (!isProgramRecordId(id) || typeof riskRevision !== "number" || !Number.isInteger(riskRevision)
-    || riskRevision < 1 || riskRevision > currentRevision || !reasonCode(code) || !validText(reason, 2000)
-    || !isControlDate(reviewOn) || !timestamp(proposedAt)
+    || riskRevision < 1 || riskRevision > currentRevision || !reasonCode(code) || !isTrimmedText(reason, TEXT_MAX)
+    || !isControlDate(reviewOn) || !isTimestamp(proposedAt)
     || typeof proposedByMemberId !== "string" || !isValidMemberId(proposedByMemberId) || !acceptanceState(state)) {
     throw new RiskAcceptanceShapeError();
   }
@@ -169,7 +162,7 @@ export function decodeRiskOwnerAcceptance(value: unknown, currentRevision: numbe
   const raw = record(value);
   const { riskRevision, acceptedAt, acceptedByMemberId } = raw;
   if (typeof riskRevision !== "number" || !Number.isInteger(riskRevision) || riskRevision !== currentRevision
-    || !timestamp(acceptedAt) || typeof acceptedByMemberId !== "string" || !isValidMemberId(acceptedByMemberId)) {
+    || !isTimestamp(acceptedAt) || typeof acceptedByMemberId !== "string" || !isValidMemberId(acceptedByMemberId)) {
     throw new RiskAcceptanceShapeError();
   }
   const acceptedBy = personOf(raw.acceptedBy, acceptedByMemberId);

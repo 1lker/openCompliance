@@ -5,6 +5,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -179,7 +180,7 @@ export function RecordReportDrawer({
         onChange={onSummaryChange}
         isDisabled={busy}
         rows={4}
-        maxLength={2000}
+        maxLength={TEXT_MAX}
         description="Key findings or retest verification notes (1 to 2,000 characters)."
         status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
       />

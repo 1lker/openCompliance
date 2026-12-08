@@ -1,7 +1,8 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { loadCheckReview } from "../auditor-review/transport";
-import { createRequestId } from "../external-findings/helpers";
 import type { components } from "../generated/schema";
+import { ApiError, readApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
 
 export type CheckDraftState = components["schemas"]["CheckDraftState"];
 export type CheckDraft = components["schemas"]["CheckDraft"];
@@ -9,33 +10,18 @@ export type CitedSource = components["schemas"]["CitedSource"];
 export type DraftEvent = components["schemas"]["DraftEvent"];
 export type DraftDecision = components["schemas"]["DraftDecision"];
 
-/** A failed draft request with the server's reason, when it sent one. */
-export class CheckDraftError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "CheckDraftError";
-  }
-}
-
 function draftsPath(checkId: string) {
   return `/api/checks/${encodeURIComponent(checkId)}/drafts`;
 }
 
 async function decode(response: Response): Promise<CheckDraftState> {
   if (!response.ok) {
-    let code: string | undefined;
-    try {
-      const body: unknown = await response.json();
-      if (isRecord(body) && typeof body.error === "string") code = body.error;
-    } catch {
-      // The status alone still describes the failure.
-    }
-    throw new CheckDraftError(response.status, code);
+    throw await readApiError(response);
   }
   const body: unknown = await response.json();
   if (!isRecord(body) || (body.drafting !== "available" && body.drafting !== "not_configured") || !("draft" in body)
     || !Array.isArray(body.earlier)) {
-    throw new CheckDraftError(500);
+    throw new ApiError(500);
   }
   return body as CheckDraftState;
 }
@@ -91,5 +77,3 @@ export async function decideCheckDraft(
   });
   return decode(response);
 }
-
-export { createRequestId };

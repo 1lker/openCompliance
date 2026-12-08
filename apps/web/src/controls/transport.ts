@@ -1,7 +1,10 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import type { FreshnessState } from "../ui/status/FreshnessText";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
@@ -62,23 +65,13 @@ export type ControlHistoryPage = Omit<
   "revisions"
 > & { revisions: ControlRevision[] };
 const controlsPath = "/api/controls";
-/** Upper bound for one control request, matching the control views' existing bound. */
-export const CONTROL_REQUEST_TIMEOUT_MS = 10_000;
 const REVIEW_STATES: ReadonlySet<string> = new Set<ReviewState>(["overdue", "due_soon", "upcoming"]);
 const FRESHNESS_STATES: ReadonlySet<string> = new Set<FreshnessState>(["current", "due_soon", "stale", "never_provided"]);
 const EVIDENCE_INTERVALS: ReadonlySet<string> = new Set<EvidenceInterval>(["monthly", "quarterly", "half_yearly", "yearly"]);
 
 export class ControlScopeError extends Error {}
 
-export class ControlApiError extends ApiError {
-  constructor(status: number, readonly code?: string, readonly payload?: unknown) {
-    super(status);
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export { ApiError as ControlApiError } from "../shared/apiError";
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
@@ -131,10 +124,6 @@ function isPersonRef(value: unknown): value is PersonRecord {
     && (value.active === undefined || typeof value.active === "boolean");
 }
 
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isControlFieldChange(value: unknown): value is ControlFieldChange {
   if (!isRecord(value) || typeof value.field !== "string") return false;
   const { before, after } = value;
@@ -157,7 +146,7 @@ function isControlFieldChange(value: unknown): value is ControlFieldChange {
     case "evidence_interval":
       return (before === null || isEvidenceInterval(before)) && (after === null || isEvidenceInterval(after));
     case "evidence_grace_days":
-      return (before === null || isNonNegativeInt(before)) && (after === null || isNonNegativeInt(after));
+      return (before === null || isNonNegativeSafeInteger(before)) && (after === null || isNonNegativeSafeInteger(after));
     case "evidence_assignee":
       return (before === null || isPersonRef(before)) && (after === null || isPersonRef(after));
     default:
@@ -172,9 +161,9 @@ function isControl(value: unknown): value is Control {
     && isApplicability(value.applicability)
     && (value.applicabilityRationale == null || typeof value.applicabilityRationale === "string")
     && isControlDate(value.nextReviewOn) && isValidMemberId(value.createdByMemberId)
-    && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
-    && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
+    && isTimestamp(value.createdAt)
+    && isPositiveSafeInteger(value.revision)
+    && isTimestamp(value.revisedAt)
     && isValidMemberId(value.revisedByMemberId)
     && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
     && (value.evidenceAssignee == null
@@ -183,9 +172,7 @@ function isControl(value: unknown): value is Control {
     && (value.automatedRule == null || typeof value.automatedRule === "string")
     && (value.externalCode == null || typeof value.externalCode === "string")
     && (value.reviewDueOn == null || isControlDate(value.reviewDueOn))
-    && (value.reviewIntervalMonths == null
-      || (typeof value.reviewIntervalMonths === "number" && Number.isSafeInteger(value.reviewIntervalMonths)
-        && value.reviewIntervalMonths > 0))
+    && (value.reviewIntervalMonths == null || isPositiveSafeInteger(value.reviewIntervalMonths))
     && (value.reviewState == null || isReviewState(value.reviewState))
     && (value.freshness == null || isControlFreshness(value.freshness));
 }
@@ -198,8 +185,7 @@ function isControlRevision(value: unknown): value is ControlRevision {
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
   if (!isRecord(payload) || !isRecord(payload.access) || access.role !== role
-    || payload.access.workspaceId !== access.workspaceId || payload.access.memberId !== access.memberId
-    || payload.access.role !== role) {
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
     throw new ControlScopeError();
   }
 }
@@ -208,7 +194,7 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined, payload);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   return { payload, status: response.status };
 }

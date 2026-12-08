@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ApiError } from "../api";
-import { isAuthError, isValidIsoDate, periodKey } from "./helpers";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { SELECTION_LIST_MAX } from "../shared/limits";
+import { isValidIsoDate, periodKey } from "./helpers";
 import { useAsOfDate } from "./assurance";
 import { previewPeriod } from "./periodTransport";
 import type { PeriodRecord, RecordPeriod } from "./types";
-
-/** The API accepts at most this many records per preview request. */
-const PREVIEW_BATCH_SIZE = 50;
 
 type Answers = { period: string; byKey: ReadonlyMap<string, RecordPeriod> };
 
@@ -49,8 +47,8 @@ export function usePeriodPreview({
     void (async () => {
       try {
         const merged = new Map(known);
-        for (let start = 0; start < missing.length; start += PREVIEW_BATCH_SIZE) {
-          const batch = missing.slice(start, start + PREVIEW_BATCH_SIZE);
+        for (let start = 0; start < missing.length; start += SELECTION_LIST_MAX) {
+          const batch = missing.slice(start, start + SELECTION_LIST_MAX);
           const results = await previewPeriod(
             asOfOn ? { asOfOn, records: batch } : { periodFrom, periodUntil, records: batch },
             controller.signal,

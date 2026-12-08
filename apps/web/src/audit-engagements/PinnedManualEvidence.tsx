@@ -4,11 +4,14 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
-import { isAuthError, isNotFoundError, pinnedManualEvidenceLabel, sameAccess } from "./helpers";
+import { pinnedManualEvidenceLabel } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import { readAuditManualEvidence } from "./transport";
 import type { ManualEvidenceSelection, ManualFeedbackTarget, PinnedManualEvidenceSelection } from "./types";
@@ -63,9 +66,9 @@ export default function PinnedManualEvidence({
     const { signal } = controller;
     setInspection({ selection, target, result: { kind: "loading" } });
     try {
-      const response = await readAuditManualEvidence(engagementId, selection, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const response = await readAuditManualEvidence(engagementId, selection, withRequestTimeout(signal));
       if (signal.aborted) return;
-      if (!sameAccess(response.access, access)) {
+      if (!sameMemberScope(response.access, access)) {
         setInspection(undefined);
         onAuthFailure();
         return;

@@ -1,5 +1,6 @@
-import { ApiError, isNonNegativeSafeInteger, isRecord } from "../../api";
-import { REQUEST_TIMEOUT_MS } from "../../evidence-documents/transport";
+import { readApiError } from "../../shared/apiError";
+import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } from "../../shared/decoders";
+import { withRequestTimeout } from "../../shared/timeouts";
 import {
   publicProcessingRoleLabels,
   type PublicProcessingRole,
@@ -16,28 +17,12 @@ const validVendorStatuses: ReadonlySet<string> = new Set<PublicVendorStatus>([
   "ended",
 ]);
 
-/** API failure from the anonymous public Trust Center endpoints. */
-export class PublicTrustCenterApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
-    super(status);
-    this.name = "PublicTrustCenterApiError";
-  }
-}
-
 export function publicTrustCenterPath(slug: string): string {
   return `/api/public/trust-center/${encodeURIComponent(slug)}`;
 }
 
 export function publicDocumentDownloadPath(slug: string, id: string): string {
   return `${publicTrustCenterPath(slug)}/documents/${encodeURIComponent(id)}/download`;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isOptionalString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
 }
 
 function isProcessingRole(value: unknown): value is PublicProcessingRole {
@@ -123,21 +108,6 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
   };
 }
 
-async function readError(response: Response): Promise<PublicTrustCenterApiError> {
-  try {
-    const body: unknown = await response.json();
-    const reason = isRecord(body) && typeof body.error === "string" ? body.error : undefined;
-    return new PublicTrustCenterApiError(response.status, reason);
-  } catch {
-    return new PublicTrustCenterApiError(response.status);
-  }
-}
-
-function timed(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
 /**
  * Fetches the anonymous public Trust Center for `slug` without sending session credentials so
  * the page works identically whether the visitor is logged out or signed in to a workspace.
@@ -146,8 +116,8 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
   const response = await fetch(publicTrustCenterPath(slug), {
     cache: "no-store",
     credentials: "omit",
-    signal: timed(signal),
+    signal: withRequestTimeout(signal),
   });
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) throw await readApiError(response);
   return decodePublicTrustCenter(await response.json());
 }

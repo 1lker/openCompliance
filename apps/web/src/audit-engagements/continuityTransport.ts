@@ -1,7 +1,8 @@
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import type { components } from "../generated/schema";
-import { isMember, isRecord, isTimestamp } from "./helpers";
+import { isRecord, isTimestamp } from "../shared/decoders";
+import { isMember } from "./helpers";
 import { fetchJson } from "./transport";
 
 export type EngagementContinuity = components["schemas"]["EngagementContinuity"];

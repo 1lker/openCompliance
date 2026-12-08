@@ -1,7 +1,8 @@
 import type { WorkspaceAccess } from "../api";
-import type { components } from "../generated/schema";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 export type ControlReview = components["schemas"]["ControlReview"];
 export type ControlReviewSchedule = components["schemas"]["ControlReviewSchedule"];
@@ -16,26 +17,18 @@ export const reviewOutcomes: readonly ControlReviewOutcome[] = ["confirmed_uncha
 const reviewsPath = (controlId: string) => `/api/controls/${encodeURIComponent(controlId)}/reviews`;
 const intervalPath = (controlId: string) => `/api/controls/${encodeURIComponent(controlId)}/review-interval`;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
 function isSchedule(value: unknown): value is ControlReviewSchedule {
-  return isRecord(value) && (value.dueOn === null || isControlDate(value.dueOn)) && isPositiveInteger(value.revision)
-    && (value.intervalMonths === null || isPositiveInteger(value.intervalMonths)) && isPositiveInteger(value.intervalMonthsMax)
+  return isRecord(value) && (value.dueOn === null || isControlDate(value.dueOn)) && isPositiveSafeInteger(value.revision)
+    && (value.intervalMonths === null || isPositiveSafeInteger(value.intervalMonths)) && isPositiveSafeInteger(value.intervalMonthsMax)
     && (value.state === null || value.state === "due_soon" || value.state === "due" || value.state === "overdue");
 }
 
 function isReview(value: unknown): value is ControlReview {
-  return isRecord(value) && typeof value.id === "string" && isPositiveInteger(value.revision)
+  return isRecord(value) && typeof value.id === "string" && isPositiveSafeInteger(value.revision)
     && (reviewOutcomes as readonly unknown[]).includes(value.outcome) && typeof value.note === "string"
-    && typeof value.reviewedAt === "string" && Number.isFinite(Date.parse(value.reviewedAt))
+    && isTimestamp(value.reviewedAt)
     && isRecord(value.reviewedBy) && isPersonOf(value.reviewedBy, typeof value.reviewedBy.id === "string" ? value.reviewedBy.id : null)
-    && (value.resultRevision === null || isPositiveInteger(value.resultRevision))
+    && (value.resultRevision === null || isPositiveSafeInteger(value.resultRevision))
     && (value.remediationTaskId === null || typeof value.remediationTaskId === "string");
 }
 

@@ -1,6 +1,6 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
 import type { EvidenceRoute } from "../evidence/route";
-import { sameAccess } from "./selectors";
+import { sameAccess } from "../shared/access";
 import type { Evidence } from "./types";
 
 export type EvidenceRead =
