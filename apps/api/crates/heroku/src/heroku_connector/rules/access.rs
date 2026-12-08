@@ -333,7 +333,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         return ctx.finish(
             LEAVERS_REMOVED,
             scope,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "Cannot evaluate Heroku leaver removal because leaverGraceDays is not configured.",
@@ -863,6 +863,10 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         }
     }
 
+    if !missing_params.is_empty() && failed == 0 {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if !missing_params.is_empty() {
         facts.push(ctx.obs(
             "missing-parameters",
@@ -1052,6 +1056,8 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
     let approved_emails = ctx.params.approved_collaborator_emails.as_deref();
     let allowed_domains = ctx.params.allowed_collaborator_domains.as_deref();
     if approved_emails.is_none() && allowed_domains.is_none() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameters",
             "Approval policy not configured",
@@ -2072,6 +2078,8 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
     }
 
     let Some(min_months) = ctx.params.min_archive_months.filter(|&months| months > 0) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Retention window not configured",
@@ -2320,6 +2328,8 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Allowed domains not configured",
@@ -2659,6 +2669,8 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let Some(max_days) = ctx.params.max_pending_invitation_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Maximum invitation age not configured",
@@ -2791,6 +2803,8 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let Some(max_age) = ctx.params.max_token_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Maximum token age not configured",
@@ -3042,6 +3056,10 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
     }
     if max_age.is_none() {
         missing_params.push("maxSshKeyAgeDays");
+    }
+    if !missing_params.is_empty() && failed == 0 {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
     }
     if !missing_params.is_empty() {
         facts.push(ctx.obs(

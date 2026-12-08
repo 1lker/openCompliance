@@ -1692,6 +1692,8 @@ fn evaluate_owner_count(
             ContractOutcome::Passed
         }
     } else {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(obs(
             "parameter-unset",
             "Setting not configured",
@@ -1900,6 +1902,8 @@ fn evaluate_owner_roster(
     let evaluated = if !readable {
         ContractOutcome::InsufficientEvidence
     } else if approved.is_none() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(obs(
             "parameter-unset",
             "Setting not configured",
@@ -2436,7 +2440,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let outcome = judged.outcome(grace, today);
     let mut coverage = Coverage::complete();
     if waiting_grace > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !emailless_members.is_empty() {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);

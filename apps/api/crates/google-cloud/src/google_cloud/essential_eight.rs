@@ -36,8 +36,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity,
-        Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{Judge, Judged},
     },
@@ -1381,6 +1381,22 @@ fn finalize_judged<T: Serialize>(
     }
 }
 
+fn with_setting_not_set(
+    mut eval: RuleEvaluation,
+    missing_setting: bool,
+    observed_any: bool,
+) -> RuleEvaluation {
+    if missing_setting && eval.evaluation.outcome == Outcome::InsufficientEvidence {
+        let observed = observed_any
+            && eval.evaluation.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        eval.evaluation.coverage = eval
+            .evaluation
+            .coverage
+            .and(observed, CoverageReason::SettingNotSet);
+    }
+    eval
+}
+
 fn unread_source(rule_id: &str) -> &'static str {
     match rule_id {
         id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => BACKUP_DR_IAM_SOURCE,
@@ -1905,7 +1921,11 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     };
     let outcome = backupdr_vault_iam_outcome(&inputs, settings);
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        allowlist.is_none(),
+        observed_any,
+    )
 }
 
 /// Returns `true` when an OS Config v1 `VulnerabilityReport.Vulnerability` has at least one
@@ -2844,7 +2864,11 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
         vm_profiles: vm_profiles.into_iter().collect(),
     };
     let outcome = osconfig_app_control_outcome(&inputs, settings);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        configured_ids.is_none(),
+        observed_any,
+    )
 }
 
 fn is_ie11_application(display_name_lower: &str, display_version_lower: &str) -> bool {
@@ -3602,7 +3626,11 @@ fn backupdr_plan_coverage_and_jobs(
         oldest_succeeded_backup_time,
     };
     let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        min_days.is_none() || max_age_hours.is_none(),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -3765,7 +3793,11 @@ fn backupdr_restore_operations(
         });
     }
 
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        interval_days.is_none(),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -4021,7 +4053,11 @@ fn backupdr_vault_immutability_lock(
         latest_effective_time,
     };
     let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        min_days.is_none(),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -4284,7 +4320,11 @@ fn backupdr_vault_security_and_resilience(
         vault_locations: vault_locations.into_iter().collect(),
     };
     let outcome = backupdr_vault_resilience_outcome(&inputs, settings);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        require_cmek.is_none() || allowed_locations.is_none(),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5356,7 +5396,11 @@ fn cloud_logging_app_control_events(
             latest_blocked_entry_at: None,
         };
         let outcome = cloud_logging_app_control_outcome(&inputs, settings);
-        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        return with_setting_not_set(
+            finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+            true,
+            observed_any,
+        );
     };
 
     let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
@@ -5653,7 +5697,11 @@ fn storage_bucket_lock_immutability(
                 buckets: Vec::new(),
             };
             let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
-            return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+            return with_setting_not_set(
+                finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+                true,
+                observed_any,
+            );
         }
     };
 
@@ -5824,7 +5872,11 @@ fn storage_bucket_lock_immutability(
 
     let inputs = StorageBucketLockInputs { buckets: records };
     let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
-    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+    with_setting_not_set(
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        min_days.is_none(),
+        observed_any,
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]

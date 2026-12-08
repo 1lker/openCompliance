@@ -329,7 +329,7 @@ async fn leavers_check_handles_duplicate_sso_accounts_ambiguous_hr_and_unset_gra
     assert_eq!(leaver_unset.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         leaver_unset.collection().coverage.reasons(),
-        &[CoverageReason::UnconfirmedRoster]
+        &[CoverageReason::SettingNotSet]
     );
     verify_all_portable(&unset.results);
 

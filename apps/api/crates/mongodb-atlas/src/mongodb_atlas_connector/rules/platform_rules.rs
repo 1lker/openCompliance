@@ -406,6 +406,8 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                         }
                         let Some(approved) = approved_ciphers.as_ref() else {
                             undecided = undecided.saturating_add(1);
+                            let observed = coverage.state() != CoverageState::Unknown;
+                            coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                             facts.push_gap(
                                 format!(
                                     "missing-ciphers-{}-{}",
@@ -443,6 +445,8 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                     }
                     None => {
                         undecided = undecided.saturating_add(1);
+                        let observed = coverage.state() != CoverageState::Unknown;
+                        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                         facts.push_gap(
                             format!(
                                 "missing-allow-custom-{}-{}",
@@ -510,6 +514,8 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
     record_cluster_listing_gaps(ctx, &mut facts, &mut coverage);
 
     let Some(max_age_hours) = ctx.params.max_snapshot_age_hours else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-max-snapshot-age",
             "Snapshot freshness threshold unset",
@@ -1479,6 +1485,8 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
         ctx.params.min_restore_window_days,
         ctx.params.min_snapshot_retention_days,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-pitr-params",
             "Backup PITR/retention targets unset",
@@ -1923,6 +1931,8 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
         .as_deref()
         .unwrap_or_default();
     let Some(max_open_days) = ctx.params.max_open_alert_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-alert-params",
             "Alert parameters unset",
@@ -1941,6 +1951,8 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
         );
     };
     if required_events.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-required-alert-types",
             "Required alert event types unset",
@@ -2142,6 +2154,8 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
         .as_deref()
         .unwrap_or_default();
     if selectors.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-scope-selectors",
             "In-scope production projects/tags unset",
@@ -2296,6 +2310,8 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
     let (Some(max_age_days), Some(scope_level)) =
         (ctx.params.max_restore_test_age_days, ctx.params.scope_level)
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-restore-params",
             "Restore test parameters unset",

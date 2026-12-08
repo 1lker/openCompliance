@@ -868,7 +868,7 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
 }
 
 pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let mut computers: Vec<FileVaultComputerResult> = latest_by_id(&inputs.computers)
         .into_iter()
         .map(|computer| {
@@ -919,6 +919,8 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
             "Computer counts exceeded supported bounds.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(
@@ -976,7 +978,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
 }
 
 pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let mut computers: Vec<AntimalwareComputerResult> = latest_by_id(&inputs.computers)
         .into_iter()
         .map(|computer| {
@@ -1021,6 +1023,8 @@ pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
             "Computer counts exceeded supported bounds.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(

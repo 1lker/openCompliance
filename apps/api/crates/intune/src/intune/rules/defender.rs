@@ -477,6 +477,8 @@ pub fn assess(
             "Device count overflowed while evaluating Defender protection state.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(

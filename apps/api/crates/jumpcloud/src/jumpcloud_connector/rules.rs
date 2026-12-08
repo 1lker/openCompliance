@@ -1894,7 +1894,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .saturating_add(active_after_grace_count);
     let evaluated = leaver_verdict(leavers.iter().map(|leaver| leaver.standing));
     let coverage = if waiting_grace_count > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
+        Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else {
         Coverage::complete()
     };

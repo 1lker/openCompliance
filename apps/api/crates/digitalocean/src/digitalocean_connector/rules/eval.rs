@@ -15,7 +15,7 @@ use super::{
     VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
     parse_ssh_public_key,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome};
 
 const APPROVED_NON_RSA_SSH_ALGORITHMS: &[&str] = &[
     "ssh-ed25519",
@@ -136,6 +136,8 @@ pub(super) fn spaces_keys_rotated(
     }
 
     let Some(max_days) = params.max_spaces_key_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-spaces-key-age-days",
             "Missing parameter: maxSpacesKeyAgeDays",
@@ -289,6 +291,8 @@ pub(super) fn ssh_keys_strong_algorithms(
                     match (params.min_rsa_key_bits, parsed.rsa_bits) {
                         (None, Some(bits)) => {
                             undetermined = true;
+                            let observed = coverage.state() != CoverageState::Unknown;
+                            coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                             observations.push(obs(
                                 format!("ssh-key-{}", key.id),
                                 format!("SSH key {}", key.name),
@@ -397,6 +401,8 @@ pub(super) fn ssh_keys_approved_inventory(
     }
 
     let Some(approved_list) = params.approved_ssh_key_fingerprints.as_ref() else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-approved-ssh-fingerprints",
             "Missing parameter: approvedSshKeyFingerprints",
@@ -654,6 +660,8 @@ pub(super) fn log_export_configured(
         match params.min_log_retention_days {
             None => {
                 has_undetermined_path = true;
+                let observed = coverage.state() != CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                 observations.push(obs(
                     "monitoring-sinks-param",
                     "Monitoring OpenSearch sinks retention parameter missing",
@@ -834,6 +842,8 @@ pub(super) fn microvm_tokens_expire(
                 match params.max_microvm_token_lifetime_days {
                     None => {
                         missing_param = true;
+                        let observed = coverage.state() != CoverageState::Unknown;
+                        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                         observations.push(obs(
                             format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
                             format!("MicroVM token {}", token.name),
@@ -1047,6 +1057,8 @@ pub(super) fn firewall_no_open_sensitive_ports(
     }
 
     let Some(sensitive_ports) = params.sensitive_ports.as_deref().filter(|p| !p.is_empty()) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-sensitive-ports",
             "Missing parameter: sensitivePorts",

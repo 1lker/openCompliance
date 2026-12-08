@@ -386,7 +386,7 @@ pub fn leavers_result(
     let waiting = count(shared::Standing::GraceNotSet);
     // A person left undecided for want of the grace days was not judged: coverage is partial.
     let coverage = if waiting > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
+        Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else {
         Coverage::complete()
     };

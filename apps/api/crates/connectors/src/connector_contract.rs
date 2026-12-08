@@ -164,6 +164,8 @@ pub enum CoverageReason {
     /// The source names records the operator has not yet accepted into or excluded from the
     /// expected population.
     UnconfirmedRoster,
+    /// A test setting the verdict depends on is not set.
+    SettingNotSet,
 }
 
 impl CoverageReason {
@@ -175,7 +177,14 @@ impl CoverageReason {
             Self::SourceUnavailable => "source_unavailable",
             Self::OutOfLicence => "out_of_licence",
             Self::UnconfirmedRoster => "unconfirmed_roster",
+            Self::SettingNotSet => "setting_not_set",
         }
+    }
+
+    /// Whether this reason reflects a provider or connection gap (and therefore may degrade
+    /// connection health), as opposed to an operator configuration or roster decision.
+    pub fn is_connection_gap(self) -> bool {
+        !matches!(self, Self::UnconfirmedRoster | Self::SettingNotSet)
     }
 
     /// The inverse of [`Self::as_str`].
@@ -183,6 +192,33 @@ impl CoverageReason {
         parse_stored(value)
     }
 }
+
+/// SQL expression returning the labels of recorded test settings that are unset (or confirmed
+/// empty when no setting is `unset`) for a `connector_check_records` alias named `record` whose
+/// `coverage_reasons` contains `'setting_not_set'`.
+pub const UNSET_SETTINGS_SQL: &str = "CASE WHEN 'setting_not_set' = ANY(record.coverage_reasons)
+    AND jsonb_typeof(record.record->'settings') = 'array'
+THEN COALESCE(
+    NULLIF(
+        ARRAY(
+            SELECT setting->>'label'
+            FROM jsonb_array_elements(record.record->'settings') WITH ORDINALITY AS entry(setting, ord)
+            WHERE setting->>'state' = 'unset'
+              AND NULLIF(setting->>'label', '') IS NOT NULL
+            ORDER BY entry.ord
+        ),
+        ARRAY[]::text[]
+    ),
+    ARRAY(
+        SELECT setting->>'label'
+        FROM jsonb_array_elements(record.record->'settings') WITH ORDINALITY AS entry(setting, ord)
+        WHERE setting->>'state' = 'none'
+          AND NULLIF(setting->>'label', '') IS NOT NULL
+        ORDER BY entry.ord
+    )
+)
+ELSE ARRAY[]::text[]
+END";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Coverage {
@@ -341,6 +377,11 @@ impl CheckResult {
     /// The same result as insufficient evidence, with `observations` saying what it waits for:
     /// a setting the verdict depends on is not set.
     pub fn undecided(mut self, observations: Vec<Observation>) -> Self {
+        let observed_any = self.collection.coverage.state() != CoverageState::Unknown;
+        self.collection.coverage = self
+            .collection
+            .coverage
+            .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
         self.observations.extend(observations);
         self.observations

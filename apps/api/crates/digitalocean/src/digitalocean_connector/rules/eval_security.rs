@@ -15,7 +15,7 @@ use super::{
     Parameters, SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days,
     checked_future_cutoff, obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome};
 
 /// Rule 23: `digitalocean-certificates-valid-and-not-expiring`.
 pub(super) fn certificates_valid_and_not_expiring(
@@ -37,6 +37,8 @@ pub(super) fn certificates_valid_and_not_expiring(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -192,6 +194,8 @@ pub(super) fn cdn_custom_domain_tls(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -373,6 +377,8 @@ pub(super) fn app_platform_tls_and_threat_control(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -543,6 +549,8 @@ pub(super) fn droplet_backups_enabled(
     }
 
     let Some(max_days) = params.max_droplet_backup_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-droplet-backup-age-days",
             "Missing parameter: maxDropletBackupAgeDays",
@@ -712,6 +720,8 @@ pub(super) fn volume_snapshots_recent(
     }
 
     let Some(max_days) = params.max_volume_snapshot_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-vol-snap-age-days",
             "Missing parameter: maxVolumeSnapshotAgeDays",
@@ -1098,6 +1108,8 @@ pub(super) fn app_platform_secrets_encrypted(
         .as_deref()
         .filter(|p| !p.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-secret-key-patterns",
             "Missing parameter: secretKeyPatterns",
@@ -1218,6 +1230,8 @@ pub(super) fn secrets_manager_rotation_hygiene(
     }
 
     let Some(max_days) = params.max_secret_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-secret-age-days",
             "Missing parameter: maxSecretAgeDays",
@@ -1431,6 +1445,8 @@ pub(super) fn cspm_recent_scan_completed(
     }
 
     let Some(max_scan_age_days) = params.max_scan_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-scan-age-days",
             "Missing parameter: maxScanAgeDays",
@@ -1713,6 +1729,8 @@ pub(super) fn cspm_no_critical_high_findings(
     let (Some(max_scan_age_days), Some(max_finding_age_days)) =
         (params.max_scan_age_days, params.max_finding_age_days)
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-cspm-findings",
             "Missing CSPM finding parameters",

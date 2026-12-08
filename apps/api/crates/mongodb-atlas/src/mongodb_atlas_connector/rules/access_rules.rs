@@ -435,6 +435,10 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             Some((min, max))
         }
         _ => {
+            if violations == 0 {
+                let observed = coverage.state() != CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+            }
             facts.push_gap(
                 "missing-org-owner-bounds",
                 "Missing ORG_OWNER bounds",
@@ -572,6 +576,8 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     }
 
     let Some(grace_days) = ctx.params.leaver_grace_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-leaver-grace-days",
             "Leaver grace days unset",
@@ -1209,6 +1215,8 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
         .collect();
 
     if allowed_domains.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-allowed-domains",
             "Allowed email domains unset",
@@ -1328,6 +1336,8 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
         ctx.params.max_user_inactivity_days,
         ctx.params.max_pending_invite_days,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-inactivity-params",
             "Inactivity thresholds unset",
@@ -1525,6 +1535,8 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
         ctx.params.max_secret_validity_hours,
         ctx.params.max_secret_age_days,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-secret-hygiene-params",
             "Secret hygiene limits unset",
@@ -1992,6 +2004,8 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                 }
                 let Some(min_days) = ctx.params.min_cert_days_remaining else {
                     undecided = undecided.saturating_add(1);
+                    let observed = coverage.state() != CoverageState::Unknown;
+                    coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                     facts.push_gap(
                         format!("missing-cert-days-{}", slug(&user.username)),
                         "Certificate validity threshold unset",
@@ -2228,6 +2242,8 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
         ctx.params.max_idle_session_timeout_seconds,
         ctx.params.max_absolute_session_timeout_seconds,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-session-timeout-params",
             "Session timeout thresholds unset",
@@ -2406,6 +2422,8 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
     let scope = vec![ctx.inputs.target().id];
 
     let Some(lookback_days) = ctx.params.lookback_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-lookback-days",
             "Lookback window unset",

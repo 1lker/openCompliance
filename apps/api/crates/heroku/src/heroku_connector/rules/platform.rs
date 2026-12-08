@@ -589,6 +589,8 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Internal apps not configured",
@@ -1329,6 +1331,8 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
 
     let total = valid.saturating_add(failed).saturating_add(undecided);
     if min_days.is_none() && total > 0 && failed == 0 {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Expiry threshold not configured",
@@ -1516,6 +1520,8 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Production apps not configured",
@@ -1771,6 +1777,8 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         missing_params.push("requireProductionHa");
     }
     if !missing_params.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameters",
             "Parameters not configured",
@@ -2024,6 +2032,8 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         missing_params.push("ephemeralCacheAddons");
     }
     if !missing_params.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameters",
             "Parameters not configured",
@@ -2328,6 +2338,8 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
                     Some(false) => {}
                     None => {
                         app_undecided = true;
+                        let observed = coverage.state() != CoverageState::Unknown;
+                        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                         facts.push(ctx.obs(
                             format!("undecided-deprecated-{field}-{}", app.id),
                             "Deprecated stack policy unset",
@@ -2419,6 +2431,8 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Production apps not configured",
@@ -2891,6 +2905,8 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             }
         } else {
             undecided = undecided.saturating_add(1);
+            let observed = coverage.state() != CoverageState::Unknown;
+            coverage = coverage.and(observed, CoverageReason::SettingNotSet);
             facts.push(ctx.obs(
                 format!("undecided-addon-exceptions-{}", team.id),
                 "Allowlist exceptions policy unset",

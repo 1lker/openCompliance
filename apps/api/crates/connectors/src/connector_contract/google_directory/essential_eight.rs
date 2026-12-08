@@ -1058,11 +1058,13 @@ fn chrome_policies_result(
             format!("{CHROME_POLICY_SOURCE}, orgunits/{}", ou.org_unit_id),
         ));
     }
+    let mut coverage = Coverage::complete();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && evaluation.org_units_evaluated > 0
         && evaluation.resolved_policy_count > 0
         && (evaluation.missing_ad_blocker_setting || evaluation.missing_required_schemas_setting)
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if evaluation.missing_ad_blocker_setting {
             missing.push(AD_BLOCKER_EXTENSION_IDS.label);
@@ -1084,7 +1086,7 @@ fn chrome_policies_result(
             run,
             CHROME_BROWSER_POLICIES,
             CHROME_POLICY_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         evaluated(evaluation.outcome),
         facts,
@@ -1335,6 +1337,7 @@ fn device_os_eol_result(
         && (evaluation.missing_sync_age_setting
             || !evaluation.missing_releases_platforms.is_empty())
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if !evaluation.missing_releases_platforms.is_empty() {
             let platforms: Vec<&str> = evaluation
@@ -1535,12 +1538,14 @@ fn chrome_reports_result(
             CHROME_REPORTS_SOURCE.to_owned(),
         ));
     }
+    let mut coverage = Coverage::complete();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && evaluation.total_active_browsers > 0
         && !evaluation.count_overflow
         && (evaluation.missing_version_floor_setting
             || evaluation.missing_unsupported_extensions_setting)
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if evaluation.missing_version_floor_setting {
             missing.push(SUPPORTED_CHROME_MAJOR_VERSIONS.label);
@@ -1562,7 +1567,7 @@ fn chrome_reports_result(
             run,
             CHROME_BROWSER_VERSION_EXTENSIONS,
             CHROME_REPORTS_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         evaluated(evaluation.outcome),
         facts,

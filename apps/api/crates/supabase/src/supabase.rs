@@ -553,7 +553,12 @@ pub async fn store_run(
                 && coverage
                     .reasons()
                     .iter()
-                    .all(|reason| *reason == CoverageReason::OutOfLicence));
+                    .all(|reason| {
+                        matches!(
+                            reason,
+                            CoverageReason::OutOfLicence | CoverageReason::SettingNotSet
+                        )
+                    }));
         complete &= check_complete;
     }
     health::record_change(

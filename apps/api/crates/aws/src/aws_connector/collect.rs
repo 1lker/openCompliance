@@ -132,6 +132,14 @@ impl Evaluation {
         self
     }
 
+    /// Marks coverage as incomplete because a required test setting is not set.
+    pub(crate) fn setting_not_set(mut self, observed_any: bool) -> Self {
+        let observed = observed_any
+            && self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        self.coverage = self.coverage.and(observed, CoverageReason::SettingNotSet);
+        self
+    }
+
     fn unreadable(call: &str, error: CallError) -> Self {
         Self {
             outcome: Outcome::InsufficientEvidence,

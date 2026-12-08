@@ -1204,7 +1204,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             LEAVERS_REMOVED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -1444,7 +1444,7 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             WORKSPACE_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "auditLogLookbackDays is not configured for workspace audit log verification."
@@ -1462,7 +1462,7 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             WORKSPACE_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -1623,7 +1623,7 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!("orgAuditLogLookbackDays is unset for Render org `{org_id}`."),
@@ -1640,7 +1640,7 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -1777,7 +1777,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ADMIN_COUNT,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
@@ -1794,7 +1794,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ADMIN_COUNT,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!("Invalid admin count bounds configured for {}.", owner.name),
@@ -2171,7 +2171,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             MEMBERS_ALLOWED_DOMAINS,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!("allowedMemberDomains is not configured for {}.", owner.name),
@@ -2633,7 +2633,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             POSTGRES_PITR_AVAILABLE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -3082,6 +3082,11 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         .filter(|id| !existing_ids.contains(*id))
         .collect();
     if matched.is_empty() && unmatched_ids.is_empty() {
+        let reason = if ids.is_empty() && patterns.is_empty() {
+            CoverageReason::SettingNotSet
+        } else {
+            CoverageReason::UnconfirmedRoster
+        };
         facts.push(
             "scope-unidentified",
             "Production environment scope not matched",
@@ -3090,7 +3095,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             PRODUCTION_ENVIRONMENTS_PROTECTED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, reason),
             Outcome::InsufficientEvidence,
             facts,
             "No production Render project environments were identified by configured parameters."
@@ -3650,7 +3655,7 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             PUBLIC_SERVICES_APPROVED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "approvedPublicServiceIds is not configured.".to_owned(),
@@ -4534,7 +4539,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "Multiple Render environments exist and no production scope is configured.".to_owned(),
@@ -4759,7 +4764,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured.".to_owned(),
@@ -5101,7 +5106,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             STATIC_SITES_HSTS_HEADER,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "minHstsMaxAgeSeconds is not configured for static site HSTS verification.".to_owned(),
@@ -5246,7 +5251,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             KEY_VALUE_PERSISTENCE_ENABLED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "persistentKeyValueIds is not configured.".to_owned(),
@@ -5619,7 +5624,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
                 Some(0) => match ctx.params.stale_credential_grace_days {
                     None => {
                         undecided = undecided.saturating_add(1);
-                        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                        coverage = coverage.and(true, CoverageReason::SettingNotSet);
                         facts.push_undecided(
                             format!("pg-cred-{}-{}", pg.id, cred.username),
                             "Zero-connection non-default user (grace unset)",

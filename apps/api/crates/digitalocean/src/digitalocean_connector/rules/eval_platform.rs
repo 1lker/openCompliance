@@ -12,7 +12,7 @@ use super::{
     PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET, Parameters,
     checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome};
 
 /// DigitalOcean Managed Database engines with included daily automated backups.
 fn supports_managed_backups(engine: &str) -> bool {
@@ -401,6 +401,8 @@ pub(super) fn database_backups_present(
     }
 
     let Some(max_hours) = params.max_backup_age_hours else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-backup-age-hours",
             "Missing parameter: maxBackupAgeHours",

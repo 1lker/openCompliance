@@ -486,8 +486,16 @@ impl Evaluation {
         }
     }
 
+    pub(super) fn note_setting_not_set(&mut self) {
+        if self.outcome == Outcome::InsufficientEvidence {
+            let observed = self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+            self.note_gap(observed, CoverageReason::SettingNotSet);
+        }
+    }
+
     pub(super) fn missing_parameter(&mut self, name: &str) {
         self.undecided();
+        self.note_setting_not_set();
         self.fact(
             format!("parameter-{name}"),
             "Parameter not set",
@@ -497,6 +505,7 @@ impl Evaluation {
 
     pub(super) fn missing_setting(&mut self, parameter: &Parameter) {
         self.undecided();
+        self.note_setting_not_set();
         self.fact(
             format!("missing-setting-{}", parameter.key),
             "Setting not set",
@@ -506,6 +515,7 @@ impl Evaluation {
 
     pub(super) fn missing_setting_or_none(&mut self, parameter: &Parameter, is_none: bool) {
         self.undecided();
+        self.note_setting_not_set();
         let detail = if is_none {
             format!(
                 "{} ({}) is set to none, so this test cannot decide. Add at least one value on this test's Settings page.",
@@ -1275,7 +1285,13 @@ pub(crate) fn results(
 
 /// Coverage reasons the results recorded, for the run summary and health.
 pub(crate) fn first_gap(results: &[CheckResult]) -> Option<CoverageReason> {
-    results
-        .iter()
-        .find_map(|result| result.collection().coverage.reasons().first().copied())
+    results.iter().find_map(|result| {
+        result
+            .collection()
+            .coverage
+            .reasons()
+            .iter()
+            .copied()
+            .find(|reason| reason.is_connection_gap())
+    })
 }

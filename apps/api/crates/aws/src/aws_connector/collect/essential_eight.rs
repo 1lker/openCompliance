@@ -843,6 +843,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 "Test settings",
             )],
         )
+        .setting_not_set(false)
         .with_judging(
             settings.clone(),
             to_judged_value(SsmAppControlInputs::default()),
@@ -866,6 +867,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 "Test settings",
             )],
         )
+        .setting_not_set(false)
         .with_judging(
             settings.clone(),
             to_judged_value(SsmAppControlInputs::default()),
@@ -1577,10 +1579,12 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                 "Test settings",
             ));
         }
-        return Evaluation::account(Outcome::InsufficientEvidence, facts).with_judging(
-            settings.clone(),
-            to_judged_value(CloudWatchAppControlInputs::default()),
-        );
+        return Evaluation::account(Outcome::InsufficientEvidence, facts)
+            .setting_not_set(false)
+            .with_judging(
+                settings.clone(),
+                to_judged_value(CloudWatchAppControlInputs::default()),
+            );
     };
     let now = source.utc_now();
     let end_ms = now.timestamp_millis().max(0);
@@ -1768,12 +1772,11 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
         verdicts,
     );
     if window_hours.is_none() {
-        eval = downgrade_empty_pass(
+        eval = downgrade_missing_setting(
             eval,
             "cw-app-control-event-window",
             "Application control event window",
             &test_settings::missing_setting_detail(&CW_APP_CONTROL_EVENT_WINDOW_HOURS),
-            "Test settings",
         );
     }
     eval.with_judging(settings.clone(), to_judged_value(inputs))
@@ -1976,4 +1979,20 @@ pub(crate) fn downgrade_empty_pass(
         evaluation.outcome = Outcome::InsufficientEvidence;
     }
     evaluation
+}
+
+/// Like [`downgrade_empty_pass`], for a required test setting that is not set: records
+/// `setting_not_set` in coverage when the outcome cannot be decided.
+pub(crate) fn downgrade_missing_setting(
+    evaluation: Evaluation,
+    key: &str,
+    label: &str,
+    detail: &str,
+) -> Evaluation {
+    let evaluation = downgrade_empty_pass(evaluation, key, label, detail, "Test settings");
+    if evaluation.outcome == Outcome::InsufficientEvidence {
+        evaluation.setting_not_set(true)
+    } else {
+        evaluation
+    }
 }

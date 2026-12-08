@@ -789,6 +789,10 @@ fn evaluate_backup_roles(
 
     match listed(settings, APPROVED_BACKUP_ADMIN_PRINCIPALS.key) {
         None => {
+            if settled == Outcome::InsufficientEvidence {
+                let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+            }
             fixed_facts.push(setting_missing_obs(
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.label,
@@ -1201,6 +1205,12 @@ fn evaluate_device_os(
         finished_at,
     ));
 
+    if (window_days.is_none() || supported_releases.is_none())
+        && settled == Outcome::InsufficientEvidence
+    {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if window_days.is_none() {
         fixed_facts.push(setting_missing_obs(
             ACTIVE_DEVICE_WINDOW_DAYS.key,
@@ -1606,6 +1616,12 @@ fn evaluate_backup_policies(
         }
     }
 
+    if (required_workloads.is_none() || settings.days(MINIMUM_RETENTION_DAYS.key).is_none())
+        && settled == Outcome::InsufficientEvidence
+    {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if required_workloads.is_none() {
         facts.push(setting_missing_obs(
             POLICY_REQUIRED_WORKLOADS.key,
@@ -2048,6 +2064,12 @@ fn evaluate_restore_sessions(
         }
     }
 
+    if (required_workloads.is_none() || settings.days(RESTORE_TEST_INTERVAL_DAYS.key).is_none())
+        && settled == Outcome::InsufficientEvidence
+    {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if required_workloads.is_none() {
         facts.push(setting_missing_obs(
             RESTORE_REQUIRED_WORKLOADS.key,

@@ -517,7 +517,7 @@ fn coverage(inputs: &Inputs) -> Coverage {
 }
 
 pub fn assess(inputs: &Inputs) -> Assessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let workers: BTreeMap<&str, &Worker> = latest_by_id(&inputs.workers, |worker| &worker.id)
         .into_iter()
         .map(|worker| (worker.id.as_str(), worker))
@@ -555,6 +555,10 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         .saturating_add(not_encrypted)
         .saturating_add(undecided);
     let missing_parameters = inputs.parameters.missing();
+    if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     let outcome = if !missing_parameters.is_empty() {
         Outcome::InsufficientEvidence
     } else if not_encrypted > 0 {

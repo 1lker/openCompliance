@@ -2376,7 +2376,7 @@ fn leavers_suspended_handles_roster_gaps_grace_days_matching_and_outcomes() {
     assert_eq!(unset_res.outcome(), ContractOutcome::InsufficientEvidence);
     assert_eq!(
         unset_res.collection().coverage.reasons(),
-        &[CoverageReason::UnconfirmedRoster]
+        &[CoverageReason::SettingNotSet]
     );
     let doc = record_json(unset_res);
     assert!(doc.contains(LEAVER_GRACE_DAYS.label));
