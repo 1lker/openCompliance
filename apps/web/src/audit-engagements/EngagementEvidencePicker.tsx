@@ -517,6 +517,8 @@ export function EngagementEvidencePicker({
     kinds: effectiveKinds,
     results: effectiveResults,
     selectedCheckIds,
+    committedCount,
+    maxSelections: MAX_ENGAGEMENT_SELECTIONS,
     onResolvedCheck: handleResolvedCheck,
     onRemoveCheck: handleRemoveCheck,
     onAuthFailure,
@@ -734,9 +736,81 @@ export function EngagementEvidencePicker({
       }
     }
 
+    let immediateAdded = 0;
     if (immediate.length > 0) {
       if (checked) {
         const room = Math.max(MAX_ENGAGEMENT_SELECTIONS - totalCount - reportAdds, 0);
+        const plannedManual = new Set(selectedManualKeys);
+        const plannedProwler = new Set(selectedProwlerKeys);
+        const plannedDocPins = new Set(selectedDocumentPinKeys);
+        const plannedDocVers = new Set(selectedDocumentVersionKeys);
+        const plannedPolicies = new Set(selectedPolicyIds);
+        const plannedRisks = new Set(selectedRiskIds);
+        const plannedAudits = new Set(selectedInternalAuditIds);
+        const plannedReviews = new Set(selectedManagementReviewIds);
+        const plannedNonconformities = new Set(selectedNonconformityIds);
+        let plannedStatement = bundle.statement !== undefined;
+        for (const item of immediate) {
+          if (immediateAdded >= room) break;
+          const { detail } = item;
+          switch (detail.kind) {
+            case "manual_evidence": {
+              const key = manualKey(detail.controlId, detail.manualEvidenceId);
+              if (plannedManual.has(key)) break;
+              plannedManual.add(key);
+              immediateAdded += 1;
+              break;
+            }
+            case "prowler_evidence": {
+              const key = prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId);
+              if (plannedProwler.has(key)) break;
+              plannedProwler.add(key);
+              immediateAdded += 1;
+              break;
+            }
+            case "document_version": {
+              const pinKey = documentPinKey(detail.controlId, detail.pinId);
+              const verKey = documentVersionKey(detail.documentId, detail.version);
+              if (plannedDocPins.has(pinKey) || plannedDocVers.has(verKey) || heldDocumentSet.has(verKey)) break;
+              plannedDocPins.add(pinKey);
+              plannedDocVers.add(verKey);
+              immediateAdded += 1;
+              break;
+            }
+            case "policy":
+              if (plannedPolicies.has(detail.policyId) || heldPolicySet.has(detail.policyId)) break;
+              plannedPolicies.add(detail.policyId);
+              immediateAdded += 1;
+              break;
+            case "risk":
+              if (plannedRisks.has(detail.riskId) || heldRiskSet.has(detail.riskId)) break;
+              plannedRisks.add(detail.riskId);
+              immediateAdded += 1;
+              break;
+            case "internal_audit":
+              if (plannedAudits.has(detail.auditId) || heldInternalAuditSet.has(detail.auditId)) break;
+              plannedAudits.add(detail.auditId);
+              immediateAdded += 1;
+              break;
+            case "management_review":
+              if (plannedReviews.has(detail.reviewId) || heldManagementReviewSet.has(detail.reviewId)) break;
+              plannedReviews.add(detail.reviewId);
+              immediateAdded += 1;
+              break;
+            case "nonconformity":
+              if (plannedNonconformities.has(detail.nonconformityId) || heldNonconformitySet.has(detail.nonconformityId)) break;
+              plannedNonconformities.add(detail.nonconformityId);
+              immediateAdded += 1;
+              break;
+            case "applicability_statement":
+              if (plannedStatement) break;
+              plannedStatement = true;
+              immediateAdded += 1;
+              break;
+            default:
+              break;
+          }
+        }
         onChangeBundle((prev) => {
           let added = 0;
           const manualEvidence = [...prev.manualEvidence];
@@ -944,7 +1018,12 @@ export function EngagementEvidencePicker({
       }
     }
 
-    if (checkTargets.length > 0) void candidates.selectChecks(checkTargets);
+    if (checkTargets.length > 0) {
+      const checkRoom = Math.max(MAX_ENGAGEMENT_SELECTIONS - totalCount - reportAdds - immediateAdded, 0);
+      if (checkRoom > 0) {
+        void candidates.selectChecks(checkTargets, checkRoom);
+      }
+    }
     if (checkIdsToRemove.length > 0) candidates.unselectChecks(checkIdsToRemove);
   }
 
@@ -1182,7 +1261,7 @@ export function EngagementEvidencePicker({
         filters={filters}
         loading={candidates.loading}
         error={candidates.error}
-        onRetry={candidates.retry}
+        onRetry={candidates.scopeFailed ? undefined : candidates.retry}
         hasMore={candidates.hasMore}
         loadingMore={candidates.loadingMore}
         onLoadMore={candidates.loadMore}

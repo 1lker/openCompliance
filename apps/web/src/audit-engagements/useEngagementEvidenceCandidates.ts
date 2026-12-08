@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, CheckStatus, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../requestTimeout";
 import {
   candidateRowKey,
@@ -14,7 +15,7 @@ import {
 import { isAuthError } from "./helpers";
 import { engagementCandidateKeys } from "./queries";
 import { loadOperatorCheckReview } from "./transport";
-import type { AuditSelection } from "./types";
+import { MAX_ENGAGEMENT_SELECTIONS, type AuditSelection } from "./types";
 
 /** A review read answered for another workspace, member or role than the one asking. */
 class ScopeMismatch extends Error {}
@@ -30,10 +31,6 @@ type ResolutionFailure = {
   targets: CheckResolutionTarget[];
 };
 
-function isScopeOrAuthFailure(error: unknown): boolean {
-  return isAuthError(error) || error instanceof ControlScopeError;
-}
-
 /**
  * Unified server-searched, filterable, keyset-paged evidence candidate hook backed by
  * `GET /api/audit-engagements/evidence-candidates` and race-safe check revision digest resolution
@@ -45,6 +42,8 @@ export function useEngagementEvidenceCandidates({
   kinds,
   results,
   selectedCheckIds,
+  committedCount,
+  maxSelections = MAX_ENGAGEMENT_SELECTIONS,
   onResolvedCheck,
   onRemoveCheck,
   onAuthFailure,
@@ -54,6 +53,8 @@ export function useEngagementEvidenceCandidates({
   kinds: readonly EvidenceCandidateFilterKind[];
   results: readonly CheckStatus[];
   selectedCheckIds: ReadonlySet<string>;
+  committedCount: number;
+  maxSelections?: number;
   onResolvedCheck: (selection: Extract<AuditSelection, { kind: "check" }>, title: string) => void;
   onRemoveCheck: (checkId: string) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -69,6 +70,10 @@ export function useEngagementEvidenceCandidates({
   const digestsRef = useRef<Record<string, string>>({});
   const selectedCheckIdsRef = useRef(selectedCheckIds);
   selectedCheckIdsRef.current = selectedCheckIds;
+  const committedCountRef = useRef(committedCount);
+  committedCountRef.current = committedCount;
+  const maxSelectionsRef = useRef(maxSelections);
+  maxSelectionsRef.current = maxSelections;
   const onResolvedCheckRef = useRef(onResolvedCheck);
   onResolvedCheckRef.current = onResolvedCheck;
   const onRemoveCheckRef = useRef(onRemoveCheck);
@@ -126,15 +131,17 @@ export function useEngagementEvidenceCandidates({
   const failure = query.error;
   useLayoutEffect(() => {
     if (!failure || handledFailure.current === failure) return;
-    if (!isScopeOrAuthFailure(failure)) return;
+    if (!isScopeFailure(failure)) return;
     handledFailure.current = failure;
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAuthFailureRef.current(isAuthError(failure) ? failure : undefined);
+    if (isAuthError(failure) || failure instanceof ControlScopeError) {
+      onAuthFailureRef.current(isAuthError(failure) ? failure : undefined);
+    }
   }, [failure, queryClient]);
 
-  const scopeFailed = unavailable || (failure !== null && isScopeOrAuthFailure(failure));
+  const scopeFailed = unavailable || (failure !== null && isScopeFailure(failure));
   const data = scopeFailed ? undefined : query.data;
 
   const items = useMemo<EvidenceCandidate[]>(() => {
@@ -152,20 +159,32 @@ export function useEngagementEvidenceCandidates({
     return merged;
   }, [data]);
 
+  const remainingRoom = useCallback(() => {
+    const pending = Object.keys(resolvingRef.current)
+      .filter((checkId) => !selectedCheckIdsRef.current.has(checkId)).length;
+    return Math.max(maxSelectionsRef.current - committedCountRef.current - pending, 0);
+  }, []);
+
   /**
    * Resolves the current evidence revision digest for each check or Prowler finding and selects
-   * each one that stays waited on. Taking a check back removes its wait token immediately so an
-   * earlier read that finishes later never re-adds it.
+   * each one that stays waited on, strictly bounded by remaining selection capacity. Taking a
+   * check back removes its wait token immediately so an earlier read that finishes later never
+   * re-adds it.
    */
-  const selectChecks = useCallback(async (targets: readonly CheckResolutionTarget[]) => {
+  const selectChecks = useCallback(async (targets: readonly CheckResolutionTarget[], maxAdditions?: number) => {
     const signal = lifetimeRef.current?.signal;
     if (!signal || signal.aborted) return;
+
+    const liveRoom = remainingRoom();
+    const room = maxAdditions === undefined ? liveRoom : Math.min(liveRoom, Math.max(maxAdditions, 0));
+    if (room === 0) return;
 
     const known = digestsRef.current;
     const pending = resolvingRef.current;
     const seenIds = new Set<string>();
     const chosen: CheckResolutionTarget[] = [];
     for (const target of targets) {
+      if (chosen.length >= room) break;
       if (seenIds.has(target.checkId)) continue;
       if (target.checkId in pending || selectedCheckIdsRef.current.has(target.checkId)) continue;
       seenIds.add(target.checkId);
@@ -247,7 +266,7 @@ export function useEngagementEvidenceCandidates({
         );
       }
     }
-  }, [access]);
+  }, [access, remainingRoom]);
 
   /** Takes checks out of the selection, including any whose revision digest is still in flight. */
   const unselectChecks = useCallback((checkIds: readonly string[]) => {
@@ -278,26 +297,34 @@ export function useEngagementEvidenceCandidates({
   const queryError = !scopeFailed && !query.isFetching && (query.isError || query.isFetchNextPageError)
     ? (query.isFetchNextPageError ? "Could not load additional evidence records." : "Could not load evidence records.")
     : undefined;
-  const error = resolutionFailure?.message ?? queryError;
+  const error = scopeFailed ? "Could not load evidence records." : (resolutionFailure?.message ?? queryError);
 
   const pendingRowKeys = useMemo(() => new Set(Object.values(resolving)), [resolving]);
   const pendingCount = useMemo(
     () => Object.keys(resolving).filter((checkId) => !selectedCheckIds.has(checkId)).length,
     [resolving, selectedCheckIds],
   );
+  const currentRoom = Math.max(maxSelections - committedCount - pendingCount, 0);
+
+  useEffect(() => {
+    if (resolutionFailure && currentRoom === 0) {
+      setResolutionFailure(undefined);
+    }
+  }, [currentRoom, resolutionFailure]);
 
   /** Repeats strictly the failed operation: failed check revisions, next page, or page 1. */
   const retry = useCallback(() => {
     if (resolutionFailure) {
+      const room = remainingRoom();
       const targets = resolutionFailure.targets;
       setResolutionFailure(undefined);
-      void selectChecks(targets);
+      if (room > 0) void selectChecks(targets, room);
     } else if (query.isFetchNextPageError) {
       void query.fetchNextPage();
     } else {
       void query.refetch();
     }
-  }, [query, resolutionFailure, selectChecks]);
+  }, [query, remainingRoom, resolutionFailure, selectChecks]);
 
   const loadMore = useCallback(() => {
     if (!query.isFetchingNextPage && query.hasNextPage) {

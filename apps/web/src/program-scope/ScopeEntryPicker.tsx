@@ -220,7 +220,7 @@ export function ScopeEntryPicker({
       kind: scopeKinds[entry.kind],
       result: registerEntry
         ? <ScopeLifecycle entry={registerEntry} />
-        : <WrittenText type="supporting" color="secondary">{entry.description}</WrittenText>,
+        : <WrittenText color="secondary">{entry.description}</WrittenText>,
       date: dateCell,
     };
   }), [loaded, mode, refusedIds]);
@@ -274,9 +274,11 @@ export function ScopeEntryPicker({
   const hasPages = data !== undefined;
   const loading = !scopeFailed && !hasPages && (query.isPending || query.isFetching);
   const loadingMore = !scopeFailed && query.isFetchingNextPage;
-  const loadError = !scopeFailed && !query.isFetching && (query.isError || query.isFetchNextPageError)
-    ? (query.isFetchNextPageError ? "Could not load more scope entries." : "Could not load scope entries.")
-    : undefined;
+  const loadError = scopeFailed
+    ? "Could not load scope entries."
+    : !query.isFetching && (query.isError || query.isFetchNextPageError)
+      ? (query.isFetchNextPageError ? "Could not load more scope entries." : "Could not load scope entries.")
+      : undefined;
   const hasMore = !scopeFailed && Boolean(query.hasNextPage);
   const resolvedEmptyText = emptyText ?? (
     mode === "engagement" && activePeriod
@@ -306,7 +308,11 @@ export function ScopeEntryPicker({
       }]}
       loading={loading}
       error={loadError}
-      onRetry={query.isFetchNextPageError ? () => void query.fetchNextPage() : () => void query.refetch()}
+      onRetry={scopeFailed
+        ? undefined
+        : query.isFetchNextPageError
+          ? () => void query.fetchNextPage()
+          : () => void query.refetch()}
       hasMore={hasMore}
       loadingMore={loadingMore}
       onLoadMore={() => {

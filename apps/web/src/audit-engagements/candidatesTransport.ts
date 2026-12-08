@@ -1,12 +1,12 @@
 import {
   decodeSelfReported,
   isCheckStatus,
-  type CheckSource,
   type CheckStatus,
   type SelfReportedSource,
   type WorkspaceAccess,
 } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import type { components, paths } from "../generated/schema";
 import type {
   InternalAuditStatus,
   ManagementReviewStatus,
@@ -42,6 +42,15 @@ export const EVIDENCE_CANDIDATE_FILTER_KINDS = [
 
 export type EvidenceCandidateFilterKind = (typeof EVIDENCE_CANDIDATE_FILTER_KINDS)[number];
 
+type SchemaCandidatePage =
+  paths["/api/audit-engagements/evidence-candidates"]["get"]["responses"][200]["content"]["application/json"];
+type SchemaCandidate = components["schemas"]["EvidenceCandidate"];
+type SchemaCandidateDetail = components["schemas"]["EvidenceCandidateDetail"];
+type SchemaCandidateQuery =
+  NonNullable<paths["/api/audit-engagements/evidence-candidates"]["get"]["parameters"]["query"]>;
+
+export type EvidenceCandidateItemKind = components["schemas"]["EvidenceCandidateItemKind"];
+
 export const EVIDENCE_CANDIDATE_ITEM_KINDS = [
   "check",
   "report",
@@ -55,161 +64,56 @@ export const EVIDENCE_CANDIDATE_ITEM_KINDS = [
   "management_review",
   "nonconformity",
   "applicability_statement",
-] as const;
+] as const satisfies readonly EvidenceCandidateItemKind[];
 
-export type EvidenceCandidateItemKind = (typeof EVIDENCE_CANDIDATE_ITEM_KINDS)[number];
-
-export type ProwlerEffectiveVerdict = "passed" | "failed" | "insufficient_evidence" | "excepted";
-export type CandidateRiskLevel = "low" | "medium" | "high";
-export type CandidateTreatmentStrategy = "mitigate" | "accept" | "avoid" | "transfer";
+export type ProwlerEffectiveVerdict = components["schemas"]["ProwlerEffectiveVerdict"];
+export type CandidateRiskLevel = components["schemas"]["RiskLevel"];
+export type CandidateTreatmentStrategy = components["schemas"]["RiskTreatmentStrategy"];
+export type EvidenceCandidateCursor = components["schemas"]["EvidenceCandidateCursor"];
 
 export type EvidenceCandidateDetail =
-  | {
-    kind: "check";
-    checkId: string;
-    repository: string;
-    checkedAt: string;
-    status: CheckStatus;
-    provider?: CheckSource["provider"];
+  | (Omit<Extract<SchemaCandidateDetail, { kind: "check" }>, "provider" | "selfReported"> & {
+    provider?: components["schemas"]["ConnectorProvider"];
     selfReported?: SelfReportedSource;
-  }
-  | {
-    kind: "report";
-    findingId: string;
-    reportId: string;
-    findingTitle: string;
-    revisionNumber: number;
-    assessedOn: string;
+  })
+  | (Omit<Extract<SchemaCandidateDetail, { kind: "report" }>, "outcome"> & {
     outcome: ReportOutcome;
-    documentReference?: string;
-    fileName?: string;
-  }
-  | {
-    kind: "manual_evidence";
-    controlId: string;
-    controlTitle: string;
-    controlRevision: number;
-    manualEvidenceId: string;
-    evidenceOn: string;
-    documentReference: string;
-  }
-  | {
-    kind: "document_version";
-    controlId: string;
-    controlTitle: string;
-    controlRevision: number;
-    pinId: string;
-    documentId: string;
-    version: number;
-    fileName: string;
-    evidenceOn: string;
-    newerVersionExists: boolean;
-    uploadedThrough?: string;
-  }
-  | {
-    kind: "prowler_finding";
-    checkId: string;
-    scanId: string;
-    findingId: string;
-    prowlerCheckId: string;
-    region: string;
-    service: string;
-    resourceId: string;
-    status: CheckStatus;
-    reportedVerdict: string;
-    exceptionActive: boolean;
-    effectiveVerdict: ProwlerEffectiveVerdict;
-    rawStatusCode: string;
-    scannerSuppressed: boolean;
-    observedAt: string;
-    superseded: boolean;
-  }
-  | {
-    kind: "prowler_evidence";
-    controlId: string;
-    controlTitle: string;
-    controlRevision: number;
-    prowlerEvidenceId: string;
-    prowlerCheckId: string;
-    resourceId: string;
+  })
+  | Extract<
+    SchemaCandidateDetail,
+    { kind: "manual_evidence" | "document_version" | "prowler_finding" | "policy" | "risk" | "applicability_statement" }
+  >
+  | (Omit<
+    Extract<SchemaCandidateDetail, { kind: "prowler_evidence" }>,
+    "reportedVerdict" | "reportedCoverage" | "freshnessAtImport"
+  > & {
     reportedVerdict: "pass" | "fail";
     reportedCoverage: "complete" | "partial" | "unknown";
     freshnessAtImport: "recent" | "stale";
-    observedAt: string;
-  }
-  | {
-    kind: "policy";
-    policyId: string;
-    latestPublishedRevision: number;
-    effectiveFrom: string | null;
-    lastPublishedAt: string;
-    retiredAt: string | null;
-  }
-  | {
-    kind: "risk";
-    riskId: string;
-    revision: number;
-    likelihood: CandidateRiskLevel | null;
-    impact: CandidateRiskLevel | null;
-    treatmentStrategy: CandidateTreatmentStrategy | null;
-    revisedAt: string;
-  }
-  | {
-    kind: "internal_audit";
-    auditId: string;
-    revision: number;
+  })
+  | (Omit<Extract<SchemaCandidateDetail, { kind: "internal_audit" }>, "status"> & {
     status: InternalAuditStatus;
-    plannedDate: string;
-    auditDate: string | null;
-    revisedAt: string;
-  }
-  | {
-    kind: "management_review";
-    reviewId: string;
-    revision: number;
+  })
+  | (Omit<Extract<SchemaCandidateDetail, { kind: "management_review" }>, "status"> & {
     status: ManagementReviewStatus;
-    reviewDate: string;
-    revisedAt: string;
-  }
-  | {
-    kind: "nonconformity";
-    nonconformityId: string;
-    revision: number;
+  })
+  | (Omit<Extract<SchemaCandidateDetail, { kind: "nonconformity" }>, "status" | "severity"> & {
     status: NonconformityStatus;
     severity: Severity;
-    discoveredOn: string;
-    dueOn: string;
-    revisedAt: string;
-  }
-  | {
-    kind: "applicability_statement";
-    statementId: string;
-    entryCount: number;
-    createdAt: string;
-  };
+  });
 
-export type EvidenceCandidateCursor = {
-  sortAt: string;
-  kind: EvidenceCandidateItemKind;
-  key: string;
-};
-
-export type EvidenceCandidate = {
-  key: string;
-  sortAt: string;
-  title: string;
+export type EvidenceCandidate = Omit<SchemaCandidate, "detail"> & {
   detail: EvidenceCandidateDetail;
 };
 
-export type EvidenceCandidatePage = {
+export type EvidenceCandidatePage = Omit<SchemaCandidatePage, "access" | "items"> & {
   access: WorkspaceAccess;
   items: EvidenceCandidate[];
-  nextCursor: EvidenceCandidateCursor | null;
 };
 
 export type EvidenceCandidateQueryParams = {
-  limit?: number;
-  search?: string;
+  limit?: SchemaCandidateQuery["limit"];
+  search?: SchemaCandidateQuery["search"];
   kinds?: readonly EvidenceCandidateFilterKind[];
   results?: readonly CheckStatus[];
   cursor?: EvidenceCandidateCursor | null;
@@ -275,7 +179,9 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         repository: value.repository,
         checkedAt: value.checkedAt,
         status: value.status,
-        ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+        ...(typeof value.provider === "string"
+          ? { provider: value.provider as components["schemas"]["ConnectorProvider"] }
+          : {}),
         ...(selfReported ? { selfReported } : {}),
       };
     }
@@ -615,20 +521,23 @@ export async function listEvidenceCandidates(
   params: EvidenceCandidateQueryParams,
   signal?: AbortSignal,
 ): Promise<EvidenceCandidatePage> {
-  const query = new URLSearchParams();
-  if (params.limit !== undefined) query.set("limit", String(params.limit));
   const search = params.search?.trim();
-  if (search) query.set("search", search);
-  if (params.kinds && params.kinds.length > 0) {
-    query.set("kind", [...new Set(params.kinds)].sort().join(","));
-  }
-  if (params.results && params.results.length > 0) {
-    query.set("result", [...new Set(params.results)].sort().join(","));
-  }
-  if (params.cursor) {
-    query.set("afterSortAt", params.cursor.sortAt);
-    query.set("afterKind", params.cursor.kind);
-    query.set("afterKey", params.cursor.key);
+  const queryParams: SchemaCandidateQuery = {
+    ...(params.limit !== undefined ? { limit: params.limit } : {}),
+    ...(search ? { search } : {}),
+    ...(params.kinds && params.kinds.length > 0 ? { kind: [...new Set(params.kinds)].sort().join(",") } : {}),
+    ...(params.results && params.results.length > 0 ? { result: [...new Set(params.results)].sort().join(",") } : {}),
+    ...(params.cursor
+      ? {
+        afterSortAt: params.cursor.sortAt,
+        afterKind: params.cursor.kind,
+        afterKey: params.cursor.key,
+      }
+      : {}),
+  };
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(queryParams)) {
+    if (value !== undefined) query.set(key, String(value));
   }
   const encoded = query.toString();
   const path = encoded
