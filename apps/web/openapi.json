@@ -18402,6 +18402,106 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/prowler-findings": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "listControlProwlerFindings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeSuperseded",
+            "in": "query",
+            "description": "Include findings superseded by newer scans (defaults to false)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live-resolved Prowler findings and expected-scope coverage for one control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerControlFindingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, query parameter, or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control Prowler findings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/restore-drills": {
       "get": {
         "tags": [
@@ -37188,6 +37288,1077 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/prowler-imports": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "listProwlerScanImports",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated workspace Prowler scan imports ordered by observation time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerScanImportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler scan imports could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "importProwlerScan",
+        "parameters": [
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original report file name (defaults to prowler-report.ocsf.json)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw Prowler AWS JSON-OCSF array report up to MAX_OBJECT_BYTES (8 MiB)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {}
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Byte-identical report already imported; no new records created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerScanImportResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Full Prowler scan report imported with IAN-82 check results and scope assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerScanImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Truncated, malformed, empty, or schema-invalid report, or invalid file name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerImportErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No AWS account configured for workspace Prowler imports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Report exceeds maximum evidence object size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerImportErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerImportErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler scan import could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private evidence storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/prowler-imports/catalog": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "listProwlerImportCatalog",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "description": "Optional supported Prowler release version filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified Prowler AWS checks, services, supported releases, and matching workspace controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported version query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/prowler-imports/settings": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "getProwlerImportSettings",
+        "responses": {
+          "200": {
+            "description": "Workspace Prowler import settings, resolved expected AWS account, and supported Prowler releases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerImportSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler import settings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      },
+      "put": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "updateProwlerImportSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProwlerImportSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace Prowler import settings and expected scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerImportSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid AWS account ID, catalog rule ID, or expected scope entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Account is managed by the configured AWS connector or locked after an import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler import settings could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/prowler-imports/{id}": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "readProwlerScanImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scan import metadata, expected-scope assessments, and framework suggestion counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerScanImportDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan import ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan import not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler scan import could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/prowler-imports/{id}/findings": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "listProwlerScanFindings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "in": "query",
+            "description": "Filter by Prowler check ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "description": "Filter by AWS region",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "description": "Filter by AWS service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "description": "Filter by reported verdict",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProwlerReportedVerdict"
+            }
+          },
+          {
+            "name": "suppressed",
+            "in": "query",
+            "description": "Filter by scanner suppression flag",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "controlId",
+            "in": "query",
+            "description": "Filter to findings matching a workspace control",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated findings of one scan with live IAN-101 exception and supersession status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerFindingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan ID, filter, or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan import or filtered control not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler scan findings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/prowler-imports/{id}/findings/{finding_id}/verification": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "getProwlerFindingVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "finding_id",
+            "in": "path",
+            "description": "Finding ID within the scan",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offline verification receipt in open-compliance.prowler-finding.v1 format for verify-prowler-evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingVerificationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan import ID or finding ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan finding not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Verification receipt could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/prowler-imports/{id}/framework-suggestions": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "listProwlerFrameworkSuggestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "Filter by target framework (soc2, iso27001, gdpr)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FrameworkTagKind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by suggestion review status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProwlerSuggestionStatus"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated SOC 2, ISO 27001, and GDPR tag suggestions extracted from the scan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerFrameworkSuggestionsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan import ID, filter, or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan import not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Framework tag suggestions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision": {
+      "post": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "decideProwlerFrameworkSuggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "description": "Framework tag suggestion ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideProwlerFrameworkSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestion confirmed (recording a requirement mapping) or dismissed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecideProwlerFrameworkSuggestionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan ID, suggestion ID, or decision payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestion or control not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Suggestion already decided differently, stale control revision, or target framework pack not active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Target requirement is not mappable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Framework suggestion decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/prowler-imports/{id}/source": {
+      "get": {
+        "tags": [
+          "prowler_imports::routes"
+        ],
+        "operationId": "downloadProwlerScanSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prowler scan import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact stored original Prowler JSON-OCSF array report with X-Content-SHA256 and Content-Disposition headers",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Attachment filename for the stored original report"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 of the stored original report bytes, prefixed by sha256:"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scan import ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan import not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored report bytes are missing or no longer match their digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private evidence storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
     "/api/public/trust-center/{slug}": {
       "get": {
         "tags": [
@@ -39773,11 +40944,11 @@
             }
           },
           "400": {
-            "description": "The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)",
+            "description": "The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TestSettingBadRequest"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -48414,22 +49585,6 @@
           }
         }
       },
-      "AwsNotCheckedPermission": {
-        "type": "object",
-        "required": [
-          "action",
-          "reason"
-        ],
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "description": "Why this opt-in permission has not been checked yet."
-          }
-        }
-      },
       "AwsOperatorRequest": {
         "type": "object",
         "required": [
@@ -48655,7 +49810,6 @@
           "regions",
           "permissions",
           "missing",
-          "notChecked",
           "health"
         ],
         "properties": {
@@ -48673,21 +49827,13 @@
             "items": {
               "type": "string"
             },
-            "description": "Actions the role is missing; empty when every probed test can read."
-          },
-          "notChecked": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AwsNotCheckedPermission"
-            },
-            "description": "Opt-in actions not checked yet because their workspace setting or configured resource\nis unset or unreadable; never listed in `missing`."
+            "description": "Actions the role is missing; empty when every test can read."
           },
           "permissions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AwsPermission"
-            },
-            "description": "Actions probed during this verification."
+            }
           },
           "regions": {
             "type": "array",
@@ -57261,6 +58407,87 @@
         },
         "additionalProperties": false
       },
+      "DecideProwlerFrameworkSuggestionRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProwlerSuggestionDecisionAction"
+          },
+          "expectedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "packEdition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "packFramework": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "packOrigin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Origin"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideProwlerFrameworkSuggestionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestion"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/ProwlerFrameworkSuggestionView"
+          }
+        }
+      },
       "DecideRiskAcceptance": {
         "type": "object",
         "required": [
@@ -63463,6 +64690,7 @@
           "false_positive_pending",
           "follow_up_already_completed",
           "follow_up_resolved",
+          "framework_pack_not_active",
           "github_code_refused",
           "github_window_incomplete",
           "github_window_outside_engagement_period",
@@ -63655,12 +64883,26 @@
           "policy_revision_digest_mismatch",
           "policy_revision_unavailable",
           "prompt_required",
+          "prowler_account_locked",
+          "prowler_account_managed_by_aws_connector",
+          "prowler_account_mismatch",
+          "prowler_account_not_configured",
+          "prowler_check_record_failed",
+          "prowler_count_overflow",
           "prowler_finding_missing",
           "prowler_finding_suppressed",
           "prowler_observation_in_future",
           "prowler_report_already_attached",
           "prowler_report_ambiguous",
+          "prowler_report_empty",
+          "prowler_report_malformed",
+          "prowler_report_too_large",
+          "prowler_report_truncated",
+          "prowler_schema_mismatch",
           "prowler_scope_mismatch",
+          "prowler_source_unavailable",
+          "prowler_storage_unavailable",
+          "prowler_suggestion_invalid",
           "rate_limited",
           "rationale_required",
           "reason_required",
@@ -63766,6 +65008,8 @@
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
+          "suggestion_already_decided",
+          "suggestion_requirement_unmappable",
           "supabase_run_in_progress",
           "text_required",
           "tier_required",
@@ -63780,7 +65024,10 @@
           "unknown_evidence_target",
           "unknown_system",
           "unsupported_for_provider",
+          "unsupported_media_type",
+          "unsupported_prowler_provider",
           "unsupported_prowler_report",
+          "unsupported_prowler_version",
           "upload_offset_mismatch",
           "use_close_endpoint",
           "vendor_catalog_unavailable",
@@ -65851,6 +67098,94 @@
           }
         }
       },
+      "FindingVerificationReceipt": {
+        "type": "object",
+        "description": "Exported offline verification receipt returned by\n`GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.",
+        "required": [
+          "format",
+          "finding"
+        ],
+        "properties": {
+          "finding": {
+            "$ref": "#/components/schemas/FindingVerificationTarget"
+          },
+          "format": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FindingVerificationTarget": {
+        "type": "object",
+        "description": "Finding fields attested by a [`FindingVerificationReceipt`].",
+        "required": [
+          "sourceDigest",
+          "findingIndex",
+          "findingUid",
+          "scannerVersion",
+          "ocsfSchemaVersion",
+          "accountId",
+          "prowlerCheckId",
+          "region",
+          "service",
+          "resourceId",
+          "observedAt",
+          "rawStatusCode",
+          "scannerSuppressed",
+          "reportedVerdict",
+          "checkId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "findingIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findingUid": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ocsfSchemaVersion": {
+            "type": "string"
+          },
+          "prowlerCheckId": {
+            "type": "string"
+          },
+          "rawStatusCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "reportedVerdict": {
+            "$ref": "#/components/schemas/ProwlerReportedVerdict"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "scannerSuppressed": {
+            "type": "boolean"
+          },
+          "scannerVersion": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "sourceDigest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "FixDocument": {
         "type": "object",
         "required": [
@@ -66182,6 +67517,15 @@
             "$ref": "#/components/schemas/FrameworkReference"
           }
         }
+      },
+      "FrameworkTagKind": {
+        "type": "string",
+        "description": "The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags\nas operator-confirmable suggestions.",
+        "enum": [
+          "soc2",
+          "iso27001",
+          "gdpr"
+        ]
       },
       "Freshness": {
         "type": "object",
@@ -84446,6 +85790,218 @@
         },
         "additionalProperties": false
       },
+      "ProwlerAccountSource": {
+        "type": "string",
+        "description": "Where the workspace's expected AWS account for Prowler imports comes from.",
+        "enum": [
+          "aws_connector",
+          "prowler_settings",
+          "unconfigured"
+        ]
+      },
+      "ProwlerAssessmentState": {
+        "type": "string",
+        "description": "Whether an expected-scope item had any observed findings in a scan.",
+        "enum": [
+          "assessed",
+          "not_assessed"
+        ]
+      },
+      "ProwlerCatalogCheckView": {
+        "type": "object",
+        "required": [
+          "prowlerCheckId",
+          "service",
+          "scopeKind",
+          "minProwlerVersion",
+          "catalogRuleId",
+          "catalogRuleVersion",
+          "matchedControls"
+        ],
+        "properties": {
+          "catalogRuleId": {
+            "type": "string"
+          },
+          "catalogRuleVersion": {
+            "type": "string"
+          },
+          "matchedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerCatalogMatchedControl"
+            }
+          },
+          "minProwlerVersion": {
+            "type": "string"
+          },
+          "prowlerCheckId": {
+            "type": "string"
+          },
+          "scopeKind": {
+            "$ref": "#/components/schemas/ProwlerCheckScope"
+          },
+          "service": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerCatalogMatchedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerCatalogResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "version",
+          "supportedVersionRange",
+          "supportedReleases",
+          "checks",
+          "services"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerCatalogCheckView"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "supportedReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerSupportedRelease"
+            }
+          },
+          "supportedVersionRange": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerCheckScope": {
+        "type": "string",
+        "description": "Whether a Prowler AWS check evaluates an account-wide resource or per-region resources.",
+        "enum": [
+          "global",
+          "regional"
+        ]
+      },
+      "ProwlerControlFindingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "controlId",
+          "catalogRuleIds",
+          "summary",
+          "scopeAssessments",
+          "findings",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "catalogRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerFindingView"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeAssessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerScopeAssessmentView"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ProwlerControlFindingsSummary"
+          }
+        }
+      },
+      "ProwlerControlFindingsSummary": {
+        "type": "object",
+        "description": "Live summary of Prowler evidence and expected-scope coverage for one control.",
+        "required": [
+          "passingCount",
+          "failingCount",
+          "exceptedCount",
+          "insufficientEvidenceCount",
+          "notAssessedCount",
+          "hasPassingEvidence"
+        ],
+        "properties": {
+          "exceptedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failingCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasPassingEvidence": {
+            "type": "boolean"
+          },
+          "insufficientEvidenceCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notAssessedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passingCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProwlerEffectiveVerdict": {
+        "type": "string",
+        "description": "Live verdict accounting for active approved IAN-101 exceptions.",
+        "enum": [
+          "passed",
+          "failed",
+          "excepted",
+          "insufficient_evidence"
+        ]
+      },
       "ProwlerEvidence": {
         "type": "object",
         "required": [
@@ -84586,6 +86142,809 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProwlerFindingView": {
+        "type": "object",
+        "description": "One imported Prowler finding enriched with live IAN-101 exception and supersession status.",
+        "required": [
+          "id",
+          "scanId",
+          "findingIndex",
+          "findingUid",
+          "prowlerCheckId",
+          "catalogRuleId",
+          "catalogRuleVersion",
+          "region",
+          "service",
+          "resourceId",
+          "resourceType",
+          "checkTitle",
+          "observedAt",
+          "rawStatusCode",
+          "scannerSuppressed",
+          "suppressionNote",
+          "reportedVerdict",
+          "exceptionActive",
+          "effectiveVerdict",
+          "countsAsFailure",
+          "superseded",
+          "supersededByScanId",
+          "checkId"
+        ],
+        "properties": {
+          "catalogRuleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catalogRuleVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "countsAsFailure": {
+            "type": "boolean"
+          },
+          "effectiveVerdict": {
+            "$ref": "#/components/schemas/ProwlerEffectiveVerdict"
+          },
+          "exceptionActive": {
+            "type": "boolean"
+          },
+          "findingIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findingUid": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "prowlerCheckId": {
+            "type": "string"
+          },
+          "rawStatusCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "reportedVerdict": {
+            "$ref": "#/components/schemas/ProwlerReportedVerdict"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanId": {
+            "type": "string"
+          },
+          "scannerSuppressed": {
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "superseded": {
+            "type": "boolean"
+          },
+          "supersededByScanId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suppressionNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerFindingsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "findings",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerFindingView"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerFrameworkSuggestionCounts": {
+        "type": "object",
+        "required": [
+          "total",
+          "pending",
+          "confirmed",
+          "dismissed"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dismissed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProwlerFrameworkSuggestionView": {
+        "type": "object",
+        "description": "One Prowler compliance tag suggestion stored per scan requirement for explicit operator review.",
+        "required": [
+          "id",
+          "scanId",
+          "prowlerCheckIds",
+          "framework",
+          "sourceFrameworkKey",
+          "sourceRequirementCode",
+          "suggestedPackFramework",
+          "suggestedPackEdition",
+          "suggestedRequirementIdentifier",
+          "status",
+          "confirmedControlId",
+          "confirmedControlRevision",
+          "confirmedRequirementId",
+          "decidedByMemberId",
+          "decidedAt"
+        ],
+        "properties": {
+          "confirmedControlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedControlRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "confirmedRequirementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "framework": {
+            "$ref": "#/components/schemas/FrameworkTagKind"
+          },
+          "id": {
+            "type": "string"
+          },
+          "prowlerCheckIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanId": {
+            "type": "string"
+          },
+          "sourceFrameworkKey": {
+            "type": "string"
+          },
+          "sourceRequirementCode": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProwlerSuggestionStatus"
+          },
+          "suggestedPackEdition": {
+            "type": "string"
+          },
+          "suggestedPackFramework": {
+            "type": "string"
+          },
+          "suggestedRequirementIdentifier": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerFrameworkSuggestionsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestions",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerFrameworkSuggestionView"
+            }
+          }
+        }
+      },
+      "ProwlerImportErrorBody": {
+        "type": "object",
+        "description": "Structured error body returned by full Prowler scan import routes.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "expectedAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "reportAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reportProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reportVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supportedRange": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supportedVersions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProwlerImportSettings": {
+        "type": "object",
+        "description": "Workspace Prowler full-scan import settings and resolved expected AWS account.",
+        "required": [
+          "expectedAccountId",
+          "accountSource",
+          "configuredAwsConnectorAccountId",
+          "declaredAccountId",
+          "accountLocked",
+          "expectedChecks",
+          "expectedRegions",
+          "expectedServices",
+          "updatedByMemberId",
+          "updatedAt"
+        ],
+        "properties": {
+          "accountLocked": {
+            "type": "boolean"
+          },
+          "accountSource": {
+            "$ref": "#/components/schemas/ProwlerAccountSource"
+          },
+          "configuredAwsConnectorAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declaredAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerImportSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings",
+          "supportedVersionRange",
+          "supportedReleases"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ProwlerImportSettings"
+          },
+          "supportedReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerSupportedRelease"
+            }
+          },
+          "supportedVersionRange": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerReportedVerdict": {
+        "type": "string",
+        "description": "Normalized finding verdict stored on `prowler_scan_findings.reported_verdict`.",
+        "enum": [
+          "pass",
+          "fail",
+          "insufficient_evidence"
+        ]
+      },
+      "ProwlerScanImportDetailResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "import",
+          "scopeAssessments",
+          "frameworkSuggestions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "frameworkSuggestions": {
+            "$ref": "#/components/schemas/ProwlerFrameworkSuggestionCounts"
+          },
+          "import": {
+            "$ref": "#/components/schemas/ProwlerScanImportSummary"
+          },
+          "scopeAssessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerScopeAssessmentView"
+            }
+          }
+        }
+      },
+      "ProwlerScanImportPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "imports",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerScanImportSummary"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerScanImportResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "deduplicated",
+          "import",
+          "scopeAssessments",
+          "frameworkSuggestions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "deduplicated": {
+            "type": "boolean"
+          },
+          "frameworkSuggestions": {
+            "$ref": "#/components/schemas/ProwlerFrameworkSuggestionCounts"
+          },
+          "import": {
+            "$ref": "#/components/schemas/ProwlerScanImportSummary"
+          },
+          "scopeAssessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerScopeAssessmentView"
+            }
+          }
+        }
+      },
+      "ProwlerScanImportSummary": {
+        "type": "object",
+        "description": "One imported Prowler scan with observation-time supersession status.",
+        "required": [
+          "id",
+          "sourceDigest",
+          "sourceSizeBytes",
+          "fileName",
+          "scannerVersion",
+          "ocsfSchemaVersion",
+          "accountId",
+          "accountSource",
+          "observedFrom",
+          "observedAt",
+          "findingCount",
+          "passedCount",
+          "failedCount",
+          "mutedCount",
+          "insufficientEvidenceCount",
+          "expectedChecks",
+          "expectedRegions",
+          "expectedServices",
+          "importedByMemberId",
+          "importedAt",
+          "isLatestByObservationTime",
+          "supersededByScanId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "accountSource": {
+            "$ref": "#/components/schemas/ProwlerAccountSource"
+          },
+          "expectedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "findingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importedByMemberId": {
+            "type": "string"
+          },
+          "insufficientEvidenceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isLatestByObservationTime": {
+            "type": "boolean"
+          },
+          "mutedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ocsfSchemaVersion": {
+            "type": "string"
+          },
+          "passedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scannerVersion": {
+            "type": "string"
+          },
+          "sourceDigest": {
+            "type": "string"
+          },
+          "sourceSizeBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supersededByScanId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerScopeAssessmentView": {
+        "type": "object",
+        "description": "Assessment of one expected check, region, service, or `(check, region)` pair.",
+        "required": [
+          "itemKind",
+          "itemKey",
+          "catalogRuleId",
+          "assessmentState",
+          "verdict",
+          "effectiveVerdict",
+          "findingCount",
+          "passedCount",
+          "failedCount",
+          "mutedCount",
+          "exceptedCount",
+          "insufficientEvidenceCount"
+        ],
+        "properties": {
+          "assessmentState": {
+            "$ref": "#/components/schemas/ProwlerAssessmentState"
+          },
+          "catalogRuleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectiveVerdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProwlerEffectiveVerdict"
+              }
+            ]
+          },
+          "exceptedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "insufficientEvidenceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "itemKind": {
+            "$ref": "#/components/schemas/ProwlerScopeItemKind"
+          },
+          "mutedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProwlerScopeVerdict"
+              }
+            ]
+          }
+        }
+      },
+      "ProwlerScopeItemKind": {
+        "type": "string",
+        "description": "Dimension of an expected-scope assessment row.",
+        "enum": [
+          "check",
+          "region",
+          "service",
+          "check_region"
+        ]
+      },
+      "ProwlerScopeVerdict": {
+        "type": "string",
+        "description": "Raw stored verdict of an assessed expected-scope item.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "ProwlerSuggestionDecisionAction": {
+        "type": "string",
+        "description": "Operator decision on a pending Prowler compliance tag suggestion.",
+        "enum": [
+          "confirm",
+          "dismiss"
+        ]
+      },
+      "ProwlerSuggestionStatus": {
+        "type": "string",
+        "description": "Operator review state of one Prowler compliance tag suggestion.",
+        "enum": [
+          "pending",
+          "confirmed",
+          "dismissed"
+        ]
+      },
+      "ProwlerSupportedRelease": {
+        "type": "object",
+        "description": "One verified Prowler release and its authoritative documentation links.",
+        "required": [
+          "version",
+          "releaseDate",
+          "ocsfVersion",
+          "releaseNotesUrl",
+          "reportingDocsUrl",
+          "mutelistDocsUrl",
+          "ocsfSchemaUrl"
+        ],
+        "properties": {
+          "mutelistDocsUrl": {
+            "type": "string"
+          },
+          "ocsfSchemaUrl": {
+            "type": "string"
+          },
+          "ocsfVersion": {
+            "type": "string"
+          },
+          "releaseDate": {
+            "type": "string"
+          },
+          "releaseNotesUrl": {
+            "type": "string"
+          },
+          "reportingDocsUrl": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
       },
       "PublicSubprocessor": {
         "type": "object",
@@ -95814,43 +98173,6 @@
           }
         }
       },
-      "TestParameterBounds": {
-        "type": "object",
-        "description": "Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter.",
-        "required": [
-          "min"
-        ],
-        "properties": {
-          "max": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 0
-          },
-          "min": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "TestParameterControl": {
-        "type": "string",
-        "description": "Semantic input control a client renders for a parameter.",
-        "enum": [
-          "days",
-          "hours",
-          "boolean",
-          "choice",
-          "multi_choice",
-          "support_date_overrides",
-          "names",
-          "range",
-          "label"
-        ]
-      },
       "TestParameterKind": {
         "type": "string",
         "description": "The type of a parameter.",
@@ -96344,17 +98666,6 @@
         ],
         "description": "One value a result was judged with."
       },
-      "TestSettingBadRequest": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/TestSettingInvalidError"
-          },
-          {
-            "$ref": "#/components/schemas/ApiError"
-          }
-        ],
-        "description": "Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]\n(`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]\n(`invalid_request`) when the request body is malformed or rejected before validation."
-      },
       "TestSettingChange": {
         "oneOf": [
           {
@@ -96422,26 +98733,6 @@
             "$ref": "#/components/schemas/TestParameterValue"
           },
           "version": {
-            "type": "string"
-          }
-        }
-      },
-      "TestSettingInvalidError": {
-        "type": "object",
-        "description": "Structured refusal body when a setting value does not fit its parameter.",
-        "required": [
-          "error",
-          "parameter",
-          "detail"
-        ],
-        "properties": {
-          "detail": {
-            "type": "string"
-          },
-          "error": {
-            "$ref": "#/components/schemas/ErrorCode"
-          },
-          "parameter": {
             "type": "string"
           }
         }
@@ -96535,7 +98826,6 @@
           "label",
           "description",
           "kind",
-          "control",
           "nameHint",
           "current",
           "default",
@@ -96543,21 +98833,6 @@
           "setAt"
         ],
         "properties": {
-          "bounds": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/TestParameterBounds",
-                "description": "Inclusive provider-documented numeric bounds for `days`, `hours`, or `range` controls."
-              }
-            ]
-          },
-          "control": {
-            "$ref": "#/components/schemas/TestParameterControl",
-            "description": "Semantic input control the client renders for this parameter."
-          },
           "current": {
             "$ref": "#/components/schemas/TestSettingState",
             "description": "The state runs judge with from now on."
@@ -96588,13 +98863,6 @@
           "nameHint": {
             "type": "string",
             "description": "What one name of a list is, such as \"Google Directory user ID\"; empty for other kinds."
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Allowed values for `choice` and `multi_choice` controls."
           },
           "setAt": {
             "type": [
@@ -97742,6 +100010,45 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProwlerImportSettingsRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/prowler-imports/settings`.",
+        "properties": {
+          "awsAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Declared fallback 12-digit AWS account ID when no AWS connector is configured.\nOmit to leave unchanged; send `null` to clear before any scan is imported."
+          },
+          "catalogRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional Open Compliance AWS catalog rule IDs expanded into `expectedChecks`."
+          },
+          "expectedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
