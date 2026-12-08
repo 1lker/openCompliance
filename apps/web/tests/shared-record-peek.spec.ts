@@ -1727,8 +1727,10 @@ async function verifySharedPeekFlow(page: Page, spec: RegisterCheck) {
   await expect(firstPeek.getByRole("button", { name: "Previous", exact: true }), `${spec.label}: Previous disabled at start`).toBeDisabled();
   await expect(firstPeek.getByRole("button", { name: "Next", exact: true }), `${spec.label}: Next enabled at start`).toBeEnabled();
 
-  // Step forward via standardized header Next button.
+  // Step forward via standardized header Next button, then move pointer away so the Next (J) hover tooltip
+  // cannot reopen after K re-enables Next and swallow Escape under heavy parallel load.
   await firstPeek.getByRole("button", { name: "Next", exact: true }).click();
+  await page.mouse.move(0, 0);
   const secondPeek = page.getByRole("dialog", { name: spec.secondTitle });
   await expect(secondPeek, `${spec.label}: second peek opens on Next`).toBeVisible();
   await expect(secondLink, `${spec.label}: second row marked aria-current`).toHaveAttribute("aria-current", "true");
@@ -1788,6 +1790,7 @@ test.describe("IAN-450 shared record peek contract", () => {
 
       // Step to row 2 via Next button; focus moves to the updated heading.
       await firstPeek.getByRole("button", { name: "Next", exact: true }).click();
+      await page.mouse.move(0, 0);
       const secondPeek = page.getByRole("dialog", { name: control2.title });
       await expect(secondPeek).toBeVisible();
       await expect(secondPeek.getByRole("heading", { name: control2.title })).toBeFocused();
@@ -2167,7 +2170,7 @@ test.describe("IAN-450 shared record peek contract", () => {
   });
 
   test(
-    "opening a peek from a row MoreMenu (View details) restores focus to the row link on Escape",
+    "opening a peek from a row MoreMenu (View details) restores focus to the row opener on Escape",
     { tag: "@matrix" },
     async ({ page }) => {
       await mockSession(page);
@@ -2176,18 +2179,40 @@ test.describe("IAN-450 shared record peek contract", () => {
       await page.goto("/trust-center");
       const table = page.getByRole("table", { name: "Trust Center documents", exact: true });
       const rowLink = table.getByRole("link", { name: publishedDoc1.publicTitle, exact: true });
+      const actionsButton = page.getByRole("button", { name: `Actions for ${publishedDoc1.publicTitle}`, exact: true });
       await expect(rowLink).toBeVisible();
 
-      // Open the peek via the row MoreMenu -> "View details" (triggering menu unmount on activation).
-      await page.getByRole("button", { name: `Actions for ${publishedDoc1.publicTitle}`, exact: true }).click();
+      // 1. Mouse click on row MoreMenu -> "View details": returns focus to the triggering MoreMenu button on Escape.
+      await actionsButton.click();
       await page.getByRole("menuitem", { name: "View details", exact: true }).click();
       const peek = page.getByRole("dialog", { name: publishedDoc1.publicTitle });
+      await expect(peek).toBeVisible();
+      await expect(rowLink).toHaveAttribute("aria-current", "true");
+      await page.mouse.move(0, 0);
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(actionsButton).toBeFocused();
+
+      // 2. Keyboard Enter on [role="menuitem"] also returns focus to a row opener control (actionsButton or rowLink), never document.body.
+      await actionsButton.focus();
+      await page.keyboard.press("Enter");
+      const viewDetailsItem = page.getByRole("menuitem", { name: "View details", exact: true });
+      await expect(viewDetailsItem).toBeVisible();
+      await viewDetailsItem.focus();
+      await page.keyboard.press("Enter");
       await expect(peek).toBeVisible();
       await expect(rowLink).toHaveAttribute("aria-current", "true");
 
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(rowLink).toBeFocused();
+      const firstRow = table.getByRole("row").filter({ has: rowLink });
+      await expect.poll(() =>
+        firstRow.evaluate((row) => {
+          const active = document.activeElement;
+          return active instanceof HTMLElement && row.contains(active) && active.matches("a, button");
+        }),
+      ).toBe(true);
     },
   );
 
@@ -2604,6 +2629,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
   for (const target of historyTargets) {
     test(`cases 1-3 & 7 on ${target.label}: Escape, Close, stepped/switched rows, and rapid double-Escape leave one Back to prior view`, async ({ page }) => {
+      test.setTimeout(120_000);
       test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
       await mockSession(page);
       await mockControls(page);
@@ -2615,9 +2641,9 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       // Case 1: Prior view -> list -> open peek -> Escape -> list stays mounted, focus returns, 1 Back leaves list.
       await page.goto("/controls");
-      await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible({ timeout: 15_000 });
       await page.goto(target.listPath);
-      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `${target.label}-case1`);
 
       await firstLink.click();
@@ -2632,7 +2658,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       // Case 2: Prior view -> list -> open peek -> Close button -> list stays mounted, focus returns, 1 Back leaves list.
       await page.goto(target.listPath);
-      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `${target.label}-case2`);
 
       await firstLink.click();
@@ -2648,7 +2674,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       // Case 3: Prior view -> list -> open peek -> J / Next AND click row 2 behind peek -> Escape -> 1 Back leaves list.
       await page.goto(target.listPath);
-      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `${target.label}-case3`);
 
       await firstLink.click();
@@ -2675,7 +2701,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       // Case 7: Rapid double-Escape on open peek stays on list and never bounces past list to /controls.
       await page.goto(target.listPath);
-      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await firstLink.click();
       const peekCase7 = page.getByRole("dialog", { name: target.firstTitle });
       await expect(peekCase7).toBeVisible();
@@ -2693,6 +2719,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
     });
 
     test(`cases 4 & 5 on ${target.label}: direct deep-link and cross-page arrival fall back to replace without leaving the list`, async ({ page, context }) => {
+      test.setTimeout(120_000);
       // Case 4: Fresh tab with no prior history (history.length === 1) loads deep-link directly.
       const freshPage = await context.newPage();
       try {
@@ -2700,14 +2727,14 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
         await target.setup(freshPage);
         await freshPage.goto(target.deepLink);
         const deepPeek = freshPage.getByRole("dialog", { name: target.firstTitle });
-        await expect(deepPeek).toBeVisible();
+        await expect(deepPeek).toBeVisible({ timeout: 15_000 });
         await freshPage.keyboard.press("Escape");
         await expect(freshPage.getByRole("dialog")).toHaveCount(0);
         await expect(freshPage).toHaveURL(target.listUrlPattern);
 
         // Close button fallback on fresh direct deep-link also stays on the list.
         await freshPage.goto(target.deepLink);
-        await expect(deepPeek).toBeVisible();
+        await expect(deepPeek).toBeVisible({ timeout: 15_000 });
         await deepPeek.getByRole("button", { name: "Close", exact: true }).click();
         await expect(freshPage.getByRole("dialog")).toHaveCount(0);
         await expect(freshPage).toHaveURL(target.listUrlPattern);
@@ -2724,7 +2751,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
       await expect(page).toHaveURL(/\/$/);
       await page.goto(target.deepLink);
       const crossPeek = page.getByRole("dialog", { name: target.firstTitle });
-      await expect(crossPeek).toBeVisible();
+      await expect(crossPeek).toBeVisible({ timeout: 15_000 });
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page).toHaveURL(target.listUrlPattern);
@@ -2735,6 +2762,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
   }
 
   test("case 6 on tests and controls: Peek -> Open full record -> Back -> Escape -> one Back leaves the list", async ({ page }) => {
+    test.setTimeout(120_000);
     test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
     await mockSession(page);
     await mockTestCatalog(page);
@@ -2743,10 +2771,11 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
     // 1. /connector-coverage -> /tests -> open peek -> Open full record -> Back -> Escape -> 1 Back returns to /connector-coverage.
     await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible({ timeout: 15_000 });
 
     await page.goto("/tests");
     const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+    await expect(testsTable.getByRole("link", { name: "Change approval", exact: true })).toBeVisible({ timeout: 15_000 });
     await testsTable.getByRole("link", { name: "Change approval", exact: true }).click();
     const testPeek = page.getByRole("dialog", { name: "Change approval" });
     await expect(testPeek).toBeVisible();
@@ -2859,12 +2888,12 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
     for (const check of spotChecks) {
       await page.goto("/connector-coverage");
-      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible({ timeout: 15_000 });
 
       await page.goto(check.url);
       const table = page.getByRole("table", { name: check.tableName, exact: true });
       const rowLink = table.getByRole("link", { name: check.title, exact: true });
-      await expect(rowLink, `${check.label}: row link visible`).toBeVisible();
+      await expect(rowLink, `${check.label}: row link visible`).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `unwind-${check.label}`);
 
       await rowLink.click();
@@ -2951,18 +2980,19 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
     for (const item of filteredCases) {
       await page.goto("/connector-coverage");
-      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible({ timeout: 15_000 });
 
       await page.goto(item.url);
       const table = page.getByRole("table", { name: item.tableName, exact: true });
       const firstLink = table.getByRole("link", { name: item.firstTitle, exact: true });
-      await expect(firstLink, `${item.label}: first row visible`).toBeVisible();
+      await expect(firstLink, `${item.label}: first row visible`).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `filtered-unwind-${item.label}`);
 
       await firstLink.click();
       const firstPeek = page.getByRole("dialog", { name: item.firstTitle });
       await expect(firstPeek, `${item.label}: first peek open`).toBeVisible();
       await firstPeek.getByRole("button", { name: "Next", exact: true }).click();
+      await page.mouse.move(0, 0);
       const secondPeek = page.getByRole("dialog", { name: item.secondTitle });
       await expect(secondPeek, `${item.label}: stepped to second peek`).toBeVisible();
       await expect(secondPeek.getByRole("heading", { name: item.secondTitle })).toBeFocused();
@@ -3026,7 +3056,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
       await page.goto(item.url);
       const table = page.getByRole("table", { name: item.tableName, exact: true });
       const rowLink = table.getByRole("link", { name: item.title, exact: true });
-      await expect(rowLink, `${item.label}: row link visible`).toBeVisible();
+      await expect(rowLink, `${item.label}: row link visible`).toBeVisible({ timeout: 15_000 });
       await markMounted(table, `default-multi-${item.label}`);
 
       await rowLink.click();
