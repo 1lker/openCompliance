@@ -3337,7 +3337,7 @@ async fn resets_exception_coverage_after_unmuted_pass_and_enforces_muted_variant
     assert_eq!(f3["countsAsFailure"], true, "{f3}");
 
     // Muted PASS, MANUAL, FAIL, and MUTED (`status_id == 3`) persist with their underlying
-    // verdicts (migration 0167) and deterministic suppression notes.
+    // verdicts (migration 0168) and deterministic suppression notes.
     let mut variants = Vec::new();
     for (idx, code) in ["PASS", "MANUAL", "FAIL", "MUTED"].into_iter().enumerate() {
         let mut spec = FindingSpec::new(
