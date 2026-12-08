@@ -1586,3 +1586,208 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
         json!(["maxComputersWithoutSerial"])
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn falcon_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake_falcon = FakeFalcon::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+    let deployment = app(&pool, None).layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Configure Falcon settings (7 days, 0 computers without serial).
+    for (key, value) in [
+        (
+            MAX_DAYS_SINCE_LAST_SEEN.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        ),
+        (
+            MAX_COMPUTERS_WITHOUT_SERIAL.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 0}}),
+        ),
+    ] {
+        let (status, _) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    // 1) Intune run places a Windows computer on device_rosters -> Falcon reads it and passes.
+    let intune_dir = tempfile::tempdir().unwrap();
+    let intune_secret = intune_dir.path().join("intune-secret");
+    std::fs::write(&intune_secret, "intune-to-falcon-secret\n").unwrap();
+    let intune_config = crate::intune::Config::fixture(
+        &workspace,
+        crate::intune::test_support::TENANT_ID,
+        open_compliance_entra::entra::Credentials::ClientSecret {
+            client_id: crate::intune::test_support::CLIENT_ID.to_owned(),
+            file: intune_secret,
+        },
+    );
+    let mut win_dev = crate::intune::test_support::managed_device_json(
+        "intune-win-1",
+        "win-intune-01.corp.example",
+        "SN-INTUNE-FALCON-1",
+        "Windows",
+        "10.0.22631",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    win_dev["azureADDeviceId"] = json!("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    let intune_graph = crate::intune::test_support::FakeGraph::new()
+        .with_managed_devices(vec![win_dev])
+        .with_compliance_policies(vec![]);
+    let intune_collected = crate::intune::observe_with_fetch(
+        &intune_graph,
+        crate::intune::test_support::TENANT_ID,
+        &crate::intune::test_support::configured_settings(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    crate::intune::store_run(
+        &mut tx,
+        &intune_config,
+        crate::intune::Trigger::Manual,
+        Some("priya"),
+        intune_collected,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![
+            Page::ok(hosts_page(
+                vec![host(
+                    "aid-intune-1",
+                    Some("SN-INTUNE-FALCON-1"),
+                    Some("win-intune-01.corp.example"),
+                    Some(recent),
+                )],
+                None,
+                None,
+                Some(1),
+                Vec::new(),
+            )),
+            Page::ok(hosts_page(
+                vec![host(
+                    "aid-jamf-1",
+                    Some("C02SN401"),
+                    Some("mac-jamf-401.corp.example"),
+                    Some(recent),
+                )],
+                None,
+                None,
+                Some(1),
+                Vec::new(),
+            )),
+        ],
+    );
+
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    let (_, conn_intune) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(conn_intune["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_intune["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune"
+    );
+    assert_eq!(conn_intune["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(conn_intune["latestRun"]["assessment"]["covered"], 1);
+    let check_id = conn_intune["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    // 2) Jamf Pro run records a newer managed Mac roster -> Falcon reads Jamf Pro's roster
+    //    and matches the Mac by serial number.
+    let fake_jamf = crate::jamf_pro::test_support::FakeJamfPro::start().await;
+    fake_jamf.set_page(
+        0,
+        vec![crate::jamf_pro::test_support::Page::ok(
+            crate::jamf_pro::test_support::inventory_page(
+                1,
+                vec![crate::jamf_pro::test_support::computer_json(
+                    "401",
+                    "mac-jamf-401.corp.example",
+                    "omar@northwind.example",
+                    true,
+                    Some(1),
+                    Some("ENCRYPTED"),
+                    Some(100),
+                    &[],
+                    vec![crate::jamf_pro::test_support::falcon_app()],
+                )],
+            ),
+        )],
+    );
+    let (_jamf_dir, jamf_secret) = crate::jamf_pro::test_support::secret_file();
+    let jamf_config =
+        crate::jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
+    let jamf_collected = crate::jamf_pro::observe(
+        &jamf_config,
+        &crate::jamf_pro::test_support::filevault_settings_from(
+            &crate::jamf_pro::test_support::filevault_parameters(),
+        ),
+        &crate::jamf_pro::test_support::antimalware_settings_from(
+            &crate::jamf_pro::test_support::antimalware_parameters(),
+        ),
+        crate::jamf_pro::deadline(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    crate::jamf_pro::store_run(
+        &mut tx,
+        &jamf_config,
+        crate::jamf_pro::Trigger::Manual,
+        Some("priya"),
+        jamf_collected,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+    let (_, conn_jamf) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(conn_jamf["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_jamf["latestRun"]["assessment"]["rosterSource"],
+        "Jamf Pro"
+    );
+    assert_eq!(conn_jamf["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(conn_jamf["latestRun"]["assessment"]["covered"], 1);
+}

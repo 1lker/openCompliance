@@ -35,7 +35,7 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
 -- nothing.
 CREATE TABLE device_rosters (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    provider text NOT NULL CHECK (provider IN ('rippling')),
+    provider text NOT NULL CHECK (provider IN ('rippling', 'intune', 'jamf_pro')),
     as_of timestamptz NOT NULL,
     complete boolean NOT NULL,
     roster jsonb NOT NULL CHECK (jsonb_typeof(roster) = 'object'),

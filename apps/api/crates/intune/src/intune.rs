@@ -17,6 +17,7 @@ pub mod test_support;
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::device_roster;
 use open_compliance_entra::entra::{
     Credentials,
     auth::{self, AuthError, CredentialSource as EntraCredentialSource},
@@ -525,6 +526,13 @@ pub async fn store_run(
     .bind(&primary_check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
+    .await?;
+    device_roster::record(
+        connection,
+        &config.workspace,
+        Provider::Intune,
+        &rules::device_roster(&receipt.inputs),
+    )
     .await?;
 
     if let Some(member) = member {

@@ -1268,3 +1268,99 @@ async fn unsupported_jamf_pro_version_reports_degraded_health_reason_over_api() 
             .contains(MIN_JAMF_PRO_VERSION)
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jamf_pro_run_records_complete_and_incomplete_device_rosters() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+
+    let fake = FakeJamfPro::start().await;
+    fake.set_page(
+        0,
+        vec![Page::ok(super::test_support::inventory_page(
+            2,
+            vec![
+                super::test_support::computer_json(
+                    "301",
+                    "mac-301.corp.example",
+                    "priya@northwind.example",
+                    true,
+                    Some(1),
+                    Some("ENCRYPTED"),
+                    Some(100),
+                    &[],
+                    vec![super::test_support::falcon_app()],
+                ),
+                super::test_support::computer_json(
+                    "302",
+                    "unmanaged-302.corp.example",
+                    "guest@northwind.example",
+                    false,
+                    Some(1),
+                    Some("UNENCRYPTED"),
+                    Some(0),
+                    &[],
+                    vec![],
+                ),
+            ],
+        ))],
+    );
+    let (_dir, file) = secret_file();
+    let jamf = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+
+    // 1. Complete Jamf Pro run records only managed Macs under Provider::JamfPro.
+    started(&state, &jamf, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    let recorded = open_compliance_connectors::device_roster::latest(&mut conn, &workspace)
+        .await
+        .unwrap()
+        .expect("Jamf Pro run must record a device roster");
+    assert_eq!(
+        recorded.provider,
+        open_compliance_connectors::connector_contract::Provider::JamfPro
+    );
+    assert!(recorded.roster.complete);
+    assert_eq!(recorded.roster.devices.len(), 1);
+    let mac = &recorded.roster.devices[0];
+    assert_eq!(mac.id, "301");
+    assert_eq!(mac.serial_number.as_deref(), Some("C02SN301"));
+    assert_eq!(mac.hostname.as_deref(), Some("mac-301.corp.example"));
+    assert_eq!(mac.entra_device_id, None);
+    assert_eq!(
+        mac.platform,
+        open_compliance_connectors::device_roster::Platform::Macos
+    );
+
+    // 2. Subsequent failed Jamf Pro run replaces the roster with an incomplete one.
+    fake.set_page(0, vec![Page::status(StatusCode::FORBIDDEN)]);
+    started(&state, &jamf, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+
+    let replaced = open_compliance_connectors::device_roster::latest(&mut conn, &workspace)
+        .await
+        .unwrap()
+        .expect("incomplete Jamf Pro run must still record a device roster");
+    assert_eq!(
+        replaced.provider,
+        open_compliance_connectors::connector_contract::Provider::JamfPro
+    );
+    assert!(!replaced.roster.complete);
+    assert!(replaced.roster.devices.is_empty());
+}

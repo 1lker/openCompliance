@@ -1418,3 +1418,209 @@ async fn connector_coverage_re_evaluates_latest_defender_run_under_current_setti
         false
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+    let aad_id = "11223344-5566-4777-8888-999900001111";
+
+    // Run 1 matches Intune's computer strictly by Entra device ID (`aadDeviceId` == Intune
+    // `azureADDeviceId`, even with a different DNS suffix on `computerDnsName`).
+    // Run 2 matches Jamf Pro's Mac by exact hostname (`computerDnsName` == Jamf Pro `GENERAL.name`).
+    fake.set_machines(
+        MACHINES_PATH,
+        vec![
+            Page::ok(machines_page(
+                vec![machine_json(
+                    "mde-intune-1",
+                    Some(aad_id),
+                    Some("win-other-dns.corp.example"),
+                    Some("Windows11"),
+                    Some("Onboarded"),
+                    Some(recent),
+                )],
+                None,
+            )),
+            Page::ok(machines_page(
+                vec![machine_json(
+                    "mde-jamf-1",
+                    None,
+                    Some("mac-jamf-501.corp.example"),
+                    Some("macOS"),
+                    Some("Onboarded"),
+                    Some(recent),
+                )],
+                None,
+            )),
+        ],
+    );
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1) Intune run places a Windows computer with azureADDeviceId on device_rosters ->
+    //    Defender matches by entra_device_id (aadDeviceId) and passes + replays offline.
+    let intune_dir = tempfile::tempdir().unwrap();
+    let intune_secret = intune_dir.path().join("intune-secret");
+    std::fs::write(&intune_secret, "intune-to-defender-secret\n").unwrap();
+    let intune_config = crate::intune::Config::fixture(
+        &workspace,
+        crate::intune::test_support::TENANT_ID,
+        open_compliance_entra::entra::Credentials::ClientSecret {
+            client_id: crate::intune::test_support::CLIENT_ID.to_owned(),
+            file: intune_secret,
+        },
+    );
+    let mut win_dev = crate::intune::test_support::managed_device_json(
+        "intune-win-mde-1",
+        "WIN-LOCAL-NAME",
+        "SN-INTUNE-MDE-1",
+        "Windows",
+        "10.0.22631",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    win_dev["azureADDeviceId"] = json!(aad_id);
+    let intune_graph = crate::intune::test_support::FakeGraph::new()
+        .with_managed_devices(vec![win_dev])
+        .with_compliance_policies(vec![]);
+    let intune_collected = crate::intune::observe_with_fetch(
+        &intune_graph,
+        crate::intune::test_support::TENANT_ID,
+        &crate::intune::test_support::configured_settings(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    crate::intune::store_run(
+        &mut tx,
+        &intune_config,
+        crate::intune::Trigger::Manual,
+        Some("priya"),
+        intune_collected,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+    let (_, conn_intune) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(conn_intune["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_intune["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune"
+    );
+    assert_eq!(conn_intune["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(conn_intune["latestRun"]["assessment"]["onboarded"], 1);
+    assert_eq!(
+        conn_intune["latestRun"]["assessment"]["computers"][0]["matchedBy"],
+        "entra_device_id"
+    );
+    let check_id = conn_intune["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    // 2) Jamf Pro run places a managed Mac on device_rosters -> Defender matches it by hostname.
+    let fake_jamf = crate::jamf_pro::test_support::FakeJamfPro::start().await;
+    fake_jamf.set_page(
+        0,
+        vec![crate::jamf_pro::test_support::Page::ok(
+            crate::jamf_pro::test_support::inventory_page(
+                1,
+                vec![crate::jamf_pro::test_support::computer_json(
+                    "501",
+                    "mac-jamf-501.corp.example",
+                    "omar@northwind.example",
+                    true,
+                    Some(1),
+                    Some("ENCRYPTED"),
+                    Some(100),
+                    &[],
+                    vec![crate::jamf_pro::test_support::falcon_app()],
+                )],
+            ),
+        )],
+    );
+    let (_jamf_dir, jamf_secret) = crate::jamf_pro::test_support::secret_file();
+    let jamf_config =
+        crate::jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
+    let jamf_collected = crate::jamf_pro::observe(
+        &jamf_config,
+        &crate::jamf_pro::test_support::filevault_settings_from(
+            &crate::jamf_pro::test_support::filevault_parameters(),
+        ),
+        &crate::jamf_pro::test_support::antimalware_settings_from(
+            &crate::jamf_pro::test_support::antimalware_parameters(),
+        ),
+        crate::jamf_pro::deadline(),
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    crate::jamf_pro::store_run(
+        &mut tx,
+        &jamf_config,
+        crate::jamf_pro::Trigger::Manual,
+        Some("priya"),
+        jamf_collected,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+    let (_, conn_jamf) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(conn_jamf["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_jamf["latestRun"]["assessment"]["rosterSource"],
+        "Jamf Pro"
+    );
+    assert_eq!(conn_jamf["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(conn_jamf["latestRun"]["assessment"]["onboarded"], 1);
+    assert_eq!(
+        conn_jamf["latestRun"]["assessment"]["computers"][0]["matchedBy"],
+        "hostname"
+    );
+}

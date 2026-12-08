@@ -174,6 +174,8 @@ pub fn normalize_entra_device_id(value: &str) -> Option<String> {
 pub fn source_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Rippling => "Rippling",
+        Provider::Intune => "Microsoft Intune",
+        Provider::JamfPro => "Jamf Pro",
         other => other.as_str(),
     }
 }
@@ -367,6 +369,8 @@ mod tests {
     #[test]
     fn source_name_uses_operator_label_for_known_device_connectors() {
         assert_eq!(source_name(Provider::Rippling), "Rippling");
+        assert_eq!(source_name(Provider::Intune), "Microsoft Intune");
+        assert_eq!(source_name(Provider::JamfPro), "Jamf Pro");
         assert_eq!(source_name(Provider::Github), "github");
     }
 
