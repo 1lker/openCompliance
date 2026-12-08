@@ -30,6 +30,7 @@ export type WorkGroup = Schemas["WorkGroup"];
 export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
 export type MyWorkPage = Schemas["MyWorkPage"];
+type ConnectorProvider = Schemas["ConnectorProvider"];
 
 const myWorkPath = "/api/my-work";
 const workActions: readonly WorkAction[] = [
@@ -100,7 +101,7 @@ const workKinds: readonly WorkKind[] = [
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
-const connectionViews = {
+const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
   github: "github",
   google_workspace: "google-workspace",
   google_cloud: "google-cloud",
@@ -127,7 +128,7 @@ const connectionViews = {
   gitlab: "gitlab",
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
-} as const satisfies Record<string, keyof typeof views | "github">;
+};
 
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
@@ -349,7 +350,9 @@ export function workItemHref(item: WorkItem): string {
     case "risk_acceptance_review":
       return views["risk-register"].href;
     case "connector_attention": {
-      const view = connectionViews[item.id as keyof typeof connectionViews];
+      const view = Object.hasOwn(connectionViews, item.id)
+        ? connectionViews[item.id as ConnectorProvider]
+        : undefined;
       return view ? workspaceHref(view) : views.connectors.href;
     }
     case "management_review":
