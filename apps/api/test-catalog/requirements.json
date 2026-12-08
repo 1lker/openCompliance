@@ -1809,7 +1809,7 @@
         "file": "tests-aws.json",
         "test": "aws-guardduty-enabled"
       },
-      "review": "Evidences that GuardDuty monitors every enabled Region for anomalous and malicious activity. For the EU and UK packs, continuous threat detection directly evidences NIS2 automated monitoring (CIR-3.2.1, CIR-3.2.2), DORA anomalous-activity detection (DORA-ART-10, RTS-1774-ART-23, RTS-1774-ART-34) and UK GDPR Article 32.",
+      "review": "Evidences that GuardDuty monitors every enabled Region for anomalous and malicious activity. For the EU and UK packs, continuous threat detection directly evidences NIS2 automated monitoring (CIR-3.2.1, CIR-3.2.2), DORA anomalous-activity detection (DORA-ART-10, RTS-1774-ART-23, RTS-1774-ART-34) and UK GDPR Article 32. Essential Eight cross-cutting controls ISM-1906 and ISM-1907 stay unmapped because checking GuardDuty detector enablement does not verify collection or timely analysis of event logs from internet-facing or non-internet-facing servers.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4124,7 +4124,7 @@
         "file": "tests-azure.json",
         "test": "azure-defender-plans-enabled"
       },
-      "review": "Evidences that the Defender for Cloud plans the operator requires, which detect threats and vulnerabilities on the subscription's resources, are on. For the EU and UK packs, running active threat and vulnerability detection plans directly evidences NIS2 automated monitoring and vulnerability handling (CIR-3.2.1, CIR-3.2.2, CIR-6.10.1), DORA vulnerability management and anomalous-activity detection (DORA-ART-10, RTS-1774-ART-10, RTS-1774-ART-23, RTS-1774-ART-34) and UK GDPR Article 32.",
+      "review": "Evidences that the Defender for Cloud plans the operator requires, which detect threats and vulnerabilities on the subscription's resources, are on. For the EU and UK packs, running active threat and vulnerability detection plans directly evidences NIS2 automated monitoring and vulnerability handling (CIR-3.2.1, CIR-3.2.2, CIR-6.10.1), DORA vulnerability management and anomalous-activity detection (DORA-ART-10, RTS-1774-ART-10, RTS-1774-ART-23, RTS-1774-ART-34) and UK GDPR Article 32. Essential Eight cross-cutting controls ISM-1906 and ISM-1907 stay unmapped because checking Defender Standard pricing tiers does not verify collection or timely analysis of event logs from internet-facing or non-internet-facing servers.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4199,7 +4199,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_defender_vulnerability_scanning_coverage"
       },
-      "review": "Evidences that Defender for Cloud vulnerability scanning plans and coverage assessments are healthy and Azure VMs are scanned at least daily when online or internet-facing and at least fortnightly when internal. For the EU and UK packs, automated recurring vulnerability scans across Azure workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that Defender for Cloud vulnerability scanning plans and coverage assessments are healthy and Azure VMs are scanned at least daily when online or internet-facing and at least fortnightly when internal. For the EU and UK packs, automated recurring vulnerability scans across Azure workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34). Essential Eight cross-cutting controls ISM-1807 and ISM-1808 stay unmapped because the check can pass from Update Manager OS patch assessments without agentless asset discovery or Defender plans, and ARM responses do not expose vulnerability database version or currency.",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -11078,7 +11078,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-vulnerability-scanning-cadence"
       },
-      "review": "Evidences that vulnerability scanners run at least daily (within 24 hours) on internet-facing VMs and Web Security Scanner targets, at least fortnightly (within 14 days) on internal VMs, and continuously via Container Scanning for GKE workloads. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that vulnerability scanners run at least daily (within 24 hours) on internet-facing VMs and Web Security Scanner targets, at least fortnightly (within 14 days) on internal VMs, and continuously via Container Scanning for GKE workloads. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34). Essential Eight cross-cutting controls ISM-1807 and ISM-1808 stay unmapped because the check reads OS Config reports on existing VMs, manual Web Security Scanner configs and Container Scanning API enablement rather than automated asset discovery, and GCP APIs do not expose vulnerability database currency.",
       "mappings": [
         {
           "framework": "au-essential-eight",

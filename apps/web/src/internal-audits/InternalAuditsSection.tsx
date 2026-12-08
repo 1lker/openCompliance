@@ -24,13 +24,15 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AUDIT_STATUS_LABELS } from "./constants";
 import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
@@ -54,6 +56,9 @@ function AuditPeek({
   access,
   auditId,
   operator,
+  hasNavigation,
+  onPrevious,
+  onNext,
   onClose,
   onOpenFull,
   onRevise,
@@ -62,6 +67,9 @@ function AuditPeek({
   access: WorkspaceAccess;
   auditId: string;
   operator: boolean;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onRevise: (id: string) => void;
@@ -78,10 +86,14 @@ function AuditPeek({
   const fullHref = internalAuditHref(auditId);
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={audit?.title ?? "Internal audit"}
       subtitle={audit ? `IA-${audit.id} · Revision ${audit.revision}` : undefined}
       isOpen
+      focusKey={auditId}
+      hasNavigation={hasNavigation}
+      onPrevious={onPrevious}
+      onNext={onNext}
       onClose={onClose}
       footer={audit ? (
         <>
@@ -90,6 +102,7 @@ function AuditPeek({
             variant="secondary"
             href={fullHref}
             onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
               event.preventDefault();
               onOpenFull(audit.id);
             }}
@@ -150,7 +163,14 @@ function AuditPeek({
           </PeekBlock>
           <PeekBlock>
             <TightStack>
-              <Link href={internalAuditHref(audit.id, "overview")} onClick={(event) => { event.preventDefault(); onOpenFull(audit.id); }}>
+              <Link
+                href={internalAuditHref(audit.id, "overview")}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onOpenFull(audit.id);
+                }}
+              >
                 Overview · {detail.auditedControls.length} controls
               </Link>
               <Link href={internalAuditHref(audit.id, "findings")}>
@@ -163,7 +183,7 @@ function AuditPeek({
           </PeekBlock>
         </>
       ) : null}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }
 
@@ -172,6 +192,7 @@ export default function InternalAuditsSection({
   access,
   route,
   operator,
+  hasOpenDrawer,
   onNavigate,
   onPlanAudit,
   onReviseAudit,
@@ -180,7 +201,8 @@ export default function InternalAuditsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
-  onNavigate: (next: Partial<GovernanceRoute>, replace?: boolean) => void;
+  hasOpenDrawer: boolean;
+  onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onPlanAudit: () => void;
   onReviseAudit: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -206,12 +228,15 @@ export default function InternalAuditsSection({
   });
 
   const peekId = route.peek?.kind === "audit" ? route.peek.id : null;
+  const peekIndex = peekId ? list.items.findIndex((audit) => audit.id === peekId) : -1;
+  const previousAudit = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
+  const nextAudit = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
 
   function openRow(audit: InternalAudit) {
     if (narrow) {
       onNavigate({ auditId: audit.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
-      onNavigate({ peek: { kind: "audit", id: audit.id } });
+      onNavigate({ peek: { kind: "audit", id: audit.id } }, { replace: peekId !== null, settled: true });
     }
   }
 
@@ -224,9 +249,17 @@ export default function InternalAuditsSection({
         <ItemLines
           lead={(
             <Link
-              href={governanceHref({ section: "audits", peek: { kind: "audit", id: audit.id } })}
+              href={governanceHref({
+                ...route,
+                section: "audits",
+                auditId: null,
+                reviewId: null,
+                nonconformityId: null,
+                peek: { kind: "audit", id: audit.id },
+              })}
               aria-current={peekId === audit.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 openRow(audit);
               }}
@@ -287,7 +320,9 @@ export default function InternalAuditsSection({
           lead={(
             <Link
               href={internalAuditHref(audit.id)}
+              aria-current={peekId === audit.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 openRow(audit);
               }}
@@ -428,15 +463,22 @@ export default function InternalAuditsSection({
         </>
       )}
 
-      {peekId && (
+      {peekId && !hasOpenDrawer && (
         <AuditPeek
           access={access}
           auditId={peekId}
           operator={operator}
-          onClose={() => onNavigate({ peek: null })}
+          hasNavigation={previousAudit !== null || nextAudit !== null}
+          onPrevious={previousAudit
+            ? () => onNavigate({ peek: { kind: "audit", id: previousAudit.id } }, { replace: true, settled: true })
+            : undefined}
+          onNext={nextAudit
+            ? () => onNavigate({ peek: { kind: "audit", id: nextAudit.id } }, { replace: true, settled: true })
+            : undefined}
+          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
           onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onRevise={(id) => {
-            onNavigate({ peek: null }, true);
+            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
             onReviseAudit(id);
           }}
           onAccessChange={onAccessChange}
