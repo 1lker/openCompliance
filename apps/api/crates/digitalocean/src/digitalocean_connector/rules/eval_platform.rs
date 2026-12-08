@@ -5,14 +5,11 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::{
-    DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY, DATABASE_LOGSINK_AND_AUDIT_LOGGING,
-    DATABASE_SUPPORTED_VERSION, DATABASE_TLS_ENFORCED, DATABASE_TRUSTED_SOURCES_RESTRICTED,
-    DOKS_HA_AND_SURGE_UPGRADE, DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL,
-    DOKS_SSO_ENFORCED, DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, Evaluation, Inputs, PERMS_DATABASE,
-    PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET, Parameters,
-    checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
+    DATABASE_TLS_ENFORCED, DATABASE_TRUSTED_SOURCES_RESTRICTED, DOKS_HA_AND_SURGE_UPGRADE,
+    Evaluation, Inputs, PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA,
+    PERMS_DOKS_NET, Parameters, checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
 
 /// DigitalOcean Managed Database engines with included daily automated backups.
 fn supports_managed_backups(engine: &str) -> bool {
@@ -269,10 +266,12 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
 
 /// Rule 15: `digitalocean-database-supported-version`.
 pub(super) fn database_supported_version(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.databases.is_empty();
@@ -309,7 +308,7 @@ pub(super) fn database_supported_version(
             observed_at,
         ));
         return Evaluation {
-            rule: DATABASE_SUPPORTED_VERSION,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
@@ -353,7 +352,11 @@ pub(super) fn database_supported_version(
         });
 
         let past_or_near_eol = eol.is_some_and(|date| date <= cutoff);
-        let unsupported_by_options = eol.is_none() && in_options == Some(false);
+        let unsupported_by_options = if is_v1 {
+            in_options == Some(false)
+        } else {
+            eol.is_none() && in_options == Some(false)
+        };
         let version_unconfirmed = eol.is_none() && in_options.is_none();
         let has_maint = db
             .maintenance_window_day
@@ -369,28 +372,53 @@ pub(super) fn database_supported_version(
         } else if version_unconfirmed {
             undetermined = true;
         }
-        let status_note = if past_or_near_eol {
-            "FAIL: engine version past or within EOL window".to_owned()
-        } else if unsupported_by_options {
-            "FAIL: engine version not listed in supported /v2/databases/options versions".to_owned()
-        } else if !has_maint {
-            "FAIL: weekly maintenance window not configured".to_owned()
-        } else if version_unconfirmed {
-            "insufficientEvidence: neither EOL timestamp nor engine supported versions catalog available"
-                .to_owned()
-        } else if let Some(eol_ts) = eol
-            && (in_options == Some(false) || eoa.is_some_and(|eoa_ts| eoa_ts <= observed_at))
-        {
+        let detail = if is_v1 {
             format!(
-                "PASS (past EOA for new clusters, supported until EOL {})",
-                eol_ts.to_rfc3339()
+                "id={}, eol={}, in_supported_options={}, warning_days={}, maintenance_window={} — {}.",
+                db.id,
+                eol.map_or_else(|| "none".to_owned(), |d| d.to_rfc3339()),
+                supported_versions.map_or("unknown", |_| {
+                    if unsupported_by_options {
+                        "false"
+                    } else {
+                        "true"
+                    }
+                }),
+                warning_days,
+                has_maint,
+                if past_or_near_eol {
+                    "FAIL: engine version past or within EOL window"
+                } else if unsupported_by_options {
+                    "FAIL: engine version not listed in supported /v2/databases/options versions"
+                } else if !has_maint {
+                    "FAIL: weekly maintenance window not configured"
+                } else if version_unconfirmed {
+                    "insufficientEvidence: neither EOL timestamp nor engine supported versions catalog available"
+                } else {
+                    "PASS"
+                }
             )
         } else {
-            "PASS".to_owned()
-        };
-        observations.push(obs(
-            format!("db-ver-{}", db.id),
-            format!("Database {} ({} {})", db.name, db.engine, db.version),
+            let status_note = if past_or_near_eol {
+                "FAIL: engine version past or within EOL window".to_owned()
+            } else if unsupported_by_options {
+                "FAIL: engine version not listed in supported /v2/databases/options versions"
+                    .to_owned()
+            } else if !has_maint {
+                "FAIL: weekly maintenance window not configured".to_owned()
+            } else if version_unconfirmed {
+                "insufficientEvidence: neither EOL timestamp nor engine supported versions catalog available"
+                    .to_owned()
+            } else if let Some(eol_ts) = eol
+                && (in_options == Some(false) || eoa.is_some_and(|eoa_ts| eoa_ts <= observed_at))
+            {
+                format!(
+                    "PASS (past EOA for new clusters, supported until EOL {})",
+                    eol_ts.to_rfc3339()
+                )
+            } else {
+                "PASS".to_owned()
+            };
             format!(
                 "id={}, eol={}, eoa={}, in_supported_options={}, warning_days={}, maintenance_window={} — {}.",
                 db.id,
@@ -404,7 +432,12 @@ pub(super) fn database_supported_version(
                 warning_days,
                 has_maint,
                 status_note,
-            ),
+            )
+        };
+        observations.push(obs(
+            format!("db-ver-{}", db.id),
+            format!("Database {} ({} {})", db.name, db.engine, db.version),
+            detail,
             "GET /v2/databases",
             observed_at,
         ));
@@ -418,7 +451,7 @@ pub(super) fn database_supported_version(
         Outcome::Passed
     };
     Evaluation {
-        rule: DATABASE_SUPPORTED_VERSION,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
@@ -433,10 +466,12 @@ pub(super) fn database_supported_version(
 
 /// Rule 16: `digitalocean-database-backups-present`.
 pub(super) fn database_backups_present(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.databases.is_empty();
@@ -461,7 +496,7 @@ pub(super) fn database_backups_present(
             observed_at,
         ));
         return Evaluation {
-            rule: DATABASE_BACKUPS_PRESENT,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
@@ -480,7 +515,7 @@ pub(super) fn database_backups_present(
             observed_at,
         ));
         return Evaluation {
-            rule: DATABASE_BACKUPS_PRESENT,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
@@ -531,17 +566,19 @@ pub(super) fn database_backups_present(
             };
             match persistence.map(str::trim) {
                 Some(p) if p.eq_ignore_ascii_case("rdb") => {
-                    observations.push(obs(
-                        format!("db-bak-{}", db.id),
-                        format!("Database {} ({})", db.name, db.engine),
-                        format!(
-                            "id={}, persistence=rdb — in-cluster RDB persistence is enabled for crash recovery; DigitalOcean does not provide off-cluster /backups snapshots for Caching/Valkey.",
-                            db.id
-                        ),
-                        format!("GET /v2/databases/{}/config", db.id),
-                        observed_at,
-                    ));
-                    continue;
+                    if !is_v1 {
+                        observations.push(obs(
+                            format!("db-bak-{}", db.id),
+                            format!("Database {} ({})", db.name, db.engine),
+                            format!(
+                                "id={}, persistence=rdb — in-cluster RDB persistence is enabled for crash recovery; DigitalOcean does not provide off-cluster /backups snapshots for Caching/Valkey.",
+                                db.id
+                            ),
+                            format!("GET /v2/databases/{}/config", db.id),
+                            observed_at,
+                        ));
+                        continue;
+                    }
                 }
                 Some(p) if p.eq_ignore_ascii_case("off") => {
                     failing = failing.saturating_add(1);
@@ -649,7 +686,7 @@ pub(super) fn database_backups_present(
         }
     }
 
-    if failing == 0 && !undetermined && off_cluster_backup_evaluated == 0 {
+    if !is_v1 && failing == 0 && !undetermined && off_cluster_backup_evaluated == 0 {
         undetermined = true;
         if inputs.databases_error.is_none() {
             let detail = if inputs.databases.is_empty() {
@@ -677,7 +714,7 @@ pub(super) fn database_backups_present(
         Outcome::Passed
     };
     Evaluation {
-        rule: DATABASE_BACKUPS_PRESENT,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
@@ -692,10 +729,12 @@ pub(super) fn database_backups_present(
 
 /// Rule 17: `digitalocean-database-high-availability`.
 pub(super) fn database_high_availability(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.databases.is_empty();
@@ -739,7 +778,7 @@ pub(super) fn database_high_availability(
             observed_at,
         ));
         return Evaluation {
-            rule: DATABASE_HIGH_AVAILABILITY,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -768,6 +807,49 @@ pub(super) fn database_high_availability(
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
+        if is_v1 {
+            if db.num_nodes >= 2 && db.has_standby_connection {
+                observations.push(obs(
+                    format!("db-ha-{}", db.id),
+                    format!("Database {} ({})", db.name, db.engine),
+                    format!(
+                        "id={}, num_nodes={}, standby_connection=present — PASS.",
+                        db.id, db.num_nodes
+                    ),
+                    "GET /v2/databases",
+                    observed_at,
+                ));
+            } else if matches!(
+                db.engine.trim().to_ascii_lowercase().as_str(),
+                "advanced_pg" | "advanced_mysql"
+            ) {
+                failing = failing.saturating_add(1);
+                observations.push(obs(
+                    format!("db-ha-{}", db.id),
+                    format!("Database {} ({})", db.name, db.engine),
+                    format!(
+                        "id={}, engine={}, num_nodes={}, standby_connection={} — FAIL: HA-capable Advanced Edition cluster lacks standby node.",
+                        db.id, db.engine, db.num_nodes, db.has_standby_connection
+                    ),
+                    "GET /v2/databases",
+                    observed_at,
+                ));
+            } else {
+                plan_gated = true;
+                coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                observations.push(obs(
+                    format!("db-ha-{}", db.id),
+                    format!("Database {} ({})", db.name, db.engine),
+                    format!(
+                        "id={}, engine={}, num_nodes={} — insufficientEvidence (OutOfLicence): standby HA nodes are a paid add-on and require Advanced Edition on new Standard PG/MySQL clusters.",
+                        db.id, db.engine, db.num_nodes
+                    ),
+                    "GET /v2/databases",
+                    observed_at,
+                ));
+            }
+            continue;
+        }
         match db_ha_model(&db.engine) {
             Some(DbHaModel::PrimaryStandby {
                 advanced_edition,
@@ -887,7 +969,7 @@ pub(super) fn database_high_availability(
         Outcome::Passed
     };
     Evaluation {
-        rule: DATABASE_HIGH_AVAILABILITY,
+        rule,
         coverage,
         evaluated,
         evaluated_count,
@@ -901,9 +983,11 @@ pub(super) fn database_high_availability(
 
 /// Rule 18: `digitalocean-database-logsink-and-audit-logging`.
 pub(super) fn database_logsink_and_audit_logging(
+    rule: RuleIdentity,
     inputs: &Inputs,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.databases.is_empty();
@@ -988,8 +1072,17 @@ pub(super) fn database_logsink_and_audit_logging(
         if let Some(sinks) = db.logsinks.as_ref() {
             sink_count = sinks.len();
             if sinks.is_empty() {
-                no_logsinks = true;
-                cluster_failed = true;
+                if is_v1 {
+                    undetermined = true;
+                    coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                    cluster_insuff_reason.get_or_insert_with(|| {
+                        "zero Logsinks configured (paid OpenSearch/external SIEM forwarding not subscribed)"
+                            .to_owned()
+                    });
+                } else {
+                    no_logsinks = true;
+                    cluster_failed = true;
+                }
             } else {
                 for sink in sinks {
                     if sink.sink_type.trim().eq_ignore_ascii_case("rsyslog") {
@@ -1018,17 +1111,21 @@ pub(super) fn database_logsink_and_audit_logging(
             failing = failing.saturating_add(1);
         }
         let status_note = if cluster_failed {
-            let mut reasons = Vec::new();
-            if audit_disabled {
-                reasons.push("audit logging disabled");
+            if is_v1 {
+                "FAIL: audit logging disabled or rsyslog TLS disabled".to_owned()
+            } else {
+                let mut reasons = Vec::new();
+                if audit_disabled {
+                    reasons.push("audit logging disabled");
+                }
+                if no_logsinks {
+                    reasons.push("zero Logsinks configured (free GA feature)");
+                }
+                if rsyslog_insecure {
+                    reasons.push("rsyslog TLS disabled");
+                }
+                format!("FAIL: {}", reasons.join("; "))
             }
-            if no_logsinks {
-                reasons.push("zero Logsinks configured (free GA feature)");
-            }
-            if rsyslog_insecure {
-                reasons.push("rsyslog TLS disabled");
-            }
-            format!("FAIL: {}", reasons.join("; "))
         } else if let Some(reason) = cluster_insuff_reason {
             format!("INSUFFICIENT: {reason}")
         } else {
@@ -1059,7 +1156,7 @@ pub(super) fn database_logsink_and_audit_logging(
         Outcome::Passed
     };
     Evaluation {
-        rule: DATABASE_LOGSINK_AND_AUDIT_LOGGING,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
@@ -1074,9 +1171,11 @@ pub(super) fn database_logsink_and_audit_logging(
 
 /// Rule 19: `digitalocean-doks-supported-version-and-auto-upgrade`.
 pub(super) fn doks_supported_version_and_auto_upgrade(
+    rule: RuleIdentity,
     inputs: &Inputs,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.doks_clusters.is_empty();
@@ -1101,6 +1200,11 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         ));
     }
 
+    let supported_v1: BTreeSet<&str> = inputs
+        .doks_supported_versions
+        .iter()
+        .map(String::as_str)
+        .collect();
     let supported_slugs: BTreeSet<&str> = inputs
         .doks_supported_versions
         .iter()
@@ -1116,7 +1220,14 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
     let mut missing_options = false;
 
     for cluster in &inputs.doks_clusters {
-        let version_supported = if supported_minors.is_empty() {
+        let version_supported = if is_v1 {
+            if supported_v1.is_empty() {
+                missing_options = true;
+                true
+            } else {
+                supported_v1.contains(cluster.version.as_str())
+            }
+        } else if supported_minors.is_empty() {
             missing_options = true;
             true
         } else {
@@ -1135,18 +1246,26 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         if non_compliant {
             failing = failing.saturating_add(1);
         }
-        let patch_note = if supported_minors.is_empty() {
-            "options_unavailable"
-        } else if exact_patch_match {
-            "latest_patch"
-        } else if version_supported {
-            "patch_update_available"
+        let detail = if is_v1 {
+            format!(
+                "id={}, version={}, supported={}, auto_upgrade={}, maintenance_policy={} — {}.",
+                cluster.id,
+                cluster.version,
+                version_supported,
+                cluster.auto_upgrade,
+                has_maint,
+                if non_compliant { "FAIL" } else { "PASS" }
+            )
         } else {
-            "unsupported_minor"
-        };
-        observations.push(obs(
-            format!("doks-ver-{}", cluster.id),
-            format!("DOKS {}", cluster.name),
+            let patch_note = if supported_minors.is_empty() {
+                "options_unavailable"
+            } else if exact_patch_match {
+                "latest_patch"
+            } else if version_supported {
+                "patch_update_available"
+            } else {
+                "unsupported_minor"
+            };
             format!(
                 "id={}, version={}, minor_supported={}, patch_status={}, auto_upgrade={}, maintenance_policy={} — {}.",
                 cluster.id,
@@ -1156,7 +1275,12 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
                 cluster.auto_upgrade,
                 has_maint,
                 if non_compliant { "FAIL" } else { "PASS" }
-            ),
+            )
+        };
+        observations.push(obs(
+            format!("doks-ver-{}", cluster.id),
+            format!("DOKS {}", cluster.name),
+            detail,
             "GET /v2/kubernetes/clusters",
             observed_at,
         ));
@@ -1170,7 +1294,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         Outcome::Passed
     };
     Evaluation {
-        rule: DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),
@@ -1307,10 +1431,12 @@ pub(super) fn doks_ha_and_surge_upgrade(
 
 /// Rule 21: `digitalocean-doks-network-isolation-and-control-plane-firewall`.
 pub(super) fn doks_network_isolation_and_cpf(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.doks_clusters.is_empty();
@@ -1369,17 +1495,32 @@ pub(super) fn doks_network_isolation_and_cpf(
                 observed_at,
             ));
         } else if !cpf_active_and_restricted {
-            failing = failing.saturating_add(1);
-            observations.push(obs(
-                format!("doks-net-{}", cluster.id),
-                format!("DOKS {}", cluster.name),
-                format!(
-                    "id={}, vpc_uuid={:?}, isolated_workers={} — FAIL: DOKS Control Plane Firewall (free GA) is disabled or not configured.",
-                    cluster.id, cluster.vpc_uuid, cluster.isolated_workers
-                ),
-                "GET /v2/kubernetes/clusters",
-                observed_at,
-            ));
+            if is_v1 {
+                gated = true;
+                coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                observations.push(obs(
+                    format!("doks-net-{}", cluster.id),
+                    format!("DOKS {}", cluster.name),
+                    format!(
+                        "id={}, vpc_uuid={:?}, isolated_workers={} — insufficientEvidence (OutOfLicence): Control Plane Firewall is invite-only early availability and is absent or disabled.",
+                        cluster.id, cluster.vpc_uuid, cluster.isolated_workers
+                    ),
+                    "GET /v2/kubernetes/clusters",
+                    observed_at,
+                ));
+            } else {
+                failing = failing.saturating_add(1);
+                observations.push(obs(
+                    format!("doks-net-{}", cluster.id),
+                    format!("DOKS {}", cluster.name),
+                    format!(
+                        "id={}, vpc_uuid={:?}, isolated_workers={} — FAIL: DOKS Control Plane Firewall (free GA) is disabled or not configured.",
+                        cluster.id, cluster.vpc_uuid, cluster.isolated_workers
+                    ),
+                    "GET /v2/kubernetes/clusters",
+                    observed_at,
+                ));
+            }
         } else if require_isolated && !cluster.isolated_workers {
             gated = true;
             coverage = coverage.and(true, CoverageReason::OutOfLicence);
@@ -1415,7 +1556,7 @@ pub(super) fn doks_network_isolation_and_cpf(
         Outcome::Passed
     };
     Evaluation {
-        rule: DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),
@@ -1429,7 +1570,12 @@ pub(super) fn doks_network_isolation_and_cpf(
 }
 
 /// Rule 22: `digitalocean-doks-sso-enforced`.
-pub(super) fn doks_sso_enforced(inputs: &Inputs, observed_at: DateTime<Utc>) -> Evaluation {
+pub(super) fn doks_sso_enforced(
+    rule: RuleIdentity,
+    inputs: &Inputs,
+    observed_at: DateTime<Utc>,
+) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     if let Some(err) = inputs.doks_error {
@@ -1444,6 +1590,7 @@ pub(super) fn doks_sso_enforced(inputs: &Inputs, observed_at: DateTime<Utc>) -> 
     }
 
     let mut failing = 0_usize;
+    let mut not_configured = false;
 
     for cluster in &inputs.doks_clusters {
         match &cluster.sso {
@@ -1478,28 +1625,45 @@ pub(super) fn doks_sso_enforced(inputs: &Inputs, observed_at: DateTime<Utc>) -> 
                 ));
             }
             _ => {
-                failing = failing.saturating_add(1);
-                observations.push(obs(
-                    format!("doks-sso-{}", cluster.id),
-                    format!("DOKS {}", cluster.name),
-                    format!(
-                        "id={} — FAIL: DOKS OIDC SSO (free GA) is not enabled.",
-                        cluster.id
-                    ),
-                    "GET /v2/kubernetes/clusters",
-                    observed_at,
-                ));
+                if is_v1 {
+                    not_configured = true;
+                    coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                    observations.push(obs(
+                        format!("doks-sso-{}", cluster.id),
+                        format!("DOKS {}", cluster.name),
+                        format!(
+                            "id={} — insufficientEvidence: per-cluster OIDC SSO is not enabled (requires external OIDC IdP).",
+                            cluster.id
+                        ),
+                        "GET /v2/kubernetes/clusters",
+                        observed_at,
+                    ));
+                } else {
+                    failing = failing.saturating_add(1);
+                    observations.push(obs(
+                        format!("doks-sso-{}", cluster.id),
+                        format!("DOKS {}", cluster.name),
+                        format!(
+                            "id={} — FAIL: DOKS OIDC SSO (free GA) is not enabled.",
+                            cluster.id
+                        ),
+                        "GET /v2/kubernetes/clusters",
+                        observed_at,
+                    ));
+                }
             }
         }
     }
 
     let evaluated = if failing > 0 {
         Outcome::Failed
+    } else if not_configured {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
     Evaluation {
-        rule: DOKS_SSO_ENFORCED,
+        rule,
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),

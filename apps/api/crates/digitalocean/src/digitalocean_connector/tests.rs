@@ -4467,3 +4467,216 @@ async fn f50_f51_f53_client_null_envelopes_429_without_retry_after_and_backup_ty
     assert_eq!(bak_eval.outcome(), Outcome::Failed);
     assert_replayable(&bak_eval);
 }
+
+#[test]
+fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
+    // Pinned pre-PR @1 receipt fixture generated directly from commit `70baf547`.
+    const PRE_PR_V1_RECEIPT_JSON: &str = include_str!("fixtures/pre_pr_v1_receipt.json");
+
+    let v1_receipt: Receipt = serde_json::from_str(PRE_PR_V1_RECEIPT_JSON)
+        .expect("pre-PR @1 DigitalOcean receipt fixture must deserialize");
+    assert_eq!(v1_receipt.assessments.len(), 32);
+    assert!(
+        v1_receipt
+            .assessments
+            .iter()
+            .all(|a| a.rule_version.ends_with("@1")),
+        "every assessment in the pre-PR fixture must be @1"
+    );
+
+    // 1. Receipt::replay() on the stored @1 receipt reproduces exact @1 versions, outcomes,
+    //    coverage, coverage_reasons, counts, and summaries across all 32 rules.
+    let replayed = v1_receipt.replay();
+    assert_eq!(replayed, v1_receipt);
+
+    // 2. Replayed @1 CheckResults reproduce exact pre-PR @1 versions, outcomes, coverage, and
+    //    observations, and export to portable bundles verifiable via RULES + V1_RULES.
+    let observed_at = v1_receipt.inputs.observed_at;
+    let replayed_checks = v1_receipt.replay_checks("northwind", observed_at, observed_at);
+    assert_eq!(replayed_checks.len(), 32);
+    let all_replayable: Vec<RuleIdentity> = RULES.iter().chain(V1_RULES.iter()).copied().collect();
+    for check in &replayed_checks {
+        assert!(check.collection().rule.version.ends_with("@1"));
+        let bundle = portable::export("northwind", check).expect("export @1 replayed check");
+        let verified = bundle
+            .replay(all_replayable.iter().copied())
+            .expect("@1 replayed bundle must verify via RULES + V1_RULES");
+        assert_eq!(verified.outcome, check.outcome());
+    }
+
+    let check_by_id = |id: &str| {
+        replayed_checks
+            .iter()
+            .find(|c| c.collection().rule.id == id)
+            .unwrap_or_else(|| panic!("missing replayed check for {id}"))
+    };
+    assert!(
+        check_by_id(LOG_EXPORT_CONFIGURED.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "insights-log-export-error")
+    );
+    assert!(
+        check_by_id(DATABASE_SUPPORTED_VERSION.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "db-ver-db-prod-1"
+                    && o.detail.contains("in_supported_options=false")
+                    && o.detail.contains("FAIL:")
+            })
+    );
+    assert!(
+        !check_by_id(DATABASE_BACKUPS_PRESENT.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "db-bak-db-valkey-1")
+    );
+    assert!(
+        check_by_id(DATABASE_HIGH_AVAILABILITY.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "db-ha-db-adv-mysql-1"
+                    && o.detail
+                        .contains("num_nodes=2, standby_connection=present — PASS.")
+            })
+    );
+    assert!(
+        check_by_id(DATABASE_LOGSINK_AND_AUDIT_LOGGING.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "db-logsink-db-prod-1"
+                    && o.detail.contains("INSUFFICIENT: zero Logsinks configured")
+            })
+    );
+    assert!(
+        check_by_id(DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "doks-ver-doks-prod-1" && o.detail.contains("supported=false"))
+    );
+    assert!(
+        check_by_id(DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "doks-net-doks-prod-1" && o.detail.contains("invite-only"))
+    );
+    assert!(
+        check_by_id(DOKS_SSO_ENFORCED.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "doks-sso-doks-prod-1"
+                    && o.detail.contains("insufficientEvidence: per-cluster OIDC SSO")
+            })
+    );
+    assert!(
+        check_by_id(MONITORING_ALERT_POLICIES_ACTIVE.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "alert-droplet-201" && o.detail.contains("insights_covered=true"))
+    );
+    assert!(
+        check_by_id(CSPM_NO_CRITICAL_HIGH_FINDINGS.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "cspm-tier-scope" && o.detail.contains("Spaces public-write"))
+    );
+
+    // 3. Evaluating the exact same inputs under active @2 rules diverges on all 11 bumped rules.
+    let v2_receipt = Receipt::new(v1_receipt.inputs.clone());
+    assert_eq!(v2_receipt.replay(), v2_receipt);
+    fn assessment_of<'a>(receipt: &'a Receipt, id: &str) -> &'a RuleAssessment {
+        receipt
+            .assessments
+            .iter()
+            .find(|a| a.rule_id == id)
+            .unwrap_or_else(|| panic!("missing assessment for {id}"))
+    }
+    let expected_flips = [
+        (
+            LOG_EXPORT_CONFIGURED.id,
+            RuleOutcome::InsufficientEvidence,
+            RuleOutcome::Passed,
+        ),
+        (
+            DATABASE_SUPPORTED_VERSION.id,
+            RuleOutcome::Failed,
+            RuleOutcome::Passed,
+        ),
+        (
+            DATABASE_BACKUPS_PRESENT.id,
+            RuleOutcome::InsufficientEvidence,
+            RuleOutcome::Passed,
+        ),
+        (
+            DATABASE_HIGH_AVAILABILITY.id,
+            RuleOutcome::Passed,
+            RuleOutcome::Failed,
+        ),
+        (
+            DATABASE_LOGSINK_AND_AUDIT_LOGGING.id,
+            RuleOutcome::InsufficientEvidence,
+            RuleOutcome::Failed,
+        ),
+        (
+            DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE.id,
+            RuleOutcome::Failed,
+            RuleOutcome::Passed,
+        ),
+        (
+            DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL.id,
+            RuleOutcome::InsufficientEvidence,
+            RuleOutcome::Failed,
+        ),
+        (
+            DOKS_SSO_ENFORCED.id,
+            RuleOutcome::InsufficientEvidence,
+            RuleOutcome::Failed,
+        ),
+        (
+            DROPLET_BACKUPS_ENABLED.id,
+            RuleOutcome::Passed,
+            RuleOutcome::Passed,
+        ),
+        (
+            MONITORING_ALERT_POLICIES_ACTIVE.id,
+            RuleOutcome::Passed,
+            RuleOutcome::Failed,
+        ),
+        (
+            CSPM_NO_CRITICAL_HIGH_FINDINGS.id,
+            RuleOutcome::Passed,
+            RuleOutcome::Failed,
+        ),
+    ];
+    for (rule_id, v1_outcome, v2_outcome) in expected_flips {
+        let a1 = assessment_of(&replayed, rule_id);
+        let a2 = assessment_of(&v2_receipt, rule_id);
+        assert!(a1.rule_version.ends_with("@1"), "{rule_id} @1 version");
+        assert!(a2.rule_version.ends_with("@2"), "{rule_id} @2 version");
+        assert_eq!(a1.outcome, v1_outcome, "{rule_id} @1 outcome");
+        assert_eq!(a2.outcome, v2_outcome, "{rule_id} @2 outcome");
+    }
+
+    // 4. Tampering an outcome or unknown version on a stored @1 receipt fails replay equality.
+    let mut tampered_outcome = v1_receipt.clone();
+    tampered_outcome
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == DOKS_SSO_ENFORCED.id)
+        .unwrap()
+        .outcome = RuleOutcome::Passed;
+    assert_ne!(tampered_outcome.replay(), tampered_outcome);
+
+    let mut unknown_version = v1_receipt;
+    unknown_version
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == DOKS_SSO_ENFORCED.id)
+        .unwrap()
+        .rule_version = "digitalocean-doks-sso-enforced@99".to_owned();
+    assert_ne!(unknown_version.replay(), unknown_version);
+}

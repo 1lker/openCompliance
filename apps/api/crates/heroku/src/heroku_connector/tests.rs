@@ -3723,3 +3723,180 @@ fn f38_team_addon_controls_403_hint_names_team_admin_only() {
         res.observations()
     );
 }
+
+#[test]
+fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
+    // Pinned pre-PR @1 receipt fixture generated directly from commit `70baf547` (unversioned
+    // assessments without `ruleVersion`).
+    const PRE_PR_V1_RECEIPT_JSON: &str = include_str!("fixtures/pre_pr_v1_receipt.json");
+
+    let v1_json: serde_json::Value = serde_json::from_str(PRE_PR_V1_RECEIPT_JSON)
+        .expect("parse pre-PR @1 Heroku receipt fixture");
+    let raw_assessments = v1_json["assessments"]
+        .as_array()
+        .expect("assessments array");
+    assert_eq!(raw_assessments.len(), 28);
+    assert!(
+        raw_assessments
+            .iter()
+            .all(|entry| entry.get("ruleVersion").is_none()),
+        "pre-PR @1 Heroku receipts omit ruleVersion"
+    );
+
+    // 1. Both verify_receipt_matches_replay and Receipt::replay() reproduce exact pre-PR @1
+    //    assessments (outcome, coverage, coverage_reasons, description, absent rule_version).
+    assert!(
+        super::test_support::verify_receipt_matches_replay(v1_json.clone())
+            .expect("verify pre-PR @1 Heroku receipt")
+    );
+    let v1_receipt: Receipt =
+        serde_json::from_value(v1_json.clone()).expect("decode pre-PR @1 Heroku receipt");
+    let replayed = v1_receipt.replay();
+    assert_eq!(replayed, v1_receipt);
+
+    // 2. Replayed @1 CheckResults preserve @1 rule versions, outcomes, coverage, and observations,
+    //    and export to portable bundles verifiable via RULES + V1_RULES.
+    let observed_at = v1_receipt.inputs.observed_at;
+    let replayed_results = v1_receipt.replay_results(observed_at, observed_at);
+    assert_eq!(replayed_results.len(), 28);
+    for result in &replayed_results {
+        assert!(result.collection().rule.version.ends_with("@1"));
+        let bundle = portable::export("northwind", result).expect("export @1 replayed Heroku");
+        let verified = bundle
+            .replay(RULES.iter().copied().chain(V1_RULES.iter().copied()))
+            .expect("@1 replayed bundle must verify via RULES + V1_RULES");
+        assert_eq!(verified.outcome, result.outcome());
+    }
+
+    assert!(
+        find_rule(&replayed_results, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "ok-team-default-role-team-nw-1" && o.detail.contains("'none'")
+            })
+    );
+    assert!(
+        find_rule(
+            &replayed_results,
+            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id
+        )
+        .observations()
+        .iter()
+        .any(|o| o.key == "empty-ruleset-spc-cedar-1")
+    );
+    assert!(
+        find_rule(&replayed_results, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "summary" && o.detail.contains("2 modern, 0 non-modern"))
+    );
+    assert!(
+        find_rule(&replayed_results, POSTGRES_HIGH_AVAILABILITY_TIER.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "fail-pg-ha-pg-follower-1"
+                    && o.detail
+                        .contains("lack automatic multi-AZ HA failover")
+            })
+    );
+    assert!(
+        find_rule(&replayed_results, APPS_SUPPORTED_STACK.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "fail-eol-build_stack-app-prod-1")
+    );
+
+    // 3. An explicit versioned @1 receipt (carrying ruleVersion: "...@1") also replays identically.
+    let mut explicit_v1 = v1_receipt.clone();
+    for (assessment, result) in explicit_v1
+        .assessments
+        .iter_mut()
+        .zip(replayed_results.iter())
+    {
+        assessment.rule_version = Some(result.collection().rule.version.to_owned());
+    }
+    assert_eq!(explicit_v1.replay(), explicit_v1);
+
+    // 4. Evaluating the exact same inputs under active @2 rules records @2 versions and diverges
+    //    on all 5 bumped Heroku rules.
+    let v2_receipt = Receipt::new(v1_receipt.inputs.clone());
+    assert_eq!(v2_receipt.replay(), v2_receipt);
+    fn assessment_of<'a>(
+        receipt: &'a Receipt,
+        id: &str,
+    ) -> &'a super::rules::RuleAssessment {
+        receipt
+            .assessments
+            .iter()
+            .find(|a| a.rule_id == id)
+            .unwrap_or_else(|| panic!("missing assessment for {id}"))
+    }
+    let expected_flips = [
+        (
+            TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id,
+            super::rules::RuleOutcome::Passed,
+            super::rules::RuleOutcome::Failed,
+        ),
+        (
+            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id,
+            super::rules::RuleOutcome::InsufficientEvidence,
+            super::rules::RuleOutcome::Passed,
+        ),
+        (
+            PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id,
+            super::rules::RuleOutcome::Passed,
+            super::rules::RuleOutcome::Failed,
+        ),
+        (
+            POSTGRES_HIGH_AVAILABILITY_TIER.id,
+            super::rules::RuleOutcome::Failed,
+            super::rules::RuleOutcome::Passed,
+        ),
+        (
+            APPS_SUPPORTED_STACK.id,
+            super::rules::RuleOutcome::Failed,
+            super::rules::RuleOutcome::InsufficientEvidence,
+        ),
+    ];
+    for (rule_id, v1_outcome, v2_outcome) in expected_flips {
+        let a1 = assessment_of(&replayed, rule_id);
+        let a2 = assessment_of(&v2_receipt, rule_id);
+        assert_eq!(a1.rule_version, None);
+        assert!(
+            a2.rule_version
+                .as_deref()
+                .is_some_and(|v| v.ends_with("@2")),
+            "{rule_id} @2 version"
+        );
+        assert_eq!(a1.outcome, v1_outcome, "{rule_id} @1 outcome");
+        assert_eq!(a2.outcome, v2_outcome, "{rule_id} @2 outcome");
+    }
+
+    // 5. Tampering the pre-PR @1 JSON or stripping/corrupting a @2 ruleVersion fails replay.
+    let mut tampered_v1 = v1_json;
+    tampered_v1["assessments"][21]["outcome"] = json!("failed");
+    assert!(
+        !super::test_support::verify_receipt_matches_replay(tampered_v1)
+            .expect("verify tampered pre-PR @1 Heroku receipt")
+    );
+
+    let mut stripped_one = v2_receipt.clone();
+    stripped_one
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+        .unwrap()
+        .rule_version = None;
+    assert_ne!(stripped_one.replay(), stripped_one);
+
+    let mut unknown_ver = v2_receipt;
+    unknown_ver
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+        .unwrap()
+        .rule_version = Some("heroku-private-space-tls-cipher-suite-modern@99".to_owned());
+    assert_ne!(unknown_ver.replay(), unknown_ver);
+}

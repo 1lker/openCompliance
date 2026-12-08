@@ -16,21 +16,24 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+#[cfg(test)]
+pub(crate) use self::catalog::{
+    CSPM_NO_CRITICAL_HIGH_FINDINGS, DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY,
+    DATABASE_LOGSINK_AND_AUDIT_LOGGING, DATABASE_SUPPORTED_VERSION,
+    DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, DOKS_SSO_ENFORCED,
+    DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, DROPLET_BACKUPS_ENABLED, LOG_EXPORT_CONFIGURED,
+    MONITORING_ALERT_POLICIES_ACTIVE,
+};
 pub(crate) use self::catalog::{
     APP_PLATFORM_SECRETS_ENCRYPTED, APP_PLATFORM_TLS_AND_THREAT_CONTROL, CDN_CUSTOM_DOMAIN_TLS,
-    CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_NO_CRITICAL_HIGH_FINDINGS,
-    CSPM_RECENT_SCAN_COMPLETED, DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY,
-    DATABASE_LOGSINK_AND_AUDIT_LOGGING, DATABASE_SUPPORTED_VERSION, DATABASE_TLS_ENFORCED,
-    DATABASE_TRUSTED_SOURCES_RESTRICTED, DOKS_HA_AND_SURGE_UPGRADE,
-    DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, DOKS_SSO_ENFORCED,
-    DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, DROPLET_BACKUPS_ENABLED, DROPLETS_HAVE_FIREWALL,
+    CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_RECENT_SCAN_COMPLETED, DATABASE_TLS_ENFORCED,
+    DATABASE_TRUSTED_SOURCES_RESTRICTED, DOKS_HA_AND_SURGE_UPGRADE, DROPLETS_HAVE_FIREWALL,
     FIREWALL_NO_OPEN_ADMIN_PORTS, FIREWALL_NO_OPEN_SENSITIVE_PORTS, LB_HTTPS_AND_REDIRECT,
-    LB_STRONG_TLS_CIPHER_POLICY, LOG_EXPORT_CONFIGURED, MICROVM_TOKENS_EXPIRE,
-    MONITORING_ALERT_POLICIES_ACTIVE, PERMS_APPS, PERMS_CDN_TLS, PERMS_CERTIFICATES,
-    PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET,
-    PERMS_DROPLET_BACKUPS, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL, PERMS_LOAD_BALANCER,
-    PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_MONITORING_ALERTS, PERMS_SECURITY, PERMS_SPACES_KEYS,
-    PERMS_SSH_KEYS, PERMS_VOLUME_SNAPSHOTS, PERMS_VPC_ISOLATION, SCOPE_PURPOSES,
+    LB_STRONG_TLS_CIPHER_POLICY, MICROVM_TOKENS_EXPIRE, PERMS_APPS, PERMS_CDN_TLS,
+    PERMS_CERTIFICATES, PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA,
+    PERMS_DOKS_NET, PERMS_DROPLET_BACKUPS, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL,
+    PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_MONITORING_ALERTS, PERMS_SECURITY,
+    PERMS_SPACES_KEYS, PERMS_SSH_KEYS, PERMS_VOLUME_SNAPSHOTS, PERMS_VPC_ISOLATION, SCOPE_PURPOSES,
     SECRETS_MANAGER_ROTATION_HYGIENE, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, VOLUME_SNAPSHOTS_RECENT,
     VPC_CUSTOM_ISOLATION,
@@ -1545,13 +1548,59 @@ impl Receipt {
         }
     }
 
-    /// Deterministically replays every rule assessment offline from stored [`Inputs`].
+    fn rule_for_replay(&self, active_rule: RuleIdentity) -> RuleIdentity {
+        self.assessments
+            .iter()
+            .find(|a| a.rule_id == active_rule.id)
+            .and_then(|a| {
+                V1_RULES
+                    .iter()
+                    .copied()
+                    .find(|v1| v1.id == active_rule.id && v1.version == a.rule_version)
+            })
+            .unwrap_or(active_rule)
+    }
+
+    fn replay_evaluations(&self, observed_at: DateTime<Utc>) -> Vec<Evaluation> {
+        RULES
+            .iter()
+            .map(|&active_rule| {
+                let rule = self.rule_for_replay(active_rule);
+                evaluate_rule_internal(rule, &self.inputs, observed_at)
+            })
+            .collect()
+    }
+
+    /// Deterministically replays every rule assessment offline from stored [`Inputs`],
+    /// dispatching bumped rules by their recorded `rule_version` so historical `@1` receipts
+    /// reproduce their pre-`@2` versions, outcomes, coverage, and summaries.
     pub fn replay(&self) -> Self {
+        let assessments = self
+            .replay_evaluations(self.inputs.observed_at)
+            .into_iter()
+            .map(Evaluation::into_assessment)
+            .collect();
         Self {
             collector_version: self.collector_version.clone(),
             inputs: self.inputs.clone(),
-            assessments: assess_all(&self.inputs),
+            assessments,
         }
+    }
+
+    /// Replays every rule into full contract [`CheckResult`] records (including observations)
+    /// using the same recorded-version dispatch as [`Receipt::replay`].
+    #[cfg(test)]
+    pub(crate) fn replay_checks(
+        &self,
+        workspace: &str,
+        started_at: DateTime<Utc>,
+        finished_at: DateTime<Utc>,
+    ) -> Vec<CheckResult> {
+        let observed_at = self.inputs.observed_at.min(finished_at.max(started_at));
+        self.replay_evaluations(observed_at)
+            .into_iter()
+            .map(|ev| ev.into_check_result(workspace, &self.inputs, started_at, finished_at))
+            .collect()
     }
 }
 
@@ -1907,7 +1956,7 @@ fn evaluate_rule_internal(
             eval::ssh_keys_approved_inventory(inputs, &params, observed_at)
         }
         "digitalocean-log-export-configured" => {
-            eval::log_export_configured(inputs, &params, observed_at)
+            eval::log_export_configured(rule, inputs, &params, observed_at)
         }
         "digitalocean-microvm-tokens-expire" => {
             eval::microvm_tokens_expire(inputs, &params, observed_at)
@@ -1937,27 +1986,29 @@ fn evaluate_rule_internal(
             eval_platform::database_tls_enforced(inputs, observed_at)
         }
         "digitalocean-database-supported-version" => {
-            eval_platform::database_supported_version(inputs, &params, observed_at)
+            eval_platform::database_supported_version(rule, inputs, &params, observed_at)
         }
         "digitalocean-database-backups-present" => {
-            eval_platform::database_backups_present(inputs, &params, observed_at)
+            eval_platform::database_backups_present(rule, inputs, &params, observed_at)
         }
         "digitalocean-database-high-availability" => {
-            eval_platform::database_high_availability(inputs, &params, observed_at)
+            eval_platform::database_high_availability(rule, inputs, &params, observed_at)
         }
         "digitalocean-database-logsink-and-audit-logging" => {
-            eval_platform::database_logsink_and_audit_logging(inputs, observed_at)
+            eval_platform::database_logsink_and_audit_logging(rule, inputs, observed_at)
         }
         "digitalocean-doks-supported-version-and-auto-upgrade" => {
-            eval_platform::doks_supported_version_and_auto_upgrade(inputs, observed_at)
+            eval_platform::doks_supported_version_and_auto_upgrade(rule, inputs, observed_at)
         }
         "digitalocean-doks-ha-and-surge-upgrade" => {
             eval_platform::doks_ha_and_surge_upgrade(inputs, &params, observed_at)
         }
         "digitalocean-doks-network-isolation-and-control-plane-firewall" => {
-            eval_platform::doks_network_isolation_and_cpf(inputs, &params, observed_at)
+            eval_platform::doks_network_isolation_and_cpf(rule, inputs, &params, observed_at)
         }
-        "digitalocean-doks-sso-enforced" => eval_platform::doks_sso_enforced(inputs, observed_at),
+        "digitalocean-doks-sso-enforced" => {
+            eval_platform::doks_sso_enforced(rule, inputs, observed_at)
+        }
         "digitalocean-certificates-valid-and-not-expiring" => {
             eval_security::certificates_valid_and_not_expiring(inputs, &params, observed_at)
         }
@@ -1968,13 +2019,13 @@ fn evaluate_rule_internal(
             eval_security::app_platform_tls_and_threat_control(inputs, &params, observed_at)
         }
         "digitalocean-droplet-backups-enabled" => {
-            eval_security::droplet_backups_enabled(inputs, &params, observed_at)
+            eval_security::droplet_backups_enabled(rule, inputs, &params, observed_at)
         }
         "digitalocean-volume-snapshots-recent" => {
             eval_security::volume_snapshots_recent(inputs, &params, observed_at)
         }
         "digitalocean-monitoring-alert-policies-active" => {
-            eval_security::monitoring_alert_policies_active(inputs, &params, observed_at)
+            eval_security::monitoring_alert_policies_active(rule, inputs, &params, observed_at)
         }
         "digitalocean-app-platform-secrets-encrypted" => {
             eval_security::app_platform_secrets_encrypted(inputs, &params, observed_at)
@@ -1986,7 +2037,7 @@ fn evaluate_rule_internal(
             eval_security::cspm_recent_scan_completed(inputs, &params, observed_at)
         }
         "digitalocean-cspm-no-critical-high-findings" => {
-            eval_security::cspm_no_critical_high_findings(inputs, &params, observed_at)
+            eval_security::cspm_no_critical_high_findings(rule, inputs, &params, observed_at)
         }
         _ => unreachable!("every shipped DigitalOcean rule is handled"),
     }

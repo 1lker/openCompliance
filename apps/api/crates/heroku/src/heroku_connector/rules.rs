@@ -836,6 +836,8 @@ impl From<Outcome> for RuleOutcome {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RuleAssessment {
     pub(crate) rule_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rule_version: Option<String>,
     pub(crate) outcome: RuleOutcome,
     pub(crate) coverage: CoverageState,
     pub(crate) coverage_reasons: Vec<CoverageReason>,
@@ -857,6 +859,7 @@ impl Receipt {
             .iter()
             .map(|result| RuleAssessment {
                 rule_id: result.collection().rule.id.to_owned(),
+                rule_version: Some(result.collection().rule.version.to_owned()),
                 outcome: result.outcome().into(),
                 coverage: result.collection().coverage.state(),
                 coverage_reasons: result.collection().coverage.reasons().to_vec(),
@@ -869,10 +872,105 @@ impl Receipt {
         }
     }
 
-    /// Recomputes every assessment purely from the stored inputs, without touching the network.
+    #[cfg(any(test, feature = "test-support"))]
+    fn is_legacy_unversioned(&self) -> bool {
+        !self.assessments.is_empty() && self.assessments.iter().all(|a| a.rule_version.is_none())
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    fn rule_for_replay(&self, active_rule: RuleIdentity, legacy_unversioned: bool) -> RuleIdentity {
+        let Some(v1_rule) = V1_RULES.iter().copied().find(|r| r.id == active_rule.id) else {
+            return active_rule;
+        };
+        if legacy_unversioned {
+            return v1_rule;
+        }
+        let recorded_v1 = self.assessments.iter().any(|a| {
+            a.rule_id == active_rule.id && a.rule_version.as_deref() == Some(v1_rule.version)
+        });
+        if recorded_v1 { v1_rule } else { active_rule }
+    }
+
+    /// Replays every rule into full contract [`CheckResult`] records (including observations)
+    /// using each rule's recorded `rule_version` (or historical `@1` for legacy pre-`@2` receipts
+    /// stored without `ruleVersion`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn replay_results(
+        &self,
+        started_at: DateTime<Utc>,
+        finished_at: DateTime<Utc>,
+    ) -> Vec<CheckResult> {
+        let legacy = self.is_legacy_unversioned();
+        let ctx = EvalContext::new(&self.inputs, started_at, finished_at);
+        vec![
+            access::eval_admins_mfa_or_sso(&ctx),
+            access::eval_all_members_mfa_or_sso(&ctx),
+            access::eval_leavers_removed(&ctx),
+            access::eval_admin_count_bounded(&ctx),
+            access::eval_team_default_role_least_privilege_for(
+                &ctx,
+                self.rule_for_replay(TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, legacy),
+            ),
+            access::eval_app_collaborators_authorized(&ctx),
+            access::eval_sso_configured(&ctx),
+            access::eval_members_sso_federated(&ctx),
+            access::eval_enterprise_audit_trail_active(&ctx),
+            access::eval_enterprise_audit_archives_retained(&ctx),
+            access::eval_enterprise_email_domains_restricted(&ctx),
+            access::eval_team_apps_locked(&ctx),
+            access::eval_stale_team_invitations(&ctx),
+            access::eval_connector_oauth_tokens(&ctx),
+            access::eval_connector_ssh_keys(&ctx),
+            platform::eval_private_space_inbound_ruleset_for(
+                &ctx,
+                self.rule_for_replay(PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED, legacy),
+            ),
+            platform::eval_production_apps_in_private_space(&ctx),
+            platform::eval_internal_apps_internal_routing(&ctx),
+            platform::eval_private_space_data_addons_isolated(&ctx),
+            platform::eval_custom_domains_tls_active(&ctx),
+            platform::eval_sni_certificates_valid(&ctx),
+            platform::eval_private_space_tls_cipher_suite_for(
+                &ctx,
+                self.rule_for_replay(PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN, legacy),
+            ),
+            platform::eval_postgres_rollback_capable(&ctx),
+            platform::eval_postgres_high_availability_for(
+                &ctx,
+                self.rule_for_replay(POSTGRES_HIGH_AVAILABILITY_TIER, legacy),
+            ),
+            platform::eval_kvs_persistence_and_ha(&ctx),
+            platform::eval_apps_supported_stack_for(
+                &ctx,
+                self.rule_for_replay(APPS_SUPPORTED_STACK, legacy),
+            ),
+            platform::eval_apps_log_drains(&ctx),
+            platform::eval_team_addon_controls(&ctx),
+        ]
+    }
+
+    /// Recomputes every assessment purely from the stored inputs, without touching the network,
+    /// dispatching bumped rules by their recorded `rule_version` (or historical `@1` for legacy
+    /// pre-`@2` receipts stored without `ruleVersion`).
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn replay(&self) -> Self {
-        Self::new(self.inputs.clone())
+        let legacy = self.is_legacy_unversioned();
+        let results = self.replay_results(self.inputs.observed_at, self.inputs.observed_at);
+        let assessments = results
+            .iter()
+            .map(|result| RuleAssessment {
+                rule_id: result.collection().rule.id.to_owned(),
+                rule_version: (!legacy).then(|| result.collection().rule.version.to_owned()),
+                outcome: result.outcome().into(),
+                coverage: result.collection().coverage.state(),
+                coverage_reasons: result.collection().coverage.reasons().to_vec(),
+                description: result.description().to_owned(),
+            })
+            .collect();
+        Self {
+            inputs: self.inputs.clone(),
+            assessments,
+        }
     }
 }
 

@@ -8,14 +8,13 @@ use chrono::{DateTime, Utc};
 
 use super::{
     APP_PLATFORM_SECRETS_ENCRYPTED, APP_PLATFORM_TLS_AND_THREAT_CONTROL, CDN_CUSTOM_DOMAIN_TLS,
-    CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_NO_CRITICAL_HIGH_FINDINGS,
-    CSPM_RECENT_SCAN_COMPLETED, DOKS_WORKER_TAG, DROPLET_BACKUPS_ENABLED, Evaluation, Inputs,
-    MONITORING_ALERT_POLICIES_ACTIVE, PERMS_APPS, PERMS_CDN_TLS, PERMS_CERTIFICATES,
-    PERMS_DROPLET_BACKUPS, PERMS_MONITORING_ALERTS, PERMS_SECURITY, PERMS_VOLUME_SNAPSHOTS,
-    Parameters, SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days,
-    checked_future_cutoff, obs,
+    CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_RECENT_SCAN_COMPLETED, DOKS_WORKER_TAG, Evaluation,
+    Inputs, PERMS_APPS, PERMS_CDN_TLS, PERMS_CERTIFICATES, PERMS_DROPLET_BACKUPS,
+    PERMS_MONITORING_ALERTS, PERMS_SECURITY, PERMS_VOLUME_SNAPSHOTS, Parameters,
+    SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days, checked_future_cutoff,
+    obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
 
 /// Rule 23: `digitalocean-certificates-valid-and-not-expiring`.
 pub(super) fn certificates_valid_and_not_expiring(
@@ -510,6 +509,7 @@ pub(super) fn app_platform_tls_and_threat_control(
 
 /// Rule 26: `digitalocean-droplet-backups-enabled`.
 pub(super) fn droplet_backups_enabled(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
@@ -551,7 +551,7 @@ pub(super) fn droplet_backups_enabled(
             observed_at,
         ));
         return Evaluation {
-            rule: DROPLET_BACKUPS_ENABLED,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -587,7 +587,7 @@ pub(super) fn droplet_backups_enabled(
             observed_at,
         ));
         return Evaluation {
-            rule: DROPLET_BACKUPS_ENABLED,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -669,7 +669,7 @@ pub(super) fn droplet_backups_enabled(
         Outcome::Passed
     };
     Evaluation {
-        rule: DROPLET_BACKUPS_ENABLED,
+        rule,
         coverage,
         evaluated,
         evaluated_count,
@@ -861,10 +861,12 @@ fn is_insights_database_metric(metric: &str) -> bool {
 
 /// Rule 28: `digitalocean-monitoring-alert-policies-active`.
 pub(super) fn monitoring_alert_policies_active(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any = !inputs.monitoring_alerts.is_empty()
@@ -908,7 +910,7 @@ pub(super) fn monitoring_alert_policies_active(
 
     if inputs.monitoring_alerts_error.is_some() {
         return Evaluation {
-            rule: MONITORING_ALERT_POLICIES_ACTIVE,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -988,22 +990,42 @@ pub(super) fn monitoring_alert_policies_active(
 
         let classic_covers = has_agent
             && active_classic.iter().any(|p| {
-                is_classic_droplet_alert_type(&p.alert_type)
-                    && (p.entities.iter().any(|e| e == &id_str)
+                if is_v1 {
+                    p.entities.iter().any(|e| e == &id_str)
                         || p.tags
                             .iter()
                             .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
-                        || (p.entities.is_empty() && p.tags.is_empty()))
+                        || (p.entities.is_empty()
+                            && p.tags.is_empty()
+                            && !p.alert_type.to_ascii_lowercase().contains("dbaas"))
+                } else {
+                    is_classic_droplet_alert_type(&p.alert_type)
+                        && (p.entities.iter().any(|e| e == &id_str)
+                            || p.tags
+                                .iter()
+                                .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
+                            || (p.entities.is_empty() && p.tags.is_empty()))
+                }
             });
-        let insights_covers = has_agent
-            && active_insights.iter().any(|r| {
-                is_insights_droplet_metric(&r.alert_type)
-                    && ((r.resource_urns.is_empty() && r.tags.is_empty())
-                        || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
-                        || r.tags
-                            .iter()
-                            .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase())))
-            });
+        let insights_covers = if is_v1 {
+            active_insights.iter().any(|r| {
+                (r.resource_urns.is_empty() && r.tags.is_empty())
+                    || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                    || r.tags
+                        .iter()
+                        .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
+            })
+        } else {
+            has_agent
+                && active_insights.iter().any(|r| {
+                    is_insights_droplet_metric(&r.alert_type)
+                        && ((r.resource_urns.is_empty() && r.tags.is_empty())
+                            || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                            || r.tags
+                                .iter()
+                                .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase())))
+                })
+        };
 
         let covered = classic_covers || insights_covers;
         if !covered {
@@ -1043,20 +1065,38 @@ pub(super) fn monitoring_alert_policies_active(
         let urn = format!("do:dbaas:{}", db.id);
 
         let classic_covers = active_classic.iter().any(|p| {
-            is_classic_database_alert_type(&p.alert_type)
-                && (p.entities.iter().any(|e| e.eq_ignore_ascii_case(&db.id))
+            if is_v1 {
+                p.entities.iter().any(|e| e.eq_ignore_ascii_case(&db.id))
                     || p.tags
                         .iter()
                         .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
-                    || (p.entities.is_empty() && p.tags.is_empty()))
+                    || (p.entities.is_empty()
+                        && p.tags.is_empty()
+                        && p.alert_type.to_ascii_lowercase().contains("dbaas"))
+            } else {
+                is_classic_database_alert_type(&p.alert_type)
+                    && (p.entities.iter().any(|e| e.eq_ignore_ascii_case(&db.id))
+                        || p.tags
+                            .iter()
+                            .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
+                        || (p.entities.is_empty() && p.tags.is_empty()))
+            }
         });
         let insights_covers = active_insights.iter().any(|r| {
-            is_insights_database_metric(&r.alert_type)
-                && ((r.resource_urns.is_empty() && r.tags.is_empty())
+            if is_v1 {
+                (r.resource_urns.is_empty() && r.tags.is_empty())
                     || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
                     || r.tags
                         .iter()
-                        .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase())))
+                        .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
+            } else {
+                is_insights_database_metric(&r.alert_type)
+                    && ((r.resource_urns.is_empty() && r.tags.is_empty())
+                        || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                        || r.tags
+                            .iter()
+                            .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase())))
+            }
         });
 
         let covered = classic_covers || insights_covers;
@@ -1088,7 +1128,7 @@ pub(super) fn monitoring_alert_policies_active(
         Outcome::Passed
     };
     Evaluation {
-        rule: MONITORING_ALERT_POLICIES_ACTIVE,
+        rule,
         coverage,
         evaluated,
         evaluated_count,
@@ -1695,10 +1735,12 @@ pub(super) fn cspm_recent_scan_completed(
 
 /// Rule 32: `digitalocean-cspm-no-critical-high-findings`.
 pub(super) fn cspm_no_critical_high_findings(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
     let observed_any =
@@ -1751,7 +1793,7 @@ pub(super) fn cspm_no_critical_high_findings(
             observed_at,
         ));
         return Evaluation {
-            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -1770,6 +1812,9 @@ pub(super) fn cspm_no_critical_high_findings(
                 settings.basic_covered_tags,
                 settings.suppressions_count
             )
+        } else if is_v1 {
+            "Free plan Standard rules only (IAM, access tokens, Spaces public-write, Volumes, Load Balancers, Firewalls, VPCs, DOCR); paid Basic workload rules (Droplets/DBs/DOKS) not active."
+                .to_owned()
         } else {
             "Free plan Standard rules only (IAM configurations, Volumes, Load balancers, Firewalls, VPCs, DOCR repositories, access tokens, and domains); paid Basic workload rules (Droplets/DBs/DOKS) not active."
                 .to_owned()
@@ -1785,7 +1830,7 @@ pub(super) fn cspm_no_critical_high_findings(
 
     let Some(latest) = inputs.cspm_latest_scan.as_ref() else {
         return Evaluation {
-            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -1804,7 +1849,7 @@ pub(super) fn cspm_no_critical_high_findings(
             observed_at,
         ));
         return Evaluation {
-            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -1831,7 +1876,7 @@ pub(super) fn cspm_no_critical_high_findings(
             observed_at,
         ));
         return Evaluation {
-            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -1855,7 +1900,7 @@ pub(super) fn cspm_no_critical_high_findings(
             observed_at,
         ));
         return Evaluation {
-            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -1872,7 +1917,7 @@ pub(super) fn cspm_no_critical_high_findings(
 
     for (idx, finding) in inputs.cspm_critical_high_findings.iter().enumerate() {
         let sev = finding.severity.trim().to_ascii_uppercase();
-        if !matches!(sev.as_str(), "CRITICAL" | "HIGH") {
+        if (is_v1 && finding.suppressed) || !matches!(sev.as_str(), "CRITICAL" | "HIGH") {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
@@ -1890,11 +1935,15 @@ pub(super) fn cspm_no_critical_high_findings(
         if overdue {
             failing = failing.saturating_add(1);
         }
-        let finding_uuid = finding.uuid.trim();
-        let obs_key = if finding_uuid.is_empty() {
-            format!("cspm-finding-{idx}")
+        let obs_key = if is_v1 {
+            format!("cspm-finding-{}", finding.uuid)
         } else {
-            format!("cspm-finding-{finding_uuid}")
+            let finding_uuid = finding.uuid.trim();
+            if finding_uuid.is_empty() {
+                format!("cspm-finding-{idx}")
+            } else {
+                format!("cspm-finding-{finding_uuid}")
+            }
         };
         observations.push(obs(
             obs_key,
@@ -1925,15 +1974,16 @@ pub(super) fn cspm_no_critical_high_findings(
     } else {
         Outcome::Passed
     };
+    let kind_label = if is_v1 { "unsuppressed" } else { "active" };
     Evaluation {
-        rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+        rule,
         coverage,
         evaluated,
         evaluated_count,
         failing_count: failing,
         observations,
         description: format!(
-            "Evaluated {evaluated_count} active CRITICAL/HIGH CSPM finding(s); {failing} overdue."
+            "Evaluated {evaluated_count} {kind_label} CRITICAL/HIGH CSPM finding(s); {failing} overdue."
         ),
     }
 }

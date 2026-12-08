@@ -8,14 +8,14 @@ use chrono::{DateTime, Utc};
 use super::{
     DROPLETS_HAVE_FIREWALL, Evaluation, FIREWALL_NO_OPEN_ADMIN_PORTS,
     FIREWALL_NO_OPEN_SENSITIVE_PORTS, Inputs, LB_HTTPS_AND_REDIRECT, LB_STRONG_TLS_CIPHER_POLICY,
-    LOG_EXPORT_CONFIGURED, MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL,
-    PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS,
-    PERMS_VPC_ISOLATION, Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
+    MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL, PERMS_LOAD_BALANCER,
+    PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS, PERMS_VPC_ISOLATION,
+    Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, SSH_PORT, SourceError,
     VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
     parse_ssh_public_key,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
 
 const APPROVED_NON_RSA_SSH_ALGORITHMS: &[&str] = &[
     "ssh-ed25519",
@@ -461,10 +461,12 @@ pub(super) fn ssh_keys_approved_inventory(
 
 /// Rule 5: `digitalocean-log-export-configured`.
 pub(super) fn log_export_configured(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
 
@@ -486,10 +488,11 @@ pub(super) fn log_export_configured(
             observed_at,
         ));
     }
-    let insights_optional_omitted = matches!(
-        inputs.insights_log_export_error,
-        Some(SourceError::NotSupported | SourceError::PermissionDenied)
-    );
+    let insights_optional_omitted = !is_v1
+        && matches!(
+            inputs.insights_log_export_error,
+            Some(SourceError::NotSupported | SourceError::PermissionDenied)
+        );
     if let Some(err) = inputs.insights_log_export_error {
         if insights_optional_omitted {
             observations.push(obs(
@@ -531,6 +534,7 @@ pub(super) fn log_export_configured(
     }
     if let Some(err) = inputs.insights_log_export_error
         && !insights_optional_omitted
+        && !(is_v1 && matches!(err, SourceError::NotSupported))
     {
         coverage = coverage.and(any_provisioned, err.coverage_reason());
         recorded_err = true;
@@ -559,7 +563,7 @@ pub(super) fn log_export_configured(
             ));
         }
         return Evaluation {
-            rule: LOG_EXPORT_CONFIGURED,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -767,7 +771,7 @@ pub(super) fn log_export_configured(
         .saturating_add(app_log_dest_count);
 
     Evaluation {
-        rule: LOG_EXPORT_CONFIGURED,
+        rule,
         coverage,
         evaluated,
         evaluated_count,

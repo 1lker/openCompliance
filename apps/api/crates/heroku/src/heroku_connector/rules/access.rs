@@ -898,6 +898,14 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
 
 /// Rule 5: `heroku-team-default-role-least-privilege`
 pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> CheckResult {
+    eval_team_default_role_least_privilege_for(ctx, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE)
+}
+
+pub(crate) fn eval_team_default_role_least_privilege_for(
+    ctx: &EvalContext<'_>,
+    rule: RuleIdentity,
+) -> CheckResult {
+    let is_v1 = rule.version.ends_with("@1");
     let inputs = ctx.inputs;
     let scope = vec!["teams".to_owned(), "team-preferences".to_owned()];
     let mut coverage = Coverage::complete();
@@ -925,7 +933,7 @@ pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> C
             ));
         }
         return ctx.finish(
-            TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -965,6 +973,40 @@ pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> C
             .as_deref()
             .map(|val| val.trim().to_ascii_lowercase())
             .filter(|val| !val.is_empty());
+        if is_v1 {
+            let violates = match default_role.as_deref() {
+                Some("admin") => true,
+                Some(role_val) => {
+                    allowed.is_some_and(|list| !list.iter().any(|item| item == role_val))
+                }
+                None => false,
+            };
+            if violates {
+                failed = failed.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("fail-team-default-role-{}", team.id),
+                    "Overprivileged default team role",
+                    format!(
+                        "Team {} sets default-permission to '{}'.",
+                        team.name,
+                        default_role.as_deref().unwrap_or("null")
+                    ),
+                    format!("{SOURCE}, team {} preferences", team.name),
+                ));
+            } else {
+                facts.push(ctx.obs(
+                    format!("ok-team-default-role-{}", team.id),
+                    "Least-privilege default team role",
+                    format!(
+                        "Team {} sets default-permission to '{}'.",
+                        team.name,
+                        default_role.as_deref().unwrap_or("none")
+                    ),
+                    format!("{SOURCE}, team {} preferences", team.name),
+                ));
+            }
+            continue;
+        }
         let is_implicit = default_role.is_none();
         let effective_role = default_role.as_deref().unwrap_or("member");
         let violates = effective_role == "admin"
@@ -1018,7 +1060,7 @@ pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> C
     };
 
     ctx.finish(
-        TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE,
+        rule,
         scope,
         coverage,
         outcome,
