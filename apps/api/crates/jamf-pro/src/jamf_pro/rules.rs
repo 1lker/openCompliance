@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
+use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -1808,5 +1809,45 @@ impl Receipt {
         } else {
             Outcome::InsufficientEvidence
         }
+    }
+}
+
+/// The shared device roster one Jamf Pro run read: every managed Mac
+/// (`remoteManagement.managed = true`) from `GET /api/v4/computers-inventory`, complete only when
+/// the inventory listing read in full and every computer stated its management flag. A roster read
+/// in part lists no devices; the receipt keeps what was read.
+pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
+    let incomplete = || device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: false,
+        devices: Vec::new(),
+    };
+    if inputs.computers_error.is_some() {
+        return incomplete();
+    }
+    let mut by_id = BTreeMap::new();
+    for computer in &inputs.computers {
+        by_id.insert(computer.id.as_str(), computer);
+    }
+    let mut devices = Vec::new();
+    for computer in by_id.into_values() {
+        match computer.managed {
+            Some(false) => continue,
+            None => return incomplete(),
+            Some(true) => {}
+        }
+        devices.push(device_roster::Device {
+            id: computer.id.clone(),
+            serial_number: computer.serial_number.clone(),
+            hostname: computer.name.clone(),
+            entra_device_id: None,
+            platform: device_roster::Platform::Macos,
+            source_platform: Some("macOS".to_owned()),
+        });
+    }
+    device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: true,
+        devices,
     }
 }

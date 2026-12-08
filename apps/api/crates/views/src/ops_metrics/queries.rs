@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 24] = [
+pub const ALL_PROVIDERS: [Provider; 26] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -63,6 +63,8 @@ pub const ALL_PROVIDERS: [Provider; 24] = [
     Provider::AzureDevops,
     Provider::Bitbucket,
     Provider::Gitlab,
+    Provider::CrowdstrikeFalcon,
+    Provider::MicrosoftDefenderEndpoint,
 ];
 
 fn clamp_non_negative(value: f64) -> f64 {
@@ -744,6 +746,56 @@ pub async fn connector_snapshots(
                     AND inv.provider = 'gitlab'
                     AND inv.disconnected_at IS NOT NULL
               )
+        ),
+        crowdstrike_falcon_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM crowdstrike_falcon_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM crowdstrike_falcon_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM crowdstrike_falcon_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'crowdstrike_falcon'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        microsoft_defender_endpoint_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM microsoft_defender_endpoint_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM microsoft_defender_endpoint_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM microsoft_defender_endpoint_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'microsoft_defender_endpoint'
+                    AND inv.disconnected_at IS NOT NULL
+              )
         )
         SELECT 'github'::text AS provider,
                COALESCE((
@@ -1329,6 +1381,58 @@ pub async fn connector_snapshots(
                (SELECT count(*) FROM gitlab_runs WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM gitlab_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'crowdstrike_falcon'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM crowdstrike_falcon_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM crowdstrike_falcon_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM crowdstrike_falcon_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'microsoft_defender_endpoint'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM microsoft_defender_endpoint_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM microsoft_defender_endpoint_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM microsoft_defender_endpoint_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM microsoft_defender_endpoint_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))",
     )

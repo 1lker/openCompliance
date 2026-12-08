@@ -86,6 +86,8 @@ pub struct ManagedDevice {
     pub id: String,
     pub device_name: Option<String>,
     pub serial_number: Option<String>,
+    #[serde(default)]
+    pub azure_ad_device_id: Option<String>,
     pub operating_system: Option<String>,
     pub os_version: Option<String>,
     pub is_encrypted: Option<bool>,
@@ -461,7 +463,7 @@ async fn list_all_until(fetch: &impl Fetch, url: String, deadline: Instant) -> L
 
 pub fn managed_devices_url() -> String {
     format!(
-        "{GRAPH}/deviceManagement/managedDevices?$select=id,deviceName,serialNumber,operatingSystem,osVersion,isEncrypted,userPrincipalName,lastSyncDateTime,managedDeviceOwnerType,managementAgent"
+        "{GRAPH}/deviceManagement/managedDevices?$select=id,deviceName,serialNumber,azureADDeviceId,operatingSystem,osVersion,isEncrypted,userPrincipalName,lastSyncDateTime,managedDeviceOwnerType,managementAgent"
     )
 }
 
@@ -540,6 +542,7 @@ fn parse_managed_devices(items: &[Value]) -> Result<Vec<ManagedDevice>, SourceEr
                 id,
                 device_name: text(item, "deviceName"),
                 serial_number: text(item, "serialNumber"),
+                azure_ad_device_id: text(item, "azureADDeviceId"),
                 operating_system: text(item, "operatingSystem"),
                 os_version: text(item, "osVersion"),
                 is_encrypted: parse_optional_bool(item.get("isEncrypted")),

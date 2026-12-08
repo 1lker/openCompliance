@@ -21,6 +21,7 @@ import {
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
+import CountSettingField, { parseCountValue } from "./CountSettingField";
 import {
   changeSetting, invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, stateValueText,
   type ParameterBounds, type ParameterValue, type SettingChange, type TestSetting,
@@ -91,6 +92,7 @@ function namesRule(setting: TestSetting): string {
 
 type SettingForm = {
   days: string;
+  count: string;
   hours: string;
   booleanValue: string;
   choice: string;
@@ -102,7 +104,7 @@ type SettingForm = {
   label: string;
 };
 
-type TextField = "days" | "hours" | "booleanValue" | "choice" | "names" | "min" | "max" | "label";
+type TextField = "days" | "count" | "hours" | "booleanValue" | "choice" | "names" | "min" | "max" | "label";
 
 /** The form's initial state for a setting, starting from what is set now (empty/unselected when unset). */
 function initial(setting: TestSetting): SettingForm {
@@ -119,6 +121,7 @@ function initial(setting: TestSetting): SettingForm {
     : [];
   return {
     days: value?.kind === "days" ? String(value.days) : "",
+    count: value?.kind === "count" ? String(value.count) : "",
     hours: setting.control === "hours" && value?.kind === "label" ? value.label.trim() : "",
     booleanValue,
     choice,
@@ -141,6 +144,10 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
       const { min, max } = daysBounds(setting.bounds);
       const days = parseWhole(form.days, min, max);
       return days === null ? null : { kind: "days", days };
+    }
+    case "count": {
+      const count = parseCountValue(form.count);
+      return count === null ? null : { kind: "count", count };
     }
     case "hours": {
       const { min, max } = hoursBounds(setting.bounds);
@@ -234,6 +241,9 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
           isDisabled={busy}
           status={fieldStatus}
         />
+      )}
+      {setting.control === "count" && (
+        <CountSettingField value={form.count} onChange={editText("count")} status={fieldStatus} isDisabled={busy} />
       )}
       {setting.control === "hours" && (
         <TextInput

@@ -5,6 +5,7 @@ import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isRecord, isStringArray } from "../shared/decoders";
 import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
+import { MAX_COUNT } from "./CountSettingField";
 
 type Schemas = components["schemas"];
 
@@ -43,10 +44,11 @@ export const MAX_WHOLE_NUMBER = 65535;
 /** Largest whole number of hours the API's 32-bit unsigned parser accepts (`u32::MAX`). */
 export const MAX_HOURS = 0xffffffff;
 
-const kinds: ReadonlySet<string> = new Set(["days", "names", "range", "label"]);
+const kinds: ReadonlySet<string> = new Set(["days", "count", "names", "range", "label"]);
 
 const controlKind: ReadonlyMap<string, ParameterKind> = new Map([
   ["days", "days"],
+  ["count", "count"],
   ["hours", "label"],
   ["boolean", "label"],
   ["choice", "label"],
@@ -61,6 +63,9 @@ const ISO_CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const wholeNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_WHOLE_NUMBER;
+
+const countNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_COUNT;
 
 /** Whether `value` is a real Gregorian calendar date in `YYYY-MM-DD` form. */
 export function isIsoCalendarDate(value: string): boolean {
@@ -89,6 +94,7 @@ export function canonicalOption(raw: string, options?: readonly string[]): strin
 export function decodeValue(value: unknown): ParameterValue {
   if (!isRecord(value)) throw new Error("Invalid test setting");
   if (value.kind === "days" && wholeNumber(value.days)) return { kind: "days", days: value.days };
+  if (value.kind === "count" && countNumber(value.count)) return { kind: "count", count: value.count };
   if (value.kind === "names" && isStringArray(value.names)) {
     return { kind: "names", names: value.names };
   }
@@ -125,6 +131,8 @@ function boundsCeiling(control: ParameterControl): number | null {
     case "days":
     case "range":
       return MAX_WHOLE_NUMBER;
+    case "count":
+      return MAX_COUNT;
     case "hours":
       return MAX_HOURS;
     default:
@@ -205,6 +213,7 @@ export function decodeSettings(value: unknown): TestSetting[] {
 export function valueText(value: ParameterValue): string {
   switch (value.kind) {
     case "days": return value.days === 1 ? "1 day" : `${value.days} days`;
+    case "count": return String(value.count);
     case "names": return value.names.length === 0 ? "None" : value.names.join(", ");
     case "range": return `${value.min} to ${value.max}`;
     case "label": return value.label;
@@ -253,6 +262,7 @@ function formatSettingValue(
       }
       return valueText(value);
     case "days":
+    case "count":
     case "range":
     case "names":
     case "label":

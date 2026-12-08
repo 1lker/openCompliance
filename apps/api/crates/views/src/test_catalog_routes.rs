@@ -20,9 +20,9 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    digitalocean_connector, errors, github_inventory as github, gitlab, google_cloud,
-    heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector, netlify,
-    okta_connector,
+    crowdstrike_falcon, digitalocean_connector, errors, github_inventory as github, gitlab,
+    google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -60,6 +60,9 @@ pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
+pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
+pub(crate) type MicrosoftDefenderEndpointConfig =
+    Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -78,6 +81,8 @@ pub struct PlatformConfigs {
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
+    pub crowdstrike_falcon: CrowdstrikeFalconConfig,
+    pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -148,6 +153,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             gitlab: parts
                 .extensions
                 .get::<Arc<gitlab::Config>>()
+                .cloned()
+                .map(Extension),
+            crowdstrike_falcon: parts
+                .extensions
+                .get::<Arc<crowdstrike_falcon::Config>>()
+                .cloned()
+                .map(Extension),
+            microsoft_defender_endpoint: parts
+                .extensions
+                .get::<Arc<microsoft_defender_endpoint::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -736,6 +751,85 @@ pub(crate) async fn sources(
         }
         None => (HealthState::NotConfigured, None),
     };
+    // CrowdStrike Falcon is configured by the deployment for one workspace; before its first run
+    // it reads as configured.
+    let falcon_configured =
+        crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
+            .is_some();
+    let crowdstrike_falcon = if falcon_configured {
+        match connector_inventory::collection_state(
+            tx,
+            workspace,
+            Provider::CrowdstrikeFalcon,
+            true,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::CrowdstrikeFalcon)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let crowdstrike_falcon_interval_hours = if crowdstrike_falcon != HealthState::NotConfigured {
+        crowdstrike_falcon::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // Microsoft Defender for Endpoint is configured by the deployment for one workspace; before
+    // its first run it reads as configured.
+    let defender_configured = microsoft_defender_endpoint::routes::configured_for(
+        &platforms.microsoft_defender_endpoint,
+        workspace,
+    )
+    .is_some();
+    let microsoft_defender_endpoint = if defender_configured {
+        match connector_inventory::collection_state(
+            tx,
+            workspace,
+            Provider::MicrosoftDefenderEndpoint,
+            true,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::MicrosoftDefenderEndpoint)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let microsoft_defender_endpoint_interval_hours =
+        if microsoft_defender_endpoint != HealthState::NotConfigured {
+            microsoft_defender_endpoint::interval_hours(tx, workspace)
+                .await
+                .map_err(errors::database_unavailable)?
+        } else {
+            None
+        };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -762,6 +856,11 @@ pub(crate) async fn sources(
             (Provider::AzureDevops, azure_devops),
             (Provider::Bitbucket, bitbucket),
             (Provider::Gitlab, gitlab),
+            (Provider::CrowdstrikeFalcon, crowdstrike_falcon),
+            (
+                Provider::MicrosoftDefenderEndpoint,
+                microsoft_defender_endpoint,
+            ),
         ],
         github_installation,
         github_interval_hours,
@@ -786,6 +885,8 @@ pub(crate) async fn sources(
         azure_devops_interval_hours,
         bitbucket_interval_hours,
         gitlab_interval_hours,
+        crowdstrike_falcon_interval_hours,
+        microsoft_defender_endpoint_interval_hours,
     })
 }
 

@@ -9169,6 +9169,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/crowdstrike-falcon": {
+      "get": {
+        "tags": [
+          "crowdstrike_falcon::routes"
+        ],
+        "operationId": "readCrowdstrikeFalconConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's CrowdStrike Falcon connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrowdstrikeFalconConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/crowdstrike-falcon/runs": {
+      "post": {
+        "tags": [
+          "crowdstrike_falcon::routes"
+        ],
+        "operationId": "runCrowdstrikeFalconNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrowdstrikeFalconOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrowdstrikeFalconConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No CrowdStrike Falcon tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (crowdstrike_falcon_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/crowdstrike-falcon/schedule": {
+      "post": {
+        "tags": [
+          "crowdstrike_falcon::routes"
+        ],
+        "operationId": "configureCrowdstrikeFalconSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrowdstrikeFalconScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrowdstrikeFalconConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No CrowdStrike Falcon tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/digitalocean": {
       "get": {
         "tags": [
@@ -13028,7 +13261,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket or gitlab",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
             "required": true,
             "schema": {
               "type": "string"
@@ -13100,7 +13333,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket or gitlab",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
             "required": true,
             "schema": {
               "type": "string"
@@ -13172,7 +13405,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket or gitlab",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
             "required": true,
             "schema": {
               "type": "string"
@@ -13264,7 +13497,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket or gitlab",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
             "required": true,
             "schema": {
               "type": "string"
@@ -13366,7 +13599,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket or gitlab",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
             "required": true,
             "schema": {
               "type": "string"
@@ -14135,6 +14368,239 @@
           },
           "502": {
             "description": "JumpCloud was unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/microsoft-defender-endpoint": {
+      "get": {
+        "tags": [
+          "microsoft_defender_endpoint::routes"
+        ],
+        "operationId": "readMicrosoftDefenderEndpointConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Microsoft Defender for Endpoint connection, required permissions, current settings, and latest sensor-coverage run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicrosoftDefenderEndpointConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/microsoft-defender-endpoint/runs": {
+      "post": {
+        "tags": [
+          "microsoft_defender_endpoint::routes"
+        ],
+        "operationId": "runMicrosoftDefenderEndpointNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicrosoftDefenderEndpointConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Microsoft Defender for Endpoint tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (microsoft_defender_endpoint_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/microsoft-defender-endpoint/schedule": {
+      "post": {
+        "tags": [
+          "microsoft_defender_endpoint::routes"
+        ],
+        "operationId": "configureMicrosoftDefenderEndpointSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicrosoftDefenderEndpointConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Microsoft Defender for Endpoint tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -42550,7 +43016,7 @@
             }
           },
           "400": {
-            "description": "The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)",
+            "description": "The value does not fit the parameter (`invalid_test_setting`: another kind, a negative or non-integer count, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -57260,7 +57726,9 @@
           "jamf_pro",
           "azure_devops",
           "bitbucket",
-          "gitlab"
+          "gitlab",
+          "crowdstrike_falcon",
+          "microsoft_defender_endpoint"
         ]
       },
       "ConnectorResourceCheck": {
@@ -60625,6 +61093,536 @@
           }
         }
       },
+      "CrowdstrikeFalconAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "rosterSource",
+          "rosterComplete",
+          "inScope",
+          "covered",
+          "stale",
+          "unmatched",
+          "undecided",
+          "excluded",
+          "withoutSerial",
+          "computers",
+          "unmatchedComputers",
+          "unmatchedHosts"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrowdstrikeFalconComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "covered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of unset parameters that block deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconOutcome"
+          },
+          "rosterComplete": {
+            "type": "boolean",
+            "description": "Whether the latest device roster was complete."
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable name of the device connector that supplied the roster, if any."
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedComputers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Device IDs of in-scope computers that matched no Falcon host."
+          },
+          "unmatchedHosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrowdstrikeFalconUnmatchedHost"
+            },
+            "description": "Falcon hosts that matched no in-scope computer."
+          },
+          "withoutSerial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrowdstrikeFalconComputerResult": {
+        "type": "object",
+        "description": "Per-computer result stored in the full DB receipt.",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "hostname",
+          "platform",
+          "matchedFalconDeviceId",
+          "matchedBy",
+          "agentVersion",
+          "lastSeen",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "agentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "matchedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrowdstrikeFalconMatchedBy"
+              }
+            ]
+          },
+          "matchedFalconDeviceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconComputerStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrowdstrikeFalconComputerStanding": {
+        "type": "string",
+        "description": "What the rule established for one device on the roster.",
+        "enum": [
+          "covered",
+          "stale",
+          "unmatched",
+          "ambiguous",
+          "last_seen_unknown",
+          "no_match_key",
+          "platform_unknown",
+          "excluded",
+          "out_of_scope",
+          "not_decided"
+        ]
+      },
+      "CrowdstrikeFalconConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "baseUrl",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tenant's CrowdStrike cloud base URL, such as `https://api.crowdstrike.com`."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a CrowdStrike Falcon tenant connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrowdstrikeFalconRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrowdstrikeFalconSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrowdstrikeFalconScope"
+            }
+          }
+        }
+      },
+      "CrowdstrikeFalconMatchedBy": {
+        "type": "string",
+        "description": "How a roster computer was matched to a CrowdStrike Falcon host.",
+        "enum": [
+          "serial",
+          "hostname"
+        ]
+      },
+      "CrowdstrikeFalconOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrowdstrikeFalconOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "CrowdstrikeFalconParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "maxDaysSinceLastSeen",
+          "maxComputersWithoutSerial",
+          "excludedSerialNumbers"
+        ],
+        "properties": {
+          "excludedSerialNumbers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none)."
+          },
+          "maxComputersWithoutSerial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum allowed computers without a serial number; null while unset.",
+            "minimum": 0
+          },
+          "maxDaysSinceLastSeen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longest whole number of days since `last_seen`; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrowdstrikeFalconRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrowdstrikeFalconRunFailure",
+                "description": "Why no token was obtained; null when a token was issued."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/CrowdstrikeFalconRunTrigger"
+          }
+        }
+      },
+      "CrowdstrikeFalconRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading hosts.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "CrowdstrikeFalconRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "CrowdstrikeFalconSchedule": {
+        "type": "object",
+        "description": "The workspace's CrowdStrike Falcon schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "CrowdstrikeFalconScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrowdstrikeFalconScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's host listing was allowed under this scope; null before the first\nrun or when token issuance failed before CrowdStrike answered on scopes."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "CrowdstrikeFalconUnmatchedHost": {
+        "type": "object",
+        "description": "A Falcon host that matched no in-scope managed computer on the roster.",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "hostname",
+          "platformName",
+          "agentVersion",
+          "lastSeen"
+        ],
+        "properties": {
+          "agentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "platformName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CsfFunction": {
         "type": "string",
         "description": "NIST SP 800-61 Rev. 3 / CSF 2.0 functions.",
@@ -61961,6 +62959,20 @@
             "description": "`pending`, `sent`, `failed` or `suppressed`."
           }
         }
+      },
+      "DeviceRosterPlatform": {
+        "type": "string",
+        "description": "The operating system platform of a managed device, mapped into one common vocabulary.",
+        "enum": [
+          "macos",
+          "windows",
+          "linux",
+          "ios",
+          "ipados",
+          "android",
+          "chromeos",
+          "other"
+        ]
       },
       "DigitaloceanAppDomain": {
         "type": "object",
@@ -67921,6 +68933,7 @@
           "corrective_action_required",
           "credential_refused",
           "credential_unreadable",
+          "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
           "decision_reasoning_required",
@@ -68205,6 +69218,7 @@
           "metrics_token_invalid",
           "metrics_token_required",
           "metrics_unavailable",
+          "microsoft_defender_endpoint_run_in_progress",
           "migration_failed",
           "missing_permission",
           "missing_required_columns",
@@ -80996,6 +82010,610 @@
           }
         }
       },
+      "MicrosoftDefenderEndpointAssessment": {
+        "type": "object",
+        "description": "Full assessment produced by [`assess`] and persisted inside the run's receipt.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "rosterSource",
+          "rosterAsOf",
+          "inScope",
+          "onboarded",
+          "notOnboarded",
+          "stale",
+          "unmatched",
+          "undecided",
+          "excluded",
+          "computers",
+          "unmatchedComputers",
+          "unmatchedMachines"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MicrosoftDefenderEndpointComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notOnboarded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "onboarded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
+          },
+          "rosterAsOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedComputers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MicrosoftDefenderEndpointUnmatchedComputer"
+            }
+          },
+          "unmatchedMachines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MicrosoftDefenderEndpointUnmatchedMachine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointComputerResult": {
+        "type": "object",
+        "description": "Evidence recorded for one managed device from the roster.",
+        "required": [
+          "deviceId",
+          "name",
+          "serialNumber",
+          "entraDeviceId",
+          "platform",
+          "matchedMachineId",
+          "matchedBy",
+          "onboardingStatus",
+          "healthStatus",
+          "lastSeen",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "entraDeviceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "healthStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "matchedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointMatchedBy"
+              }
+            ]
+          },
+          "matchedMachineId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "onboardingStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointComputerStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointComputerStanding": {
+        "type": "string",
+        "description": "Per-computer evaluation standing.",
+        "enum": [
+          "onboarded",
+          "not_onboarded",
+          "stale",
+          "unmatched",
+          "onboarding_unknown",
+          "last_seen_unknown",
+          "ambiguous",
+          "no_match_key",
+          "platform_unknown",
+          "excluded",
+          "out_of_scope"
+        ]
+      },
+      "MicrosoftDefenderEndpointConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "tenantId",
+          "clientId",
+          "credentialSource",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "settings",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Microsoft Defender for Endpoint tenant configured."
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointCredentialSource"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected in the connector inventory: scheduled runs stop and Run now is\nrefused until reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MicrosoftDefenderEndpointPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while a run currently holds the workspace lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before enabled."
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointSettings",
+            "description": "Current resolved settings for the sensor coverage rule."
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MicrosoftDefenderEndpointCredentialSource": {
+        "type": "string",
+        "description": "How this connector's Entra app registration authenticates to the token endpoint.",
+        "enum": [
+          "client_secret",
+          "client_certificate"
+        ]
+      },
+      "MicrosoftDefenderEndpointMatchedBy": {
+        "type": "string",
+        "description": "Key that matched a managed computer on the device roster to a Defender machine.",
+        "enum": [
+          "entra_device_id",
+          "hostname"
+        ]
+      },
+      "MicrosoftDefenderEndpointOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointOutcome": {
+        "type": "string",
+        "description": "Overall check outcome.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "MicrosoftDefenderEndpointPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under this permission; null before Defender has answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "MicrosoftDefenderEndpointRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
+                "description": "Why token acquisition failed before Defender could be called; null once a token was issued."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunTrigger"
+          }
+        }
+      },
+      "MicrosoftDefenderEndpointRunFailure": {
+        "type": "string",
+        "description": "Why token acquisition failed before the Defender API could be called.",
+        "enum": [
+          "credential_unreadable",
+          "not_rsa_key",
+          "consent_missing",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "MicrosoftDefenderEndpointRunTrigger": {
+        "type": "string",
+        "description": "Who initiated a collection run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "MicrosoftDefenderEndpointSchedule": {
+        "type": "object",
+        "description": "The workspace's Defender schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs (`1..=168`)."
+          }
+        }
+      },
+      "MicrosoftDefenderEndpointScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointSettings": {
+        "type": "object",
+        "description": "Effective settings for one evaluation of the Defender sensor coverage rule.",
+        "required": [
+          "maxDaysSinceLastSeen",
+          "excludedDeviceNames"
+        ],
+        "properties": {
+          "excludedDeviceNames": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`None` while `excluded_device_names` is unset; `Some(list)` once confirmed empty (`none`)\nor populated by an operator."
+          },
+          "maxDaysSinceLastSeen": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Longest whole days since `lastSeen` for an onboarded machine to count as reporting.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointUnmatchedComputer": {
+        "type": "object",
+        "description": "A managed computer on the device roster with no matching Defender machine.",
+        "required": [
+          "deviceId",
+          "name",
+          "serialNumber",
+          "entraDeviceId",
+          "platform"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "entraDeviceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointUnmatchedMachine": {
+        "type": "object",
+        "description": "A Defender machine not uniquely matched to any managed computer on the device roster.",
+        "required": [
+          "machineId",
+          "computerDnsName",
+          "aadDeviceId",
+          "osPlatform",
+          "onboardingStatus",
+          "healthStatus",
+          "lastSeen"
+        ],
+        "properties": {
+          "aadDeviceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "computerDnsName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "healthStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "onboardingStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osPlatform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "MigrationCheck": {
         "type": "string",
         "enum": [
@@ -88824,6 +90442,10 @@
           "bitbucket_workspace",
           "gitlab_connection",
           "gitlab_workspace",
+          "crowdstrike_falcon_connection",
+          "crowdstrike_falcon_workspace",
+          "microsoft_defender_endpoint_connection",
+          "microsoft_defender_endpoint_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -102187,7 +103809,7 @@
       },
       "TestParameterBounds": {
         "type": "object",
-        "description": "Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter.",
+        "description": "Inclusive provider-documented numeric bounds for a `days`, `count`, `hours`, or `range` parameter.",
         "required": [
           "min"
         ],
@@ -102212,6 +103834,7 @@
         "description": "Semantic input control a client renders for a parameter.",
         "enum": [
           "days",
+          "count",
           "hours",
           "boolean",
           "choice",
@@ -102227,6 +103850,7 @@
         "description": "The type of a parameter.",
         "enum": [
           "days",
+          "count",
           "names",
           "range",
           "label"
@@ -102250,6 +103874,26 @@
                 "type": "string",
                 "enum": [
                   "days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "count"
                 ]
               }
             }

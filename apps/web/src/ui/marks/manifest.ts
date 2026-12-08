@@ -523,6 +523,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "GitLab's full-colour Tanuki logomark (tight-framed SVG from about.gitlab.com matching press-kit gitlab-logo-500-rgb.svg), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-08",
   },
+  crowdstrike_falcon: {
+    decision: "file",
+    tile: "directory",
+    researchId: "crowdstrike-falcon",
+    researchDecision: "use-official-mark",
+    owner: "CrowdStrike, Inc.",
+    sourceUrl: "https://www.crowdstrike.com/",
+    guidelinesUrl: "https://www.crowdstrike.com/en-us/legal/website-terms-of-use/",
+    rule: "CrowdStrike's own Falcon emblem from crowdstrike.com (CS_Logo_Falcon.svg): black on light, white on dark.",
+    checkedOn: "2026-12-08",
+  },
+  microsoft_defender_endpoint: {
+    decision: "file",
+    tile: "directory",
+    researchId: "microsoft-defender-endpoint",
+    researchDecision: "use-official-mark",
+    owner: "Microsoft Corporation",
+    sourceUrl: "https://www.microsoft.com/en-us/security/business/microsoft-defender",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-08",
+  },
 };
 
 /**
@@ -607,6 +629,9 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "azure_devops", connectorMarks.azure_devops, "azure-devops.svg", "any", 18, 18),
   assetOf("connector", "bitbucket", connectorMarks.bitbucket, "bitbucket.svg", "any", 48, 48),
   assetOf("connector", "gitlab", connectorMarks.gitlab, "gitlab.svg", "any", 32, 32, "https://about.gitlab.com/"),
+  assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-light.svg", "light", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
+  assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-dark.svg", "dark", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
+  assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),
