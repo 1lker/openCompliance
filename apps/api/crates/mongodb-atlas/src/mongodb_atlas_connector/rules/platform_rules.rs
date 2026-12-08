@@ -2189,10 +2189,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                     BTreeMap::new();
                                 for (zone_id, primaries) in raw_zones {
                                     if let Some(zone_id) = zone_id {
-                                        zones_by_id
-                                            .entry(zone_id)
-                                            .or_default()
-                                            .extend(primaries);
+                                        zones_by_id.entry(zone_id).or_default().extend(primaries);
                                     }
                                 }
                                 for (zone_id, zone_primaries) in &zones_by_id {
@@ -2200,12 +2197,9 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                         .copy_settings
                                         .iter()
                                         .filter(|copy| {
-                                            copy.zone_id
-                                                .as_deref()
-                                                .map(str::trim)
-                                                .is_some_and(|copy_zone| {
-                                                    copy_zone == zone_id.as_str()
-                                                })
+                                            copy.zone_id.as_deref().map(str::trim).is_some_and(
+                                                |copy_zone| copy_zone == zone_id.as_str(),
+                                            )
                                         })
                                         .collect();
                                     match evaluate_zone_cross_region_copy(

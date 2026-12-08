@@ -16870,6 +16870,11 @@ export interface components {
             cloudProvider?: string;
             regionName?: string;
             shouldCopyOplogs?: boolean | null;
+            /**
+             * @description Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)
+             *     identifying the zone whose snapshots are copied to `regionName`.
+             */
+            zoneId?: string | null;
         };
         MongodbAtlasBackupPolicy: {
             policyItems?: components["schemas"]["MongodbAtlasBackupPolicyItem"][];
@@ -16932,6 +16937,12 @@ export interface components {
             redactClientLogData?: boolean | null;
             /** @description Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`). */
             regionNames?: string[];
+            /**
+             * @description Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,
+             *     used to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.
+             *     Empty when omitted or ambiguous.
+             */
+            replicationZones?: components["schemas"]["MongodbAtlasReplicationZone"][];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
             restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             rootCertType?: string | null;
@@ -17269,6 +17280,15 @@ export interface components {
         MongodbAtlasReceipt: {
             assessments: components["schemas"]["MongodbAtlasRuleAssessment"][];
             inputs: components["schemas"]["MongodbAtlasInputs"];
+        };
+        MongodbAtlasReplicationZone: {
+            /**
+             * @description Sorted unique unambiguous primary (highest-priority electable) Atlas region names for
+             *     this zone's replication spec(s). Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
+            /** @description Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present. */
+            zoneId?: string | null;
         };
         MongodbAtlasResourcePolicy: {
             description?: string | null;

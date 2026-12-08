@@ -83741,6 +83741,13 @@
               "boolean",
               "null"
             ]
+          },
+          "zoneId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)\nidentifying the zone whose snapshots are copied to `regionName`."
           }
         }
       },
@@ -84013,6 +84020,13 @@
               "type": "string"
             },
             "description": "Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`)."
+          },
+          "replicationZones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MongodbAtlasReplicationZone"
+            },
+            "description": "Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,\nused to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.\nEmpty when omitted or ambiguous."
           },
           "restoreJobs": {
             "type": "array",
@@ -85740,6 +85754,25 @@
           },
           "inputs": {
             "$ref": "#/components/schemas/MongodbAtlasInputs"
+          }
+        }
+      },
+      "MongodbAtlasReplicationZone": {
+        "type": "object",
+        "properties": {
+          "primaryRegionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique unambiguous primary (highest-priority electable) Atlas region names for\nthis zone's replication spec(s). Empty when omitted or ambiguous."
+          },
+          "zoneId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present."
           }
         }
       },
