@@ -1,5 +1,7 @@
 import { isControlDate } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
+import { isValidId } from "../shared/decoders";
+import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
 
@@ -235,11 +237,7 @@ function isPositiveInt64(raw: string): boolean {
 }
 
 function isValidCustomRuleId(raw: string): boolean {
-  return raw.length > 0 && raw.length <= 128 && /^[a-z0-9]+([.-][a-z0-9]+)*$/.test(raw);
-}
-
-function isValidMemberId(raw: string): boolean {
-  return /^[a-z0-9_-]{1,64}$/.test(raw);
+  return raw.length > 0 && raw.length <= CUSTOM_RULE_ID_MAX && /^[a-z0-9]+([.-][a-z0-9]+)*$/.test(raw);
 }
 
 function isValidTargetId(raw: string): boolean {
@@ -275,7 +273,7 @@ export function isValidActivityRecordId(recordType: ActivityRecordType, raw: str
     case "custom_rule":
       return isValidCustomRuleId(raw);
     case "member":
-      return isValidMemberId(raw);
+      return isValidId(raw);
     case "check":
     case "engagement":
     case "finding":
@@ -335,8 +333,8 @@ function readSingle(params: URLSearchParams, key: string): string | null {
 
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {
   const params = new URLSearchParams(search);
-  const q = (params.get("q") ?? "").replace(/\0/g, "").slice(0, 160);
-  const actors = readCsvList(params, "actor").filter(isValidMemberId);
+  const q = (params.get("q") ?? "").replace(/\0/g, "").slice(0, TITLE_MAX);
+  const actors = readCsvList(params, "actor").filter(isValidId);
   const rawType = readSingle(params, "recordType");
   const recordType = rawType && isActivityRecordType(rawType) ? rawType : null;
   const rawRecordId = readSingle(params, "recordId");
@@ -372,7 +370,7 @@ export function parseActivitySearch(search: string, knownKinds: ReadonlySet<stri
 }
 
 function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters): void {
-  const trimmedQ = filters.q.replace(/\0/g, "").trim().slice(0, 160);
+  const trimmedQ = filters.q.replace(/\0/g, "").trim().slice(0, TITLE_MAX);
   if (trimmedQ) params.set("q", trimmedQ);
   if (filters.actors.length > 0) params.set("actor", [...filters.actors].sort().join(","));
   if (filters.recordType) params.set("recordType", filters.recordType);

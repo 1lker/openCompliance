@@ -1,14 +1,20 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { PACKAGE_DOWNLOAD_TIMEOUT_MS } from "../handoff-package/transport";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
 import { sameAccess } from "../shared/access";
 import { ApiError } from "../shared/apiError";
-import { isRecord, isTimestamp, isValidId } from "../shared/decoders";
+import {
+  isNonBlankString,
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+  isValidId,
+} from "../shared/decoders";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { decodeState, type SettingState } from "../test-catalog/settings";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
@@ -285,7 +291,7 @@ function decodeReportFile(kind: string, { reportFileId, externalFindingId, audit
 
 function optionalText(value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  if (typeof value === "string" && value.trim() !== "") return value;
+  if (isNonBlankString(value)) return value;
   throw new Error("Invalid activity detail");
 }
 
@@ -330,8 +336,8 @@ function decodeSignInThrottle(kind: string, { signInThrottle }: Record<string, u
   const { scope, attempts, windowSeconds, source } = signInThrottle;
   if (
     (scope !== "source" && scope !== "member")
-    || typeof attempts !== "number" || !Number.isInteger(attempts) || attempts <= 0
-    || typeof windowSeconds !== "number" || !Number.isInteger(windowSeconds) || windowSeconds <= 0
+    || !isPositiveSafeInteger(attempts)
+    || !isPositiveSafeInteger(windowSeconds)
   ) {
     throw new Error("Invalid activity sign-in throttle detail");
   }
@@ -349,10 +355,10 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   const { id, performedAt, sourceBackupDigest, verifyRecoveryPassed, durationSeconds, notes } = restoreDrill;
   if (
     !isPositiveId(id)
-    || typeof performedAt !== "string" || !Number.isFinite(Date.parse(performedAt))
-    || typeof sourceBackupDigest !== "string" || sourceBackupDigest.trim() === ""
+    || !isTimestamp(performedAt)
+    || !isNonBlankString(sourceBackupDigest)
     || typeof verifyRecoveryPassed !== "boolean"
-    || typeof durationSeconds !== "number" || !Number.isInteger(durationSeconds) || durationSeconds < 0
+    || !isNonNegativeSafeInteger(durationSeconds)
   ) {
     throw new Error("Invalid activity restore drill");
   }
@@ -614,7 +620,7 @@ export async function exportActivity(
   const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
     method: "GET",
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(PACKAGE_DOWNLOAD_TIMEOUT_MS)]),
+    signal: withRequestTimeout(signal, EXPORT_TIMEOUT_MS),
   });
   signal.throwIfAborted();
   if (!response.ok) {

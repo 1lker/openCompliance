@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -117,7 +117,7 @@ export function ActivityExportDialog({
       toast.done(`Activity exported as ${format.toUpperCase()}`);
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onClose();
         onAccessChange(failure);
         return;

@@ -14,8 +14,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
@@ -256,7 +258,7 @@ export default function WorkspaceActivity({
   }, []);
 
   const commitSearch = useCallback((draft: string) => {
-    const trimmed = draft.replace(/\0/g, "").trim().slice(0, 160);
+    const trimmed = draft.replace(/\0/g, "").trim().slice(0, TITLE_MAX);
     lastCommittedQRef.current = trimmed;
     const current = parsedRef.current;
     if (trimmed === current.q.trim()) return;
@@ -264,7 +266,7 @@ export default function WorkspaceActivity({
   }, [commitFilters]);
 
   const handleSearchChange = useCallback((value: string) => {
-    const next = value.replace(/\0/g, "").slice(0, 160);
+    const next = value.replace(/\0/g, "").slice(0, TITLE_MAX);
     setSearchDraft(next);
     cancelPendingSearch();
     if (next.trim() === "") {
@@ -340,13 +342,13 @@ export default function WorkspaceActivity({
       peekId: "peekId" in patch ? (patch.peekId ?? null) : null,
     };
     if (!("q" in patch)) {
-      const trimmedDraft = searchDraft.replace(/\0/g, "").trim().slice(0, 160);
+      const trimmedDraft = searchDraft.replace(/\0/g, "").trim().slice(0, TITLE_MAX);
       if (trimmedDraft !== parsed.q.trim()) {
         merged.q = trimmedDraft;
         lastCommittedQRef.current = trimmedDraft;
       }
     } else {
-      lastCommittedQRef.current = merged.q.replace(/\0/g, "").trim().slice(0, 160);
+      lastCommittedQRef.current = merged.q.replace(/\0/g, "").trim().slice(0, TITLE_MAX);
     }
     if ("recordType" in patch && patch.recordType !== parsed.recordType && !("recordId" in patch)) {
       merged.recordId = null;
@@ -428,7 +430,7 @@ export default function WorkspaceActivity({
     && recordChoices.isError
     && !recordChoices.isScopeError
     && !(recordChoices.error instanceof ActivityScopeError)
-    && !(recordChoices.error instanceof ApiError && (recordChoices.error.status === 401 || recordChoices.error.status === 403));
+    && !isAuthError(recordChoices.error);
 
   const secondaryFilterControls = (
     <>

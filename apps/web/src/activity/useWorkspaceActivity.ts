@@ -4,7 +4,8 @@ import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers } from "../members/transport";
 import { sameAccess, sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { isNonBlankString, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
@@ -43,8 +44,7 @@ export const activityKeys = {
 };
 
 function isActivityScopeFailure(error: unknown): boolean {
-  return error instanceof ActivityScopeError
-    || (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404));
+  return error instanceof ActivityScopeError || isAuthError(error) || isNotFoundError(error);
 }
 
 type KeptActivityPage = {
@@ -174,10 +174,7 @@ export function useActivityActors(
           label: member.displayName?.trim() || UNNAMED_PERSON_LABEL,
         }));
       } catch (error) {
-        if (
-          error instanceof ControlScopeError
-          || (error instanceof ApiError && (error.status === 401 || error.status === 403))
-        ) {
+        if (error instanceof ControlScopeError || isAuthError(error)) {
           throw error;
         }
         return [] as FilterChoice[];
@@ -277,15 +274,11 @@ function recordItemLabel(item: Record<string, unknown>, id: string): string {
     item.title,
     item.name,
     item.requesterRef,
-    typeof item.currentRevision === "object" && item.currentRevision !== null
-      ? (item.currentRevision as Record<string, unknown>).title
-      : undefined,
-    typeof item.definition === "object" && item.definition !== null
-      ? (item.definition as Record<string, unknown>).title
-      : undefined,
+    isRecord(item.currentRevision) ? item.currentRevision.title : undefined,
+    isRecord(item.definition) ? item.definition.title : undefined,
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.trim() !== "") return candidate.trim();
+    if (isNonBlankString(candidate)) return candidate.trim();
   }
   return id;
 }
@@ -340,10 +333,10 @@ export function useActivityRecordChoices(
         throw new Error("Invalid activity record list");
       }
       signal.throwIfAborted();
-      if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      if (!isRecord(payload)) {
         throw new Error("Invalid activity record list");
       }
-      const body = payload as Record<string, unknown>;
+      const body = payload;
       const scopeCheck = spec.scopeCheck ?? "access";
       if (scopeCheck === "access") {
         let responseAccess: WorkspaceAccess;
@@ -363,11 +356,11 @@ export function useActivityRecordChoices(
       const idField = spec.idField ?? "id";
       const out: FilterChoice[] = [];
       for (const raw of list) {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        if (!isRecord(raw)) {
           if (scopeCheck === "itemWorkspaceId") throw new ActivityScopeError();
           continue;
         }
-        const record = raw as Record<string, unknown>;
+        const record = raw;
         if (scopeCheck === "itemWorkspaceId") {
           if (typeof record.workspaceId !== "string" || record.workspaceId !== access.workspaceId) {
             throw new ActivityScopeError();
