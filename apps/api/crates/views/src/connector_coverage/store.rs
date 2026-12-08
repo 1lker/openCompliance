@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, assemble,
-    connector_states,
-    scopes::{Configured, Scopes},
+    ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, ScopeKind,
+    UnreadScope, assemble, connector_states,
+    scopes::{Configured, Scopes, kind_of},
 };
 use crate::{
     access::Member,
-    connector_contract::{CoverageReason, CoverageState, Provider},
+    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
     test_catalog::{CatalogRule, DirectMappings},
@@ -91,6 +91,33 @@ async fn count(
     .await
 }
 
+fn unread_from_scope(
+    provider: Provider,
+    kind: ScopeKind,
+    configured: &Configured,
+    scope: &ScopeState,
+) -> UnreadScope {
+    let reasons: Vec<CoverageReason> = scope
+        .coverage_reasons
+        .iter()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    UnreadScope {
+        target_id: scope.target_id.clone(),
+        target_name: configured
+            .name_of(provider, kind, &scope.target_id)
+            .unwrap_or(&scope.target_id)
+            .to_owned(),
+        kind,
+        has_run: true,
+        reasons,
+        unset_settings: scope.unset_settings.clone(),
+        run_reason: scope.run_reason.clone(),
+    }
+}
+
 /// What the test catalog holds for every rule: the connector's health, the newest run that read
 /// its whole scope, and whether the latest result of every scope the connector is configured to
 /// read for the rule did. A configured scope with no result has not been read, and a scope taken
@@ -108,7 +135,9 @@ async fn progress(
         .iter()
         .map(|entry| {
             let provider = entry.rule.provider();
+            let health = sources.health(provider);
             let wanted = configured.of(provider, entry.rule.rule.id);
+            let kind = kind_of(provider, entry.rule.rule.id);
             let scopes: Vec<&ScopeState> = entry
                 .scopes
                 .iter()
@@ -139,10 +168,50 @@ async fn progress(
                 }
                 Scopes::Unlisted => false,
             };
+            let unread_scopes =
+                if health == HealthState::NotConfigured || read_whole_scope || scopes.is_empty() {
+                    Vec::new()
+                } else {
+                    let mut unread: Vec<UnreadScope> = match wanted {
+                        Scopes::Only(targets) => targets
+                            .iter()
+                            .filter_map(|target| {
+                                match scopes.iter().find(|scope| scope.target_id == *target) {
+                                    Some(scope) if scope.coverage == CoverageState::Complete => {
+                                        None
+                                    }
+                                    Some(scope) => {
+                                        Some(unread_from_scope(provider, kind, configured, scope))
+                                    }
+                                    None => Some(UnreadScope {
+                                        target_id: target.clone(),
+                                        target_name: configured
+                                            .name_of(provider, kind, target)
+                                            .unwrap_or(target)
+                                            .to_owned(),
+                                        kind,
+                                        has_run: false,
+                                        reasons: Vec::new(),
+                                        unset_settings: Vec::new(),
+                                        run_reason: None,
+                                    }),
+                                }
+                            })
+                            .collect(),
+                        Scopes::Recorded | Scopes::Unlisted => partial
+                            .iter()
+                            .map(|scope| unread_from_scope(provider, kind, configured, scope))
+                            .collect(),
+                    };
+                    unread.sort_by(|a, b| {
+                        (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id))
+                    });
+                    unread
+                };
             Progress {
                 rule_id: entry.rule.rule.id,
                 provider,
-                health: sources.health(provider),
+                health,
                 last_complete_run_at: scopes
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)
@@ -150,9 +219,88 @@ async fn progress(
                 read_whole_scope,
                 partial_reasons,
                 partial_run_reason,
+                unread_scopes,
             }
         })
         .collect())
+}
+
+#[derive(FromRow)]
+struct TargetNameRow {
+    provider: String,
+    target_id: String,
+    target_name: String,
+}
+
+/// Fills display names for unread scopes whose name did not come from a connector configuration
+/// table by reading the latest recorded `target_name` for `(provider, target_id)` in this
+/// workspace, then keeps each test's unread scopes sorted by display name.
+async fn resolve_unread_scope_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+    configured: &Configured,
+    items: &mut [Progress],
+) -> Result<(), sqlx::Error> {
+    let mut missing: BTreeSet<(&'static str, String)> = BTreeSet::new();
+    for item in items.iter() {
+        for scope in &item.unread_scopes {
+            if configured
+                .name_of(item.provider, scope.kind, &scope.target_id)
+                .is_none()
+            {
+                missing.insert((item.provider.as_str(), scope.target_id.clone()));
+            }
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let providers: Vec<&str> = missing.iter().map(|(provider, _)| *provider).collect();
+    let target_ids: Vec<&str> = missing
+        .iter()
+        .map(|(_, target_id)| target_id.as_str())
+        .collect();
+    let rows: Vec<TargetNameRow> = sqlx::query_as(
+        "SELECT DISTINCT ON (record.provider, record.target_id)
+                record.provider, record.target_id, record.target_name
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
+           ON (record.provider, record.target_id) = (wanted.provider, wanted.target_id)
+         WHERE record.workspace_id = $1 AND record.target_id NOT LIKE 'prowler:%'
+         ORDER BY record.provider, record.target_id, checks.checked_at DESC, record.check_id DESC",
+    )
+    .bind(workspace)
+    .bind(&providers)
+    .bind(&target_ids)
+    .fetch_all(connection)
+    .await?;
+    let recorded: BTreeMap<(String, String), String> = rows
+        .into_iter()
+        .map(|row| ((row.provider, row.target_id), row.target_name))
+        .collect();
+    if recorded.is_empty() {
+        return Ok(());
+    }
+    for item in items.iter_mut() {
+        let mut updated = false;
+        for scope in &mut item.unread_scopes {
+            if configured
+                .name_of(item.provider, scope.kind, &scope.target_id)
+                .is_none()
+                && let Some(name) =
+                    recorded.get(&(item.provider.as_str().to_owned(), scope.target_id.clone()))
+            {
+                scope.target_name = name.clone();
+                updated = true;
+            }
+        }
+        if updated {
+            item.unread_scopes
+                .sort_by(|a, b| (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id)));
+        }
+    }
+    Ok(())
 }
 
 /// The controls of every rule, in two reads for the whole catalog.
@@ -214,7 +362,8 @@ pub(crate) async fn read(
         reviewer: None,
     };
     let packs = active_packs(connection, viewer.workspace).await?;
-    let progress = progress(connection, viewer, sources, configured, rules).await?;
+    let mut progress = progress(connection, viewer, sources, configured, rules).await?;
+    resolve_unread_scope_names(connection, viewer.workspace, configured, &mut progress).await?;
     let controls = controls(connection, viewer, rules, library).await?;
     let Assembled { connectors, codes } = assemble(rules, direct, &packs, &progress, controls);
     let mut frameworks = Vec::with_capacity(packs.len());

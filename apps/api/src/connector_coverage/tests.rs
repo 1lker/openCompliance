@@ -5,7 +5,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 
-use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
+use super::{ActivePack, Assembled, ConnectorState, Progress, ScopeKind, UnreadScope, assemble};
 use crate::{
     access::{self, Role},
     aws_connector::{
@@ -133,6 +133,7 @@ fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Pro
             read_whole_scope: ran.contains(&rule.rule.id),
             partial_reasons: Vec::new(),
             partial_run_reason: None,
+            unread_scopes: Vec::new(),
         })
         .collect()
 }
@@ -225,6 +226,37 @@ fn a_degraded_connector_counts_the_test_that_read_its_whole_scope_and_not_the_on
         identifiers(&result.codes[0].with_test),
         BTreeSet::from(["CC6.1", "CC6.3", "CC7.2"])
     );
+}
+
+#[test]
+fn assemble_keeps_unread_scopes_only_for_uncovered_tests_of_connected_connectors() {
+    let rules = [SHIPPED[1]];
+    let unread = UnreadScope {
+        target_id: "C0123".to_owned(),
+        target_name: "Google Workspace C0123".to_owned(),
+        kind: ScopeKind::Tenant,
+        has_run: true,
+        reasons: vec![CoverageReason::MissingPermission],
+        unset_settings: Vec::new(),
+        run_reason: None,
+    };
+
+    for (health, read_whole_scope, expected_empty) in [
+        (HealthState::NotConfigured, false, true),
+        (HealthState::Configured, false, false),
+        (HealthState::Verified, false, false),
+        (HealthState::Degraded, false, false),
+        (HealthState::Verified, true, true),
+    ] {
+        let mut items = progress(&rules, health, if read_whole_scope { &[GOOGLE] } else { &[] });
+        items[0].unread_scopes = vec![unread.clone()];
+        let result = assembled(&rules, shipped_direct(), &[pack(SOC2)], &items);
+        assert_eq!(
+            result.connectors[0].tests[0].unread_scopes.is_empty(),
+            expected_empty,
+            "{health:?} read_whole_scope={read_whole_scope}"
+        );
+    }
 }
 
 #[test]
@@ -3374,10 +3406,23 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
         test_of(&view, "azure_devops", "ado-merged-pr-approved")["covers"],
         true
     );
+    let ado_public = test_of(&view, "azure_devops", "ado-public-projects-approved");
     assert_eq!(
-        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
+        ado_public["covers"],
         false,
         "repo-less project proj-boards must be part of ado_projects scope"
+    );
+    assert_eq!(
+        ado_public["unreadScopes"],
+        json!([{
+            "targetId": "proj-boards",
+            "targetName": "Boards Only",
+            "kind": "project",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{ado_public}"
     );
     assert_eq!(connector(&view, "bitbucket")["state"], "healthy");
     assert_eq!(
@@ -3405,10 +3450,9 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     .await;
     let (status, view) = get(&configured, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(
-        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
-        true
-    );
+    let ado_public = test_of(&view, "azure_devops", "ado-public-projects-approved");
+    assert_eq!(ado_public["covers"], true);
+    assert_eq!(ado_public["unreadScopes"], json!([]));
 
     // Without deployment configs mounted (e.g. secret file removed on restart), all three views
     // report not_set_up / not_configured rather than stale green coverage.
@@ -3481,4 +3525,384 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
         "{checklist_plain}"
     );
     assert_eq!(connectors_done(&checklist_cfg), (3, 3), "{checklist_cfg}");
+}
+
+/// One result of `rule` for `target_id` with an explicit human-readable `target_name`.
+async fn record_named_target_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    target_id: &str,
+    target_name: &str,
+    coverage: Coverage,
+) {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: target_id.to_owned(),
+                name: target_name.to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![target_id.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "coverage-test@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage,
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for {target_name}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unread_scopes_name_only_unread_configured_scopes_across_scope_kinds_and_exclude_deconfigured()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let base_app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &base_app, &workspace, "operator", Role::Operator).await;
+
+    let rule_by_id = |id: &str| {
+        SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == id)
+            .unwrap_or_else(|| panic!("missing shipped rule {id}"))
+            .rule
+    };
+    let azure_rule = crate::azure::rules::STORAGE_SECURE_TRANSFER;
+    let gcp_rule = SHIPPED
+        .iter()
+        .find(|entry| entry.rule.provider == Provider::GoogleCloud)
+        .unwrap()
+        .rule;
+    let dmarc_rule = rule_by_id("email-domain-dmarc-record-published");
+
+    let azure_config = |subscriptions: &[&str]| {
+        std::sync::Arc::new(crate::azure::Config {
+            workspace: workspace.clone(),
+            tenant_id: "northwind-tenant".to_owned(),
+            subscriptions: subscriptions.iter().map(|id| (*id).to_owned()).collect(),
+            credentials: crate::azure::Credentials::AzureCli,
+            parameters: crate::azure::Parameters::default(),
+        })
+    };
+    let gcp_config = |projects: &[&str]| {
+        std::sync::Arc::new(crate::google_cloud::Config {
+            workspace: workspace.clone(),
+            scope: crate::google_cloud::Scope::Projects(
+                projects.iter().map(|id| (*id).to_owned()).collect(),
+            ),
+            credentials: crate::google_cloud::auth::Credentials::KeyFile(
+                "/nonexistent/gcp.json".into(),
+            ),
+            parameters: crate::google_cloud::Parameters::default(),
+        })
+    };
+
+    // 1. Azure subscriptions: sub-prod is complete, sub-staging is partial, sub-retired is partial
+    //    but no longer configured.
+    record_health(&pool, &workspace, Provider::Azure, HealthState::Degraded).await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-prod",
+        "Northwind production",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-staging",
+        "Northwind staging",
+        Coverage::interrupted(true, CoverageReason::MissingPermission),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-retired",
+        "Northwind retired",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+
+    // 2. Google Cloud projects: nw-prod-1 is complete, nw-stage-2 is partial, nw-old-3 is partial
+    //    but no longer configured.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::GoogleCloud,
+        HealthState::Degraded,
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-prod-1",
+        "Northwind production",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-stage-2",
+        "Northwind staging",
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-old-3",
+        "Northwind retired",
+        Coverage::interrupted(true, CoverageReason::MissingPermission),
+    )
+    .await;
+
+    // 3. GitHub repositories + organization: repo 77 is complete, repo 78 has a rate-limited
+    //    scheduled run and no branch-protection run yet, repo 79 is out of scope with partial runs.
+    schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77, 78, 79]).await;
+    leave_out_of_scope(&pool, &workspace, 79).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
+    repository_run(&pool, &workspace, 1, 77, "2026-11-20T09:05:00Z", None).await;
+    repository_run(
+        &pool,
+        &workspace,
+        2,
+        78,
+        "2026-11-20T09:06:00Z",
+        Some("source_rate_limited"),
+    )
+    .await;
+    repository_run(
+        &pool,
+        &workspace,
+        3,
+        79,
+        "2026-11-20T09:07:00Z",
+        Some("source_page_limit"),
+    )
+    .await;
+    record_target_result(&pool, &workspace, BRANCH_PROTECTED, "77", Coverage::complete()).await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "79",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    record_organization_result(
+        &pool,
+        &workspace,
+        CONNECTED_INSTALLATION,
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+    )
+    .await;
+
+    // 4. Email domains: northwind.example is complete, mail.northwind.example is partial,
+    //    retired.example is partial and no longer configured.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::EmailDomain,
+        HealthState::Degraded,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO email_domains (workspace_id, name, sends_mail, selectors, added_by_member_id)
+         VALUES ($1, 'northwind.example', true, '{}', 'operator'),
+                ($1, 'mail.northwind.example', true, '{}', 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "northwind.example",
+        "northwind.example",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "mail.northwind.example",
+        "mail.northwind.example",
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "retired.example",
+        "retired.example",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+
+    let configured_app = app(&pool, Some(&workspace))
+        .layer(axum::Extension(azure_config(&["sub-prod", "sub-staging"])))
+        .layer(axum::Extension(gcp_config(&["nw-prod-1", "nw-stage-2"])));
+    let (status, view) = get(&configured_app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let azure_test = test_of(&view, "azure", azure_rule.id);
+    assert_eq!(azure_test["covers"], false);
+    assert_eq!(
+        azure_test["unreadScopes"],
+        json!([{
+            "targetId": "sub-staging",
+            "targetName": "Northwind staging",
+            "kind": "subscription",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{azure_test}"
+    );
+
+    let gcp_test = test_of(&view, "google_cloud", gcp_rule.id);
+    assert_eq!(gcp_test["covers"], false);
+    assert_eq!(
+        gcp_test["unreadScopes"],
+        json!([{
+            "targetId": "nw-stage-2",
+            "targetName": "Northwind staging",
+            "kind": "project",
+            "hasRun": true,
+            "reasons": ["source_unavailable"],
+            "runReason": null,
+        }]),
+        "{gcp_test}"
+    );
+
+    let github_pr = test_of(&view, "github", GITHUB);
+    assert_eq!(github_pr["covers"], false);
+    assert_eq!(
+        github_pr["unreadScopes"],
+        json!([{
+            "targetId": "78",
+            "targetName": "northwind/78",
+            "kind": "repository",
+            "hasRun": true,
+            "reasons": [],
+            "runReason": "source_rate_limited",
+        }]),
+        "{github_pr}"
+    );
+
+    let github_branch = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(github_branch["covers"], false);
+    assert_eq!(
+        github_branch["unreadScopes"],
+        json!([{
+            "targetId": "78",
+            "targetName": "northwind/78",
+            "kind": "repository",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{github_branch}"
+    );
+
+    let github_org = test_of(&view, "github", ORGANIZATION_TWO_FACTOR.id);
+    assert_eq!(github_org["covers"], false);
+    assert_eq!(
+        github_org["unreadScopes"],
+        json!([{
+            "targetId": ORGANIZATION_ACCOUNT,
+            "targetName": "northwind",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{github_org}"
+    );
+
+    let dmarc_test = test_of(&view, "email_domain", dmarc_rule.id);
+    assert_eq!(dmarc_test["covers"], false);
+    assert_eq!(
+        dmarc_test["unreadScopes"],
+        json!([{
+            "targetId": "mail.northwind.example",
+            "targetName": "mail.northwind.example",
+            "kind": "domain",
+            "hasRun": true,
+            "reasons": ["source_unavailable"],
+            "runReason": null,
+        }]),
+        "{dmarc_test}"
+    );
+
+    // Removing unread scopes from configuration removes them from unreadScopes; adding a brand-new
+    // configured scope with no run yet names only that scope with hasRun = false.
+    leave_out_of_scope(&pool, &workspace, 78).await;
+    sqlx::query("DELETE FROM email_domains WHERE workspace_id = $1 AND name = 'mail.northwind.example'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let updated_app = app(&pool, Some(&workspace))
+        .layer(axum::Extension(azure_config(&["sub-prod", "sub-new"])))
+        .layer(axum::Extension(gcp_config(&["nw-prod-1"])));
+    let (status, view) = get(&updated_app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let azure_test = test_of(&view, "azure", azure_rule.id);
+    assert_eq!(azure_test["covers"], false);
+    assert_eq!(
+        azure_test["unreadScopes"],
+        json!([{
+            "targetId": "sub-new",
+            "targetName": "sub-new",
+            "kind": "subscription",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{azure_test}"
+    );
+
+    let gcp_test = test_of(&view, "google_cloud", gcp_rule.id);
+    assert_eq!(gcp_test["covers"], true);
+    assert_eq!(gcp_test["unreadScopes"], json!([]));
+
+    let github_pr = test_of(&view, "github", GITHUB);
+    assert_eq!(github_pr["covers"], true);
+    assert_eq!(github_pr["unreadScopes"], json!([]));
+
+    let github_branch = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(github_branch["covers"], true);
+    assert_eq!(github_branch["unreadScopes"], json!([]));
+
+    let dmarc_test = test_of(&view, "email_domain", dmarc_rule.id);
+    assert_eq!(dmarc_test["covers"], true);
+    assert_eq!(dmarc_test["unreadScopes"], json!([]));
 }
