@@ -928,9 +928,9 @@ test("mixed cached and uncached select-all commits cached checks immediately and
     status: "passed",
   });
 
-  let releasePending = () => undefined;
+  let releasePending: () => void = () => undefined;
   const pendingGate = new Promise<void>((resolve) => { releasePending = resolve; });
-  let markPendingReached = () => undefined;
+  let markPendingReached: () => void = () => undefined;
   const pendingReached = new Promise<void>((resolve) => { markPendingReached = resolve; });
   const createdPayloads: Array<Record<string, unknown>> = [];
 
