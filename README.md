@@ -340,24 +340,57 @@ pnpm --dir apps/web lint
 
 `lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. No workflow runs it, so run it before opening a pull request.
 
+If `pnpm --dir apps/web ...` from the repository root fails with `ERR_PNPM_BAD_PM_VERSION` when Corepack's global pnpm differs from `apps/web/package.json`'s `pnpm@11.25.0`, run commands from inside `apps/web` (`cd apps/web && pnpm ...`).
+
 Start Compose before developing against the API. Vite proxies `/api` to port 3000 by default. Set `OPEN_COMPLIANCE_API_URL` when using another local port.
 
-Run the browser matrix at 360, 768, and 1440 CSS px in Chromium and WebKit.
+Run the local web suite in desktop Chromium (`chromium-1440`) during day-to-day work:
 
 ```sh
-pnpm --dir apps/web exec playwright install chromium webkit
+pnpm --dir apps/web exec playwright install chromium
 pnpm --dir apps/web test
 ```
 
-To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
+`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`). Mobile-only (`< 640px` or `< 1024px`) and Docker-only specs skip in `chromium-1440` as expected. Pass `--project=<name>` (for example `pnpm --dir apps/web test --project=webkit-360 tests/home.spec.ts`) to run a specific project instead of the default.
 
-The specs count every network read, and the Vite dev server runs each effect twice under React Strict Mode, so they only pass against a production build, which is what Compose serves in CI. `pnpm --dir apps/web test` builds and previews it for you. To run against your own port, preview the build and point the tests at it.
+Run the full six-project browser matrix (Chromium and WebKit at 360, 768, and 1440 CSS px, running each test only in the projects where its behaviour can differ) before opening a pull request or after layout and browser changes:
+
+```sh
+pnpm --dir apps/web exec playwright install chromium webkit
+pnpm --dir apps/web test:matrix
+```
+
+To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test:matrix` (or `test` for desktop Chromium only).
+
+The specs count every network read, and the Vite dev server runs each effect twice under React Strict Mode, so they only pass against a production build, which is what Compose serves in CI. `pnpm --dir apps/web test` and `test:matrix` build and preview it for you. To run against your own port, preview the build and point the tests at it:
 
 ```sh
 pnpm --dir apps/web exec vite build
 pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 4780 --strictPort &
 OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:4780 pnpm --dir apps/web test
 ```
+
+For Rust tests, `cargo test --locked --workspace` runs the non-database unit suite without PostgreSQL, and `scripts/test-database.sh <admin-database-url> [prefix]` runs the database-backed suite against an existing PostgreSQL server (`psql` and a role with `CREATEDB`). On laptops with limited CPU or RAM, cap build and test concurrency (and use `CARGO_BUILD_JOBS=1` on memory-constrained laptops, because compiling the workspace test binary alone peaks around 8 GiB RAM):
+
+```sh
+CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 cargo test --locked --workspace
+CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:password@127.0.0.1:5432/postgres oc_test
+```
+
+### Windows
+
+- **Web (`apps/web`):** `install`, `dev`, `build`, `lint`, `test`, and `test:matrix` run natively on Windows (PowerShell, Command Prompt, or Git Bash) with Node.js 22.13+ and pnpm 11.25. In PowerShell, set environment variables before calling pnpm:
+
+  ```powershell
+  $env:OPEN_COMPLIANCE_BASE_URL = "http://127.0.0.1:3001"
+  $env:OPEN_COMPLIANCE_DEMO = "1"
+  pnpm --dir apps/web test:matrix
+  Remove-Item Env:OPEN_COMPLIANCE_BASE_URL, Env:OPEN_COMPLIANCE_DEMO
+  ```
+
+  Run Python helper scripts with `python3` (or `py -3`), for example `python3 scripts/playwright-matrix-check.py BEFORE.json AFTER.json`.
+- **Docker Compose:** `docker compose up --build -d` works with Docker Desktop because images build and run in Linux containers.
+- **Rust API, database tests, and `scripts/*.sh`:** Run these inside **WSL2** (with Docker Desktop or local PostgreSQL) using a checkout stored on the WSL2 Linux filesystem rather than `/mnt/c` to avoid CRLF shell failures and slow cross-OS builds. The API uses Unix file and process descriptors (`std::os::unix` and `rustix`), and the helper scripts under `scripts/` assume POSIX `sh`. Set `memory=12GB` to `16GB` in `%UserProfile%\.wslconfig` for cold Rust workspace builds alongside the `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS` settings above.
 
 ### CI budget
 
