@@ -2029,7 +2029,11 @@ async fn secrets_scanning_observations_and_catalog_disclose_netlify_toml_and_omi
         &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
         vec![Page::ok(json!([
             env_var_json("SECRETS_SCAN_ENABLED", false, &[("all", "true")]),
-            env_var_json("SECRETS_SCAN_OMIT_PATHS", false, &[("all", omit_path_canary)]),
+            env_var_json(
+                "SECRETS_SCAN_OMIT_PATHS",
+                false,
+                &[("all", omit_path_canary)]
+            ),
             env_var_json("SECRETS_SCAN_OMIT_KEYS", false, &[("all", omit_key_canary)]),
             env_var_json(
                 "SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES",

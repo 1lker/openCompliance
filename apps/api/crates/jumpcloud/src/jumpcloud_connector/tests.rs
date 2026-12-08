@@ -3452,7 +3452,10 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
     // 1. Active user with mfa.configured=true + enable_user_portal_multifactor=true -> Passed (@2).
     let passing = passing_provider_inputs();
     let pass_res = &rules::evaluate_all(WORKSPACE, &passing)[1];
-    assert_eq!(pass_res.collection().rule.version, USERS_MFA_CONFIGURED.version);
+    assert_eq!(
+        pass_res.collection().rule.version,
+        USERS_MFA_CONFIGURED.version
+    );
     assert_eq!(pass_res.outcome(), ContractOutcome::Passed);
     assert_offline_replay_matches(&passing);
 

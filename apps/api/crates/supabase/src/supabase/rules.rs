@@ -887,14 +887,26 @@ fn evaluate_all_with_versions(
     critical_v1: bool,
 ) -> Vec<CheckResult> {
     let (rls_rule, rls_lints) = if rls_v1 {
-        (SECURITY_ADVISOR_RLS_PROTECTED_V1, RLS_EXPOSURE_LINTS_V1.as_slice())
+        (
+            SECURITY_ADVISOR_RLS_PROTECTED_V1,
+            RLS_EXPOSURE_LINTS_V1.as_slice(),
+        )
     } else {
-        (SECURITY_ADVISOR_RLS_PROTECTED, RLS_EXPOSURE_LINTS.as_slice())
+        (
+            SECURITY_ADVISOR_RLS_PROTECTED,
+            RLS_EXPOSURE_LINTS.as_slice(),
+        )
     };
     let (critical_rule, plan_gated_lints) = if critical_v1 {
-        (SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1, FREE_PLAN_GATED_LINTS_V1.as_slice())
+        (
+            SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1,
+            FREE_PLAN_GATED_LINTS_V1.as_slice(),
+        )
     } else {
-        (SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, FREE_PLAN_GATED_LINTS.as_slice())
+        (
+            SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
+            FREE_PLAN_GATED_LINTS.as_slice(),
+        )
     };
     vec![
         evaluate_org_admins_mfa(workspace, inputs),

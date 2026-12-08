@@ -2806,7 +2806,10 @@ async fn zone_waf_expression_requires_full_zone_scope_and_never_passes_ent_plan_
 
     // 1. Narrow subset expressions and Enterprise-only plan predicates on a Pro zone must fail.
     for (case, expr) in [
-        ("uri path subset", "http.request.uri.path starts_with \"/admin\""),
+        (
+            "uri path subset",
+            "http.request.uri.path starts_with \"/admin\"",
+        ),
         ("host subset", "http.host eq \"api.northwind.example\""),
         ("ENT plan predicate on Pro", "cf.zone.plan eq \"ENT\""),
         ("ne PRO predicate on Pro", "cf.zone.plan ne \"PRO\""),
@@ -2883,7 +2886,10 @@ async fn zone_waf_expression_requires_full_zone_scope_and_never_passes_ent_plan_
     for (case, expr) in [
         ("true", Some("true")),
         ("parenthesized true", Some("(true)")),
-        ("matching zone name", Some("cf.zone.name eq \"northwind.example\"")),
+        (
+            "matching zone name",
+            Some("cf.zone.name eq \"northwind.example\""),
+        ),
         ("whitespace-only expression", Some("   ")),
         ("omitted expression", None),
     ] {
@@ -3124,9 +3130,13 @@ async fn waf_v2_version_bump_preserves_v1_receipt_replay_and_v1_v2_portable_bund
     );
     let v1_bytes = serde_json::to_vec(&v1_bundle).unwrap();
     let v1_digest = digest(&v1_bytes);
-    let v1_verified =
-        portable::verify_judged(&v1_bytes[..], &v1_digest, replayable_rules(), &rules::JUDGES)
-            .unwrap();
+    let v1_verified = portable::verify_judged(
+        &v1_bytes[..],
+        &v1_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
     assert_eq!(v1_verified.outcome, Outcome::Passed.contract());
     assert!(
         portable::verify_judged(&v1_bytes[..], &v1_digest, RULES, &rules::JUDGES).is_err(),
@@ -3144,8 +3154,12 @@ async fn waf_v2_version_bump_preserves_v1_receipt_replay_and_v1_v2_portable_bund
     );
     let v2_bytes = serde_json::to_vec(&v2_bundle).unwrap();
     let v2_digest = digest(&v2_bytes);
-    let v2_verified =
-        portable::verify_judged(&v2_bytes[..], &v2_digest, replayable_rules(), &rules::JUDGES)
-            .unwrap();
+    let v2_verified = portable::verify_judged(
+        &v2_bytes[..],
+        &v2_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
     assert_eq!(v2_verified.outcome, Outcome::Failed.contract());
 }

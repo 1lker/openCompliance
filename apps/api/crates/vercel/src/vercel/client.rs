@@ -1281,8 +1281,7 @@ impl Vercel {
         match self.fetch(url, token, deadline).await {
             Ok(bytes) => match serde_json::from_slice::<RawProjectEnvPage>(&bytes) {
                 Ok(page) => {
-                    let hidden_production_env_count =
-                        page.hidden_production_env_count.unwrap_or(0);
+                    let hidden_production_env_count = page.hidden_production_env_count.unwrap_or(0);
                     let envs: Vec<EnvVarMetadata> =
                         page.envs.into_iter().map(EnvVarMetadata::from).collect();
                     let error = match page

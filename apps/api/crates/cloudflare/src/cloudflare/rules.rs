@@ -1034,12 +1034,9 @@ impl Inputs {
                     && zone_waf_entitlement(entry) == WafEntitlement::Entitled
                     && entry.waf_checked
                     && entry.waf_error.is_none()
-                    && entry
-                        .waf_ruleset
-                        .as_ref()
-                        .is_none_or(|rs| {
-                            ruleset_enforces_paid_waf(rs, &entry.zone.name, true).is_empty()
-                        })
+                    && entry.waf_ruleset.as_ref().is_none_or(|rs| {
+                        ruleset_enforces_paid_waf(rs, &entry.zone.name, true).is_empty()
+                    })
             })
     }
 }
@@ -3494,10 +3491,7 @@ fn owasp_scoring_rule_is_non_enforcing(rule: &WafRule) -> bool {
             .trim()
             .eq_ignore_ascii_case(CLOUDFLARE_OWASP_SCORING_RULE_ID)
             && (entry.enabled == Some(false)
-                || entry
-                    .action
-                    .as_deref()
-                    .is_some_and(is_monitor_only_action))
+                || entry.action.as_deref().is_some_and(is_monitor_only_action))
     })
 }
 
@@ -3637,8 +3631,11 @@ impl WafNonEnforcingNotes {
             }
             self.record_rule_overrides(rule, target_id);
             if rule.enabled != Some(false) && rule.override_enabled != Some(false) {
-                match zone_waf_expression_scope(rule.expression.as_deref(), zone_name, is_enterprise)
-                {
+                match zone_waf_expression_scope(
+                    rule.expression.as_deref(),
+                    zone_name,
+                    is_enterprise,
+                ) {
                     TriState::True => {}
                     TriState::Unknown => self.narrow_expression = true,
                     TriState::False => self.expression_does_not_match = true,
@@ -4494,13 +4491,7 @@ fn check_waf_managed_rules_enabled_with_version(
             });
         }
         CheckResult::new(
-            collection_for(
-                inputs,
-                rule_identity,
-                scope.clone(),
-                None,
-                coverage.clone(),
-            ),
+            collection_for(inputs, rule_identity, scope.clone(), None, coverage.clone()),
             evaluated,
             observations,
             format!("WAF managed rulesets across {active_zones} active Cloudflare zones."),

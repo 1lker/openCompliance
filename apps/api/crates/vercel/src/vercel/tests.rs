@@ -2958,9 +2958,7 @@ async fn waf_enabled_v2_checks_enforcing_rules_and_gates_owasp_entitlement_by_pl
     // rules -> InsufficientEvidence (OutOfLicence), health stays Verified.
     for project_id in [PROJECT_WEB, PROJECT_API] {
         fake.set(
-            &format!(
-                "/v1/security/firewall/config/active?projectId={project_id}&teamId={TEAM_ID}"
-            ),
+            &format!("/v1/security/firewall/config/active?projectId={project_id}&teamId={TEAM_ID}"),
             vec![Page::ok(empty_fw.clone())],
         );
     }
@@ -2985,7 +2983,11 @@ async fn waf_enabled_v2_checks_enforcing_rules_and_gates_owasp_entitlement_by_pl
             }))],
         );
         let collected = observe(&config, &settings, None, super::deadline()).await;
-        assert_eq!(collected.health.state, HealthState::Verified, "{plan}/{tier}");
+        assert_eq!(
+            collected.health.state,
+            HealthState::Verified,
+            "{plan}/{tier}"
+        );
         let results = rules::evaluate_all(
             WORKSPACE,
             &collected.receipt.inputs,
@@ -3335,7 +3337,10 @@ async fn historical_v1_receipt_and_portable_bundles_replay_with_v1_semantics() {
         WAF_ENABLED.permissions,
         &[TEAM_READ, PROJECT_READ, IP_BLOCKING_READ]
     );
-    assert_eq!(WAF_ENABLED_V1.permissions, &[PROJECT_READ, IP_BLOCKING_READ]);
+    assert_eq!(
+        WAF_ENABLED_V1.permissions,
+        &[PROJECT_READ, IP_BLOCKING_READ]
+    );
     assert_eq!(
         ENV_NO_READABLE_SECRETS.version,
         "vercel-env-no-readable-secrets@2"
@@ -3477,8 +3482,7 @@ async fn historical_v1_receipt_and_portable_bundles_replay_with_v1_semantics() {
         assert_eq!(bundle.record["rule"]["version"], expected_version);
         let bytes = serde_json::to_vec(&bundle).unwrap();
         let digest = open_compliance_google_workspace::portable::digest(&bytes);
-        let verified =
-            portable::verify_judged(&bytes[..], &digest, replayable(), &JUDGES).unwrap();
+        let verified = portable::verify_judged(&bytes[..], &digest, replayable(), &JUDGES).unwrap();
         assert_eq!(
             verified.outcome,
             expected_outcome.contract(),
@@ -3487,8 +3491,11 @@ async fn historical_v1_receipt_and_portable_bundles_replay_with_v1_semantics() {
     }
 
     // Tampering with settings on a historical @1 env-secrets bundle is rejected by its @1 Judge.
-    let mut v1_env_bundle =
-        portable::export(WORKSPACE, result_for(&v1_results, ENV_NO_READABLE_SECRETS.id)).unwrap();
+    let mut v1_env_bundle = portable::export(
+        WORKSPACE,
+        result_for(&v1_results, ENV_NO_READABLE_SECRETS.id),
+    )
+    .unwrap();
     v1_env_bundle.record["settings"][0]["state"] = json!("operator");
     v1_env_bundle.record["settings"][0]["value"] = json!({
         "kind": "names",
@@ -3505,9 +3512,7 @@ async fn historical_v1_receipt_and_portable_bundles_replay_with_v1_semantics() {
         digest.strip_prefix("sha256:").unwrap()
     );
     assert!(
-        v1_env_bundle
-            .replay_judged(replayable(), &JUDGES)
-            .is_err(),
+        v1_env_bundle.replay_judged(replayable(), &JUDGES).is_err(),
         "historical @1 judge must reject tampered settings"
     );
 }

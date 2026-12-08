@@ -2302,7 +2302,10 @@ async fn security_advisor_critical_v2_fails_no_backup_admin_on_free_plan_and_rep
         replayed_v1_map[SECURITY_ADVISOR_RLS_PROTECTED.id],
         SECURITY_ADVISOR_RLS_PROTECTED_V1.version,
     );
-    verify_portable_with_v1(critical_v1, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version);
+    verify_portable_with_v1(
+        critical_v1,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version,
+    );
 
     // 3) Unknown rule version returns None on Receipt::replay.
     let mut unknown_receipt = free_run.receipt.clone();
