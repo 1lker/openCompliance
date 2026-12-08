@@ -1,5 +1,6 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { providerDisplay } from "./connectors/providerDisplay";
 
 type CheckPageResponse =
   paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
@@ -35,14 +36,10 @@ export function isCheckStatus(value: unknown): value is CheckStatus {
   return typeof value === "string" && validCheckStatuses.has(value);
 }
 
-const validProviders = new Set<string>([
-  "github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
-  "supabase", "vercel", "cloudflare", "netlify",
-  "heroku", "render", "digitalocean", "mongodb_atlas",
-  "intune", "jamf_pro",
-  "azure_devops", "bitbucket", "gitlab",
-  "crowdstrike_falcon", "microsoft_defender_endpoint",
-]);
+/** Every connector provider the API can send, derived from the exhaustive `providerDisplay` map. */
+export function isConnectorProvider(value: unknown): value is CheckSource["provider"] {
+  return typeof value === "string" && Object.hasOwn(providerDisplay, value);
+}
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
@@ -127,7 +124,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     || !validCheckStatuses.has(value.status)
     || (value.provider !== undefined
       && value.provider !== null
-      && (typeof value.provider !== "string" || !validProviders.has(value.provider)))
+      && !isConnectorProvider(value.provider))
   ) {
     throw new Error("Invalid check summary payload");
   }
@@ -138,7 +135,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
-    ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+    ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
     ...(value.selfReported !== undefined && value.selfReported !== null
       ? { selfReported: decodeSelfReported(value.selfReported) }
       : {}),
@@ -189,8 +186,7 @@ export function isCoverageReasons(value: unknown): value is CheckSource["coverag
 export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
-    || typeof value.provider !== "string"
-    || !validProviders.has(value.provider)
+    || !isConnectorProvider(value.provider)
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
@@ -201,7 +197,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
   }
 
   return {
-    provider: value.provider as CheckSource["provider"],
+    provider: value.provider,
     targetName: value.targetName,
     coverage: value.coverage as CheckSource["coverage"],
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
