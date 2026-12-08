@@ -25,7 +25,7 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CoverageState, Provider,
+        CheckResult, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
@@ -407,6 +407,12 @@ pub struct Claim {
     fence: i64,
 }
 
+/// Whether a run finished without a connection or provider gap. A check left undecided only by
+/// an unset test setting does not mark the run incomplete.
+pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
+    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
+}
+
 /// Stores one run in the caller's transaction: the contract check record, connection health, full
 /// receipt, and for a manual run its Activity event. Refuses recording if the connector was
 /// disconnected while the run read.
@@ -433,7 +439,7 @@ pub async fn store_run(
     );
     let check_id = store::record(connection, &config.workspace, &result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = result.collection().coverage.state() == CoverageState::Complete;
+    let complete = run_complete(&collected, &result);
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO crowdstrike_falcon_runs (workspace_id, base_url, trigger,
              requested_by_member_id, started_at, finished_at, outcome, complete, failure,

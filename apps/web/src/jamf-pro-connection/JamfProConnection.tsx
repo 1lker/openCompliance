@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -42,7 +43,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JamfProManagedMacs from "./JamfProManagedMacs";
-import JamfProNotice, { type DataFailure } from "./JamfProNotice";
+import JamfProNotice, { PARAMETER_NAMES, type DataFailure } from "./JamfProNotice";
 import { jamfProConnectionKeys, jamfProConnectionQuery, jamfProTestsQuery } from "./queries";
 import {
   ANTIMALWARE_RULE_ID,
@@ -84,6 +85,7 @@ type JamfProTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -131,9 +133,12 @@ function buildTestRows(
           ? `${run.antimalware.installed} of ${run.antimalware.inScope} installed`
           : null
       : null;
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (run && assessment && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
-      const scopeMatchesRun = scope !== undefined && timestampMs(scope.checkedAt) === timestampMs(run.finishedAt);
+    if (run && assessment && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && Number.isFinite(runFinishedAt)
+        && timestampMs(scope.checkedAt) === runFinishedAt;
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -142,6 +147,13 @@ function buildTestRows(
         result: assessment.outcome,
         coverage: COVERAGE_KINDS[assessment.coverage],
         coverageReasons: assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          assessment.missingParameters,
+          (name) => PARAMETER_NAMES[name] ?? name,
+        ),
         checkedAt: run.finishedAt,
         // `JamfProRun.checkId` stores only `jamf-pro.filevault-enabled`'s check ID; other rules link solely from a matching catalog scope.
         checkId: isFilevault ? run.checkId : (scopeMatchesRun ? (scope.checkId ?? null) : null),
@@ -157,6 +169,7 @@ function buildTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -216,7 +229,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>

@@ -15,8 +15,8 @@ pub use super::leavers::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Outcome, Provider, RuleIdentity, Target,
         health::{HealthChange, HealthState},
     },
     hr_roster, test_settings,
@@ -398,6 +398,8 @@ impl Reading<'_> {
         }));
         let evaluated = match parameters.max_owners_and_admins {
             None => {
+                let observed_any = coverage.state() != CoverageState::Unknown;
+                coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
                 observations.push(Observation {
                     key: "limit".to_owned(),
                     label: "Limit".to_owned(),
@@ -426,6 +428,7 @@ impl Reading<'_> {
                 self.team_name
             ),
         )
+        .with_blocking_settings(["Maximum owners and admins"])
     }
 
     /// Every shipped test's result for this reading.

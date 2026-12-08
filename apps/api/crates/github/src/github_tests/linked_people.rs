@@ -1917,8 +1917,10 @@ pub fn result(
         .filter(|account| account.standing == Standing::GraceNotSet)
         .count();
 
+    let mut blocking_keys: Vec<&'static str> = Vec::new();
     let mut waiting = Vec::new();
     if waiting_links > 0 {
+        blocking_keys.push(ACCOUNT_LINKS.key);
         waiting.push(format!(
             "{} is not set, and {waiting_links} {} cannot be matched to the people roster without it.",
             ACCOUNT_LINKS.label,
@@ -1930,6 +1932,7 @@ pub fn result(
         ));
     }
     if waiting_service > 0 {
+        blocking_keys.push(APPROVED_SERVICE_ACCOUNTS.key);
         waiting.push(format!(
             "{} is not set, and {waiting_service} {} could be an approved service account.",
             APPROVED_SERVICE_ACCOUNTS.label,
@@ -1941,6 +1944,7 @@ pub fn result(
         ));
     }
     if waiting_grace > 0 {
+        blocking_keys.push(LEAVER_GRACE_DAYS.key);
         waiting.push(format!(
             "{} is not set, and {waiting_grace} {} matched to a leaver past their end date cannot be judged without it.",
             LEAVER_GRACE_DAYS.label,
@@ -2172,16 +2176,19 @@ pub fn result(
             finished_at,
         );
         if decided == Outcome::InsufficientEvidence && !waiting.is_empty() {
-            result = result.undecided(vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: format!(
-                    "The verdict depends on it: {} Set the needed settings on this test's page, or confirm none.",
-                    waiting.join(" "),
-                ),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: finished_at,
-            }]);
+            result = result.undecided_for(
+                blocking_keys.iter().copied(),
+                vec![Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "The verdict depends on it: {} Set the needed settings on this test's page, or confirm none.",
+                        waiting.join(" "),
+                    ),
+                    source: "Open Compliance test settings".to_owned(),
+                    observed_at: finished_at,
+                }],
+            );
         }
         let judged = serde_json::to_value(inputs_for(kept)).unwrap_or_default();
         result.with_judged(judged).with_settings(settings.clone())

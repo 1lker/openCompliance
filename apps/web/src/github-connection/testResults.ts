@@ -6,7 +6,14 @@ import type { RepositoryScope } from "./repositories";
 export const SETTINGS_TESTS_PATH = "/api/connectors/github/tests";
 
 export type TestOutcome = Exclude<CheckResult, "not_run">;
-export type CoverageReason = "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence";
+export type CoverageReason =
+  | "missing_permission"
+  | "pagination_gap"
+  | "rate_limit"
+  | "source_unavailable"
+  | "out_of_licence"
+  | "unconfirmed_roster"
+  | "setting_not_set";
 
 export type SettingsTest = {
   ruleId: string;
@@ -49,7 +56,8 @@ export function permissionName(permission: string): string {
 
 const outcomes: readonly string[] = ["passed", "failed", "insufficient_evidence", "not_applicable"] satisfies TestOutcome[];
 const reasons: readonly string[] = [
-  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence",
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set",
 ] satisfies CoverageReason[];
 
 function isTextList(value: unknown): value is string[] {

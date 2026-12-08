@@ -49,6 +49,7 @@ const validCoverageReasons = new Set<string>([
   "source_unavailable",
   "out_of_licence",
   "unconfirmed_roster",
+  "setting_not_set",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
@@ -176,10 +177,13 @@ export function decodeCheckSource(value: unknown): CheckSource {
     !isRecord(value)
     || typeof value.provider !== "string"
     || !validProviders.has(value.provider)
+    || (value.ruleId !== undefined && value.ruleId !== null && typeof value.ruleId !== "string")
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
     || !isCoverageReasons(value.coverageReasons)
+    || (value.unsetSettings !== undefined
+      && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
@@ -187,9 +191,13 @@ export function decodeCheckSource(value: unknown): CheckSource {
 
   return {
     provider: value.provider as CheckSource["provider"],
+    ...(typeof value.ruleId === "string" ? { ruleId: value.ruleId } : {}),
     targetName: value.targetName,
     coverage: value.coverage as CheckSource["coverage"],
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    ...(Array.isArray(value.unsetSettings) && value.unsetSettings.length > 0
+      ? { unsetSettings: value.unsetSettings as string[] }
+      : {}),
     health: value.health as CheckSource["health"],
   };
 }

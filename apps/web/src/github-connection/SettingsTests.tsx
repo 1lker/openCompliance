@@ -45,6 +45,8 @@ const reasonText: Record<string, string> = {
   rate_limit: "GitHub limited requests.",
   source_unavailable: "GitHub could not be read, or did not show this setting.",
   out_of_licence: "The setting is not available on the plan.",
+  unconfirmed_roster: "A roster difference is not yet decided.",
+  setting_not_set: "A test setting is not set. Set it on this test's Settings page.",
 };
 
 /** Why a result is insufficient, in the words the person acts on. */

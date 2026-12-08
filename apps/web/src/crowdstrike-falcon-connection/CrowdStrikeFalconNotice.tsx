@@ -24,7 +24,7 @@ export type DataFailure = {
 const SECRET_FILE_SETTING = "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE";
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
-const PARAMETER_LABELS: Record<string, string> = {
+export const PARAMETER_LABELS: Record<string, string> = {
   maxDaysSinceLastSeen: "Last-seen window",
   maxComputersWithoutSerial: "Computers without a serial number allowed",
   excludedSerialNumbers: "Excluded serial numbers",

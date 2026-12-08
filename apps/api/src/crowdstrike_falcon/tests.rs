@@ -630,8 +630,52 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
         unset["latestRun"]["assessment"]["missingParameters"],
         json!(["maxDaysSinceLastSeen"])
     );
+    assert_eq!(
+        unset["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
     assert_eq!(unset["health"], "verified");
+    let run2_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(run2_complete);
     let unset_check = unset["latestRun"]["checkId"].as_str().unwrap();
+    let (status, check_detail) = get(
+        &deployment,
+        &format!("/api/checks/{unset_check}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(
+        check_detail["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["unsetSettings"],
+        json!([MAX_DAYS_SINCE_LAST_SEEN.label])
+    );
+    assert_eq!(check_detail["check"]["source"]["ruleId"], RULE.id);
+    let (status, catalog_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    assert_eq!(
+        catalog_detail["entry"]["scopes"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        catalog_detail["entry"]["scopes"][0]["unsetSettings"],
+        json!([MAX_DAYS_SINCE_LAST_SEEN.label])
+    );
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, unset_check).await;
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
@@ -1589,6 +1633,36 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
     assert_eq!(
         conn_unset["latestRun"]["assessment"]["missingParameters"],
         json!(["maxComputersWithoutSerial"])
+    );
+    assert_eq!(
+        conn_unset["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(conn_unset["health"], "verified");
+    let unset_limit_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(unset_limit_complete);
+    let unset_limit_check = conn_unset["latestRun"]["checkId"].as_str().unwrap();
+    let (status, check_detail) = get(
+        &deployment,
+        &format!("/api/checks/{unset_limit_check}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(
+        check_detail["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["unsetSettings"],
+        json!([MAX_COMPUTERS_WITHOUT_SERIAL.label])
     );
 }
 

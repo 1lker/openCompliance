@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { isControlDate } from "../controls/transport";
@@ -97,6 +98,7 @@ type RipplingTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -179,7 +181,11 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry);
     const run = ruleId === DEVICE_CHECK_RULE_ID ? connection.latestRun : null;
-    if (run && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
+    if (run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && (scope.checkId === run.checkId
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -188,6 +194,13 @@ function buildTestRows(
         result: run.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
         coverageReasons: run.assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          run.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          run.assessment.missingParameters,
+          (name) => PARAMETER_NAMES[name] ?? name,
+        ),
         checkedAt: run.finishedAt,
         checkId: run.checkId,
       };
@@ -201,6 +214,7 @@ function buildTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -353,7 +367,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>
