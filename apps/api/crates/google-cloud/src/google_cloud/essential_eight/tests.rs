@@ -6318,4 +6318,41 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         verify_exported_bundle(blank_res).outcome,
         Outcome::InsufficientEvidence
     );
+
+    // 6. 349-4: Versioned boot-disk license overrides do not apply after an in-place upgrade or
+    //    on an unrelated/unmapped OS, in both live evaluation and offline replay.
+    let pro_2004_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
+    let upgraded_vm = make_vm_source("ubuntu", "24.04", Some(pro_2004_license));
+    let stale_older_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=older"]);
+    let upg_results =
+        run_with_times(&upgraded_vm, project(), &stale_older_ovr, run_time, run_time).await;
+    let upg_curr = result_of(&upg_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(upg_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(upg_curr).outcome, Outcome::Passed);
+
+    let unmapped_with_stale_lic = make_vm_source("custom-os", "1.0", Some(pro_2004_license));
+    let stale_pass_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["ubuntu-pro-2004-lts=2035-01-01"])
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=latest"]);
+    let unmapped_results = run_with_times(
+        &unmapped_with_stale_lic,
+        project(),
+        &stale_pass_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let unmapped_eol = result_of(&unmapped_results, VM_OS_VERSION_AND_EOL);
+    let unmapped_curr = result_of(&unmapped_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(unmapped_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(unmapped_curr.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(unmapped_eol).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        verify_exported_bundle(unmapped_curr).outcome,
+        Outcome::InsufficientEvidence
+    );
 }

@@ -3098,7 +3098,9 @@ impl VmOsJudgedItem {
             return SupportStatus::Unknown;
         }
         for license in &self.boot_disk_licenses {
-            if let Some(date) = find_exact_override(overrides, license) {
+            if lifecycle_catalog::gcp_vm_license_matches_os(license, &self.short_name, &self.version)
+                && let Some(date) = find_exact_override(overrides, license)
+            {
                 return lifecycle_catalog::status_for_date(date, run_date);
             }
         }
@@ -3359,7 +3361,9 @@ impl VmOsCurrencyJudgedItem {
             return CurrencyStatus::Unknown;
         }
         for license in &self.boot_disk_licenses {
-            if let Some(currency) = find_exact_override(overrides, license) {
+            if lifecycle_catalog::gcp_vm_license_matches_os(license, &self.short_name, &self.version)
+                && let Some(currency) = find_exact_override(overrides, license)
+            {
                 return lifecycle_catalog::status_for_currency(currency);
             }
         }

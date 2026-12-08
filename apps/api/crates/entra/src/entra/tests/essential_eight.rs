@@ -2425,6 +2425,13 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
             "10.0.20348.2849",
             Some("windows-server:10.0.20348.2849"),
         ),
+        // 349-9: Hybrid Entra-joined Windows Server 2022 often reports operatingSystem="Windows";
+        // build 10.0.20348.* is exclusively Windows Server 2022 LTSC.
+        (
+            "Windows",
+            "10.0.20348.2849",
+            Some("windows-server:10.0.20348.2849"),
+        ),
         // Canonical version segments strip leading zeros (`22.04.4` -> `linux:22.4.4`) so they
         // match `is_canonical_os_release` and `SUPPORTED_OS_RELEASES` (`linux:22.4`).
         ("Ubuntu 22.04.4 LTS", "22.04.4", Some("linux:22.4.4")),
@@ -2753,4 +2760,28 @@ async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
             .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
             .is_err()
     );
+
+    // 8. 349-9: Hybrid Entra-joined Windows Server 2022 reporting operatingSystem="Windows" with
+    //    server-only build 10.0.20348.* resolves to entra-windows-server-2022 and passes both
+    //    ISM-1501 and ISM-1407 with clean offline replay.
+    let mut hybrid_ws2022 = base_tenant_for_e8();
+    hybrid_ws2022.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-ws2022", "srv-2022", Some("Windows"), Some("10.0.20348.2849"), Some(true), Some(&recent))
+        ] })),
+    );
+    let ws2022_res = run_e8(&hybrid_ws2022, &base_settings).await;
+    assert_eq!(ws2022_res[1].outcome(), Outcome::Passed);
+    assert_eq!(ws2022_res[4].outcome(), Outcome::Passed);
+    assert!(
+        ws2022_res[1]
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("entra-windows-server-2022")),
+        "expected entra-windows-server-2022 provenance: {:?}",
+        ws2022_res[1].observations()
+    );
+    assert_eq!(replay_e8(&ws2022_res[1]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(replay_e8(&ws2022_res[4]).unwrap().outcome, Outcome::Passed);
 }

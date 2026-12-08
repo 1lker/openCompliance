@@ -1111,6 +1111,129 @@ pub fn is_recognized_azure_vm_license(key: &str) -> bool {
     ubuntu_pro_license_version(&norm).is_some()
 }
 
+fn gcp_license_release_constraints(
+    license: &str,
+) -> Option<(&'static [&'static str], Vec<String>)> {
+    if let Some(ver) = ubuntu_pro_license_version(license) {
+        return Some((&["ubuntu"], vec![ver.to_owned()]));
+    }
+    if license.starts_with("ubuntu-") {
+        for part in license.split('-') {
+            if part.len() == 4
+                && part.bytes().all(|b| b.is_ascii_digit())
+                && matches!(&part[2..4], "04" | "10")
+            {
+                return Some((&["ubuntu"], vec![format!("{}.{}", &part[0..2], &part[2..4])]));
+            }
+        }
+    }
+    if let Some(rest) = license.strip_prefix("debian-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["debian"], vec![major.to_owned()]));
+    }
+    if let Some(rest) = license.strip_prefix("rhel-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["rhel"], vec![major.to_owned()]));
+    }
+    if license.starts_with("sles-") {
+        let norm = normalize_sles_sp_version(license);
+        if let Some(ver) = first_dotted_version(&norm)
+            .or_else(|| first_hyphenated_version(&norm, &["16", "15", "12"]))
+            .or_else(|| first_major_number(&norm, &["16", "15", "12"]))
+        {
+            return Some((&["sles", "sles_sap"], vec![ver]));
+        }
+    }
+    if license.starts_with("opensuse-leap-")
+        && let Some(ver) = first_dotted_version(license)
+            .or_else(|| first_hyphenated_version(license, &["16", "15"]))
+    {
+        return Some((&["opensuse-leap"], vec![ver]));
+    }
+    if let Some(rest) = license.strip_prefix("rocky-linux-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["rocky"], vec![major.to_owned()]));
+    }
+    if let Some(rest) = license.strip_prefix("almalinux-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["almalinux"], vec![major.to_owned()]));
+    }
+    if let Some(rest) = license.strip_prefix("centos-stream-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["centos", "centos-stream"], vec![major.to_owned()]));
+    }
+    if let Some(rest) = license.strip_prefix("centos-")
+        && let Some(major) = rest.split('-').next()
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some((&["centos"], vec![major.to_owned()]));
+    }
+    if license.starts_with("windows-server-")
+        && let Some(year) = extract_windows_server_year(license)
+    {
+        let versions = match year {
+            "2025" => vec!["2025".to_owned(), "10.0.26100".to_owned()],
+            "2022" => vec!["2022".to_owned(), "10.0.20348".to_owned()],
+            "2019" => vec!["2019".to_owned(), "10.0.17763".to_owned()],
+            "2016" => vec!["2016".to_owned(), "10.0.14393".to_owned()],
+            "2012 r2" => vec![
+                "2012-r2".to_owned(),
+                "2012 r2".to_owned(),
+                "6.3".to_owned(),
+            ],
+            "2012" => vec!["2012".to_owned(), "6.2".to_owned()],
+            _ => vec![year.to_owned()],
+        };
+        return Some((&["windows"], versions));
+    }
+    None
+}
+
+/// Returns true when a GCP Compute Engine boot-disk license token applies to the running guest OS
+/// (`osInfo.shortName`, `osInfo.version`).
+///
+/// Versioned boot-disk licenses (such as `ubuntu-pro-2004-lts`, `rhel-8-byos`, `sles-15-sp6`,
+/// `windows-server-2022-dc`) apply only when both `short_name` and `version` match the license's
+/// release, preventing an immutable boot-disk license override from applying after an in-place OS
+/// upgrade or onto an unrelated/unmapped OS. Unversioned rolling stream licenses (such as
+/// `fedora-coreos-stable`) still verify their OS platform.
+pub fn gcp_vm_license_matches_os(license: &str, short_name: &str, version: &str) -> bool {
+    let Some(lic) = normalize_license_token(license) else {
+        return false;
+    };
+    let short = normalize_identifier(short_name);
+    let ver = normalize_identifier(version);
+    if short.is_empty() || ver.is_empty() {
+        return false;
+    }
+    if let Some((platforms, expected_versions)) = gcp_license_release_constraints(&lic) {
+        return platforms.contains(&short.as_str())
+            && expected_versions
+                .iter()
+                .any(|expected| version_matches(&ver, expected, VersionMatch::Prefix));
+    }
+    if lic.starts_with("fedora-coreos-") {
+        return matches!(short.as_str(), "fedora" | "fedora-coreos");
+    }
+    true
+}
+
 fn strip_windows_nt_prefix(version: &str) -> Option<&str> {
     let stripped = version
         .strip_prefix("microsoft windows nt ")
@@ -1970,7 +2093,9 @@ impl LifecycleCatalog {
             .collect();
 
         for license in &licenses {
-            if let Some((key, date)) = find_exact_override(overrides, license) {
+            if gcp_vm_license_matches_os(license, &short, &ver)
+                && let Some((key, date)) = find_exact_override(overrides, license)
+            {
                 return Self::override_decision(key, date, run_date, Some(license.clone()));
             }
         }
@@ -2037,7 +2162,9 @@ impl LifecycleCatalog {
             .collect();
 
         for license in &licenses {
-            if let Some((key, currency)) = find_exact_override_value(overrides, license) {
+            if gcp_vm_license_matches_os(license, &short, &ver)
+                && let Some((key, currency)) = find_exact_override_value(overrides, license)
+            {
                 return Self::override_currency_decision(key, currency, Some(license.clone()));
             }
         }

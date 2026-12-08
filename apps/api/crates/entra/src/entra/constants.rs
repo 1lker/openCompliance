@@ -322,8 +322,19 @@ pub fn normalize_observed_device_os(
     operating_system: Option<&str>,
     version: Option<&str>,
 ) -> Option<String> {
-    let platform = normalize_entra_os_platform(operating_system?)?;
+    let mut platform = normalize_entra_os_platform(operating_system?)?;
     let parts = parse_version_parts(version?.trim(), false)?;
+    // Build 10.0.20348.* is exclusively Windows Server 2022 LTSC (no Windows 10/11 client
+    // release uses build 20348), and Microsoft Graph frequently reports `operatingSystem: "Windows"`
+    // for Hybrid Entra-joined Windows Server hosts.
+    if platform == "windows"
+        && parts.len() >= 3
+        && parts[0] == 10
+        && parts[1] == 0
+        && parts[2] == 20348
+    {
+        platform = "windows-server";
+    }
     let formatted = parts
         .iter()
         .map(u32::to_string)

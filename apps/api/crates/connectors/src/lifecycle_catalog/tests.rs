@@ -1407,6 +1407,43 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
         CurrencyStatus::NoPublishedCurrencyRule
     );
 
+    // 349-4: Versioned GCP boot-disk license overrides only apply when osInfo.shortName and
+    // osInfo.version match that license's release (matching Azure Ubuntu Pro gating).
+    let pro_2004 = vec![
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts".to_owned(),
+    ];
+    let mut stale_lic_curr = BTreeMap::new();
+    stale_lic_curr.insert("ubuntu-pro-2004-lts".to_owned(), ReleaseCurrency::Older);
+    let upgraded_gcp_curr =
+        catalog.evaluate_gcp_vm_currency("ubuntu", "24.04", &pro_2004, &stale_lic_curr);
+    assert_eq!(upgraded_gcp_curr.status, CurrencyStatus::Current);
+    assert!(upgraded_gcp_curr.matched_license.is_none());
+
+    let mut stale_lic_pass_curr = BTreeMap::new();
+    stale_lic_pass_curr.insert("ubuntu-pro-2004-lts".to_owned(), ReleaseCurrency::Latest);
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("custom-os", "1.0", &pro_2004, &stale_lic_pass_curr)
+            .status,
+        CurrencyStatus::Unknown
+    );
+    let mut stale_lic_dates = BTreeMap::new();
+    stale_lic_dates.insert("ubuntu-pro-2004-lts".to_owned(), date(2035, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("custom-os", "1.0", &pro_2004, run_date, &stale_lic_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    // Matching ubuntu 20.04 still honors the ubuntu-pro-2004-lts override.
+    let matched_lic_curr =
+        catalog.evaluate_gcp_vm_currency("ubuntu", "20.04", &pro_2004, &stale_lic_pass_curr);
+    assert_eq!(matched_lic_curr.status, CurrencyStatus::Current);
+    assert_eq!(
+        matched_lic_curr.matched_license.as_deref(),
+        Some("ubuntu-pro-2004-lts")
+    );
+
     // 3. Azure VM: SLES 15 SP7 (EOS 2031-07-31) is supported (ISM-1501 PASS) but Older than
     //    SLES 16.1 (Latest) / 16.0 (Previous) (ISM-1407 FAIL).
     assert_eq!(
