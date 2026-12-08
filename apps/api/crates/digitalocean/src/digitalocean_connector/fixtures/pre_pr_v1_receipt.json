@@ -1,0 +1,942 @@
+{
+  "collectorVersion": "digitalocean-collector@1",
+  "inputs": {
+    "targetId": "team-northwind-1",
+    "targetName": "Northwind Cloud Team",
+    "observedAt": "2026-12-07T12:00:00Z",
+    "parameters": {
+      "approvedFullAccessKeyNames": [
+        "approved-admin-key"
+      ],
+      "maxSpacesKeyAgeDays": 90,
+      "minRsaKeyBits": 2048,
+      "approvedSshKeyFingerprints": [
+        "aa:bb:cc:dd:ee:01",
+        "aa:bb:cc:dd:ee:02"
+      ],
+      "inScopeRegions": [
+        "nyc3"
+      ],
+      "minLogRetentionDays": 30,
+      "maxMicrovmTokenLifetimeDays": 90,
+      "exemptFirewallIds": [],
+      "sensitivePorts": [
+        5432,
+        3306,
+        6379
+      ],
+      "exemptDropletIds": [],
+      "exemptDropletTags": [],
+      "productionTags": [
+        "prod"
+      ],
+      "exemptLoadBalancerIds": [],
+      "eolWarningDays": 30,
+      "maxBackupAgeHours": 48,
+      "productionDatabaseClusterIds": [
+        "db-prod-1"
+      ],
+      "productionProjectIds": [
+        "proj-prod"
+      ],
+      "productionDoksClusterIds": [
+        "doks-prod-1"
+      ],
+      "requireIsolatedWorkers": true,
+      "minCertificateValidityDays": 14,
+      "requireEnhancedThreatControl": true,
+      "exemptCertificateIds": [],
+      "maxDropletBackupAgeDays": 7,
+      "maxVolumeSnapshotAgeDays": 7,
+      "exemptVolumeIds": [],
+      "exemptVolumeTags": [],
+      "requiredAlertTypes": null,
+      "exemptResourceIds": [],
+      "secretKeyPatterns": [
+        "secret",
+        "password",
+        "token",
+        "api_key"
+      ],
+      "exemptEnvKeys": [],
+      "maxSecretAgeDays": 90,
+      "exemptSecretNames": [],
+      "maxScanAgeDays": 7,
+      "requireBasicWorkloadCoverage": false,
+      "maxFindingAgeDays": 0
+    },
+    "accountError": null,
+    "spacesKeys": [
+      {
+        "accessKey": "DO00BUCKETKEY1",
+        "name": "app-assets-rw",
+        "createdAt": "2026-11-17T12:00:00Z",
+        "grants": [
+          {
+            "bucket": "northwind-assets",
+            "permission": "readwrite"
+          }
+        ]
+      },
+      {
+        "accessKey": "DO00ADMINKEY2",
+        "name": "approved-admin-key",
+        "createdAt": "2026-11-27T12:00:00Z",
+        "grants": [
+          {
+            "bucket": "",
+            "permission": "fullaccess"
+          }
+        ]
+      }
+    ],
+    "spacesKeysError": null,
+    "sshKeys": [
+      {
+        "id": 101,
+        "name": "ops-ed25519",
+        "fingerprint": "aa:bb:cc:dd:ee:01",
+        "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC ed25519@northwind"
+      },
+      {
+        "id": 102,
+        "name": "ops-rsa-2048",
+        "fingerprint": "aa:bb:cc:dd:ee:02",
+        "publicKey": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV rsa-2048@northwind"
+      }
+    ],
+    "sshKeysError": null,
+    "firewalls": [
+      {
+        "id": "fw-prod-1",
+        "name": "prod-web-fw",
+        "status": "succeeded",
+        "dropletIds": [
+          201
+        ],
+        "tags": [
+          "prod"
+        ],
+        "inboundRules": [
+          {
+            "protocol": "tcp",
+            "ports": "443",
+            "action": "allow",
+            "sourceAddresses": [
+              "0.0.0.0/0",
+              "::/0"
+            ]
+          },
+          {
+            "protocol": "tcp",
+            "ports": "22",
+            "action": "allow",
+            "sourceAddresses": [
+              "198.51.100.10/32"
+            ]
+          }
+        ]
+      }
+    ],
+    "firewallsError": null,
+    "firewallAttachmentsEnriched": true,
+    "droplets": [
+      {
+        "id": 201,
+        "name": "web-prod-1",
+        "status": "active",
+        "region": "nyc3",
+        "createdAt": "2026-10-08T12:00:00Z",
+        "tags": [
+          "prod"
+        ],
+        "features": [
+          "backups"
+        ],
+        "hasPublicIpv4": true,
+        "hasPublicIpv6": false,
+        "latestBackupAt": "2026-12-06T12:00:00Z"
+      }
+    ],
+    "dropletsError": null,
+    "dropletBackupPolicies": [
+      {
+        "dropletId": 201,
+        "backupEnabled": true,
+        "plan": "daily",
+        "retentionPeriodDays": 7
+      }
+    ],
+    "dropletBackupPoliciesError": null,
+    "dropletBackupsError": null,
+    "vpcs": [
+      {
+        "id": "vpc-prod-nyc3",
+        "name": "prod-nyc3",
+        "region": "nyc3",
+        "ipRange": "10.20.0.0/20",
+        "isDefault": false,
+        "urn": "do:vpc:vpc-prod-nyc3",
+        "members": [
+          {
+            "urn": "do:droplet:201",
+            "name": "web-prod-1",
+            "tags": [
+              "prod"
+            ]
+          }
+        ]
+      }
+    ],
+    "vpcsError": null,
+    "vpcMembersError": null,
+    "loadBalancers": [
+      {
+        "id": "lb-prod-1",
+        "name": "web-lb",
+        "lbType": "REGIONAL",
+        "network": "EXTERNAL",
+        "status": "active",
+        "redirectHttpToHttps": true,
+        "tlsCipherPolicy": "STRONG",
+        "tag": "prod",
+        "dropletIds": [],
+        "forwardingRules": [
+          {
+            "entryProtocol": "https",
+            "entryPort": 443,
+            "targetProtocol": "http",
+            "targetPort": 8080,
+            "certificateId": "cert-1",
+            "tlsPassthrough": false
+          },
+          {
+            "entryProtocol": "http",
+            "entryPort": 80,
+            "targetProtocol": "http",
+            "targetPort": 8080,
+            "certificateId": null,
+            "tlsPassthrough": false
+          }
+        ]
+      }
+    ],
+    "loadBalancersError": null,
+    "databases": [
+      {
+        "id": "db-prod-1",
+        "name": "orders-pg",
+        "engine": "advanced_pg",
+        "version": "14",
+        "semanticVersion": "16.4",
+        "region": "nyc3",
+        "size": "db-s-2vcpu-4gb",
+        "numNodes": 2,
+        "projectId": "proj-prod",
+        "tags": [
+          "prod"
+        ],
+        "createdAt": "2026-09-08T12:00:00Z",
+        "connectionSsl": true,
+        "privateConnectionSsl": true,
+        "hasStandbyConnection": true,
+        "versionEndOfAvailability": "2026-11-07T12:00:00Z",
+        "versionEndOfLife": "2027-06-05T12:00:00Z",
+        "maintenanceWindowDay": "sunday",
+        "maintenanceWindowHour": "03:00:00",
+        "firewallRules": [
+          {
+            "ruleType": "droplet",
+            "value": "201"
+          }
+        ],
+        "firewallError": null,
+        "redisSsl": null,
+        "valkeySsl": null,
+        "redisPersistence": null,
+        "valkeyPersistence": null,
+        "pgauditEnabled": true,
+        "opensearchSecurityAudit": null,
+        "configError": null,
+        "backups": [
+          {
+            "createdAt": "2026-12-07T06:00:00Z",
+            "sizeGigabytes": "12.4"
+          }
+        ],
+        "backupsError": null,
+        "logsinks": [],
+        "logsinkError": null
+      },
+      {
+        "id": "db-valkey-1",
+        "name": "cache-valkey",
+        "engine": "valkey",
+        "version": "8",
+        "semanticVersion": "8.0",
+        "region": "nyc3",
+        "size": "db-s-2vcpu-4gb",
+        "numNodes": 2,
+        "projectId": null,
+        "tags": [
+          "cache"
+        ],
+        "createdAt": "2026-09-08T12:00:00Z",
+        "connectionSsl": true,
+        "privateConnectionSsl": true,
+        "hasStandbyConnection": true,
+        "versionEndOfAvailability": "2028-01-11T12:00:00Z",
+        "versionEndOfLife": "2028-07-29T12:00:00Z",
+        "maintenanceWindowDay": "sunday",
+        "maintenanceWindowHour": "03:00:00",
+        "firewallRules": [
+          {
+            "ruleType": "droplet",
+            "value": "201"
+          }
+        ],
+        "firewallError": null,
+        "redisSsl": null,
+        "valkeySsl": true,
+        "redisPersistence": null,
+        "valkeyPersistence": "rdb",
+        "pgauditEnabled": null,
+        "opensearchSecurityAudit": null,
+        "configError": null,
+        "backups": null,
+        "backupsError": null,
+        "logsinks": [
+          {
+            "sinkId": "ls-1",
+            "sinkName": "siem-rsyslog",
+            "sinkType": "rsyslog",
+            "rsyslogTls": true,
+            "indexDaysMax": null
+          }
+        ],
+        "logsinkError": null
+      },
+      {
+        "id": "db-adv-mysql-1",
+        "name": "billing-mysql",
+        "engine": "advanced_mysql",
+        "version": "8",
+        "semanticVersion": "8.0",
+        "region": "nyc3",
+        "size": "db-s-2vcpu-4gb",
+        "numNodes": 2,
+        "projectId": "proj-prod",
+        "tags": [
+          "prod"
+        ],
+        "createdAt": "2026-09-08T12:00:00Z",
+        "connectionSsl": true,
+        "privateConnectionSsl": true,
+        "hasStandbyConnection": true,
+        "versionEndOfAvailability": "2028-01-11T12:00:00Z",
+        "versionEndOfLife": "2028-07-29T12:00:00Z",
+        "maintenanceWindowDay": "sunday",
+        "maintenanceWindowHour": "03:00:00",
+        "firewallRules": [
+          {
+            "ruleType": "droplet",
+            "value": "201"
+          }
+        ],
+        "firewallError": null,
+        "redisSsl": null,
+        "valkeySsl": null,
+        "redisPersistence": null,
+        "valkeyPersistence": null,
+        "pgauditEnabled": null,
+        "opensearchSecurityAudit": null,
+        "configError": null,
+        "backups": [
+          {
+            "createdAt": "2026-12-07T06:00:00Z",
+            "sizeGigabytes": "12.4"
+          }
+        ],
+        "backupsError": null,
+        "logsinks": [
+          {
+            "sinkId": "ls-1",
+            "sinkName": "siem-rsyslog",
+            "sinkType": "rsyslog",
+            "rsyslogTls": true,
+            "indexDaysMax": null
+          }
+        ],
+        "logsinkError": null
+      }
+    ],
+    "databasesError": null,
+    "databaseOptions": [
+      {
+        "engine": "advanced_pg",
+        "version": "16",
+        "endOfAvailability": "2028-01-11T12:00:00Z",
+        "endOfLife": "2028-07-29T12:00:00Z"
+      }
+    ],
+    "databaseSupportedVersions": {
+      "mysql": [
+        "8"
+      ],
+      "pg": [
+        "15",
+        "16"
+      ],
+      "valkey": [
+        "8"
+      ]
+    },
+    "databaseOptionsError": null,
+    "doksClusters": [
+      {
+        "id": "doks-prod-1",
+        "name": "prod-k8s",
+        "region": "nyc3",
+        "version": "1.32.0-do.0",
+        "autoUpgrade": true,
+        "surgeUpgrade": true,
+        "ha": true,
+        "vpcUuid": "vpc-prod-nyc3",
+        "isolatedWorkers": true,
+        "tags": [
+          "prod"
+        ],
+        "maintenancePolicyDay": "sunday",
+        "maintenancePolicyStartTime": "04:00",
+        "controlPlaneFirewall": null,
+        "sso": null,
+        "availableUpgradeVersions": []
+      }
+    ],
+    "doksError": null,
+    "doksSupportedVersions": [
+      "1.32.2-do.0"
+    ],
+    "doksOptionsError": null,
+    "certificates": [
+      {
+        "id": "cert-1",
+        "name": "northwind-tls",
+        "certType": "lets_encrypt",
+        "state": "verified",
+        "dnsNames": [
+          "app.northwind.example"
+        ],
+        "notAfter": "2027-02-05T12:00:00Z",
+        "sha1Fingerprint": "11223344"
+      }
+    ],
+    "certificatesError": null,
+    "cdnEndpoints": [
+      {
+        "id": "cdn-1",
+        "origin": "northwind-assets.nyc3.digitaloceanspaces.com",
+        "endpoint": "northwind-assets.nyc3.cdn.digitaloceanspaces.com",
+        "customDomain": "cdn.northwind.example",
+        "certificateId": "cert-1",
+        "ttl": 3600
+      }
+    ],
+    "cdnEndpointsError": null,
+    "apps": [
+      {
+        "id": "app-1",
+        "name": "northwind-api",
+        "tierSlug": "professional",
+        "enhancedThreatControlEnabled": true,
+        "domains": [
+          {
+            "domain": "api.northwind.example",
+            "domainType": "PRIMARY",
+            "minimumTlsVersion": "1.3",
+            "phase": "ACTIVE",
+            "certificateExpiresAt": "2027-02-05T12:00:00Z"
+          }
+        ],
+        "envVars": [
+          {
+            "componentName": "api",
+            "key": "DATABASE_PASSWORD",
+            "scope": "RUN_TIME",
+            "envType": "SECRET"
+          },
+          {
+            "componentName": "api",
+            "key": "LOG_LEVEL",
+            "scope": "RUN_TIME",
+            "envType": "GENERAL"
+          }
+        ],
+        "logDestinations": [
+          {
+            "componentName": "api",
+            "name": "datadog-prod",
+            "provider": "datadog"
+          }
+        ]
+      }
+    ],
+    "appsError": null,
+    "volumes": [
+      {
+        "id": "vol-1",
+        "name": "data-vol",
+        "region": "nyc3",
+        "sizeGigabytes": 100,
+        "dropletIds": [
+          201
+        ],
+        "tags": [
+          "prod"
+        ]
+      }
+    ],
+    "volumesError": null,
+    "volumeSnapshots": [
+      {
+        "id": "snap-1",
+        "name": "data-vol-daily",
+        "resourceId": "vol-1",
+        "createdAt": "2026-12-06T12:00:00Z"
+      }
+    ],
+    "volumeSnapshotsError": null,
+    "monitoringAlerts": [
+      {
+        "uuid": "alert-db-all",
+        "description": "All DBs CPU",
+        "alertType": "v1/dbaas/alerts/cpu_alerts",
+        "enabled": true,
+        "entities": [],
+        "tags": [],
+        "hasNotificationTarget": true
+      }
+    ],
+    "monitoringAlertsError": null,
+    "monitoringSinks": [
+      {
+        "id": "sink-os-1",
+        "name": "opensearch-prod",
+        "destinationType": "opensearch_dbaas",
+        "retentionDays": 90,
+        "resourceUrns": [
+          "do:droplet:201"
+        ]
+      }
+    ],
+    "monitoringSinksError": null,
+    "insightsAlertRules": [
+      {
+        "uuid": "ins-drop-1",
+        "name": "Insights droplet CPU",
+        "status": "ALERT_RULE_STATUS_ACTIVE",
+        "alertType": "do.droplets.cpu_utilization",
+        "resourceUrns": [
+          "do:droplet:201"
+        ],
+        "tags": [],
+        "hasNotificationChannel": true
+      }
+    ],
+    "insightsAlertRulesError": null,
+    "insightsLogDestinations": [],
+    "insightsLogPolicies": [],
+    "insightsLogExportError": "permission_denied",
+    "microvms": [
+      {
+        "id": "mvm-1",
+        "name": "sandbox-1",
+        "tokens": [
+          {
+            "id": "tok-1",
+            "microVmId": "mvm-1",
+            "name": "ci-runner",
+            "createdAt": "2026-12-02T12:00:00Z",
+            "expiresAt": "2027-01-01T12:00:00Z"
+          }
+        ]
+      }
+    ],
+    "microvmsError": null,
+    "microvmTokensError": null,
+    "secretsMetadata": [
+      {
+        "name": "stripe-api-key",
+        "region": "nyc3",
+        "version": "3",
+        "createdAt": "2026-08-09T12:00:00Z",
+        "updatedAt": "2026-11-22T12:00:00Z",
+        "deleteRequestedAt": null
+      }
+    ],
+    "secretsUnavailableRegions": [],
+    "secretsError": null,
+    "cspmLatestScan": {
+      "id": "scan-100",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-06T12:00:00Z"
+    },
+    "cspmPriorCompletedScan": null,
+    "cspmCriticalHighFindings": [
+      {
+        "uuid": "rule-suppressed-1",
+        "ruleUuid": "rule-suppressed-1",
+        "name": "Suppressed critical finding",
+        "severity": "CRITICAL",
+        "affectedResourcesCount": 1,
+        "foundAt": "2026-12-04T12:00:00Z",
+        "suppressed": true,
+        "affectedResourceUrns": [
+          "do:droplet:201"
+        ]
+      }
+    ],
+    "cspmSettings": {
+      "hasBasicTierCoverage": false,
+      "basicCoveredWorkloads": 3,
+      "basicCoveredTags": 1,
+      "suppressionsCount": 0
+    },
+    "cspmScanError": null,
+    "cspmScansError": null,
+    "cspmFindingsError": null,
+    "cspmSettingsError": null
+  },
+  "assessments": [
+    {
+      "ruleId": "digitalocean-spaces-keys-least-privilege",
+      "ruleVersion": "digitalocean-spaces-keys-least-privilege@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 Spaces access keys; 0 unapproved fullaccess key(s)."
+    },
+    {
+      "ruleId": "digitalocean-spaces-keys-rotated",
+      "ruleVersion": "digitalocean-spaces-keys-rotated@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 Spaces access keys against 90-day limit; 0 overdue."
+    },
+    {
+      "ruleId": "digitalocean-ssh-keys-strong-algorithms",
+      "ruleVersion": "digitalocean-ssh-keys-strong-algorithms@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 team SSH key(s); 0 weak or deprecated key(s)."
+    },
+    {
+      "ruleId": "digitalocean-ssh-keys-approved-inventory",
+      "ruleVersion": "digitalocean-ssh-keys-approved-inventory@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 team SSH key(s); 0 unapproved key(s)."
+    },
+    {
+      "ruleId": "digitalocean-log-export-configured",
+      "ruleVersion": "digitalocean-log-export-configured@1",
+      "outcome": "insufficient_evidence",
+      "coverage": "partial",
+      "coverageReasons": [
+        "missing_permission"
+      ],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 external log forwarding configuration(s); 0 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-microvm-tokens-expire",
+      "ruleVersion": "digitalocean-microvm-tokens-expire@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 MicroVM access token(s); 0 non-expiring or over-limit."
+    },
+    {
+      "ruleId": "digitalocean-firewall-no-open-admin-ports",
+      "ruleVersion": "digitalocean-firewall-no-open-admin-ports@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 Cloud Firewall(s) for open SSH/RDP; 0 exposed."
+    },
+    {
+      "ruleId": "digitalocean-firewall-no-open-sensitive-ports",
+      "ruleVersion": "digitalocean-firewall-no-open-sensitive-ports@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 Cloud Firewall(s) for sensitive ports; 0 exposed."
+    },
+    {
+      "ruleId": "digitalocean-droplets-have-firewall",
+      "ruleVersion": "digitalocean-droplets-have-firewall@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 active public-facing Droplet(s); 0 unprotected."
+    },
+    {
+      "ruleId": "digitalocean-vpc-custom-isolation",
+      "ruleVersion": "digitalocean-vpc-custom-isolation@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 in-scope VPC workload(s); 0 in default VPC(s)."
+    },
+    {
+      "ruleId": "digitalocean-lb-https-and-redirect",
+      "ruleVersion": "digitalocean-lb-https-and-redirect@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 external HTTP/HTTPS Load Balancer(s); 0 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-lb-strong-tls-cipher-policy",
+      "ruleVersion": "digitalocean-lb-strong-tls-cipher-policy@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 TLS-terminating Load Balancer(s); 0 using DEFAULT policy."
+    },
+    {
+      "ruleId": "digitalocean-database-trusted-sources-restricted",
+      "ruleVersion": "digitalocean-database-trusted-sources-restricted@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 3,
+      "failingCount": 0,
+      "summary": "Evaluated 3 Managed Database cluster(s) for Trusted Sources; 0 unrestricted."
+    },
+    {
+      "ruleId": "digitalocean-database-tls-enforced",
+      "ruleVersion": "digitalocean-database-tls-enforced@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 3,
+      "failingCount": 0,
+      "summary": "Evaluated 3 Managed Database cluster(s) for TLS enforcement; 0 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-database-supported-version",
+      "ruleVersion": "digitalocean-database-supported-version@1",
+      "outcome": "failed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 3,
+      "failingCount": 1,
+      "summary": "Evaluated 3 Managed Database cluster(s) for supported versions; 1 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-database-backups-present",
+      "ruleVersion": "digitalocean-database-backups-present@1",
+      "outcome": "insufficient_evidence",
+      "coverage": "partial",
+      "coverageReasons": [
+        "source_unavailable"
+      ],
+      "evaluatedCount": 3,
+      "failingCount": 0,
+      "summary": "Evaluated 3 Managed Database cluster(s) against 48h backup limit; 0 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-database-high-availability",
+      "ruleVersion": "digitalocean-database-high-availability@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 2,
+      "failingCount": 0,
+      "summary": "Evaluated 2 production Managed Database cluster(s) for HA; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-database-logsink-and-audit-logging",
+      "ruleVersion": "digitalocean-database-logsink-and-audit-logging@1",
+      "outcome": "insufficient_evidence",
+      "coverage": "partial",
+      "coverageReasons": [
+        "out_of_licence"
+      ],
+      "evaluatedCount": 3,
+      "failingCount": 0,
+      "summary": "Evaluated 3 Managed Database cluster(s) for audit logging and Logsinks; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-doks-supported-version-and-auto-upgrade",
+      "ruleVersion": "digitalocean-doks-supported-version-and-auto-upgrade@1",
+      "outcome": "failed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 1,
+      "summary": "Evaluated 1 DOKS cluster(s) for supported version and auto-upgrade; 1 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-doks-ha-and-surge-upgrade",
+      "ruleVersion": "digitalocean-doks-ha-and-surge-upgrade@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 production DOKS cluster(s) for HA and surge upgrades; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-doks-network-isolation-and-control-plane-firewall",
+      "ruleVersion": "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+      "outcome": "insufficient_evidence",
+      "coverage": "partial",
+      "coverageReasons": [
+        "out_of_licence"
+      ],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 DOKS cluster(s) for VPC and Control Plane Firewall; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-doks-sso-enforced",
+      "ruleVersion": "digitalocean-doks-sso-enforced@1",
+      "outcome": "insufficient_evidence",
+      "coverage": "partial",
+      "coverageReasons": [
+        "out_of_licence"
+      ],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 DOKS cluster(s) for OIDC SSO enforcement; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-certificates-valid-and-not-expiring",
+      "ruleVersion": "digitalocean-certificates-valid-and-not-expiring@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 TLS certificate(s) against 14d validity window; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-cdn-custom-domain-tls",
+      "ruleVersion": "digitalocean-cdn-custom-domain-tls@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 Spaces CDN custom domain(s); 0 non-compliant."
+    },
+    {
+      "ruleId": "digitalocean-app-platform-tls-and-threat-control",
+      "ruleVersion": "digitalocean-app-platform-tls-and-threat-control@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 App Platform app(s) for TLS and threat control; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-droplet-backups-enabled",
+      "ruleVersion": "digitalocean-droplet-backups-enabled@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 stateful Droplet(s) against 7d backup window; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-volume-snapshots-recent",
+      "ruleVersion": "digitalocean-volume-snapshots-recent@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 Block Storage Volume(s) against 7d snapshot limit; 0 failed."
+    },
+    {
+      "ruleId": "digitalocean-monitoring-alert-policies-active",
+      "ruleVersion": "digitalocean-monitoring-alert-policies-active@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 4,
+      "failingCount": 0,
+      "summary": "Evaluated 4 active Droplet/Database resource(s) against 1 classic and 1 Insights alert policies; 0 uncovered."
+    },
+    {
+      "ruleId": "digitalocean-app-platform-secrets-encrypted",
+      "ruleVersion": "digitalocean-app-platform-secrets-encrypted@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 sensitive App Platform env var(s) (metadata only); 0 stored as plaintext GENERAL."
+    },
+    {
+      "ruleId": "digitalocean-secrets-manager-rotation-hygiene",
+      "ruleVersion": "digitalocean-secrets-manager-rotation-hygiene@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "Evaluated 1 active Secrets Manager secret(s) against 90d age limit; 0 stale."
+    },
+    {
+      "ruleId": "digitalocean-cspm-recent-scan-completed",
+      "ruleVersion": "digitalocean-cspm-recent-scan-completed@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 1,
+      "failingCount": 0,
+      "summary": "CSPM latest scan status=COMPLETED (maxScanAgeDays=7)."
+    },
+    {
+      "ruleId": "digitalocean-cspm-no-critical-high-findings",
+      "ruleVersion": "digitalocean-cspm-no-critical-high-findings@1",
+      "outcome": "passed",
+      "coverage": "complete",
+      "coverageReasons": [],
+      "evaluatedCount": 0,
+      "failingCount": 0,
+      "summary": "Evaluated 0 unsuppressed CRITICAL/HIGH CSPM finding(s); 0 overdue."
+    }
+  ]
+}

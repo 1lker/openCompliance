@@ -15,15 +15,15 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     Config, TokenSeal,
     client::{
-        AccessToken, Addon, App, AuditArchive, Collaborator, Heroku, InboundRule, InboundRuleset,
-        SourceError, SshKey, TeamInvitation, TeamMember, TeamPreferences,
+        AccessToken, Addon, App, AppFeature, AuditArchive, Collaborator, Heroku, InboundRule,
+        InboundRuleset, SourceError, SshKey, TeamInvitation, TeamMember, TeamPreferences,
         parse_pem_certificate_validity, redact_drain_url, redact_endpoint_url,
     },
     collect_with_token, infer_plan,
     rules::{
         ADMIN_COUNT_BOUNDED, ADMINS_MFA_OR_SSO, ALL_MEMBERS_MFA_OR_SSO,
         APP_COLLABORATORS_AUTHORIZED, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
-        APPS_SUPPORTED_STACK, CATALOG, CONNECTOR_NO_STALE_SSH_KEYS,
+        APPS_SUPPORTED_STACK, CATALOG, COLLECTOR_VERSION, CONNECTOR_NO_STALE_SSH_KEYS,
         CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED, CUSTOM_DOMAINS_TLS_ACTIVE,
         ENTERPRISE_AUDIT_ARCHIVES_RETAINED, ENTERPRISE_AUDIT_TRAIL_ACTIVE,
         ENTERPRISE_EMAIL_DOMAINS_RESTRICTED, INTERNAL_APPS_USE_INTERNAL_ROUTING, Inputs,
@@ -31,9 +31,9 @@ use super::{
         POSTGRES_HIGH_AVAILABILITY_TIER, POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
         PRIVATE_SPACE_DATA_ADDONS_ISOLATED, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
         PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN, PRODUCTION_APPS_IN_PRIVATE_SPACE, Parameters, RULES,
-        Receipt, SCOPE_PURPOSES, SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING, SSO_CONFIGURED,
+        Receipt, SCOPE_PURPOSES, SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING, SOURCE, SSO_CONFIGURED,
         STALE_TEAM_INVITATIONS, TEAM_ADDON_CONTROLS_ENFORCED, TEAM_APPS_LOCKED,
-        TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, evaluate_all,
+        TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, V1_RULES, evaluate_all,
     },
     store::Plan,
     test_support::{
@@ -45,8 +45,8 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Outcome, Provider,
-        health::HealthState, portable,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        LiveProbeOutcome, Observation, Outcome, Provider, Target, health::HealthState, portable,
     },
     connector_inventory::SecretReference,
     hr_roster::{Person, Roster, Status},
@@ -88,6 +88,18 @@ fn eval_one(inputs: &Inputs, rule_id: &str) -> CheckResult {
 fn catalog_and_rules_ship_exact_28_readonly_rules() {
     assert_eq!(RULES.len(), 28);
     assert_eq!(CATALOG.len(), 28);
+    assert_eq!(V1_RULES.len(), 5);
+
+    let v2_ids: BTreeSet<&str> = [
+        TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id,
+        PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id,
+        PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id,
+        POSTGRES_HIGH_AVAILABILITY_TIER.id,
+        APPS_SUPPORTED_STACK.id,
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(v2_ids.len(), 5);
 
     let mut ids = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
@@ -95,7 +107,6 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
         assert_eq!(entry.rule, *rule);
         assert_eq!(rule.provider, Provider::Heroku);
         assert!(rule.record_addressed);
-        assert_eq!(rule.version, format!("{}@1", rule.id));
         assert!(ids.insert(rule.id), "duplicate rule id {}", rule.id);
         assert!(
             prefixes.insert(rule.check_prefix),
@@ -104,8 +115,16 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
         );
         assert!(!entry.resource_scope.is_empty());
         assert!(!entry.how_to_fix.is_empty());
-        assert_eq!(entry.versions.len(), 1);
-        assert_eq!(entry.versions[0].version, rule.version);
+        if v2_ids.contains(rule.id) {
+            assert_eq!(rule.version, format!("{}@2", rule.id));
+            assert_eq!(entry.versions.len(), 2);
+            assert_eq!(entry.versions[0].version, format!("{}@2", rule.id));
+            assert_eq!(entry.versions[1].version, format!("{}@1", rule.id));
+        } else {
+            assert_eq!(rule.version, format!("{}@1", rule.id));
+            assert_eq!(entry.versions.len(), 1);
+            assert_eq!(entry.versions[0].version, rule.version);
+        }
         for &perm in rule.permissions {
             assert!(
                 matches!(perm, "identity" | "read"),
@@ -114,11 +133,90 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
             );
         }
     }
+
+    // Historical `@1` rules match the exact 5 bumped IDs and replay offline via `RULES + V1_RULES`.
+    let v1_ids: BTreeSet<&str> = V1_RULES.iter().map(|rule| rule.id).collect();
+    assert_eq!(v1_ids, v2_ids);
+    let now = Utc::now();
+    for v1_rule in V1_RULES {
+        assert_eq!(v1_rule.version, format!("{}@1", v1_rule.id));
+        assert_eq!(v1_rule.provider, Provider::Heroku);
+        assert!(v1_rule.record_addressed);
+        let active = RULES
+            .iter()
+            .find(|r| r.id == v1_rule.id)
+            .expect("active rule for V1_RULES entry");
+        assert_eq!(v1_rule.check_prefix, active.check_prefix);
+        assert_eq!(v1_rule.permissions, active.permissions);
+
+        let v1_result = CheckResult::new(
+            Collection {
+                rule: *v1_rule,
+                target: Target {
+                    id: "acc-northwind-1".to_owned(),
+                    name: "Northwind".to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["heroku".to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            Outcome::Passed,
+            vec![Observation {
+                key: "summary".to_owned(),
+                label: "Historical v1 check".to_owned(),
+                detail: "Synthetic v1 record for offline replay check.".to_owned(),
+                source: SOURCE.to_owned(),
+                observed_at: now,
+            }],
+            "Historical v1 record".to_owned(),
+        );
+        let bundle = portable::export("northwind", &v1_result).expect("export v1 bundle");
+        assert!(
+            bundle.replay(RULES.iter().copied()).is_err(),
+            "v1 bundle for {} must not replay without V1_RULES",
+            v1_rule.id
+        );
+        let verified = bundle
+            .replay(RULES.iter().copied().chain(V1_RULES.iter().copied()))
+            .unwrap_or_else(|err| panic!("v1 replay failed for {}: {err}", v1_rule.id));
+        assert_eq!(verified.check_id, bundle.check_id);
+        assert_eq!(verified.outcome, Outcome::Passed);
+        assert_eq!(
+            serde_json::to_value(&verified).unwrap()["ruleVersion"],
+            v1_rule.version
+        );
+    }
+
     // Runtime config-var inspection is excluded because it requires `read-protected` secret access.
     assert!(!ids.contains("heroku-config-vars-no-insecure-runtime-flags"));
-    // Strictly read-only scopes listed.
-    assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == "identity"));
-    assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == "read"));
+    // Strictly read-only scopes and split least-privilege RBAC rows listed (F-36).
+    for expected_scope in [
+        "identity",
+        "read",
+        "rbac:team-viewer+enterprise-view",
+        "rbac:team-member",
+        "rbac:app-manage+deploy-or-operate",
+        "rbac:team-admin",
+        "rbac:enterprise-manage",
+    ] {
+        assert!(
+            SCOPE_PURPOSES
+                .iter()
+                .any(|(scope, _)| *scope == expected_scope),
+            "missing expected scope row {expected_scope}"
+        );
+    }
+    assert!(
+        !SCOPE_PURPOSES
+            .iter()
+            .any(|(scope, _)| *scope == "rbac:team-admin-or-app-manage-deploy-operate")
+    );
     assert!(!SCOPE_PURPOSES.iter().any(|(scope, _)| {
         matches!(
             *scope,
@@ -3209,6 +3307,628 @@ async fn plan_inference_requires_clean_enterprise_accounts_before_teams_downgrad
         .await;
         assert_eq!(teams_res.inferred_plan, Some(Plan::Teams));
     }
+}
+
+// ============================================================================
+// 6. Connector facts audit regression tests (F-06..F-09, F-35, F-37, F-38)
+// ============================================================================
+
+#[test]
+fn f06_team_default_role_treats_null_as_implicit_member() {
+    let now = Utc::now();
+
+    // (a) `default_permission: None` (and whitespace-only) with `allowedDefaultRoles: ["viewer"]`
+    // MUST fail and name Heroku's implicit 'member' default.
+    for raw_default in [None, Some("   ".to_owned())] {
+        let mut viewer_only = northwind_passing_inputs(now);
+        viewer_only.parameters.allowed_default_roles = Some(vec!["viewer".to_owned()]);
+        viewer_only.team_preferences.insert(
+            "team-nw-1".to_owned(),
+            TeamPreferences {
+                default_permission: raw_default,
+                addons_controls: Some(true),
+            },
+        );
+        let res = eval_one(&viewer_only, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id);
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert!(
+            res.observations().iter().any(|obs| {
+                obs.key == "fail-team-default-role-team-nw-1"
+                    && obs.detail.contains("'member'")
+                    && !obs.detail.contains("'none'")
+            }),
+            "expected implicit 'member' failure observation: {:?}",
+            res.observations()
+        );
+    }
+
+    // (b) `default_permission: None` with `allowedDefaultRoles: ["member", "viewer"]` passes and
+    // notes unset / implicit 'member' (never 'none').
+    let mut member_allowed = northwind_passing_inputs(now);
+    member_allowed.parameters.allowed_default_roles =
+        Some(vec!["member".to_owned(), "viewer".to_owned()]);
+    member_allowed.team_preferences.insert(
+        "team-nw-1".to_owned(),
+        TeamPreferences {
+            default_permission: None,
+            addons_controls: Some(true),
+        },
+    );
+    let res = eval_one(&member_allowed, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id);
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert!(
+        res.observations().iter().any(|obs| {
+            obs.key == "ok-team-default-role-team-nw-1"
+                && obs.detail.contains("unset")
+                && obs.detail.contains("'member'")
+                && !obs.detail.contains("'none'")
+        }),
+        "expected unset/'member' pass observation: {:?}",
+        res.observations()
+    );
+
+    // (c) `default_permission: None` with `allowedDefaultRoles: None` passes with the same
+    // accurate unset / implicit 'member' observation (never 'none').
+    let mut unset_allowed = northwind_passing_inputs(now);
+    unset_allowed.parameters.allowed_default_roles = None;
+    unset_allowed.team_preferences.insert(
+        "team-nw-1".to_owned(),
+        TeamPreferences {
+            default_permission: None,
+            addons_controls: Some(true),
+        },
+    );
+    let res = eval_one(&unset_allowed, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id);
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert!(
+        res.observations().iter().any(|obs| {
+            obs.key == "ok-team-default-role-team-nw-1"
+                && obs.detail.contains("unset")
+                && obs.detail.contains("'member'")
+                && !obs.detail.contains("'none'")
+        }),
+        "expected unset/'member' pass observation: {:?}",
+        res.observations()
+    );
+}
+
+#[test]
+fn f07_private_space_tls_rejects_spaces_tls_salesforce_and_requires_modern() {
+    let now = Utc::now();
+
+    // (a) `spaces-tls-salesforce: true`, `spaces-tls-modern: false` -> Failed naming static-RSA
+    // and CBC-SHA1.
+    let mut salesforce_only = northwind_passing_inputs(now);
+    salesforce_only.app_features.insert(
+        "app-prod-1".to_owned(),
+        vec![
+            AppFeature {
+                id: "feat-sf-1".to_owned(),
+                name: "spaces-tls-salesforce".to_owned(),
+                enabled: true,
+                state: Some("general".to_owned()),
+            },
+            AppFeature {
+                id: "feat-mod-1".to_owned(),
+                name: "spaces-tls-modern".to_owned(),
+                enabled: false,
+                state: Some("general".to_owned()),
+            },
+            AppFeature {
+                id: "feat-leg-1".to_owned(),
+                name: "spaces-tls-legacy".to_owned(),
+                enabled: false,
+                state: Some("general".to_owned()),
+            },
+        ],
+    );
+    let res = eval_one(&salesforce_only, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert!(
+        res.observations().iter().any(|obs| {
+            obs.key == "fail-tls-ciphers-app-prod-1"
+                && obs.detail.contains("spaces-tls-salesforce")
+                && obs.detail.contains("static-RSA")
+                && obs.detail.contains("CBC-SHA1")
+        }),
+        "expected spaces-tls-salesforce failure naming static-RSA & CBC-SHA1: {:?}",
+        res.observations()
+    );
+
+    // (b) `spaces-tls-modern: true`, deprecated features false -> Passed.
+    let mut modern_ok = northwind_passing_inputs(now);
+    modern_ok
+        .app_features
+        .get_mut("app-prod-1")
+        .unwrap()
+        .push(AppFeature {
+            id: "feat-strict-1".to_owned(),
+            name: "spaces-strict-tls".to_owned(),
+            enabled: false,
+            state: Some("general".to_owned()),
+        });
+    assert_eq!(
+        eval_one(&modern_ok, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id).outcome(),
+        Outcome::Passed
+    );
+
+    // (c) `spaces-strict-tls: true` -> Failed even when `spaces-tls-modern` is true.
+    let mut strict_tls = modern_ok;
+    strict_tls
+        .app_features
+        .get_mut("app-prod-1")
+        .unwrap()
+        .last_mut()
+        .unwrap()
+        .enabled = true;
+    let res = eval_one(&strict_tls, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("spaces-strict-tls")),
+        "expected spaces-strict-tls failure: {:?}",
+        res.observations()
+    );
+}
+
+#[test]
+fn f08_postgres_ha_exempts_followers_via_exempt_addons() {
+    let now = Utc::now();
+
+    let follower = Addon {
+        id: "add-pg-follower-1".to_owned(),
+        name: "postgresql-follower-standard-1".to_owned(),
+        addon_service_id: "svc-pg".to_owned(),
+        addon_service_name: "heroku-postgresql".to_owned(),
+        plan_name: "heroku-postgresql:standard-0".to_owned(),
+        state: Some("provisioned".to_owned()),
+        app_id: Some("app-prod-1".to_owned()),
+        app_name: Some("nw-prod-api".to_owned()),
+        config_vars: vec!["HEROKU_POSTGRESQL_SILVER_URL".to_owned()],
+        created_at: None,
+        updated_at: None,
+    };
+
+    // Non-exempt Standard Postgres on production app fails.
+    let mut with_follower = northwind_passing_inputs(now);
+    with_follower
+        .app_addons
+        .get_mut("app-prod-1")
+        .unwrap()
+        .push(follower);
+    assert_eq!(
+        eval_one(&with_follower, POSTGRES_HIGH_AVAILABILITY_TIER.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Exempting the follower by name (case-insensitive) or ID allows the primary to pass.
+    for exempt_entry in ["PostgreSQL-Follower-Standard-1", "add-pg-follower-1"] {
+        let mut exempted = with_follower.clone();
+        exempted.parameters.exempt_addons = Some(vec![exempt_entry.to_owned()]);
+        let res = eval_one(&exempted, POSTGRES_HIGH_AVAILABILITY_TIER.id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::Passed,
+            "expected Passed when follower exempted via {exempt_entry}: {:?}",
+            res.observations()
+        );
+        assert!(
+            res.observations().iter().any(|obs| {
+                obs.key == "summary"
+                    && obs.detail.contains("1 exempted")
+                    && obs.detail.contains("heroku pg:info")
+            }),
+            "expected summary noting exemption and heroku pg:info caveat: {:?}",
+            res.observations()
+        );
+    }
+
+    // Exempting ALL production Postgres add-ons (`total == 0`) returns InsufficientEvidence,
+    // never Passed.
+    let mut all_exempt = northwind_passing_inputs(now);
+    all_exempt.parameters.exempt_addons = Some(vec!["add-pg-1".to_owned()]);
+    assert_eq!(
+        eval_one(&all_exempt, POSTGRES_HIGH_AVAILABILITY_TIER.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn f09_apps_supported_stack_treats_opaque_build_stack_as_insufficient() {
+    let now = Utc::now();
+
+    for opaque in ["cnb", "container"] {
+        let mut migrating = northwind_passing_inputs(now);
+        migrating.apps[0].stack = Some("heroku-24".to_owned());
+        migrating.apps[0].build_stack = Some(opaque.to_owned());
+        let res = eval_one(&migrating, APPS_SUPPORTED_STACK.id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "opaque build_stack '{opaque}' must return InsufficientEvidence, not Failed"
+        );
+        assert!(
+            res.observations().iter().any(|obs| {
+                obs.key == "opaque-stack-build_stack-app-prod-1" && obs.detail.contains(opaque)
+            }),
+            "expected opaque-stack-build_stack observation for {opaque}: {:?}",
+            res.observations()
+        );
+    }
+
+    // Opaque runtime `stack` must not mask an end-of-life `build_stack`.
+    let mut opaque_runtime_eol_build = northwind_passing_inputs(now);
+    opaque_runtime_eol_build.apps[0].stack = Some("cnb".to_owned());
+    opaque_runtime_eol_build.apps[0].build_stack = Some("heroku-20".to_owned());
+    assert_eq!(
+        eval_one(&opaque_runtime_eol_build, APPS_SUPPORTED_STACK.id).outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn f35_verify_read_scope_and_probe_live_reject_identity_only_token() {
+    let fake = FakeHeroku::start_northwind().await;
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    // Bounded `Range: id ..; max=1;` returning 206 Partial Content with a JSON array succeeds.
+    fake.set(
+        "/apps",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unexpected",
+            "expected bounded Range header",
+        )],
+    );
+    fake.set_range(
+        "/apps",
+        Some("id ..; max=1;"),
+        vec![Page::partial(
+            json!([{"id": "app-1"}]),
+            "id ]app-1..; max=1;",
+        )],
+    );
+    assert_eq!(heroku.verify_read_scope(&token, deadline).await, Ok(()));
+
+    // Non-array JSON body fails closed with InvalidResponse.
+    fake.set_range(
+        "/apps",
+        Some("id ..; max=1;"),
+        vec![Page::raw(StatusCode::OK, "{}")],
+    );
+    assert_eq!(
+        heroku.verify_read_scope(&token, deadline).await,
+        Err(SourceError::InvalidResponse)
+    );
+
+    // `identity`-only token: `GET /account` returns 200, `GET /apps` returns 403 ->
+    // `verify_read_scope` returns PermissionDenied and `probe_live` returns CredentialRefused.
+    fake.set_range(
+        "/apps",
+        Some("id ..; max=1;"),
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "The OAuth token does not have the required scope.",
+        )],
+    );
+    assert_eq!(
+        heroku.verify_read_scope(&token, deadline).await,
+        Err(SourceError::PermissionDenied)
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = write_token_file(dir.path(), TOKEN);
+    let cfg = Config::fixture("northwind", fake.origin.clone(), token_path);
+    assert_eq!(cfg.probe_live().await, LiveProbeOutcome::CredentialRefused);
+
+    // Transient 500 on `/apps` reports Unreachable.
+    fake.set_range(
+        "/apps",
+        Some("id ..; max=1;"),
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "upstream failure",
+        )],
+    );
+    assert_eq!(cfg.probe_live().await, LiveProbeOutcome::Unreachable);
+}
+
+#[test]
+fn f37_empty_private_space_inbound_ruleset_passes_as_deny_all() {
+    let now = Utc::now();
+    let mut deny_all = northwind_passing_inputs(now);
+    deny_all.space_inbound_rulesets.insert(
+        "spc-cedar-1".to_owned(),
+        InboundRuleset {
+            id: "rs-deny-all".to_owned(),
+            created_at: None,
+            created_by: None,
+            rules: Vec::new(),
+        },
+    );
+    let res = eval_one(&deny_all, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id);
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        res.observations().iter().any(|obs| {
+            obs.key == "ok-empty-ruleset-spc-cedar-1"
+                && obs.detail.contains("rules: []")
+                && obs.detail.contains("denies all inbound traffic")
+        }),
+        "expected compliant deny-all observation: {:?}",
+        res.observations()
+    );
+}
+
+#[test]
+fn f38_team_addon_controls_403_hint_names_team_admin_only() {
+    let now = Utc::now();
+
+    let mut team_403 = northwind_passing_inputs(now);
+    team_403.team_addons.clear();
+    team_403.team_allowed_addon_services.clear();
+    team_403
+        .team_addons_errors
+        .insert("team-nw-1".to_owned(), SourceError::PermissionDenied);
+    team_403
+        .team_allowed_addon_services_errors
+        .insert("team-nw-1".to_owned(), SourceError::PermissionDenied);
+
+    for rule_id in [
+        PRIVATE_SPACE_DATA_ADDONS_ISOLATED.id,
+        POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE.id,
+        POSTGRES_HIGH_AVAILABILITY_TIER.id,
+        KVS_PERSISTENCE_AND_HA_TIER.id,
+        TEAM_ADDON_CONTROLS_ENFORCED.id,
+    ] {
+        let res = eval_one(&team_403, rule_id);
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        let team_gap_obs: Vec<_> = res
+            .observations()
+            .iter()
+            .filter(|obs| {
+                obs.key.starts_with("gap-team-addons-")
+                    || obs.key.starts_with("gap-allowed-addons-")
+            })
+            .collect();
+        assert!(
+            !team_gap_obs.is_empty(),
+            "expected team add-on 403 observation on {rule_id}: {:?}",
+            res.observations()
+        );
+        for obs in team_gap_obs {
+            assert!(
+                obs.detail.contains("Team admin role with OAuth scope read"),
+                "{rule_id} team 403 hint must name Team admin role: {}",
+                obs.detail
+            );
+            assert!(
+                !obs.detail.contains("Deploy") && !obs.detail.contains("Operate"),
+                "{rule_id} team 403 hint must NOT mention App Deploy/Operate: {}",
+                obs.detail
+            );
+        }
+    }
+
+    // Private Space `GET /spaces/{space}/inbound-ruleset` 403 also names Team admin role only.
+    let mut space_403 = northwind_passing_inputs(now);
+    space_403.space_inbound_rulesets.clear();
+    space_403
+        .space_inbound_rulesets_errors
+        .insert("spc-cedar-1".to_owned(), SourceError::PermissionDenied);
+    let space_res = eval_one(&space_403, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id);
+    assert_eq!(space_res.outcome(), Outcome::InsufficientEvidence);
+    let space_obs = space_res
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "gap-ruleset-spc-cedar-1")
+        .expect("expected gap-ruleset-spc-cedar-1 observation");
+    assert!(
+        space_obs
+            .detail
+            .contains("Team admin role with OAuth scope read"),
+        "inbound-ruleset 403 hint must name Team admin role: {}",
+        space_obs.detail
+    );
+    assert!(
+        !space_obs.detail.contains("Private Space read permission"),
+        "inbound-ruleset 403 hint must not name nonexistent Private Space read permission: {}",
+        space_obs.detail
+    );
+
+    // Per-app `GET /apps/{app}/addons` 403 continues to mention App Deploy/Operate.
+    let mut app_403 = northwind_passing_inputs(now);
+    app_403.app_addons.clear();
+    app_403.team_addons.clear();
+    app_403
+        .app_addons_errors
+        .insert("app-prod-1".to_owned(), SourceError::PermissionDenied);
+    let res = eval_one(&app_403, PRIVATE_SPACE_DATA_ADDONS_ISOLATED.id);
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.key == "gap-addons-app-prod-1" && obs.detail.contains("Deploy/Operate")),
+        "per-app add-on 403 should keep App Deploy/Operate hint: {:?}",
+        res.observations()
+    );
+}
+
+#[test]
+fn pre_pr_v1_receipt_replays_identically_offline_while_v2_diverges() {
+    // Pinned pre-PR @1 receipt fixture generated directly from commit `70baf547` (unversioned
+    // assessments without `ruleVersion`).
+    const PRE_PR_V1_RECEIPT_JSON: &str = include_str!("fixtures/pre_pr_v1_receipt.json");
+
+    let v1_json: serde_json::Value = serde_json::from_str(PRE_PR_V1_RECEIPT_JSON)
+        .expect("parse pre-PR @1 Heroku receipt fixture");
+    let raw_assessments = v1_json["assessments"]
+        .as_array()
+        .expect("assessments array");
+    assert_eq!(raw_assessments.len(), 28);
+    assert!(
+        raw_assessments
+            .iter()
+            .all(|entry| entry.get("ruleVersion").is_none()),
+        "pre-PR @1 Heroku receipts omit ruleVersion"
+    );
+
+    // 1. Both verify_receipt_matches_replay and Receipt::replay() reproduce exact pre-PR @1
+    //    assessments (outcome, coverage, coverage_reasons, description, absent rule_version).
+    assert!(
+        super::test_support::verify_receipt_matches_replay(v1_json.clone())
+            .expect("verify pre-PR @1 Heroku receipt")
+    );
+    let v1_receipt: Receipt =
+        serde_json::from_value(v1_json.clone()).expect("decode pre-PR @1 Heroku receipt");
+    let replayed = v1_receipt.replay();
+    assert_eq!(replayed, v1_receipt);
+
+    // 2. Replayed @1 CheckResults preserve @1 rule versions, outcomes, coverage, and observations,
+    //    and export to portable bundles verifiable via RULES + V1_RULES.
+    let observed_at = v1_receipt.inputs.observed_at;
+    let replayed_results = v1_receipt.replay_results(observed_at, observed_at);
+    assert_eq!(replayed_results.len(), 28);
+    for result in &replayed_results {
+        assert!(result.collection().rule.version.ends_with("@1"));
+        let bundle = portable::export("northwind", result).expect("export @1 replayed Heroku");
+        let verified = bundle
+            .replay(RULES.iter().copied().chain(V1_RULES.iter().copied()))
+            .expect("@1 replayed bundle must verify via RULES + V1_RULES");
+        assert_eq!(verified.outcome, result.outcome());
+    }
+
+    assert!(
+        find_rule(&replayed_results, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id)
+            .observations()
+            .iter()
+            .any(|o| { o.key == "ok-team-default-role-team-nw-1" && o.detail.contains("'none'") })
+    );
+    assert!(
+        find_rule(
+            &replayed_results,
+            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id
+        )
+        .observations()
+        .iter()
+        .any(|o| o.key == "empty-ruleset-spc-cedar-1")
+    );
+    assert!(
+        find_rule(&replayed_results, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "summary" && o.detail.contains("2 modern, 0 non-modern"))
+    );
+    assert!(
+        find_rule(&replayed_results, POSTGRES_HIGH_AVAILABILITY_TIER.id)
+            .observations()
+            .iter()
+            .any(|o| {
+                o.key == "fail-pg-ha-pg-follower-1"
+                    && o.detail.contains("lack automatic multi-AZ HA failover")
+            })
+    );
+    assert!(
+        find_rule(&replayed_results, APPS_SUPPORTED_STACK.id)
+            .observations()
+            .iter()
+            .any(|o| o.key == "fail-eol-build_stack-app-prod-1")
+    );
+
+    // 3. An explicit versioned @1 receipt (carrying ruleVersion: "...@1") also replays identically.
+    let mut explicit_v1 = v1_receipt.clone();
+    for (assessment, result) in explicit_v1
+        .assessments
+        .iter_mut()
+        .zip(replayed_results.iter())
+    {
+        assessment.rule_version = Some(result.collection().rule.version.to_owned());
+    }
+    assert_eq!(explicit_v1.replay(), explicit_v1);
+
+    // 4. Evaluating the exact same inputs under active @2 rules records @2 versions and diverges
+    //    on all 5 bumped Heroku rules.
+    let v2_receipt = Receipt::new(v1_receipt.inputs.clone());
+    assert_eq!(v2_receipt.replay(), v2_receipt);
+    fn assessment_of<'a>(receipt: &'a Receipt, id: &str) -> &'a super::rules::RuleAssessment {
+        receipt
+            .assessments
+            .iter()
+            .find(|a| a.rule_id == id)
+            .unwrap_or_else(|| panic!("missing assessment for {id}"))
+    }
+    let expected_flips = [
+        (
+            TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id,
+            super::rules::RuleOutcome::Passed,
+            super::rules::RuleOutcome::Failed,
+        ),
+        (
+            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id,
+            super::rules::RuleOutcome::InsufficientEvidence,
+            super::rules::RuleOutcome::Passed,
+        ),
+        (
+            PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id,
+            super::rules::RuleOutcome::Passed,
+            super::rules::RuleOutcome::Failed,
+        ),
+        (
+            POSTGRES_HIGH_AVAILABILITY_TIER.id,
+            super::rules::RuleOutcome::Failed,
+            super::rules::RuleOutcome::Passed,
+        ),
+        (
+            APPS_SUPPORTED_STACK.id,
+            super::rules::RuleOutcome::Failed,
+            super::rules::RuleOutcome::InsufficientEvidence,
+        ),
+    ];
+    for (rule_id, v1_outcome, v2_outcome) in expected_flips {
+        let a1 = assessment_of(&replayed, rule_id);
+        let a2 = assessment_of(&v2_receipt, rule_id);
+        assert_eq!(a1.rule_version, None);
+        assert!(
+            a2.rule_version
+                .as_deref()
+                .is_some_and(|v| v.ends_with("@2")),
+            "{rule_id} @2 version"
+        );
+        assert_eq!(a1.outcome, v1_outcome, "{rule_id} @1 outcome");
+        assert_eq!(a2.outcome, v2_outcome, "{rule_id} @2 outcome");
+    }
+
+    // 5. Tampering the pre-PR @1 JSON or stripping/corrupting a @2 ruleVersion fails replay.
+    let mut tampered_v1 = v1_json;
+    tampered_v1["assessments"][21]["outcome"] = json!("failed");
+    assert!(
+        !super::test_support::verify_receipt_matches_replay(tampered_v1)
+            .expect("verify tampered pre-PR @1 Heroku receipt")
+    );
+
+    let mut stripped_one = v2_receipt.clone();
+    stripped_one
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+        .unwrap()
+        .rule_version = None;
+    assert_ne!(stripped_one.replay(), stripped_one);
+
+    let mut unknown_ver = v2_receipt;
+    unknown_ver
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id)
+        .unwrap()
+        .rule_version = Some("heroku-private-space-tls-cipher-suite-modern@99".to_owned());
+    assert_ne!(unknown_ver.replay(), unknown_ver);
 }
 
 #[test]

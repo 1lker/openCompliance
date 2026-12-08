@@ -2913,6 +2913,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                     "name": "Probe Org"
                 }))
                 .into_response(),
+                "/apps" => Json(json!([])).into_response(),
                 "/v1/owners" => Json(json!([{
                     "cursor": "c1",
                     "owner": { "id": "tea-probe-1", "name": "Probe Team", "type": "team" }
@@ -3170,6 +3171,50 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         assert!(!serialized.contains(secret), "probe output leaked a secret");
         assert!(!logs.contains(secret), "probe logs leaked a secret");
     }
+}
+
+#[tokio::test]
+async fn heroku_probe_live_refuses_identity_only_token_lacking_read_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    std::fs::write(&heroku_file, "heroku-identity-only-token\n").unwrap();
+
+    let server = serve(
+        Router::new().fallback(|req: axum::extract::Request| async move {
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
+                .into_response(),
+                "/apps" => (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "id": "forbidden",
+                        "message": "The OAuth token does not have the required scope."
+                    })),
+                )
+                    .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }),
+    )
+    .await;
+    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
+
+    let cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
+        "northwind",
+        origin,
+        heroku_file,
+    ));
+    let probes = heroku::probes(&cfg, Scope::Workspace("northwind"), false).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "credential_refused",
+    );
 }
 
 #[tokio::test]
