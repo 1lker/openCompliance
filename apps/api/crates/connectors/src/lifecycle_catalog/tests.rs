@@ -2281,23 +2281,13 @@ fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
     // milestones 153/155/157, and neither M159 nor unreleased M160 is marked Latest.
     assert_eq!(
         catalog
-            .evaluate_gws_device(
-                "chromeos",
-                "159.0.8154.54",
-                date(2026, 12, 10),
-                &empty_dates
-            )
+            .evaluate_gws_device("chromeos", "159.0.8154.54", date(2026, 12, 10), &empty_dates)
             .status,
         SupportStatus::Supported
     );
     assert_eq!(
         catalog
-            .evaluate_gws_device(
-                "chromeos",
-                "159.0.8154.54",
-                date(2026, 12, 11),
-                &empty_dates
-            )
+            .evaluate_gws_device("chromeos", "159.0.8154.54", date(2026, 12, 11), &empty_dates)
             .status,
         SupportStatus::Unsupported
     );
@@ -2470,13 +2460,7 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "unexpected provenance for ({os_name}, {sku}): {:?}",
             eol.provenance
         );
-        let curr = catalog.evaluate_azure_vm_currency(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            &empty_curr,
-        );
+        let curr = catalog.evaluate_azure_vm_currency(os_name, os_version, offer, sku, &empty_curr);
         assert_eq!(curr.status, CurrencyStatus::Current);
         assert!(matches!(
             curr.provenance,
@@ -2539,13 +2523,7 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "unexpected provenance for ({os_name}, {sku}): {:?}",
             eol.provenance
         );
-        let curr = catalog.evaluate_azure_vm_currency(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            &empty_curr,
-        );
+        let curr = catalog.evaluate_azure_vm_currency(os_name, os_version, offer, sku, &empty_curr);
         assert_eq!(curr.status, CurrencyStatus::Current);
         assert!(matches!(
             curr.provenance,
@@ -2615,13 +2593,7 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "unexpected provenance for ({os_name}, {sku}): {:?}",
             eol.provenance
         );
-        let curr = catalog.evaluate_azure_vm_currency(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            &empty_curr,
-        );
+        let curr = catalog.evaluate_azure_vm_currency(os_name, os_version, offer, sku, &empty_curr);
         assert_eq!(curr.status, CurrencyStatus::Outdated);
         assert!(matches!(
             curr.provenance,
@@ -2736,10 +2708,7 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
 
     // Operator override on IoT LTSC wins, and GAC overrides do not bleed onto LTSC.
     let mut iot_ovr = BTreeMap::new();
-    iot_ovr.insert(
-        "windows 11 iot enterprise ltsc:2024".to_owned(),
-        date(2034, 10, 10),
-    );
+    iot_ovr.insert("windows 11 iot enterprise ltsc:2024".to_owned(), date(2034, 10, 10));
     assert_eq!(
         catalog
             .evaluate_azure_vm(
@@ -2754,10 +2723,7 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
         SupportStatus::Supported
     );
     let mut gac_ovr = BTreeMap::new();
-    gac_ovr.insert(
-        "windows 11 enterprise:10.0.26100".to_owned(),
-        date(2025, 1, 1),
-    );
+    gac_ovr.insert("windows 11 enterprise:10.0.26100".to_owned(), date(2025, 1, 1));
     gac_ovr.insert("windows 10:10.0.19044".to_owned(), date(2025, 1, 1));
     assert_eq!(
         catalog
@@ -2922,9 +2888,8 @@ fn gcp_vm_boot_disk_license_gate_covers_non_ubuntu_aliases_and_rejects_unknown()
     let run_date = date(2026, 12, 8);
 
     // 1. oracle-linux-* gates both platform (including aliases ol/oracle/oracle-linux) and major.
-    let ol8_lic = vec![
-        "https://www.googleapis.com/compute/v1/projects/oracle-linux-cloud/global/licenses/oracle-linux-8".to_owned(),
-    ];
+    let ol8_uri = "https://www.googleapis.com/compute/v1/projects/oracle-linux-cloud/global/licenses/oracle-linux-8";
+    let ol8_lic = vec![ol8_uri.to_owned()];
     let mut ol8_older = BTreeMap::new();
     ol8_older.insert("oracle-linux-8".to_owned(), ReleaseCurrency::Older);
     let ol9_upgraded = catalog.evaluate_gcp_vm_currency("ol", "9.4", &ol8_lic, &ol8_older);
@@ -2950,9 +2915,8 @@ fn gcp_vm_boot_disk_license_gate_covers_non_ubuntu_aliases_and_rejects_unknown()
     }
 
     // 2. cos / cos-<milestone> gate platform and milestone when present.
-    let cos_lic = vec![
-        "https://www.googleapis.com/compute/v1/projects/cos-cloud/global/licenses/cos".to_owned(),
-    ];
+    let cos_uri = "https://www.googleapis.com/compute/v1/projects/cos-cloud/global/licenses/cos";
+    let cos_lic = vec![cos_uri.to_owned()];
     let mut cos_dates = BTreeMap::new();
     cos_dates.insert("cos".to_owned(), date(2035, 1, 1));
     assert_eq!(
@@ -3024,10 +2988,8 @@ fn gcp_vm_boot_disk_license_gate_covers_non_ubuntu_aliases_and_rejects_unknown()
     }
 
     // 5. Unrecognised boot-disk licenses never fall through to "matches".
-    let unknown_lic = vec![
-        "https://www.googleapis.com/compute/v1/projects/vendor-cloud/global/licenses/custom-vendor-lic"
-            .to_owned(),
-    ];
+    let unknown_uri = "https://www.googleapis.com/compute/v1/projects/vendor-cloud/global/licenses/custom-vendor-lic";
+    let unknown_lic = vec![unknown_uri.to_owned()];
     let mut unknown_dates = BTreeMap::new();
     unknown_dates.insert("custom-vendor-lic".to_owned(), date(2035, 1, 1));
     assert_eq!(
