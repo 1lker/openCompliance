@@ -120,7 +120,6 @@ function DecideButton({ repository, onDecide }: {
       label={decided ? "Change decision" : "Decide"}
       aria-label={`${decided ? "Change decision for" : "Decide"} ${repository.fullName}`}
       variant="ghost"
-      size="sm"
       onClick={() => onDecide(repository)}
     />
   );
@@ -205,7 +204,7 @@ export function RepositoryTable({ repositories, onDecide }: {
     ];
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Repositories"
       data={repositories}
       idKey="repositoryId"
@@ -228,7 +227,7 @@ export function NotCoveredTable({ items, onDecide }: {
   onDecide: (item: NotCovered) => void;
 }) {
   const decide = (item: NotCovered) => (
-    <Button label="Decide" aria-label={`Decide ${item.fullName}`} variant="ghost" size="sm"
+    <Button label="Decide" aria-label={`Decide ${item.fullName}`} variant="ghost"
       onClick={() => onDecide(item)} />
   );
   const name = (item: NotCovered) => <Text><Code size="inherit">{item.fullName}</Code></Text>;
@@ -252,7 +251,7 @@ export function NotCoveredTable({ items, onDecide }: {
   ];
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Not covered repositories"
       data={items}
       idKey="repositoryId"

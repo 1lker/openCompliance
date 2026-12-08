@@ -192,7 +192,7 @@ export function RosterDecisionDrawer({
         />
       )}
       {difference && (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           {differenceDescription(difference)}
         </Text>
       )}

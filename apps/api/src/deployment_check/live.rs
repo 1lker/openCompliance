@@ -31,6 +31,8 @@ mod github;
 mod google;
 mod google_cloud;
 pub(crate) mod heroku;
+pub(crate) mod intune;
+pub(crate) mod jamf_pro;
 pub(crate) mod jumpcloud;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
@@ -96,6 +98,10 @@ pub(crate) enum ProbeId {
     DigitaloceanWorkspace,
     MongodbAtlasConnection,
     MongodbAtlasWorkspace,
+    IntuneConnection,
+    IntuneWorkspace,
+    JamfProConnection,
+    JamfProWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -293,6 +299,8 @@ pub(crate) struct Target {
         ConnectorSetup<Arc<crate::digitalocean_connector::Config>, digitalocean::Issue>,
     pub(crate) mongodb_atlas:
         ConnectorSetup<Arc<crate::mongodb_atlas_connector::Config>, mongodb_atlas::Issue>,
+    pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
+    pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -326,6 +334,8 @@ impl Target {
             render: render::load(policy, shared_oidc),
             digitalocean: digitalocean::load(policy, shared_oidc),
             mongodb_atlas: mongodb_atlas::load(policy, shared_oidc),
+            intune: intune::load(policy, shared_oidc),
+            jamf_pro: jamf_pro::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -376,6 +386,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         render,
         digitalocean,
         mongodb_atlas,
+        intune,
+        jamf_pro,
         tls,
         evidence,
         clock,
@@ -410,6 +422,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         render::probes(&target.render, scope, paused),
         digitalocean::probes(&target.digitalocean, scope, paused),
         mongodb_atlas::probes(&target.mongodb_atlas, scope, paused),
+        intune::probes(&target.intune, scope),
+        jamf_pro::probes(&target.jamf_pro, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -439,6 +453,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(render);
     probes.extend(digitalocean);
     probes.extend(mongodb_atlas);
+    probes.extend(intune);
+    probes.extend(jamf_pro);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

@@ -64,7 +64,7 @@ export function HistoricalSnapshotPanel({
 
       {snapshot.kind === "ready" && (
         <ContentStack>
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Revision fingerprint">
               <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
             </MetadataListItem>
@@ -203,7 +203,7 @@ export function RevisionHistorySection({
                     <WrittenText as="span" color="primary">
                       {revision.rationale}
                     </WrittenText>
-                    <InlineRow>
+                    <InlineRow as="span">
                       <Text as="span" type="supporting" color="secondary">Reviewer</Text>
                       {people(revision.reviewer)}
                     </InlineRow>

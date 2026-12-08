@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Facts, Page, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, Region } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
@@ -59,7 +59,7 @@ export default function StatementDetail({
 
   if (detail.unavailable) {
     return (
-      <Page type="record" breadcrumbs={crumbs("Statement")}>
+      <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
         <EmptyState
           title="Applicability statements unavailable"
           headingLevel={2}
@@ -71,7 +71,7 @@ export default function StatementDetail({
 
   if (detail.notFound) {
     return (
-      <Page type="record" breadcrumbs={crumbs("Statement")}>
+      <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
         <EmptyState
           title="Statement not found"
           headingLevel={2}
@@ -85,7 +85,7 @@ export default function StatementDetail({
   if (!loaded || !statement) {
     if (detail.failure) {
       return (
-        <Page type="record" breadcrumbs={crumbs("Statement")}>
+        <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
           <Banner
             status="error"
             role="alert"
@@ -95,7 +95,14 @@ export default function StatementDetail({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label="Loading applicability statement" />;
+    return (
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs("Statement")}
+          <PageSkeleton kind="record" label="Loading applicability statement" />
+        </ContentStack>
+      </Page>
+    );
   }
 
   const pageCount = loaded.items.length;

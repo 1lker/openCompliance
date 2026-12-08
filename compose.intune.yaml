@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE: /run/secrets/intune_client_secret
+    secrets:
+      - intune_client_secret
+
+secrets:
+  intune_client_secret:
+    file: "${OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE:?Set the host path to the Microsoft Intune client secret}"

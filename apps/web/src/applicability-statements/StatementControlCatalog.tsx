@@ -125,7 +125,7 @@ function SelectedControlEditor({
               onAccessError={onAccessError}
               disabled={disabled}
             />
-            <Facts placement="page">
+            <Facts placement="stack">
               <MetadataListItem label="Control title">
                 <WrittenText>{entry.control.title}</WrittenText>
               </MetadataListItem>
@@ -324,7 +324,7 @@ export default function StatementControlCatalog({
             <Heading id="statement-entry-details-heading" level={3} accessibilityLevel={2}>
               Control notes and revisions
             </Heading>
-            <Text type="supporting" color="secondary">
+            <Text color="secondary">
               Add a statement rationale, implementation status, or pin an earlier revision for a selected control.
             </Text>
             <Selector

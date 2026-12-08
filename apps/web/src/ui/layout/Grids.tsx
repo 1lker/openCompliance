@@ -67,29 +67,7 @@ export function MetricTile({
 }
 
 /**
- * Reflowing card set for connector cards (LAYOUT-SPEC §1 and §3, [T:library:338]):
- * `Grid columns={{ minWidth: 320, max: 6 }} gap={4}`.
- */
-export function CardGrid({ "aria-label": ariaLabel, children }: { "aria-label"?: string; children?: ReactNode }) {
-  return (
-    <Grid columns={{ minWidth: 320, max: 6 }} gap={4} role={ariaLabel ? "group" : undefined} aria-label={ariaLabel}>
-      {children}
-    </Grid>
-  );
-}
-
-/** One connector card inside `CardGrid` — one of the three allowed `Card` uses (LAYOUT-SPEC Q2). */
-export function GridCard({ children }: { children?: ReactNode }) {
-  return (
-    <Card padding={4}>
-      <VStack gap={3}>{children}</VStack>
-    </Card>
-  );
-}
-
-/**
- * Hard boundary around a one-time secret (DESIGN pattern 12, LAYOUT-SPEC Q2):
- * the third and final allowed `Card` use.
+ * Hard boundary around a one-time secret (DESIGN pattern 12, LAYOUT-SPEC Q2).
  */
 export function SecretCard({ children }: { children?: ReactNode }) {
   return (

@@ -417,7 +417,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
         ];
         return (
           <RegisterTable<RequirementRow>
-            kind="log"
+            kind="records"
             aria-labelledby="framework-missing-heading"
             data={readiness.requirements.map((row) => ({ ...row, key: row.identifier }))}
             idKey="key"
@@ -448,7 +448,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
         ];
         return (
           <RegisterTable<ControlRow>
-            kind="log"
+            kind="records"
             aria-labelledby="framework-missing-heading"
             data={readiness.controls.missing.map((row) => ({ ...row, key: row.controlId }))}
             idKey="key"
@@ -541,7 +541,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
         ];
         return (
           <RegisterTable<PolicyRow>
-            kind="log"
+            kind="records"
             aria-labelledby="framework-missing-heading"
             data={readiness.policies.missing.map((row) => ({
               ...row, key: `${row.required ? "required" : "linked"}:${row.title}:${row.policy?.policyId ?? ""}`,
@@ -562,7 +562,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
         ];
         return (
           <RegisterTable<DocumentRow>
-            kind="log"
+            kind="records"
             aria-labelledby="framework-missing-heading"
             data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))}
             idKey="key"

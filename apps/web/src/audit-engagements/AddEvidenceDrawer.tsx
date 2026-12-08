@@ -295,7 +295,7 @@ export default function AddEvidenceDrawer({
       <ContentStack as="section" aria-labelledby="add-evidence-policies-heading">
         <TightStack>
           <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Published policies with a revision in force on this engagement's dates.
           </Text>
         </TightStack>
@@ -319,7 +319,7 @@ export default function AddEvidenceDrawer({
       <ContentStack as="section" aria-labelledby="add-evidence-risks-heading">
         <TightStack>
           <Heading level={3} accessibilityLevel={2} id="add-evidence-risks-heading">Risks</Heading>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Risks from the risk register. Each is added at its current revision with the acceptance it holds.
           </Text>
         </TightStack>

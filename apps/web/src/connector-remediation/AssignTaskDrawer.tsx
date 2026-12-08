@@ -142,7 +142,7 @@ export default function AssignTaskDrawer({
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : undefined} />
       {fixedDue ? (
-        <Facts placement="page">
+        <Facts placement="stack">
           {task?.severity && (
             <MetadataListItem label="Severity">
               <Text>{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
@@ -171,7 +171,7 @@ export default function AssignTaskDrawer({
             })}
           </RadioList>
           {defaultPassed && defaultDue && (
-            <Text as="p" type="supporting">
+            <Text as="p" color="secondary">
               The default due date, <DateText value={defaultDue} />, has passed. Choose today or later and give a reason.
             </Text>
           )}

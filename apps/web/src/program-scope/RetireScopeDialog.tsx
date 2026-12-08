@@ -82,12 +82,12 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       <ContentStack as="section" aria-labelledby="retire-scope-open-work-heading">
         <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
         {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
-        {openWork === "error" && <Text type="supporting">Open evidence requests are not available right now.</Text>}
+        {openWork === "error" && <Text color="secondary">Open evidence requests are not available right now.</Text>}
         {typeof openWork === "object" && (openWork.total === 0
-          ? <Text type="supporting">None. Nothing else needs closing.</Text>
+          ? <Text color="secondary">None. Nothing else needs closing.</Text>
           : (
             <>
-              <Text type="supporting">
+              <Text color="secondary">
                 {openWork.total} open {openWork.total === 1 ? "request stays" : "requests stay"} open. Close or keep
                 {openWork.total === 1 ? " it" : " them"} from the control.
               </Text>

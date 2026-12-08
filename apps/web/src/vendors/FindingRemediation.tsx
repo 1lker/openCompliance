@@ -172,7 +172,12 @@ export function DecisionRemediation({
 
   const itemBlock = item ? (
     <TightStack>
-      <InlineRow justify="between" vAlign={narrow ? "start" : "center"}>
+      <InlineRow
+        wrap={manages && open ? "nowrap" : "wrap"}
+        fill={manages && open ? "start" : undefined}
+        justify="between"
+        vAlign={narrow ? "start" : "center"}
+      >
         <InlineRow containerRef={line} tabIndex={-1} vAlign={narrow ? "start" : "center"}>
           <RemediationStatusText status={item.status} closedByDecision />
           {item.owner && (

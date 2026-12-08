@@ -180,7 +180,7 @@ function MappedControls({ requirement, onMap }: {
   return (
     <Region title="Mapped controls" level={3} headingId="framework-mapped-heading" actions={mapAction}>
       <RegisterTable<MappedControl>
-        kind="log"
+        kind="records"
         aria-labelledby="framework-mapped-heading"
         data={rows}
         idKey="controlId"
@@ -231,7 +231,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   return (
     <Region title="Linked policies" level={3} headingId="framework-policies-heading">
       {policies.length === 0 ? (
-        <Text type="supporting" color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
+        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <DividerRows aria-label="Linked policies">
           {policies.map((policy) => (
@@ -479,108 +479,96 @@ export default function GapView({ access, pack, requirement, missing, period, se
     { label: "Mapped", value: <Text hasTabularNumbers>{view.counts.mapped}</Text> },
   ];
 
-  const listPane = (
-    <ContentStack>
-      <Facts placement="page" aria-label="Framework summary" items={summaryFacts} />
-      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
-        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
-        onRetry={() => void readiness.refetch()} onReadOn={readOn} />
-      {reading?.period?.startsOn && (
-        <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} />
-      )}
-      {missingList ?? (
-        <>
-          <Region title="Requirements" level={2} headingId="framework-requirements-heading" description={judgedTodayText}>
-            <FilterBar label="Filter requirements" count={shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}>
-              <TextInput
-                label="Search requirements"
-                isLabelHidden
-                placeholder="Search requirements"
-                startIcon="search"
-                hasClear
-                value={query}
-                onChange={(value) => updateFilters({ q: value })}
-              />
-              <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter })}>
-                <SegmentedControlItem value="all" label="All" />
-                <SegmentedControlItem value="no_control" label="No control" />
-                <SegmentedControlItem value="mapped" label="Mapped" />
-              </SegmentedControl>
-              {facets.map((facet) => (
-                <Selector
-                  key={facet.key}
-                  label={facet.label}
-                  isLabelHidden
-                  placeholder={facet.placeholder}
-                  hasClear
-                  isOptional
-                  value={activeFacets[facet.key] ?? null}
-                  options={facet.options}
-                  onChange={(value) => updateFacet(facet.key, value ?? undefined)}
-                />
-              ))}
-            </FilterBar>
-            {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
-              : <EmptyState title="No requirements match" headingLevel={3}
-                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
-          </Region>
-          {view.unmappedCitations.length > 0 && (
-            <Region title="Unmapped citations" level={2} headingId="framework-citations-heading"
-              description="Free-text citations on controls that are not yet mapped to this framework. They stay on the control as recorded.">
-              <RegisterTable
-                kind="log"
-                aria-labelledby="framework-citations-heading"
-                data={view.unmappedCitations.map((citation) => ({ ...citation, key: `${citation.controlId}:${citation.edition}:${citation.referenceCode}` }))}
-                idKey="key"
-                columns={[
-                  { key: "controlTitle", header: "Control", renderCell: (citation) => <Text>{citation.controlTitle}</Text> },
-                  {
-                    key: "referenceCode", header: "Citation",
-                    renderCell: (citation) => (
-                      <TightStack>
-                        <MachineText>{citation.referenceCode}</MachineText>
-                        <Text type="supporting">{citation.edition} edition</Text>
-                      </TightStack>
-                    ),
-                  },
-                  {
-                    key: "requirementIdentifier", header: "Action",
-                    renderCell: (citation) => citation.requirementIdentifier
-                      ? <Button label="Map" size="sm" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
-                        onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
-                      : <Text type="supporting">No matching requirement</Text>,
-                  },
-                ]}
-                narrowColumns={[
-                  {
-                    key: "controlTitle", header: "Control",
-                    renderCell: (citation) => (
-                      <TightStack>
-                        <Text>{citation.controlTitle}</Text>
-                        <InlineFacts
-                          items={[
-                            <MachineText key="code" as="span" type="supporting">{citation.referenceCode}</MachineText>,
-                            `${citation.edition} edition`,
-                          ]}
-                        />
-                      </TightStack>
-                    ),
-                  },
-                  {
-                    key: "requirementIdentifier", header: "Action", align: "end",
-                    renderCell: (citation) => citation.requirementIdentifier
-                      ? <Button label="Map" size="sm" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
-                        onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
-                      : <Text type="supporting">No matching requirement</Text>,
-                  },
-                ]}
-              />
-            </Region>
-          )}
-        </>
-      )}
-    </ContentStack>
+  const requirementsRegion = (
+    <Region title="Requirements" level={2} headingId="framework-requirements-heading" description={judgedTodayText}>
+      <FilterBar label="Filter requirements" count={shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}>
+        <TextInput
+          label="Search requirements"
+          isLabelHidden
+          placeholder="Search requirements"
+          startIcon="search"
+          hasClear
+          value={query}
+          onChange={(value) => updateFilters({ q: value })}
+        />
+        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter })}>
+          <SegmentedControlItem value="all" label="All" />
+          <SegmentedControlItem value="no_control" label="No control" />
+          <SegmentedControlItem value="mapped" label="Mapped" />
+        </SegmentedControl>
+        {facets.map((facet) => (
+          <Selector
+            key={facet.key}
+            label={facet.label}
+            isLabelHidden
+            placeholder={facet.placeholder}
+            hasClear
+            isOptional
+            value={activeFacets[facet.key] ?? null}
+            options={facet.options}
+            onChange={(value) => updateFacet(facet.key, value ?? undefined)}
+          />
+        ))}
+      </FilterBar>
+      {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
+        : <EmptyState title="No requirements match" headingLevel={3}
+          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+    </Region>
   );
+
+  const unmappedCitations = view.unmappedCitations.length > 0 ? (
+    <Region title="Unmapped citations" level={2} headingId="framework-citations-heading"
+      description="Free-text citations on controls that are not yet mapped to this framework. They stay on the control as recorded.">
+      <RegisterTable
+        kind="records"
+        aria-labelledby="framework-citations-heading"
+        data={view.unmappedCitations.map((citation) => ({ ...citation, key: `${citation.controlId}:${citation.edition}:${citation.referenceCode}` }))}
+        idKey="key"
+        columns={[
+          { key: "controlTitle", header: "Control", renderCell: (citation) => <Text>{citation.controlTitle}</Text> },
+          {
+            key: "referenceCode", header: "Citation",
+            renderCell: (citation) => (
+              <TightStack>
+                <MachineText>{citation.referenceCode}</MachineText>
+                <Text type="supporting">{citation.edition} edition</Text>
+              </TightStack>
+            ),
+          },
+          {
+            key: "requirementIdentifier", header: "Action",
+            renderCell: (citation) => citation.requirementIdentifier
+              ? <Button label="Map" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
+                onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
+              : <Text type="supporting">No matching requirement</Text>,
+          },
+        ]}
+        narrowColumns={[
+          {
+            key: "controlTitle", header: "Control",
+            renderCell: (citation) => (
+              <TightStack>
+                <Text>{citation.controlTitle}</Text>
+                <InlineFacts
+                  items={[
+                    <MachineText key="code" as="span" type="supporting">{citation.referenceCode}</MachineText>,
+                    `${citation.edition} edition`,
+                  ]}
+                />
+              </TightStack>
+            ),
+          },
+          {
+            key: "requirementIdentifier", header: "Action", align: "end",
+            renderCell: (citation) => citation.requirementIdentifier
+              ? <Button label="Map" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
+                onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
+              : <Text type="supporting">No matching requirement</Text>,
+          },
+        ]}
+      />
+    </Region>
+  ) : undefined;
 
   const detailPane = selected && !missingList ? (
     <ContentStack as="section" aria-labelledby="framework-requirement-heading">
@@ -595,7 +583,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           <BreadcrumbItem isCurrent>{selected.identifier}</BreadcrumbItem>
         </Breadcrumbs>
         <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-          <MachineText as="span">{selected.identifier}</MachineText> {selected.title}
+          <MachineText as="span" type="inherit">{selected.identifier}</MachineText> {selected.title}
         </Heading>
         {parent && (
           <Text type="supporting" color="secondary">
@@ -604,12 +592,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
           </Text>
         )}
         {selected.readiness && <ReadinessText state={selected.readiness} />}
-        {judgedTodayText && <Text type="supporting" color="secondary">{judgedTodayText}</Text>}
+        {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
         {selected.description && <Text as="p">{selected.description}</Text>}
         <RequirementLevels requirement={selected} />
       </TightStack>
       {selected.state === "section"
-        ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
+        ? <Text color="secondary">A section groups requirements. Map controls to the requirements inside it.</Text>
         : (
           <>
             <MappedControls requirement={selected}
@@ -656,12 +644,14 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   return (
     <Page
-      type="split"
+      type="overview"
       breadcrumbs={breadcrumbs}
       title={view.pack.name}
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
+      notice={staleBanner}
+      facts={<Facts placement="page" aria-label="Framework summary" items={summaryFacts} />}
       toolbar={narrow ? (
         <TightStack>
           <OriginLabel pack={view.pack} />
@@ -676,12 +666,21 @@ export default function GapView({ access, pack, requirement, missing, period, se
       )}
       overlays={overlays}
     >
-      <SplitView
-        notice={staleBanner}
-        detailLabel="Selected requirement"
-        list={listPane}
-        detail={detailPane}
-      />
+      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
+        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
+        onRetry={() => void readiness.refetch()} onReadOn={readOn} />
+      {reading?.period?.startsOn && (
+        <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} />
+      )}
+      {missingList ?? (
+        <SplitView
+          embedded
+          detailLabel="Selected requirement"
+          list={requirementsRegion}
+          detail={detailPane}
+        />
+      )}
+      {!missingList && unmappedCitations}
     </Page>
   );
 }

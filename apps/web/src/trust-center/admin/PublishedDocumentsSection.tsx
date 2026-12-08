@@ -166,7 +166,6 @@ export default function PublishedDocumentsSection({
     renderCell: (item) => (
       <MoreMenu
         data-trust-center-doc-actions={item.id}
-        size="lg"
         alignment="end"
         label={`Actions for ${item.publicTitle}`}
         items={[
@@ -205,6 +204,7 @@ export default function PublishedDocumentsSection({
         {documents.length === 0 ? (
           documentStorageAvailable ? (
             <EmptyState
+              isCompact
               headingLevel={3}
               title="No documents published yet"
               description="Use Publish document to choose an evidence document to share on the public Trust Center."

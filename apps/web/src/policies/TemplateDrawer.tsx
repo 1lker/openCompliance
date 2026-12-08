@@ -148,7 +148,7 @@ function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: R
     <ContentStack>
       <Text as="p" dir="auto">{template.purpose}</Text>
       <Facts
-        placement="peek"
+        placement="stack"
         items={[
           { label: "Placeholders to fill in", value: count },
           {
@@ -169,7 +169,7 @@ function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: R
         ]}
       />
       {count > 0 && (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           The draft can be saved with placeholders left. It cannot be submitted for review until each one is replaced.
         </Text>
       )}
@@ -187,7 +187,7 @@ function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: R
         <>
           <Divider />
           <PeekBlock title="Not linked">
-            <Text as="p" type="supporting" color="secondary">
+            <Text as="p" color="secondary">
               {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
                 : "These controls are not added yet. Add them, then link the policy to them."}
             </Text>

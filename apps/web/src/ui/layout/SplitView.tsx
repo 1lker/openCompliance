@@ -4,6 +4,7 @@ import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
+import "../ui.css";
 import { useShellPageContext } from "./PageContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
@@ -21,6 +22,11 @@ export type SplitViewProps = {
   resizeLabel?: string;
   /** Optional page-level banner rendered at the top of the list region. */
   notice?: ReactNode;
+  /**
+   * When true, renders as an embedded split section inside an existing `Page` `LayoutContent`
+   * (no duplicate outer `LayoutContent` padding or nested scrollbars).
+   */
+  embedded?: boolean;
 };
 
 /**
@@ -39,6 +45,7 @@ export function SplitView({
   detailLabel,
   resizeLabel = `Resize ${detailLabel.toLowerCase()}`,
   notice,
+  embedded = false,
 }: SplitViewProps) {
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
@@ -85,6 +92,20 @@ export function SplitView({
   }, [isCompact, surfaceWidth, resizePane]);
 
   if (isCompact) {
+    if (embedded) {
+      return (
+        <VStack gap={6}>
+          {notice}
+          {list}
+          {detail && (
+            <>
+              <Divider />
+              {detail}
+            </>
+          )}
+        </VStack>
+      );
+    }
     return (
       <LayoutContent padding={6} isScrollable={!isNarrow}>
         <VStack gap={6} className={isNarrow ? "oc-page-body-narrow" : undefined}>
@@ -99,6 +120,45 @@ export function SplitView({
           )}
         </VStack>
       </LayoutContent>
+    );
+  }
+
+  if (embedded) {
+    return (
+      <div ref={containerRef} className="oc-split-surface oc-split-embedded">
+        <Layout
+          height="auto"
+          content={(
+            <LayoutContent padding={0} isScrollable={false}>
+              <VStack gap={6} className={detail ? "oc-split-embedded-list" : undefined}>
+                {notice}
+                {list}
+              </VStack>
+            </LayoutContent>
+          )}
+          end={detail ? (
+            <>
+              <ResizeHandle
+                direction="horizontal"
+                isReversed
+                hasDivider
+                pillPlacement="end"
+                resizable={pane.props}
+                label={resizeLabel}
+              />
+              <LayoutPanel
+                resizable={pane.props}
+                padding={0}
+                isScrollable={false}
+                role="complementary"
+                label={detailLabel}
+              >
+                <div className="oc-split-embedded-detail">{detail}</div>
+              </LayoutPanel>
+            </>
+          ) : undefined}
+        />
+      </div>
     );
   }
 

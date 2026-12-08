@@ -2004,3 +2004,66 @@ Atlas restricts several security features to `M10+` dedicated clusters. Open Com
 - **Continuous Cloud Backups (PITR) and custom retention schedules:** `M10+` dedicated only (`mongodb-atlas-backup-pitr-and-retention`).
 - **Cloud Backups (`mongodb-atlas-cloud-backups-enabled`):** Applies to `M10+` dedicated clusters and Flex clusters older than 24 hours; Free (`M0`) clusters without the paid backup add-on yield `insufficient_evidence` (`out_of_licence`).
 - **Passwordless OIDC/LDAP database auth (`mongodb-atlas-database-users-auth-method`):** Requires `M10+` dedicated clusters running MongoDB `7.0.11+`; Free/Flex or older MongoDB versions yield `insufficient_evidence` (`out_of_licence`).
+
+## Microsoft Intune setup
+
+The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed devices and device compliance policies through an app registration and records three checks: **Disk encryption on Intune managed devices**, **Anti-malware compliance policy on Intune Windows devices**, and **Microsoft Defender protection state on Intune Windows devices**. It sends only Microsoft Graph v1.0 `GET` requests and writes nothing to the tenant. Like the Microsoft Entra ID connector it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Microsoft Intune setup](microsoft-intune-setup.md) for the complete app-registration, test-settings, and troubleshooting guide.
+
+### Microsoft Intune settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_INTUNE_WORKSPACE` | The workspace the checks are recorded in |
+| `OPEN_COMPLIANCE_INTUNE_TENANT_ID` | The directory (tenant) ID, a GUID |
+| `OPEN_COMPLIANCE_INTUNE_CLIENT_ID` | The app registration's application (client) ID, a GUID |
+| `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `compose.intune.yaml` (client secret at `/run/secrets/intune_client_secret`) or `compose.intune-certificate.yaml` (certificate PEM at `/run/secrets/intune_client_certificate`). Read when a token is needed and never stored or logged |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings; add `-f compose.intune.yaml` for a client secret or `-f compose.intune-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.intune.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.intune.yaml up -d
+```
+
+Replace `compose.intune.yaml` with `compose.intune-certificate.yaml` when authenticating with a client certificate.
+
+### Microsoft Intune permissions
+
+Grant tenant-wide admin consent for these Microsoft Graph **Application permissions** only:
+
+| Permission | Used by |
+| --- | --- |
+| `DeviceManagementManagedDevices.Read.All` | Managed device inventory, encryption state, sync timestamps, and per-device Windows Defender protection state (`microsoft-intune.disk-encryption`, `microsoft-intune.antimalware-policy`, `microsoft-intune.defender-protection-state`) |
+| `DeviceManagementConfiguration.Read.All` | Device compliance policies, per-device compliance statuses, and setting state summaries (`microsoft-intune.antimalware-policy`) |
+
+Each test's decision parameters (`max_days_since_last_sync`, `included_owner_types`, `included_platforms`, `excluded_device_ids`, `selected_compliance_policy_ids`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/intune/runs`), configure the 1–168 hour schedule (`POST /api/connectors/intune/schedule`), inspect recorded runs (`GET /api/connectors/intune`), and disconnect or reconnect via **Connectors**.
+
+## Jamf Pro setup
+
+The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventory through a read-only Jamf Pro API Client and records two checks: **FileVault enabled on managed Macs** and **Approved anti-malware or EDR installed on managed Macs**. It uses only the OAuth2 client-credentials token endpoint (`POST /api/v1/oauth/token`, introduced in Jamf Pro 11.12.0; API clients started in 10.49.0) and read-only Jamf Pro API computers-inventory `GET` requests (`GET /api/v4/computers-inventory`, introduced in Jamf Pro 11.30.0), with no fallback to deprecated endpoints, and writes nothing to Jamf Pro. Older servers that return HTTP `404` on either endpoint degrade connector health with a clear Jamf Pro 11.30.0+ version-requirement reason instead of marking credentials revoked. Like the other enterprise connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Jamf Pro setup](jamf-pro-setup.md) for the complete API Role, API Client, test-settings, and troubleshooting guide.
+
+### Jamf Pro settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | The workspace the checks are recorded in |
+| `OPEN_COMPLIANCE_JAMF_PRO_URL` | The Jamf Pro server `https://` origin (for example `https://example.jamfcloud.com`) |
+| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID` | The Jamf Pro API Client ID |
+| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` | A server-side file holding the API Client secret. With Docker Compose, set it in `.env` to the host path and add `compose.jamf-pro.yaml` (client secret at `/run/secrets/jamf_pro_client_secret`). Read when a token is needed and never stored or logged |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret file outside the checkout, readable by UID 10001). `compose.yaml` forwards all four settings, and `compose.jamf-pro.yaml` mounts the client secret file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `jamfPro: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable secret file without printing the secret):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.jamf-pro.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.jamf-pro.yaml up -d
+```
+
+### Jamf Pro privileges
+
+Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client** (API roles and clients started in Jamf Pro 10.49.0; this connector requires Jamf Pro 11.30.0 or later for `POST /api/v1/oauth/token` and `GET /api/v4/computers-inventory`). No create, update, delete, or MDM command privilege is requested. Adding or removing roles on an existing API Client invalidates its credentials until you rotate the client secret and update the secret file on disk.
+
+Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.

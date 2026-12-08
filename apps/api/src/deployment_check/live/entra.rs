@@ -108,7 +108,17 @@ pub(super) async fn probes(
 /// Checks that the configured secret or RSA certificate PEM file is present, readable and valid,
 /// without printing or logging its contents.
 pub(crate) async fn credential_check(config: &Config) -> Result<CredentialSource, AuthError> {
-    match &config.credentials {
+    check_credentials(&config.tenant_id, &config.credentials).await
+}
+
+/// Checks a Microsoft Entra app-registration secret or RSA certificate PEM file (PS256 per
+/// <https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials>) without
+/// printing or logging its contents.
+pub(super) async fn check_credentials(
+    tenant_id: &str,
+    credentials: &Credentials,
+) -> Result<CredentialSource, AuthError> {
+    match credentials {
         Credentials::ClientSecret { file, .. } => {
             let secret = tokio::fs::read_to_string(file)
                 .await
@@ -126,7 +136,7 @@ pub(crate) async fn credential_check(config: &Config) -> Result<CredentialSource
             if pem.is_empty() {
                 return Err(AuthError::Unreadable);
             }
-            let audience = auth::token_endpoint(&config.tenant_id);
+            let audience = auth::token_endpoint(tenant_id);
             let _assertion = auth::client_assertion(pem, client_id, &audience)?;
             Ok(CredentialSource::ClientCertificate)
         }

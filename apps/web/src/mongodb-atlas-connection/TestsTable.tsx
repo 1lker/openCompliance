@@ -60,7 +60,7 @@ export function TestsTable({
         return (
           <TightStack>
             <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-            {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+            {row.summary && <Text color="secondary">{row.summary}</Text>}
             <InlineRow>
               {resultCell(row)}
               {time && <Text type="supporting" color="secondary">{time}</Text>}
@@ -80,7 +80,7 @@ export function TestsTable({
       renderCell: (row) => (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+          {row.summary && <Text color="secondary">{row.summary}</Text>}
         </TightStack>
       ),
     },

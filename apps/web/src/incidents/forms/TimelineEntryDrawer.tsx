@@ -258,7 +258,7 @@ export function TimelineEntryDrawer({
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <Text as="p" type="supporting" color="secondary">
+      <Text as="p" color="secondary">
         Timeline entries are append-only and permanent once saved. To correct an earlier statement, choose Correction and record the updated fact.
       </Text>
 

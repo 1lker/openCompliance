@@ -11619,6 +11619,109 @@
       ]
     },
     {
+      "rule": "jamf-pro.antimalware-installed",
+      "source": {
+        "file": "tests-jamf-pro.json",
+        "test": "jamf-pro-antimalware-installed"
+      },
+      "review": "Evidences that every managed Mac in Jamf Pro inventory has an approved anti-malware or EDR application installed. Because inventory presence does not verify active scanning or up-to-date signatures, it supports software deployment and malware protection (CC6.8, A.8.1, A.8.7, 3.1.5.1) and omits signature-currency and active-protection clauses.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "jamf-pro.filevault-enabled",
+      "source": {
+        "file": "tests-jamf-pro.json",
+        "test": "jamf-pro-filevault-enabled"
+      },
+      "review": "Evidences that the boot volume of every managed Mac in Jamf Pro reports FileVault encryption enabled. For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.3.2.4",
+            "5.1.1.22"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "jumpcloud.admin-mfa",
       "source": {
         "file": "tests-jumpcloud.json",
@@ -12162,6 +12265,165 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-intune.antimalware-policy",
+      "source": {
+        "file": "tests-microsoft-intune.json",
+        "test": "microsoft-intune-antimalware-policy"
+      },
+      "review": "Evidences that every managed Windows computer in Intune is compliant with the operator-selected anti-malware compliance policy. Because Microsoft Graph v1.0 reports per-device compliance status rather than raw Defender setting flags, it maps to endpoint malware policy deployment (CC6.8, A.8.1, A.8.7, 3.1.5.1) and leaves active-engine verification to microsoft-intune.defender-protection-state.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-intune.defender-protection-state",
+      "source": {
+        "file": "tests-microsoft-intune.json",
+        "test": "microsoft-intune-defender-protection-state"
+      },
+      "review": "Evidences directly from windowsProtectionState that every managed Windows computer has Defender malware protection, real-time protection and tamper protection on with up-to-date signatures. For the EU and UK packs, verified active and updated endpoint anti-malware directly evidences NIS2 malicious-software controls (CIR-6.9.2), DORA endpoint system security (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials active anti-malware (CE-5.1, CE-5.2).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1",
+            "3.1.5.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-5.1",
+            "CE-5.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-intune.disk-encryption",
+      "source": {
+        "file": "tests-microsoft-intune.json",
+        "test": "microsoft-intune-disk-encryption"
+      },
+      "review": "Evidences that every managed company device in Intune reports its disk encrypted (BitLocker or FileVault). For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.3.2.4",
+            "5.1.1.22"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         },
         {

@@ -43,7 +43,7 @@ function ValidationResult({ result }: { result: Result }) {
       headingId="connector-validation"
     >
       {result.resources.length === 0 && (
-        <Text type="supporting">
+        <Text color="secondary">
           No repository is selected yet, so the App&apos;s installation was checked instead. The table shows what it answered.
         </Text>
       )}

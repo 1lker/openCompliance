@@ -430,7 +430,7 @@ export function NonconformityFormDrawer({
           />
         </>
       ) : nc ? (
-        <Facts placement="page">
+        <Facts placement="stack">
           <MetadataListItem label="Owner">
             <Person person={nc.owner} inline />
           </MetadataListItem>
@@ -618,7 +618,7 @@ export function EffectivenessReviewDrawer({
         maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy || isSameAsOwner}
       />
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         Records a new corrective action revision (revision {nc.revision + 1}) with your name and review date.
       </Text>
     </FormDrawer>

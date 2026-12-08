@@ -592,7 +592,7 @@ export function IncidentFormDrawer({
       )}
 
       {incident && isBreachKind(draft.kind) && !isBreachKind(incident.kind) && (
-        <Text type="supporting" color="secondary">
+        <Text color="secondary">
           After saving, use the Breach assessment tab to record awareness time, affected data, and notification decisions.
         </Text>
       )}

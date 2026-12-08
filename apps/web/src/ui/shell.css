@@ -5,11 +5,6 @@
   );
   --oc-canvas-bg: var(--color-background-surface);
   --oc-card-bg: var(--color-background-surface);
-  --oc-subtle-bg: light-dark(
-    color-mix(in srgb, var(--color-background-body) 58%, var(--color-background-surface) 42%),
-    color-mix(in srgb, var(--color-background-body) 46%, var(--color-background-surface) 54%)
-  );
-  --oc-card-shadow: none;
   background-color: var(--oc-rail-bg);
 }
 

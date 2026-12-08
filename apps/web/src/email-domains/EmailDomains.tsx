@@ -160,7 +160,6 @@ function TestsTable({
               label="Records"
               aria-label={`Records for ${row.result.title} on ${row.domain}`}
               variant="ghost"
-              size="sm"
               onClick={() => onOpen(row.domain, row.result)}
             />
           </InlineRow>
@@ -207,7 +206,6 @@ function TestsTable({
           label="Records"
           aria-label={`Records for ${row.result.title} on ${row.domain}`}
           variant="ghost"
-          size="sm"
           onClick={() => onOpen(row.domain, row.result)}
         />
       ),
@@ -237,7 +235,6 @@ function DomainsTable({
   const menu = (domain: EmailDomain) => (
     <MoreMenu
       label={`Actions for ${domain.name}`}
-      size="lg"
       alignment="end"
       isDisabled={busy}
       items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) }]}
@@ -292,13 +289,13 @@ function DomainsTable({
     {
       key: "actions",
       header: "Actions",
-      width: pixel(72),
+      width: pixel(96),
       renderCell: menu,
     },
   ];
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Email domains"
       data={domains}
       idKey="name"

@@ -46,6 +46,8 @@ pub enum Provider {
     Render,
     Digitalocean,
     MongodbAtlas,
+    Intune,
+    JamfPro,
 }
 
 impl Provider {
@@ -70,6 +72,8 @@ impl Provider {
             Self::Render => "render",
             Self::Digitalocean => "digitalocean",
             Self::MongodbAtlas => "mongodb_atlas",
+            Self::Intune => "intune",
+            Self::JamfPro => "jamf_pro",
         }
     }
 

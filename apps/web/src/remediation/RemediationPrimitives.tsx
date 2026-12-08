@@ -72,7 +72,7 @@ export function RemediationTimeline({
             <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
           )}
         </InlineRow>
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Chronological audit history recorded from actual state changes (idempotent no-op retries do not duplicate entries).
         </Text>
       </TightStack>

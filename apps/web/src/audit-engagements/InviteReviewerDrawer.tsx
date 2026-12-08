@@ -131,7 +131,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
                 onChange={(value) => { setMemberId(value || undefined); setErrors({}); }}
                 status={fieldStatus(errors.member)} />
             ) : (
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 No reviewers in this workspace yet. Choose New person to add one.
               </Text>
             )

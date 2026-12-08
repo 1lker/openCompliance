@@ -86,7 +86,7 @@ export function ProwlerFindingMetadata({
           Scanner reported verdicts remain separate from control readiness and reviewer disposition.
         </Text>
       )}
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Resource">
           <Code size="inherit">
             <BreakAtSeparators value={finding.resourceId} />
@@ -193,7 +193,7 @@ export default function ProwlerEvidenceMetadata({
         items={[
           controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`,
           `Revision ${evidence.controlRevision}`,
-          <>AWS account <MachineText type="supporting"><bdi>{evidence.accountId}</bdi></MachineText></>,
+          <>AWS account <MachineText type="supporting" color="secondary"><bdi>{evidence.accountId}</bdi></MachineText></>,
           <>Observed <CheckTimestamp value={evidence.observedAt} /></>,
           <>Recorded <CheckTimestamp value={evidence.recordedAt} /></>,
         ]}

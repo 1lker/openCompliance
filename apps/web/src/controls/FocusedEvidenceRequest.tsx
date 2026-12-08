@@ -96,7 +96,7 @@ function RequestFacts({ control, request }: { control: Control; request: Evidenc
           <TightStack>
             <Text><DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
             {request.period.reassignedFromMemberId && (
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 Asked of the control owner because the named assignee is no longer an active operator.
               </Text>
             )}

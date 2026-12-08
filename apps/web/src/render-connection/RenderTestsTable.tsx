@@ -58,7 +58,7 @@ export function RenderTestsTable({
       return (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+          {row.summary && <Text color="secondary">{row.summary}</Text>}
           <InlineRow>
             <CheckResultBadge result={row.outcome} />
             {row.coverage && (
@@ -83,7 +83,7 @@ export function RenderTestsTable({
       renderCell: (row) => (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+          {row.summary && <Text color="secondary">{row.summary}</Text>}
         </TightStack>
       ),
     },

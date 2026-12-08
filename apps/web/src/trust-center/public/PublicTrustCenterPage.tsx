@@ -38,8 +38,10 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "not_found") {
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-        <PageHeader title="Trust Center" />
+      <PublicTrustCenterShell
+        appearanceMenu={appearanceMenu}
+        pageHeader={<PageHeader title="Trust Center" />}
+      >
         <EmptyState
           headingLevel={2}
           title="Trust Center not found"
@@ -51,18 +53,21 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "error") {
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-        <PageHeader title="Trust Center" />
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Trust Center</Heading>}
-          description="The Trust Center could not be retrieved. Try again."
-          endContent={
-            <Button label="Retry" variant="secondary" isLoading={state.isFetching} onClick={state.retry} />
-          }
-        />
-      </PublicTrustCenterShell>
+      <PublicTrustCenterShell
+        appearanceMenu={appearanceMenu}
+        pageHeader={<PageHeader title="Trust Center" />}
+        notice={(
+          <Banner
+            status="error"
+            role="alert"
+            title={<Heading level={2}>Could not load the Trust Center</Heading>}
+            description="The Trust Center could not be retrieved. Try again."
+            endContent={
+              <Button label="Retry" variant="secondary" isLoading={state.isFetching} onClick={state.retry} />
+            }
+          />
+        )}
+      />
     );
   }
 
@@ -70,13 +75,15 @@ export function PublicTrustCenterPage({
   const summary = data.summary?.trim() || null;
 
   return (
-    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <PageHeader
-        title={data.title}
-        description={defaultDescription(data)}
-      />
-
-      {state.refreshFailed && (
+    <PublicTrustCenterShell
+      appearanceMenu={appearanceMenu}
+      pageHeader={(
+        <PageHeader
+          title={data.title}
+          description={defaultDescription(data)}
+        />
+      )}
+      notice={state.refreshFailed ? (
         <Banner
           status="warning"
           role="status"
@@ -92,7 +99,8 @@ export function PublicTrustCenterPage({
             <Button label="Retry" variant="secondary" isLoading={state.isFetching} onClick={state.retry} />
           }
         />
-      )}
+      ) : undefined}
+    >
 
       <PublicTrustCenterFacts data={data} />
 

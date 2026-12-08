@@ -12,7 +12,9 @@ export function DateText({ value, withTime = false }: { value: string; withTime?
   const day = withTime ? text.indexOf(", ") : -1;
   return (
     <time dateTime={value}>
-      {day === -1 ? text : <>{text.slice(0, day + 1)}<span className="oc-date-break"> </span>{text.slice(day + 2)}</>}
+      {day === -1
+        ? text
+        : <><span className="oc-date-part">{text.slice(0, day + 1)}</span> <span className="oc-date-part">{text.slice(day + 2)}</span></>}
     </time>
   );
 }

@@ -38,11 +38,13 @@ COPY apps/api/crates/heroku/Cargo.toml apps/api/crates/heroku/
 COPY apps/api/crates/render/Cargo.toml apps/api/crates/render/
 COPY apps/api/crates/digitalocean/Cargo.toml apps/api/crates/digitalocean/
 COPY apps/api/crates/mongodb-atlas/Cargo.toml apps/api/crates/mongodb-atlas/
+COPY apps/api/crates/intune/Cargo.toml apps/api/crates/intune/
+COPY apps/api/crates/jamf-pro/Cargo.toml apps/api/crates/jamf-pro/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -58,6 +60,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-cloudflare -p open-compliance-netlify \
         -p open-compliance-heroku -p open-compliance-render \
         -p open-compliance-digitalocean -p open-compliance-mongodb-atlas \
+        -p open-compliance-intune -p open-compliance-jamf-pro \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY deploy/github/app-manifest.json deploy/github/

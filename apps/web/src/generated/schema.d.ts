@@ -1908,6 +1908,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/intune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readIntuneConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/intune/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runIntuneChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/intune/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleIntuneChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/inventory": {
         parameters: {
             query?: never;
@@ -1998,6 +2046,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["validateConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readJamfProConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runJamfProCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleJamfProCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2974,22 +3070,6 @@ export interface paths {
         get: operations["listProwlerControlEvidence"];
         put?: never;
         post: operations["attachProwlerControlEvidence"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/controls/{id}/prowler-findings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listControlProwlerFindings"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5433,150 +5513,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/prowler-imports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProwlerScanImports"];
-        put?: never;
-        post: operations["importProwlerScan"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProwlerImportCatalog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getProwlerImportSettings"];
-        put: operations["updateProwlerImportSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readProwlerScanImport"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}/findings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProwlerScanFindings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}/findings/{finding_id}/verification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getProwlerFindingVerification"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}/framework-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProwlerFrameworkSuggestions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["decideProwlerFrameworkSuggestion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/prowler-imports/{id}/source": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["downloadProwlerScanSource"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/public/trust-center/{slug}": {
         parameters: {
             query?: never;
@@ -7704,6 +7640,11 @@ export interface components {
             schedule: null | components["schemas"]["AwsSchedule"];
             tests: components["schemas"]["AwsTest"][];
         };
+        AwsNotCheckedPermission: {
+            action: string;
+            /** @description Why this opt-in permission has not been checked yet. */
+            reason: string;
+        };
         AwsOperatorRequest: {
             memberId: string;
             workspaceId: string;
@@ -7769,8 +7710,14 @@ export interface components {
             access: components["schemas"]["Member"];
             accountId: string;
             health: components["schemas"]["ConnectorHealth"];
-            /** @description Actions the role is missing; empty when every test can read. */
+            /** @description Actions the role is missing; empty when every probed test can read. */
             missing: string[];
+            /**
+             * @description Opt-in actions not checked yet because their workspace setting or configured resource
+             *     is unset or unreadable; never listed in `missing`.
+             */
+            notChecked: components["schemas"]["AwsNotCheckedPermission"][];
+            /** @description Actions probed during this verification. */
             permissions: components["schemas"]["AwsPermission"][];
             /** @description The Regions a run reads. */
             regions: string[];
@@ -8871,7 +8818,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -10130,24 +10077,6 @@ export interface components {
             reason: string;
             requestId: string;
             workspaceId: string;
-        };
-        /** @description Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`. */
-        DecideProwlerFrameworkSuggestionRequest: {
-            controlId?: string | null;
-            decision: components["schemas"]["ProwlerSuggestionDecisionAction"];
-            /** Format: int32 */
-            expectedRevision?: number | null;
-            memberId: string;
-            packEdition?: string | null;
-            packFramework?: string | null;
-            packOrigin?: null | components["schemas"]["Origin"];
-            requestId: string;
-            requirementIdentifier?: string | null;
-            workspaceId: string;
-        };
-        DecideProwlerFrameworkSuggestionResponse: {
-            access: components["schemas"]["Member"];
-            suggestion: components["schemas"]["ProwlerFrameworkSuggestionView"];
         };
         DecideRiskAcceptance: {
             decision: components["schemas"]["RiskAcceptanceDecisionKind"];
@@ -11693,7 +11622,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "jamf_pro_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "supabase_run_in_progress" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -12354,34 +12283,6 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        /**
-         * @description Exported offline verification receipt returned by
-         *     `GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.
-         */
-        FindingVerificationReceipt: {
-            finding: components["schemas"]["FindingVerificationTarget"];
-            format: string;
-        };
-        /** @description Finding fields attested by a [`FindingVerificationReceipt`]. */
-        FindingVerificationTarget: {
-            accountId: string;
-            checkId: string;
-            /** Format: int32 */
-            findingIndex: number;
-            findingUid: string;
-            /** Format: date-time */
-            observedAt: string;
-            ocsfSchemaVersion: string;
-            prowlerCheckId: string;
-            rawStatusCode: string;
-            region: string;
-            reportedVerdict: components["schemas"]["ProwlerReportedVerdict"];
-            resourceId: string;
-            scannerSuppressed: boolean;
-            scannerVersion: string;
-            service: string;
-            sourceDigest: string;
-        };
         FixDocument: {
             id: string;
             title: string;
@@ -12479,12 +12380,6 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /**
-         * @description The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags
-         *     as operator-confirmable suggestions.
-         * @enum {string}
-         */
-        FrameworkTagKind: "soc2" | "iso27001" | "gdpr";
         Freshness: {
             /**
              * Format: date
@@ -13900,6 +13795,252 @@ export interface components {
             testingGuardrails: string | null;
             title: string;
         };
+        /**
+         * @description The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+         *     on the Intune connection view.
+         */
+        IntuneAllParameters: {
+            antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyParameters"];
+            defenderProtectionState: components["schemas"]["IntuneDefenderProtectionParameters"];
+            diskEncryption: components["schemas"]["IntuneDiskEncryptionParameters"];
+        };
+        IntuneAntimalwareDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            policyStatus: string | null;
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneAntimalwareStanding"];
+            userPrincipalName: string | null;
+        };
+        IntuneAntimalwarePolicyAssessment: {
+            /** Format: int32 */
+            compliant: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneAntimalwareDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            missingPolicyIds: string[];
+            /** Format: int32 */
+            nonCompliant: number;
+            outcome: components["schemas"]["IntuneOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.antimalware-policy`. */
+        IntuneAntimalwarePolicyParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+            selectedCompliancePolicyIds: string[] | null;
+        };
+        /**
+         * @description Classification of one managed device for Windows anti-malware compliance policy.
+         * @enum {string}
+         */
+        IntuneAntimalwareStanding: "compliant" | "non_compliant" | "not_assigned" | "status_stale" | "status_undecided" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        IntuneConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            configured: boolean;
+            credentialSource: null | components["schemas"]["IntuneCredentialSource"];
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["IntuneRun"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["IntuneAllParameters"];
+            permissions: components["schemas"]["IntunePermissionStatus"][];
+            running: boolean;
+            schedule: null | components["schemas"]["IntuneSchedule"];
+            tenantId: string | null;
+            tests: components["schemas"]["IntuneTestView"][];
+        };
+        /**
+         * @description Which credential type the Intune app registration uses.
+         * @enum {string}
+         */
+        IntuneCredentialSource: "client_secret" | "client_certificate";
+        IntuneDefenderDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            malwareProtectionEnabled: boolean | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            productStatus: string | null;
+            quickScanOverdue: boolean | null;
+            realTimeProtectionEnabled: boolean | null;
+            reason: string;
+            serialNumber: string | null;
+            signatureUpdateOverdue: boolean | null;
+            signatureVersion: string | null;
+            standing: components["schemas"]["IntuneDefenderStanding"];
+            tamperProtectionEnabled: boolean | null;
+            userPrincipalName: string | null;
+        };
+        IntuneDefenderProtectionAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDefenderDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: int32 */
+            protected: number;
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unprotected: number;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.defender-protection-state`. */
+        IntuneDefenderProtectionParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
+        /**
+         * @description Classification of one managed device for Defender protection state.
+         * @enum {string}
+         */
+        IntuneDefenderStanding: "protected" | "protection_off" | "protection_state_missing" | "protection_fields_unknown" | "report_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        /** @description Overall assessment of `microsoft-intune.disk-encryption`. */
+        IntuneDiskEncryptionAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDiskEncryptionDeviceResult"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            notEncrypted: number;
+            outcome: components["schemas"]["IntuneOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /**
+         * @description Per-device disk encryption receipt entry carrying all fields required by IAN-221 (no recovery
+         *     keys).
+         */
+        IntuneDiskEncryptionDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            isEncrypted: boolean | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            managedDeviceOwnerType: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneDiskEncryptionStanding"];
+            userPrincipalName: string | null;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.disk-encryption`. */
+        IntuneDiskEncryptionParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            includedPlatforms: components["schemas"]["IntunePlatform"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
+        /**
+         * @description Classification of one managed device for disk encryption.
+         * @enum {string}
+         */
+        IntuneDiskEncryptionStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        IntuneOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of one device or one check.
+         * @enum {string}
+         */
+        IntuneOutcome: "passed" | "failed" | "insufficient_evidence";
+        /**
+         * @description Device ownership as Microsoft Graph `managedDevice.managedDeviceOwnerType` reports it.
+         *     Source: <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
+         * @enum {string}
+         */
+        IntuneOwnerType: "company" | "personal" | "unknown";
+        IntunePermissionStatus: {
+            /**
+             * @description Whether Microsoft Graph accepted this permission on the latest run; null before the first
+             *     run or when sign-in failed before Graph answered.
+             */
+            granted: boolean | null;
+            licence: string;
+            permission: string;
+            unlocks: string;
+        };
+        /**
+         * @description Canonical managed device platform keys normalized from Microsoft Graph
+         *     `managedDevice.operatingSystem`.
+         * @enum {string}
+         */
+        IntunePlatform: "windows" | "macos" | "ios" | "ipados" | "android" | "linux";
+        IntuneRun: {
+            antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyAssessment"];
+            checkId: string;
+            complete: boolean;
+            defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
+            diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
+            failure: null | components["schemas"]["IntuneRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["IntuneRunTrigger"];
+        };
+        /**
+         * @description Why a run could not authenticate with Microsoft Entra ID or Microsoft Graph.
+         * @enum {string}
+         */
+        IntuneRunFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        IntuneRunTrigger: "scheduled" | "manual";
+        IntuneSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        IntuneScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        IntuneTestView: {
+            permissions: string[];
+            ruleId: string;
+            title: string;
+        };
         InvalidControlList: {
             error: components["schemas"]["ErrorCode"];
             /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
@@ -13933,6 +14074,185 @@ export interface components {
             access: components["schemas"]["Member"];
             accessCode?: null | components["schemas"]["OneTimeCode"];
             reviewer: components["schemas"]["EngagementReviewer"];
+        };
+        JamfProAntimalwareAssessment: {
+            computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            inScope: number;
+            /** Format: int32 */
+            installed: number;
+            /** Format: int32 */
+            missing: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Per-computer anti-malware receipt record. */
+        JamfProAntimalwareComputerResult: {
+            computerId: string;
+            matchedApplication: null | components["schemas"]["JamfProApplication"];
+            name: string | null;
+            outcome: null | components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: date-time */
+            reportDate: string | null;
+            serialNumber: string | null;
+            standing: components["schemas"]["JamfProAntimalwareStanding"];
+            userEmail: string | null;
+        };
+        /** @description Normalized operator parameters for `jamf-pro.antimalware-installed`. */
+        JamfProAntimalwareParameters: {
+            /**
+             * @description Lowercased, trimmed, sorted, and deduplicated approved application names or bundle IDs.
+             *     `None` while unset; `Some([])` when explicitly set to none (also undecided).
+             */
+            approvedApplications: string[] | null;
+            excludedComputerGroupIds: string[];
+            /** Format: int32 */
+            maxDaysSinceInventoryReport: number | null;
+        };
+        /**
+         * @description What `jamf-pro.antimalware-installed` established for one computer.
+         * @enum {string}
+         */
+        JamfProAntimalwareStanding: "installed" | "missing" | "applications_unknown" | "inventory_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        /** @description One installed application read from a computer's `APPLICATIONS` section. */
+        JamfProApplication: {
+            bundleId: string | null;
+            name: string | null;
+            version: string | null;
+        };
+        JamfProConnection: {
+            access: components["schemas"]["Member"];
+            antimalwareParameters: components["schemas"]["JamfProAntimalwareParameters"];
+            /** @description Whether this workspace has a Jamf Pro server configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
+             *     is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            filevaultParameters: components["schemas"]["JamfProFileVaultParameters"];
+            health: components["schemas"]["ConnectorHealth"];
+            /**
+             * @description Human-readable reason when `health` is degraded or revoked (for example a missing
+             *     `Read Computers` privilege, an unreadable local secret file, or a Jamf Pro server below
+             *     11.30.0); null otherwise.
+             */
+            healthReason: string | null;
+            latestRun: null | components["schemas"]["JamfProRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            privileges: components["schemas"]["JamfProPrivilege"][];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["JamfProSchedule"];
+            /** @description The Jamf Pro server hostname, such as `northwind.jamfcloud.com`. */
+            serverHost: string | null;
+        };
+        JamfProFileVaultAssessment: {
+            computers: components["schemas"]["JamfProFileVaultComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            notEncrypted: number;
+            outcome: components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Per-computer FileVault receipt record. */
+        JamfProFileVaultComputerResult: {
+            computerId: string;
+            encryptionConfigurationName: string | null;
+            /** Format: int32 */
+            filevaultPercent: number | null;
+            filevaultState: string | null;
+            name: string | null;
+            outcome: null | components["schemas"]["JamfProOutcome"];
+            partitionName: string | null;
+            reason: string;
+            /** Format: date-time */
+            reportDate: string | null;
+            serialNumber: string | null;
+            standing: components["schemas"]["JamfProFileVaultStanding"];
+            userEmail: string | null;
+        };
+        /** @description Normalized operator parameters for `jamf-pro.filevault-enabled`. */
+        JamfProFileVaultParameters: {
+            excludedComputerGroupIds: string[];
+            /** Format: int32 */
+            maxDaysSinceInventoryReport: number | null;
+        };
+        /**
+         * @description What `jamf-pro.filevault-enabled` established for one computer.
+         * @enum {string}
+         */
+        JamfProFileVaultStanding: "encrypted" | "not_encrypted" | "undecided_state" | "state_unknown" | "inventory_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        JamfProOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        JamfProOutcome: "passed" | "failed" | "insufficient_evidence";
+        JamfProPrivilege: {
+            /**
+             * @description Whether the latest run was allowed under the privilege; null before the first run, or when
+             *     the run failed before Jamf Pro answered on the inventory endpoint.
+             */
+            granted: boolean | null;
+            privilege: string;
+            purpose: string;
+        };
+        JamfProRun: {
+            antimalware: components["schemas"]["JamfProAntimalwareAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["JamfProRunFailure"];
+            filevault: components["schemas"]["JamfProFileVaultAssessment"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["JamfProOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["JamfProRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing before listing computers.
+         * @enum {string}
+         */
+        JamfProRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        JamfProRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        JamfProSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        JamfProScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
         };
         /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
         JumpcloudAdministrator: {
@@ -16641,7 +16961,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -16892,70 +17212,6 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        /**
-         * @description Where the workspace's expected AWS account for Prowler imports comes from.
-         * @enum {string}
-         */
-        ProwlerAccountSource: "aws_connector" | "prowler_settings" | "unconfigured";
-        /**
-         * @description Whether an expected-scope item had any observed findings in a scan.
-         * @enum {string}
-         */
-        ProwlerAssessmentState: "assessed" | "not_assessed";
-        ProwlerCatalogCheckView: {
-            catalogRuleId: string;
-            catalogRuleVersion: string;
-            matchedControls: components["schemas"]["ProwlerCatalogMatchedControl"][];
-            minProwlerVersion: string;
-            prowlerCheckId: string;
-            scopeKind: components["schemas"]["ProwlerCheckScope"];
-            service: string;
-        };
-        ProwlerCatalogMatchedControl: {
-            controlId: string;
-            title: string;
-        };
-        ProwlerCatalogResponse: {
-            access: components["schemas"]["Member"];
-            checks: components["schemas"]["ProwlerCatalogCheckView"][];
-            services: string[];
-            supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
-            supportedVersionRange: string;
-            version: string;
-        };
-        /**
-         * @description Whether a Prowler AWS check evaluates an account-wide resource or per-region resources.
-         * @enum {string}
-         */
-        ProwlerCheckScope: "global" | "regional";
-        ProwlerControlFindingsResponse: {
-            access: components["schemas"]["Member"];
-            catalogRuleIds: string[];
-            controlId: string;
-            findings: components["schemas"]["ProwlerFindingView"][];
-            nextAfter: string | null;
-            scopeAssessments: components["schemas"]["ProwlerScopeAssessmentView"][];
-            summary: components["schemas"]["ProwlerControlFindingsSummary"];
-        };
-        /** @description Live summary of Prowler evidence and expected-scope coverage for one control. */
-        ProwlerControlFindingsSummary: {
-            /** Format: int64 */
-            exceptedCount: number;
-            /** Format: int64 */
-            failingCount: number;
-            hasPassingEvidence: boolean;
-            /** Format: int64 */
-            insufficientEvidenceCount: number;
-            /** Format: int64 */
-            notAssessedCount: number;
-            /** Format: int64 */
-            passingCount: number;
-        };
-        /**
-         * @description Live verdict accounting for active approved IAN-101 exceptions.
-         * @enum {string}
-         */
-        ProwlerEffectiveVerdict: "passed" | "failed" | "excepted" | "insufficient_evidence";
         ProwlerEvidence: {
             accountId: string;
             checkId: string;
@@ -16990,214 +17246,6 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             prowlerEvidenceId: string;
-        };
-        /** @description One imported Prowler finding enriched with live IAN-101 exception and supersession status. */
-        ProwlerFindingView: {
-            catalogRuleId: string | null;
-            catalogRuleVersion: string | null;
-            checkId: string;
-            checkTitle: string;
-            countsAsFailure: boolean;
-            effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"];
-            exceptionActive: boolean;
-            /** Format: int32 */
-            findingIndex: number;
-            findingUid: string;
-            id: string;
-            /** Format: date-time */
-            observedAt: string;
-            prowlerCheckId: string;
-            rawStatusCode: string;
-            region: string;
-            reportedVerdict: components["schemas"]["ProwlerReportedVerdict"];
-            resourceId: string;
-            resourceType: string | null;
-            scanId: string;
-            scannerSuppressed: boolean;
-            service: string;
-            superseded: boolean;
-            supersededByScanId: string | null;
-            suppressionNote: string | null;
-        };
-        ProwlerFindingsPage: {
-            access: components["schemas"]["Member"];
-            findings: components["schemas"]["ProwlerFindingView"][];
-            nextAfter: string | null;
-        };
-        ProwlerFrameworkSuggestionCounts: {
-            /** Format: int64 */
-            confirmed: number;
-            /** Format: int64 */
-            dismissed: number;
-            /** Format: int64 */
-            pending: number;
-            /** Format: int64 */
-            total: number;
-        };
-        /** @description One Prowler compliance tag suggestion stored per scan requirement for explicit operator review. */
-        ProwlerFrameworkSuggestionView: {
-            confirmedControlId: string | null;
-            /** Format: int32 */
-            confirmedControlRevision: number | null;
-            confirmedRequirementId: string | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            decidedByMemberId: string | null;
-            framework: components["schemas"]["FrameworkTagKind"];
-            id: string;
-            prowlerCheckIds: string[];
-            scanId: string;
-            sourceFrameworkKey: string;
-            sourceRequirementCode: string;
-            status: components["schemas"]["ProwlerSuggestionStatus"];
-            suggestedPackEdition: string;
-            suggestedPackFramework: string;
-            suggestedRequirementIdentifier: string;
-        };
-        ProwlerFrameworkSuggestionsPage: {
-            access: components["schemas"]["Member"];
-            nextAfter: string | null;
-            suggestions: components["schemas"]["ProwlerFrameworkSuggestionView"][];
-        };
-        /** @description Structured error body returned by full Prowler scan import routes. */
-        ProwlerImportErrorBody: {
-            detail?: string | null;
-            error: components["schemas"]["ErrorCode"];
-            expectedAccountId?: string | null;
-            maxBytes?: number | null;
-            reportAccountId?: string | null;
-            reportProvider?: string | null;
-            reportVersion?: string | null;
-            supportedRange?: string | null;
-            supportedVersions?: string[] | null;
-        };
-        /** @description Workspace Prowler full-scan import settings and resolved expected AWS account. */
-        ProwlerImportSettings: {
-            accountLocked: boolean;
-            accountSource: components["schemas"]["ProwlerAccountSource"];
-            configuredAwsConnectorAccountId: string | null;
-            declaredAccountId: string | null;
-            expectedAccountId: string | null;
-            expectedChecks: string[];
-            expectedRegions: string[];
-            expectedServices: string[];
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedByMemberId: string | null;
-        };
-        ProwlerImportSettingsResponse: {
-            access: components["schemas"]["Member"];
-            settings: components["schemas"]["ProwlerImportSettings"];
-            supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
-            supportedVersionRange: string;
-        };
-        /**
-         * @description Normalized finding verdict stored on `prowler_scan_findings.reported_verdict`.
-         * @enum {string}
-         */
-        ProwlerReportedVerdict: "pass" | "fail" | "insufficient_evidence";
-        ProwlerScanImportDetailResponse: {
-            access: components["schemas"]["Member"];
-            frameworkSuggestions: components["schemas"]["ProwlerFrameworkSuggestionCounts"];
-            import: components["schemas"]["ProwlerScanImportSummary"];
-            scopeAssessments: components["schemas"]["ProwlerScopeAssessmentView"][];
-        };
-        ProwlerScanImportPage: {
-            access: components["schemas"]["Member"];
-            imports: components["schemas"]["ProwlerScanImportSummary"][];
-            nextAfter: string | null;
-        };
-        ProwlerScanImportResponse: {
-            access: components["schemas"]["Member"];
-            deduplicated: boolean;
-            frameworkSuggestions: components["schemas"]["ProwlerFrameworkSuggestionCounts"];
-            import: components["schemas"]["ProwlerScanImportSummary"];
-            scopeAssessments: components["schemas"]["ProwlerScopeAssessmentView"][];
-        };
-        /** @description One imported Prowler scan with observation-time supersession status. */
-        ProwlerScanImportSummary: {
-            accountId: string;
-            accountSource: components["schemas"]["ProwlerAccountSource"];
-            expectedChecks: string[];
-            expectedRegions: string[];
-            expectedServices: string[];
-            /** Format: int32 */
-            failedCount: number;
-            fileName: string;
-            /** Format: int32 */
-            findingCount: number;
-            id: string;
-            /** Format: date-time */
-            importedAt: string;
-            importedByMemberId: string;
-            /** Format: int32 */
-            insufficientEvidenceCount: number;
-            isLatestByObservationTime: boolean;
-            /** Format: int32 */
-            mutedCount: number;
-            /** Format: date-time */
-            observedAt: string;
-            /** Format: date-time */
-            observedFrom: string;
-            ocsfSchemaVersion: string;
-            /** Format: int32 */
-            passedCount: number;
-            scannerVersion: string;
-            sourceDigest: string;
-            /** Format: int32 */
-            sourceSizeBytes: number;
-            supersededByScanId: string | null;
-        };
-        /** @description Assessment of one expected check, region, service, or `(check, region)` pair. */
-        ProwlerScopeAssessmentView: {
-            assessmentState: components["schemas"]["ProwlerAssessmentState"];
-            catalogRuleId: string | null;
-            effectiveVerdict: null | components["schemas"]["ProwlerEffectiveVerdict"];
-            /** Format: int32 */
-            exceptedCount: number;
-            /** Format: int32 */
-            failedCount: number;
-            /** Format: int32 */
-            findingCount: number;
-            /** Format: int32 */
-            insufficientEvidenceCount: number;
-            itemKey: string;
-            itemKind: components["schemas"]["ProwlerScopeItemKind"];
-            /** Format: int32 */
-            mutedCount: number;
-            /** Format: int32 */
-            passedCount: number;
-            verdict: null | components["schemas"]["ProwlerScopeVerdict"];
-        };
-        /**
-         * @description Dimension of an expected-scope assessment row.
-         * @enum {string}
-         */
-        ProwlerScopeItemKind: "check" | "region" | "service" | "check_region";
-        /**
-         * @description Raw stored verdict of an assessed expected-scope item.
-         * @enum {string}
-         */
-        ProwlerScopeVerdict: "passed" | "failed" | "insufficient_evidence";
-        /**
-         * @description Operator decision on a pending Prowler compliance tag suggestion.
-         * @enum {string}
-         */
-        ProwlerSuggestionDecisionAction: "confirm" | "dismiss";
-        /**
-         * @description Operator review state of one Prowler compliance tag suggestion.
-         * @enum {string}
-         */
-        ProwlerSuggestionStatus: "pending" | "confirmed" | "dismissed";
-        /** @description One verified Prowler release and its authoritative documentation links. */
-        ProwlerSupportedRelease: {
-            mutelistDocsUrl: string;
-            ocsfSchemaUrl: string;
-            ocsfVersion: string;
-            releaseDate: string;
-            releaseNotesUrl: string;
-            reportingDocsUrl: string;
-            version: string;
         };
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
@@ -20424,6 +20472,18 @@ export interface components {
             ruleVersion: string;
             title: string;
         };
+        /** @description Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter. */
+        TestParameterBounds: {
+            /** Format: int32 */
+            max?: number | null;
+            /** Format: int32 */
+            min: number;
+        };
+        /**
+         * @description Semantic input control a client renders for a parameter.
+         * @enum {string}
+         */
+        TestParameterControl: "days" | "hours" | "boolean" | "choice" | "multi_choice" | "support_date_overrides" | "names" | "range" | "label";
         /**
          * @description The type of a parameter.
          * @enum {string}
@@ -20573,6 +20633,12 @@ export interface components {
             key: string;
             label: string;
         };
+        /**
+         * @description Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]
+         *     (`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]
+         *     (`invalid_request`) when the request body is malformed or rejected before validation.
+         */
+        TestSettingBadRequest: components["schemas"]["TestSettingInvalidError"] | components["schemas"]["ApiError"];
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
             /** @enum {string} */
@@ -20590,6 +20656,12 @@ export interface components {
             source: string;
             value: components["schemas"]["TestParameterValue"];
             version: string;
+        };
+        /** @description Structured refusal body when a setting value does not fit its parameter. */
+        TestSettingInvalidError: {
+            detail: string;
+            error: components["schemas"]["ErrorCode"];
+            parameter: string;
         };
         /** @description Where a parameter's value comes from, as a result records it and the test's page shows it. */
         TestSettingState: {
@@ -20611,6 +20683,9 @@ export interface components {
         };
         /** @description One parameter of a test, with its current state. */
         TestSettingView: {
+            bounds?: null | components["schemas"]["TestParameterBounds"];
+            /** @description Semantic input control the client renders for this parameter. */
+            control: components["schemas"]["TestParameterControl"];
             /** @description The state runs judge with from now on. */
             current: components["schemas"]["TestSettingState"];
             default: null | components["schemas"]["TestSettingDefault"];
@@ -20620,6 +20695,8 @@ export interface components {
             label: string;
             /** @description What one name of a list is, such as "Google Directory user ID"; empty for other kinds. */
             nameHint: string;
+            /** @description Allowed values for `choice` and `multi_choice` controls. */
+            options?: string[];
             /** Format: date-time */
             setAt: string | null;
             setBy: null | components["schemas"]["PersonRef"];
@@ -20914,19 +20991,6 @@ export interface components {
              */
             reviewIntervalMonths?: number | null;
             workspaceId: string;
-        };
-        /** @description Request body for `PUT /api/prowler-imports/settings`. */
-        UpdateProwlerImportSettingsRequest: {
-            /**
-             * @description Declared fallback 12-digit AWS account ID when no AWS connector is configured.
-             *     Omit to leave unchanged; send `null` to clear before any scan is imported.
-             */
-            awsAccountId?: string | null;
-            /** @description Optional Open Compliance AWS catalog rule IDs expanded into `expectedChecks`. */
-            catalogRuleIds?: string[];
-            expectedChecks?: string[];
-            expectedRegions?: string[];
-            expectedServices?: string[];
         };
         UpdateSeverityTierInput: {
             criteria: string;
@@ -30932,6 +30996,209 @@ export interface operations {
             };
         };
     };
+    readIntuneConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Microsoft Intune connection, required read-only permissions, operator parameters, and latest check results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runIntuneChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntuneOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its results replace the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Intune tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleIntuneChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntuneScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Intune tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listConnectorInventory: {
         parameters: {
             query?: never;
@@ -30984,7 +31251,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -31043,7 +31310,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -31093,7 +31360,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -31165,7 +31432,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -31246,7 +31513,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -31300,6 +31567,209 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readJamfProConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Jamf Pro connection, required privileges, current check parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runJamfProCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JamfProOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jamf Pro server is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleJamfProCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JamfProScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jamf Pro server is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36590,79 +37060,6 @@ export interface operations {
                 };
             };
             /** @description Prowler evidence could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listControlProwlerFindings: {
-        parameters: {
-            query?: {
-                /** @description Include findings superseded by newer scans (defaults to false) */
-                includeSuperseded?: boolean;
-                /** @description Use nextAfter from the preceding page */
-                after?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Control ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Live-resolved Prowler findings and expected-scope coverage for one control */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerControlFindingsResponse"];
-                };
-            };
-            /** @description Invalid control ID, query parameter, or page cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Control not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Control Prowler findings could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -51359,827 +51756,6 @@ export interface operations {
             };
         };
     };
-    listProwlerScanImports: {
-        parameters: {
-            query?: {
-                /** @description Use nextAfter from the preceding page */
-                after?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paginated workspace Prowler scan imports ordered by observation time */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerScanImportPage"];
-                };
-            };
-            /** @description Invalid page cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler scan imports could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    importProwlerScan: {
-        parameters: {
-            query?: {
-                /** @description Original report file name (defaults to prowler-report.ocsf.json) */
-                fileName?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Raw Prowler AWS JSON-OCSF array report up to MAX_OBJECT_BYTES (8 MiB) */
-        requestBody: {
-            content: {
-                "application/json": unknown[];
-            };
-        };
-        responses: {
-            /** @description Byte-identical report already imported; no new records created */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerScanImportResponse"];
-                };
-            };
-            /** @description Full Prowler scan report imported with IAN-82 check results and scope assessments */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerScanImportResponse"];
-                };
-            };
-            /** @description Truncated, malformed, empty, or schema-invalid report, or invalid file name */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerImportErrorBody"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No AWS account configured for workspace Prowler imports */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Report exceeds maximum evidence object size */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerImportErrorBody"];
-                };
-            };
-            /** @description Content-Type must be application/json */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerImportErrorBody"];
-                };
-            };
-            /** @description Prowler scan import could not be stored */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Private evidence storage is not configured */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listProwlerImportCatalog: {
-        parameters: {
-            query?: {
-                /** @description Optional supported Prowler release version filter */
-                version?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Verified Prowler AWS checks, services, supported releases, and matching workspace controls */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerCatalogResponse"];
-                };
-            };
-            /** @description Invalid or unsupported version query parameter */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler catalog could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getProwlerImportSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace Prowler import settings, resolved expected AWS account, and supported Prowler releases */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerImportSettingsResponse"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler import settings could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    updateProwlerImportSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProwlerImportSettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated workspace Prowler import settings and expected scope */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerImportSettingsResponse"];
-                };
-            };
-            /** @description Invalid AWS account ID, catalog rule ID, or expected scope entry */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Account is managed by the configured AWS connector or locked after an import */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler import settings could not be updated */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    readProwlerScanImport: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Scan import metadata, expected-scope assessments, and framework suggestion counts */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerScanImportDetailResponse"];
-                };
-            };
-            /** @description Invalid scan import ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Scan import not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler scan import could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listProwlerScanFindings: {
-        parameters: {
-            query?: {
-                /** @description Filter by Prowler check ID */
-                checkId?: string;
-                /** @description Filter by AWS region */
-                region?: string;
-                /** @description Filter by AWS service */
-                service?: string;
-                /** @description Filter by reported verdict */
-                verdict?: components["schemas"]["ProwlerReportedVerdict"];
-                /** @description Filter by scanner suppression flag */
-                suppressed?: boolean;
-                /** @description Filter to findings matching a workspace control */
-                controlId?: string;
-                /** @description Use nextAfter from the preceding page */
-                after?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paginated findings of one scan with live IAN-101 exception and supersession status */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerFindingsPage"];
-                };
-            };
-            /** @description Invalid scan ID, filter, or cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Scan import or filtered control not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Prowler scan findings could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getProwlerFindingVerification: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-                /** @description Finding ID within the scan */
-                finding_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Offline verification receipt in open-compliance.prowler-finding.v1 format for verify-prowler-evidence */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FindingVerificationReceipt"];
-                };
-            };
-            /** @description Invalid scan import ID or finding ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Scan finding not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Verification receipt could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listProwlerFrameworkSuggestions: {
-        parameters: {
-            query?: {
-                /** @description Filter by target framework (soc2, iso27001, gdpr) */
-                framework?: components["schemas"]["FrameworkTagKind"];
-                /** @description Filter by suggestion review status */
-                status?: components["schemas"]["ProwlerSuggestionStatus"];
-                /** @description Use nextAfter from the preceding page */
-                after?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paginated SOC 2, ISO 27001, and GDPR tag suggestions extracted from the scan */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProwlerFrameworkSuggestionsPage"];
-                };
-            };
-            /** @description Invalid scan import ID, filter, or cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Scan import not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Framework tag suggestions could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    decideProwlerFrameworkSuggestion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-                /** @description Framework tag suggestion ID */
-                suggestion_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideProwlerFrameworkSuggestionRequest"];
-            };
-        };
-        responses: {
-            /** @description Suggestion confirmed (recording a requirement mapping) or dismissed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DecideProwlerFrameworkSuggestionResponse"];
-                };
-            };
-            /** @description Invalid scan ID, suggestion ID, or decision payload */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Origin or session binding refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Suggestion or control not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Suggestion already decided differently, stale control revision, or target framework pack not active */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Target requirement is not mappable */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Framework suggestion decision could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    downloadProwlerScanSource: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Prowler scan import ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Exact stored original Prowler JSON-OCSF array report with X-Content-SHA256 and Content-Disposition headers */
-            200: {
-                headers: {
-                    /** @description Attachment filename for the stored original report */
-                    "Content-Disposition"?: string;
-                    /** @description SHA-256 of the stored original report bytes, prefixed by sha256: */
-                    "X-Content-SHA256"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown[];
-                };
-            };
-            /** @description Invalid scan import ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Scan import not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Stored report bytes are missing or no longer match their digest */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Private evidence storage is not configured */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     getPublicTrustCenter: {
         parameters: {
             query?: never;
@@ -54259,13 +53835,13 @@ export interface operations {
                     "application/json": components["schemas"]["TestSettings"];
                 };
             };
-            /** @description The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list */
+            /** @description The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["TestSettingBadRequest"];
                 };
             };
             /** @description Sign-in required; or a current session is required */

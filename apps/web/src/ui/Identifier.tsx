@@ -17,6 +17,7 @@ export function Identifier({ value, label, isWhole = false }: { value: string; l
   const { copy, isCopied } = useClipboard({ announce: `Copied ${label}` });
   return (
     <HStack
+      as="span"
       gap={1}
       vAlign="center"
       className={isWhole ? "oc-identifier oc-break-at-separators" : "oc-identifier"}

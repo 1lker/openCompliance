@@ -348,11 +348,10 @@ export default function ProcessingActivitiesPage({
     {
       key: "actions",
       header: "",
-      width: pixel(48),
+      width: pixel(96),
       renderCell: (activity) => (
         <MoreMenu
           label={`More actions for ${activity.name}`}
-          size="sm"
           alignment="end"
           items={rowMenuItems(activity)}
         />

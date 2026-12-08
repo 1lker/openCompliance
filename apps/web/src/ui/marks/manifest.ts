@@ -468,6 +468,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "MongoDB's own leaf logo mark from its Brand Resources page: Forest Green on light, Spring Green on dark.",
     checkedOn: "2026-12-07",
   },
+  intune: {
+    decision: "file",
+    tile: "directory",
+    researchId: "microsoft-intune",
+    researchDecision: "use-official-mark",
+    owner: "Microsoft Corporation",
+    sourceUrl: "https://learn.microsoft.com/en-us/azure/architecture/icons/",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft's own Intune service icon from its Azure architecture icon set, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  jamf_pro: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jamf-pro",
+    researchDecision: "use-official-mark",
+    owner: "Jamf Software, LLC",
+    sourceUrl: "https://www.jamf.com/about/media-kit/",
+    guidelinesUrl: "https://www.jamf.com/brand/",
+    rule: "Jamf's own blue icon symbol from its media kit, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
 };
 
 /**
@@ -547,6 +569,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "digitalocean", connectorMarks.digitalocean, "digitalocean-dark.svg", "dark", 176.4, 176.5),
   assetOf("connector", "mongodb_atlas", connectorMarks.mongodb_atlas, "mongodb-atlas-light.svg", "light", 51.56, 111.39),
   assetOf("connector", "mongodb_atlas", connectorMarks.mongodb_atlas, "mongodb-atlas-dark.svg", "dark", 51.56, 111.39),
+  assetOf("connector", "intune", connectorMarks.intune, "intune.svg", "any", 18, 18),
+  assetOf("connector", "jamf_pro", connectorMarks.jamf_pro, "jamf-pro.svg", "any", 43, 42),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

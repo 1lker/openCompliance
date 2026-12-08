@@ -150,7 +150,6 @@ function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
     renderCell: (token) => token.state !== "revoked" && (
       <MoreMenu
         data-api-token-actions={token.id}
-        size="lg"
         alignment="end"
         label={shared.has(token.name) ? `Actions for ${token.name} (${token.hint})` : `Actions for ${token.name}`}
         items={[{ label: "Revoke", variant: "destructive" as const, onClick: () => onRevoke(token) }]}

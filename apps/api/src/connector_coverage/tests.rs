@@ -336,7 +336,9 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Heroku,
             Provider::Render,
             Provider::Digitalocean,
-            Provider::MongodbAtlas
+            Provider::MongodbAtlas,
+            Provider::Intune,
+            Provider::JamfPro
         ]
     );
     let google_only = assembled(
@@ -740,7 +742,9 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "heroku",
             "render",
             "digitalocean",
-            "mongodb_atlas"
+            "mongodb_atlas",
+            "intune",
+            "jamf_pro"
         ]
     );
     for provider in providers {

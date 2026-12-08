@@ -83,7 +83,7 @@ export function DsrDetailRequesterSection({
               status, and deadline record only.
             </Text>
           ) : hasIdentifyingValues(request.requesterDetails) ? (
-            <Facts placement="peek">
+            <Facts placement="stack">
               {request.requesterDetails.fullName && (
                 <MetadataListItem label="Full name">
                   {request.requesterDetails.fullName}

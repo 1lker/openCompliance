@@ -80,18 +80,20 @@ export default function AuditorReview({
 
   return (
     <ContentStack as="section" aria-labelledby="independent-review-heading">
-      <InlineRow justify="between" vAlign="start">
-        <TightStack>
-          <Text as="span" type="supporting" color="secondary" weight="semibold">Reviewer's decision</Text>
-          <Heading level={3} id="independent-review-heading">Independent review</Heading>
-          <Text as="p" type="supporting" color="secondary">
-            Tracked separately from the automated check outcome and bound to this evidence revision.
-          </Text>
-        </TightStack>
-        {state.kind === "ready" && (
-          <DispositionText disposition={state.review.disposition} />
-        )}
-      </InlineRow>
+      <TightStack>
+        <InlineRow justify="between" vAlign="start" fill="start">
+          <TightStack>
+            <Text as="span" type="supporting" color="secondary" weight="semibold">Reviewer's decision</Text>
+            <Heading level={3} id="independent-review-heading">Independent review</Heading>
+          </TightStack>
+          {state.kind === "ready" && (
+            <DispositionText disposition={state.review.disposition} />
+          )}
+        </InlineRow>
+        <Text as="p" color="secondary">
+          Tracked separately from the automated check outcome and bound to this evidence revision.
+        </Text>
+      </TightStack>
 
       <ContentStack>
         {state.kind === "loading" && (

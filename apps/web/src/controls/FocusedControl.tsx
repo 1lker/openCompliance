@@ -9,7 +9,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Page } from "../ui/layout";
+import { Actions, ContentStack, Page } from "../ui/layout";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
@@ -354,21 +354,25 @@ export default function FocusedControl({
   if (!focus || status === "unavailable" || ahead) {
     return (
       <Page type="record" title="Controls">
-        {back}
-        <Banner status="warning" role="alert" title="Control unavailable." />
+        <ContentStack>
+          {back}
+          <Banner status="warning" role="alert" title="Control unavailable." />
+        </ContentStack>
       </Page>
     );
   }
   if (status === "error") {
     return (
       <Page type="record" title="Controls">
-        {back}
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not load the control."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((n) => n + 1)} />}
-        />
+        <ContentStack>
+          {back}
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load the control."
+            endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((n) => n + 1)} />}
+          />
+        </ContentStack>
       </Page>
     );
   }

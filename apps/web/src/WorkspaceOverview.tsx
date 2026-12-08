@@ -126,7 +126,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
       meta={`Showing ${recentChecks.length} of ${total}`}
       actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
     >
-      <DividerRows as="ul">
+      <DividerRows as="ul" kind="log">
         {recentChecks.map((check) => {
           const subject = !check.selfReported && check.provider === "github"
             ? <MachineText type="supporting" color="secondary"><bdi>{checkSubjectText(check)}</bdi></MachineText>

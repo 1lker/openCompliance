@@ -253,6 +253,110 @@ export const connections = {
       roster: { asOf: "2026-12-05T09:00:00Z", complete: true, people: [] },
     },
   },
+  intune: {
+    path: "**/api/connectors/intune",
+    notSetUp: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: null },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+      },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      clientId: "12345678-90ab-cdef-1234-567890abcdef",
+      credentialSource: "client_secret",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: true },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: true },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: ["company"], includedPlatforms: ["windows", "macos"], maxDaysSinceLastSync: 7 },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7, selectedCompliancePolicyIds: ["policy-av-1"] },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
+      },
+      latestRun: {
+        checkId: "check-intune-disk-encryption",
+        complete: true,
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        diskEncryption: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, undecided: 0, reason: "All in-scope devices are encrypted.",
+          devices: [],
+        },
+        antimalwarePolicy: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [], missingPolicyIds: [],
+          inScope: 1, compliant: 1, nonCompliant: 0, undecided: 0, reason: "All in-scope devices are compliant.",
+          devices: [],
+        },
+        defenderProtectionState: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices are protected.",
+          devices: [],
+        },
+      },
+    },
+  },
+  jamfPro: {
+    path: "**/api/connectors/jamf-pro",
+    notSetUp: {
+      access: operator, configured: false, serverHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: null }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      antimalwareParameters: { approvedApplications: null, excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, serverHost: "northwind.jamfcloud.com", health: "verified", healthReason: null,
+      disconnected: false, schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: true }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: 7 },
+      antimalwareParameters: { approvedApplications: ["crowdstrike falcon"], excludedComputerGroupIds: [], maxDaysSinceInventoryReport: 7 },
+      latestRun: {
+        checkId: "check-jamf-pro-filevault",
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        filevault: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, undecided: 0, reason: "All managed Macs have FileVault enabled.",
+          computers: [],
+        },
+        antimalware: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, installed: 1, missing: 0, undecided: 0, reason: "All managed Macs have approved anti-malware installed.",
+          computers: [],
+        },
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -802,6 +906,8 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.render.path, (route) => route.fulfill({ json: connections.render.notSetUp }));
   await page.route(connections.digitalocean.path, (route) => route.fulfill({ json: connections.digitalocean.notSetUp }));
   await page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.notSetUp }));
+  await page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.notSetUp }));
+  await page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.notSetUp }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
   await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
   await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));

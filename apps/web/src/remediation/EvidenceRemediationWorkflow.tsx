@@ -89,7 +89,7 @@ export function EvidenceRemediationWorkflow({
             {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
           </InlineRow>
         </InlineRow>
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Track corrective ownership and later passing scheduled runs while preserving the recorded Failed outcome.
         </Text>
       </TightStack>
@@ -97,7 +97,7 @@ export function EvidenceRemediationWorkflow({
       {!isOperator ? (
         <TightStack>
           <Text type="label" weight="semibold">Operator-managed remediation</Text>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Remediation assignment and proof verification are managed by workspace operators. The recorded Failed outcome and observations above remain preserved for independent review.
           </Text>
         </TightStack>
@@ -110,7 +110,7 @@ export function EvidenceRemediationWorkflow({
           {state.kind === "unavailable" && (
             <TightStack>
               <Text type="label" weight="semibold">Remediation tracking unavailable</Text>
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 GitHub remediation tracking is unavailable in this workspace mode. The recorded check outcome and observations remain preserved above.
               </Text>
             </TightStack>
@@ -182,7 +182,7 @@ export function EvidenceRemediationWorkflow({
           {isUnconfirmedNonScheduled && (
             <TightStack>
               <Text type="label" weight="semibold">Scheduled run status not confirmed</Text>
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 Latest scheduled GitHub runs could not be confirmed because the refresh failed. Previously loaded run results may be out of date; refresh to verify whether a scheduled run exists for this check.
               </Text>
             </TightStack>
@@ -191,7 +191,7 @@ export function EvidenceRemediationWorkflow({
           {isConfirmedNonScheduled && (
             <TightStack>
               <Text type="label" weight="semibold">Not linked to a scheduled GitHub run</Text>
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 Remediation tasks are linked to failed scheduled GitHub runs. Run a scheduled check to assign remediation ownership and attach later passing proof.
               </Text>
             </TightStack>

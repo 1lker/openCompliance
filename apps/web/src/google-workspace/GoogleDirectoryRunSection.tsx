@@ -172,7 +172,7 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
         <TightStack>
           <CoverageText coverage={coverage} detail={`${receipt.observations.length} of ${receipt.rosterUserIds.length} roster accounts read`} />
           {receipt.coverageReasons.map((reason) => (
-            <Text key={reason} as="p" type="supporting" color="secondary">
+            <Text key={reason} as="p" color="secondary">
               {COVERAGE_REASONS[reason]}
             </Text>
           ))}
@@ -288,7 +288,7 @@ function SourceCoverage({ run }: { run: NarrowedGoogleSelectedListRun }) {
     <TightStack>
       <CoverageText coverage={coverage} detail={`${read} of ${selected} accounts read`} />
       {receipt.coverage === "incomplete" && (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           {SOURCE_ERROR_DESCRIPTIONS[receipt.sourceError]}
         </Text>
       )}
@@ -390,7 +390,7 @@ export default function GoogleDirectoryRunSection({
         <TestsTable latest={latest} />
         <AdminSummary receipt={latest.receipt} />
         <AdminAccounts receipt={latest.receipt} />
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           The check page exports this collection as a portable record that can be checked offline.
         </Text>
       </Region>
@@ -440,7 +440,7 @@ export default function GoogleDirectoryRunSection({
               <Identifier value={verifiedExport.sha256} label="file fingerprint" />
             </MetadataListItem>
           </Facts>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             To check the file offline, set expected_sha256 to the fingerprint and run:
           </Text>
           <CodeBlock
@@ -460,7 +460,7 @@ export default function GoogleDirectoryRunSection({
 
       <AccountObservationsSection run={latest} />
 
-      <Text as="p" type="supporting" color="secondary">
+      <Text as="p" color="secondary">
         The export holds the customer and account IDs. Keep it in private evidence storage.
       </Text>
     </Region>

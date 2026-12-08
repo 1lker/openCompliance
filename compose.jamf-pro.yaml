@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE: /run/secrets/jamf_pro_client_secret
+    secrets:
+      - jamf_pro_client_secret
+
+secrets:
+  jamf_pro_client_secret:
+    file: "${OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE:?Set the host path to the Jamf Pro API client secret}"

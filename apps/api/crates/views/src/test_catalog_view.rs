@@ -76,6 +76,12 @@ pub struct Sources {
     /// The interval of the MongoDB Atlas schedule, when the connector is connected and an
     /// operator turned the schedule on.
     pub mongodb_atlas_interval_hours: Option<i32>,
+    /// The interval of the Microsoft Intune schedule, when the connector is configured and
+    /// connected and an operator turned the schedule on.
+    pub intune_interval_hours: Option<i32>,
+    /// The interval of the Jamf Pro schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub jamf_pro_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -551,6 +557,8 @@ fn entry(
         Provider::Render => sources.render_interval_hours,
         Provider::Digitalocean => sources.digitalocean_interval_hours,
         Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
+        Provider::Intune => sources.intune_interval_hours,
+        Provider::JamfPro => sources.jamf_pro_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

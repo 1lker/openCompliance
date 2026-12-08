@@ -132,7 +132,7 @@ CREATE TABLE prowler_framework_tag_suggestions (
     FOREIGN KEY (workspace_id, confirmed_requirement_id) REFERENCES framework_pack_requirements (workspace_id, id)
 );
 
--- Restate access_events_kind_check (from 0159) with every kind on main plus full Prowler scan
+-- Restate access_events_kind_check (from 0161) with every kind on main plus full Prowler scan
 -- import events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -215,5 +215,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'digitalocean_schedule_configured',
     'mongodb_atlas_connected', 'mongodb_atlas_disconnected', 'mongodb_atlas_collected',
     'mongodb_atlas_schedule_configured',
+    'intune_collected', 'intune_schedule_configured',
+    'jamf_pro_collected', 'jamf_pro_schedule_configured',
     'prowler_scan_imported', 'prowler_import_settings_updated',
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded'));

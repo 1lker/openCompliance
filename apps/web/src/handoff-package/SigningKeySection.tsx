@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
@@ -55,7 +55,6 @@ export function SigningKeySection({ access, onAccessChange }: {
   } = useSigningKeys(access, onAccessChange);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingAfterClose = useRef(false);
   const toast = useActionToast();
   // The dialog hands focus back to its opener in its own effect when it closes. This effect runs
@@ -63,7 +62,7 @@ export function SigningKeySection({ access, onAccessChange }: {
   useEffect(() => {
     if (confirming || !focusHeadingAfterClose.current) return;
     focusHeadingAfterClose.current = false;
-    heading.current?.focus();
+    document.getElementById(HEADING_ID)?.focus();
   }, [confirming]);
   if (unavailable) return null;
   const hasKey = Boolean(keys?.keys.length) || page > 1;
@@ -84,33 +83,8 @@ export function SigningKeySection({ access, onAccessChange }: {
 
   const retryButton = <Button label="Retry" variant="secondary" isLoading={isFetching && failure !== null} onClick={retry} />;
 
-  return (
-    <ContentStack
-      as="section"
-      aria-label={notSetUp ? CAPABILITY : undefined}
-      aria-labelledby={notSetUp ? undefined : HEADING_ID}
-    >
-      {notSetUp ? (
-        <NotSetUp
-          capability={CAPABILITY}
-          consequence="Handoff packages cannot be exported until signing is set up."
-          access={access}
-          headingLevel={2}
-        />
-      ) : (
-        <TightStack>
-          <InlineRow justify="between">
-            <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>{CAPABILITY}</Heading>
-            {keys?.configured && (
-              <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
-            )}
-          </InlineRow>
-          <Text as="p" type="supporting" color="secondary">
-            Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
-            other than the package, so they can check where it came from.
-          </Text>
-        </TightStack>
-      )}
+  const body = (
+    <>
       {loading && (
         <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
@@ -182,6 +156,34 @@ export function SigningKeySection({ access, onAccessChange }: {
           onConfirm={() => void confirm()}
         />
       )}
-    </ContentStack>
+    </>
+  );
+
+  if (notSetUp) {
+    return (
+      <ContentStack as="section" aria-label={CAPABILITY}>
+        <NotSetUp
+          capability={CAPABILITY}
+          consequence="Handoff packages cannot be exported until signing is set up."
+          access={access}
+          headingLevel={2}
+        />
+        {body}
+      </ContentStack>
+    );
+  }
+
+  return (
+    <Region
+      title={CAPABILITY}
+      headingId={HEADING_ID}
+      isFocusTarget
+      description="Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel other than the package, so they can check where it came from."
+      actions={keys?.configured ? (
+        <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
+      ) : undefined}
+    >
+      {body}
+    </Region>
   );
 }

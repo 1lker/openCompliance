@@ -375,7 +375,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     </TightStack>
   );
   const menu = (account: Account) => (
-    <MoreMenu label={`Roster actions for ${accountName(account)}`} size="lg" alignment="end" isDisabled={busy}
+    <MoreMenu label={`Roster actions for ${accountName(account)}`} alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
   const narrowColumns: TableColumn<Account>[] = [{

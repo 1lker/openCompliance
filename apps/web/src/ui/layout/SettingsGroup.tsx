@@ -36,17 +36,13 @@ export function SettingsGroup({
 
   return (
     <section aria-labelledby={id}>
-      <Grid columns={{ minWidth: 320, max: 3 }} gap={10}>
+      <Grid columns={{ minWidth: 320, max: 3 }} columnGap={10} rowGap={4}>
         <VStack gap={1}>
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
             <Heading level={2} id={id}>{title}</Heading>
             {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
           </HStack>
-          {description && (
-            typeof description === "string"
-              ? <Text color="secondary">{description}</Text>
-              : <Text as="div" color="secondary">{description}</Text>
-          )}
+          {description && <Text color="secondary">{description}</Text>}
           {actions && <HStack gap={2} wrap="wrap">{actions}</HStack>}
         </VStack>
         {asForm ? (

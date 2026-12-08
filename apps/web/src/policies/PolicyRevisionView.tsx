@@ -30,7 +30,7 @@ function PolicyPublication({ revision }: { revision: PolicyRevision }) {
         {publication.supersedesRevision !== null ? ` · Replaces revision ${publication.supersedesRevision}` : ""}
       </Text>
       {!publication.approvalRecorded && (
-        <Text as="p" type="supporting" color="secondary">Approval record not kept: this revision took effect before approvals recorded independence and effective dates.</Text>
+        <Text as="p" color="secondary">Approval record not kept: this revision took effect before approvals recorded independence and effective dates.</Text>
       )}
     </TightStack>
   );
@@ -43,8 +43,8 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
     <TightStack>
       <RecordLine label={review.decision === "approved" ? "Approved by" : "Changes requested by"}
         member={review.reviewedBy ?? review.reviewedByMemberId} timestamp={review.reviewedAt} />
-      {review.singleOperator && <Text as="p" type="supporting" weight="semibold">No independent approver: the author approved this revision.</Text>}
-      <WrittenText as="p" type="supporting" color="secondary">Reason: {review.reason}</WrittenText>
+      {review.singleOperator && <Text as="p" weight="semibold">No independent approver: the author approved this revision.</Text>}
+      <WrittenText as="p" color="secondary">Reason: {review.reason}</WrittenText>
     </TightStack>
   );
 }

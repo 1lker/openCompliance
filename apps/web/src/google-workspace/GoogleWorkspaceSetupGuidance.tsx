@@ -44,7 +44,7 @@ export default function GoogleWorkspaceSetupGuidance() {
       title="Self-hosted setup"
       description="Open Compliance completes each approval on the server and stores the 2-Step Verification settings of the administrator roster and, when the encryption secret is set, an encrypted refresh token. Set these up once on your server."
     >
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Sign-in requirement">
           <Text as="p">
             Shared single sign-in with multi-factor authentication, on a private workspace served
@@ -79,7 +79,7 @@ export default function GoogleWorkspaceSetupGuidance() {
               key={setting.key}
               label={<Identifier value={setting.key} label="setting name" isWhole />}
               description={
-                <Text as="span" type="supporting" color="secondary">
+                <Text as="span" color="secondary">
                   {setting.description}
                 </Text>
               }

@@ -98,15 +98,15 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
       <ContentStack as="section" aria-labelledby={headingId}>
         <TightStack>
           {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             From the starter catalog, checked on <DateText value={vendor.lastChecked} />. For reference; it is not saved
             with the vendor.
           </Text>
         </TightStack>
-        {factItems.length > 0 && <Facts placement="page" items={factItems} />}
+        {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
         {vendor.legalEntities.length > 1 && (
           <Section title="Legal entities">
-            <Text type="supporting" color="secondary">The form takes the first; change it to the one you contract with.</Text>
+            <Text color="secondary">The form takes the first; change it to the one you contract with.</Text>
             <DividerRows>
               {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
             </DividerRows>

@@ -22,6 +22,7 @@ import {
   Region,
   RegisterTable,
   Rows,
+  SettingsGroup,
   TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -166,9 +167,13 @@ function hour(value: number) {
 
 function Reminders({ settings }: { settings: NotificationSettings }) {
   return (
-    <Region title="Reminders" headingId="notifications-reminders">
+    <SettingsGroup
+      title="Reminders"
+      headingId="notifications-reminders"
+      description="Schedule and retry behaviour for work digests and collection alerts."
+    >
       <Facts
-        placement="page"
+        placement="stack"
         items={[
           { label: "Daily digest", value: <Text>Each member, from {hour(settings.digestHourUtc)}</Text> },
           {
@@ -184,7 +189,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
           { label: "Retries", value: <Text>Up to {settings.maxAttempts} attempts, first retry after {settings.retrySeconds} s</Text> },
         ]}
       />
-    </Region>
+    </SettingsGroup>
   );
 }
 
@@ -333,17 +338,27 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
   const unconfigured = deliveryChannels.filter((channel) => !isChannelSetUp(channel, shown.channels, shown.settings));
   if (configured.length === 0) {
     return (
-      <NotSetUp
-        capability="Email and webhook notifications"
-        consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
-        access={access}
-        headingLevel={2}
-      />
+      <SettingsGroup
+        title="Channels"
+        headingId="notifications-channels"
+        description="Email and webhook delivery channels configured on the server."
+      >
+        <NotSetUp
+          capability="Email and webhook notifications"
+          consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
+          access={access}
+          headingLevel={3}
+        />
+      </SettingsGroup>
     );
   }
   return (
-    <Region title="Channels" headingId="notifications-channels">
-      <Rows aria-label="Notification channels">
+    <SettingsGroup
+      title="Channels"
+      headingId="notifications-channels"
+      description="Email and webhook delivery channels configured on the server."
+    >
+      <Rows kind="settings" aria-label="Notification channels">
         {configured.map((channel) => (
           <ChannelRow key={channel} channel={channel} channels={shown.channels} settings={shown.settings} />
         ))}
@@ -356,7 +371,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           access={access}
         />
       ))}
-    </Region>
+    </SettingsGroup>
   );
 }
 

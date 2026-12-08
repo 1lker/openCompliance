@@ -21,7 +21,7 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     digitalocean_connector, errors, github_inventory as github, google_cloud, heroku_connector,
-    jumpcloud_connector, mongodb_atlas_connector, netlify, okta_connector,
+    intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -54,9 +54,11 @@ pub(crate) type HerokuConfig = Option<Extension<Arc<heroku_connector::Config>>>;
 pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
 pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
+pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
+pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 
-/// Deployment configurations of the platform connectors bundled into one extractor so handlers stay
-/// within Axum's extractor limit.
+/// Deployment configurations of the platform and device connectors bundled into one extractor so
+/// handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
     pub supabase: SupabaseConfig,
@@ -67,6 +69,8 @@ pub struct PlatformConfigs {
     pub render: RenderConfig,
     pub digitalocean: DigitaloceanConfig,
     pub mongodb_atlas: MongodbAtlasConfig,
+    pub intune: IntuneConfig,
+    pub jamf_pro: JamfProConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -112,6 +116,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             mongodb_atlas: parts
                 .extensions
                 .get::<Arc<mongodb_atlas_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            intune: parts
+                .extensions
+                .get::<Arc<intune::Config>>()
+                .cloned()
+                .map(Extension),
+            jamf_pro: parts
+                .extensions
+                .get::<Arc<jamf_pro::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -577,6 +591,22 @@ pub(crate) async fn sources(
         "mongodb_atlas_check_schedules",
     )
     .await?;
+    let (intune, intune_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Intune,
+        intune::routes::configured_for(&platforms.intune, workspace).is_some(),
+        "intune_check_schedules",
+    )
+    .await?;
+    let (jamf_pro, jamf_pro_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::JamfPro,
+        jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace).is_some(),
+        "jamf_pro_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -598,6 +628,8 @@ pub(crate) async fn sources(
             (Provider::Render, render),
             (Provider::Digitalocean, digitalocean),
             (Provider::MongodbAtlas, mongodb_atlas),
+            (Provider::Intune, intune),
+            (Provider::JamfPro, jamf_pro),
         ],
         github_installation,
         github_interval_hours,
@@ -617,6 +649,8 @@ pub(crate) async fn sources(
         render_interval_hours,
         digitalocean_interval_hours,
         mongodb_atlas_interval_hours,
+        intune_interval_hours,
+        jamf_pro_interval_hours,
     })
 }
 

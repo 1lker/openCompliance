@@ -140,6 +140,28 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn intune(result: io::Result<Option<Arc<crate::intune::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::intune::credential_check(&config).await.is_ok() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn jamf_pro(result: io::Result<Option<Arc<crate::jamf_pro::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::jamf_pro::secret_readable(Path::new(&config.secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -189,6 +211,8 @@ pub(crate) struct Report {
     render: OptionalConfiguration,
     digitalocean: OptionalConfiguration,
     mongodb_atlas: OptionalConfiguration,
+    intune: OptionalConfiguration,
+    jamf_pro: OptionalConfiguration,
 }
 
 impl Report {
@@ -218,6 +242,8 @@ impl Report {
             && self.render.valid()
             && self.digitalocean.valid()
             && self.mongodb_atlas.valid()
+            && self.intune.valid()
+            && self.jamf_pro.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -340,9 +366,11 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify) =
+    let (entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, intune, jamf_pro) =
         match runtime_access_configuration() {
             Ok(runtime) if runtime.seed_example => (
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
@@ -358,7 +386,7 @@ pub(crate) async fn inspect() -> Report {
                     tokio::join!(
                         OptionalConfiguration::entra(crate::entra::Config::load(
                             &runtime.policy,
-                            oidc,
+                            oidc
                         )),
                         OptionalConfiguration::okta(crate::okta_connector::Config::load(
                             &runtime.policy,
@@ -392,6 +420,14 @@ pub(crate) async fn inspect() -> Report {
                             |config| config.token_file(),
                             |raw| crate::netlify::client::Token::new(raw).is_some(),
                         ),
+                        OptionalConfiguration::intune(crate::intune::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
                     )
                 }
                 Err(_) => (
@@ -403,9 +439,13 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
                 ),
             },
             Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
@@ -492,6 +532,8 @@ pub(crate) async fn inspect() -> Report {
         render,
         digitalocean,
         mongodb_atlas,
+        intune,
+        jamf_pro,
     }
 }
 
@@ -601,50 +643,14 @@ fn ledger_error(error: sqlx::Error) -> Database {
 
 #[cfg(test)]
 mod tests {
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+
+    use rcgen::{CertificateParams, KeyPair};
+
     use super::*;
 
-    #[test]
-    fn an_invalid_google_cloud_configuration_shows_in_the_offline_report() {
-        let report = |google_cloud| Report {
-            access: Access::Valid,
-            authentication: Authentication::OidcConfigured,
-            github: OptionalConfiguration::Disabled,
-            prowler: OptionalConfiguration::Disabled,
-            due_soon_window: OptionalConfiguration::Disabled,
-            notifications: OptionalConfiguration::Disabled,
-            google_workspace: OptionalConfiguration::Disabled,
-            google_cloud,
-            slack: OptionalConfiguration::Disabled,
-            evidence_store: OptionalConfiguration::Disabled,
-            database: Database::Current,
-            azure: OptionalConfiguration::Disabled,
-            entra: OptionalConfiguration::Disabled,
-            okta: OptionalConfiguration::Disabled,
-            rippling: OptionalConfiguration::Disabled,
-            jumpcloud: OptionalConfiguration::Disabled,
-            supabase: OptionalConfiguration::Disabled,
-            vercel: OptionalConfiguration::Disabled,
-            cloudflare: OptionalConfiguration::Disabled,
-            netlify: OptionalConfiguration::Disabled,
-            heroku: OptionalConfiguration::Disabled,
-            render: OptionalConfiguration::Disabled,
-            digitalocean: OptionalConfiguration::Disabled,
-            mongodb_atlas: OptionalConfiguration::Disabled,
-        };
-        assert!(report(OptionalConfiguration::Configured).ready());
-        let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
-            io::Error::other("set OPEN_COMPLIANCE_GCP_WORKSPACE"),
-        )));
-        assert!(!invalid.ready());
-        assert_eq!(
-            serde_json::to_value(&invalid).unwrap()["googleCloud"],
-            "invalid"
-        );
-    }
-
-    #[test]
-    fn invalid_platform_connector_configurations_show_in_the_offline_report() {
-        let base = || Report {
+    fn base_report() -> Report {
+        Report {
             access: Access::Valid,
             authentication: Authentication::OidcConfigured,
             github: OptionalConfiguration::Disabled,
@@ -661,14 +667,81 @@ mod tests {
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
             jumpcloud: OptionalConfiguration::Disabled,
-            supabase: OptionalConfiguration::Configured,
-            vercel: OptionalConfiguration::Configured,
-            cloudflare: OptionalConfiguration::Configured,
-            netlify: OptionalConfiguration::Configured,
+            supabase: OptionalConfiguration::Disabled,
+            vercel: OptionalConfiguration::Disabled,
+            cloudflare: OptionalConfiguration::Disabled,
+            netlify: OptionalConfiguration::Disabled,
             heroku: OptionalConfiguration::Disabled,
             render: OptionalConfiguration::Disabled,
             digitalocean: OptionalConfiguration::Disabled,
             mongodb_atlas: OptionalConfiguration::Disabled,
+            intune: OptionalConfiguration::Disabled,
+            jamf_pro: OptionalConfiguration::Disabled,
+        }
+    }
+
+    fn lookup<'a>(values: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |key| {
+            values.iter().find_map(|(name, value)| {
+                (*name == key && !value.is_empty()).then(|| (*value).to_owned())
+            })
+        }
+    }
+
+    fn rsa_certificate_pem() -> String {
+        let directory = tempfile::tempdir().unwrap();
+        let (key, certificate) = (
+            directory.path().join("key.pem"),
+            directory.path().join("certificate.pem"),
+        );
+        let generated = Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .args(["-subj", "/CN=open-compliance-offline-check", "-days", "1"])
+            .output()
+            .unwrap();
+        assert!(generated.status.success());
+        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+    }
+
+    fn ec_certificate_pem() -> String {
+        let key = KeyPair::generate().unwrap();
+        let key_pem = key.serialize_pem();
+        let cert_pem = CertificateParams::new(Vec::new())
+            .unwrap()
+            .self_signed(&key)
+            .unwrap()
+            .pem();
+        format!("{key_pem}{cert_pem}")
+    }
+
+    #[test]
+    fn an_invalid_google_cloud_configuration_shows_in_the_offline_report() {
+        let report = |google_cloud| Report {
+            google_cloud,
+            ..base_report()
+        };
+        assert!(report(OptionalConfiguration::Configured).ready());
+        let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
+            io::Error::other("set OPEN_COMPLIANCE_GCP_WORKSPACE"),
+        )));
+        assert!(!invalid.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid).unwrap()["googleCloud"],
+            "invalid"
+        );
+    }
+
+    #[test]
+    fn invalid_platform_connector_configurations_show_in_the_offline_report() {
+        let base = || Report {
+            supabase: OptionalConfiguration::Configured,
+            vercel: OptionalConfiguration::Configured,
+            cloudflare: OptionalConfiguration::Configured,
+            netlify: OptionalConfiguration::Configured,
+            ..base_report()
         };
         assert!(base().ready());
 
@@ -702,30 +775,11 @@ mod tests {
     #[test]
     fn an_invalid_platform_connector_makes_the_offline_report_not_ready() {
         let base = Report {
-            access: Access::Valid,
-            authentication: Authentication::OidcConfigured,
-            github: OptionalConfiguration::Disabled,
-            prowler: OptionalConfiguration::Disabled,
-            due_soon_window: OptionalConfiguration::Disabled,
-            notifications: OptionalConfiguration::Disabled,
-            google_workspace: OptionalConfiguration::Disabled,
-            google_cloud: OptionalConfiguration::Disabled,
-            slack: OptionalConfiguration::Disabled,
-            evidence_store: OptionalConfiguration::Disabled,
-            database: Database::Current,
-            azure: OptionalConfiguration::Disabled,
-            entra: OptionalConfiguration::Disabled,
-            okta: OptionalConfiguration::Disabled,
-            rippling: OptionalConfiguration::Disabled,
-            jumpcloud: OptionalConfiguration::Disabled,
-            supabase: OptionalConfiguration::Disabled,
-            vercel: OptionalConfiguration::Disabled,
-            cloudflare: OptionalConfiguration::Disabled,
-            netlify: OptionalConfiguration::Disabled,
             heroku: OptionalConfiguration::Configured,
             render: OptionalConfiguration::Configured,
             digitalocean: OptionalConfiguration::Configured,
             mongodb_atlas: OptionalConfiguration::Configured,
+            ..base_report()
         };
         assert!(base.ready());
         for (label, key, mutate) in [
@@ -745,30 +799,11 @@ mod tests {
             }),
         ] {
             let mut report = Report {
-                access: Access::Valid,
-                authentication: Authentication::OidcConfigured,
-                github: OptionalConfiguration::Disabled,
-                prowler: OptionalConfiguration::Disabled,
-                due_soon_window: OptionalConfiguration::Disabled,
-                notifications: OptionalConfiguration::Disabled,
-                google_workspace: OptionalConfiguration::Disabled,
-                google_cloud: OptionalConfiguration::Disabled,
-                slack: OptionalConfiguration::Disabled,
-                evidence_store: OptionalConfiguration::Disabled,
-                database: Database::Current,
-                azure: OptionalConfiguration::Disabled,
-                entra: OptionalConfiguration::Disabled,
-                okta: OptionalConfiguration::Disabled,
-                rippling: OptionalConfiguration::Disabled,
-                jumpcloud: OptionalConfiguration::Disabled,
-                supabase: OptionalConfiguration::Disabled,
-                vercel: OptionalConfiguration::Disabled,
-                cloudflare: OptionalConfiguration::Disabled,
-                netlify: OptionalConfiguration::Disabled,
                 heroku: OptionalConfiguration::Configured,
                 render: OptionalConfiguration::Configured,
                 digitalocean: OptionalConfiguration::Configured,
                 mongodb_atlas: OptionalConfiguration::Configured,
+                ..base_report()
             };
             mutate(&mut report);
             assert!(
@@ -876,5 +911,194 @@ mod tests {
         }
 
         fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn intune_and_jamf_pro_offline_checks_validate_settings_and_credential_files() {
+        let policy =
+            crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+        let tenant = "11111111-1111-1111-1111-111111111111";
+        let client = "22222222-2222-2222-2222-222222222222";
+        let directory = tempfile::tempdir().unwrap();
+        let intune_secret = directory.path().join("intune-secret");
+        let intune_cert = directory.path().join("intune-cert.pem");
+        let jamf_secret = directory.path().join("jamf-secret");
+
+        // Report::ready gates on both intune and jamfPro fields.
+        let mut ready = base_report();
+        ready.intune = OptionalConfiguration::Configured;
+        ready.jamf_pro = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let ready_json = serde_json::to_value(&ready).unwrap();
+        assert_eq!(ready_json["intune"], "configured");
+        assert_eq!(ready_json["jamfPro"], "configured");
+
+        let mut invalid_intune = base_report();
+        invalid_intune.intune = OptionalConfiguration::Invalid;
+        assert!(!invalid_intune.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_intune).unwrap()["intune"],
+            "invalid"
+        );
+
+        let mut invalid_jamf = base_report();
+        invalid_jamf.jamf_pro = OptionalConfiguration::Invalid;
+        assert!(!invalid_jamf.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_jamf).unwrap()["jamfPro"],
+            "invalid"
+        );
+
+        // Intune: disabled, invalid settings, missing/empty/unreadable secret, non-RSA/valid cert.
+        assert_eq!(
+            OptionalConfiguration::intune(crate::intune::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::intune(crate::intune::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", "not-a-guid"),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let intune_secret_entries = [
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+            (
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+                intune_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_intune = |entries: &[(&str, &str)]| {
+            crate::intune::Config::from_settings(&policy, true, lookup(entries))
+        };
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_secret_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&intune_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_secret_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&intune_secret, "intune-offline-secret\n").unwrap();
+        std::fs::set_permissions(&intune_secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = std::fs::read_to_string(&intune_secret).is_ok();
+        let unreadable_status =
+            OptionalConfiguration::intune(load_intune(&intune_secret_entries)).await;
+        std::fs::set_permissions(&intune_secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        if !readable_anyway {
+            assert_eq!(unreadable_status, OptionalConfiguration::Invalid);
+        }
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_secret_entries)).await,
+            OptionalConfiguration::Configured
+        );
+
+        let intune_cert_entries = [
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+            (
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+                intune_cert.to_str().unwrap(),
+            ),
+        ];
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_cert_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&intune_cert, "not a pem").unwrap();
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_cert_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&intune_cert, ec_certificate_pem()).unwrap();
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_cert_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&intune_cert, rsa_certificate_pem()).unwrap();
+        assert_eq!(
+            OptionalConfiguration::intune(load_intune(&intune_cert_entries)).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Jamf Pro: disabled, invalid settings, missing/empty/control-char/unreadable/valid secret.
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                        "http://northwind.jamfcloud.com",
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let jamf_entries = [
+            ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                "https://northwind.jamfcloud.com",
+            ),
+            ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+            (
+                "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+                jamf_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_jamf =
+            || crate::jamf_pro::Config::from_settings(&policy, true, lookup(&jamf_entries));
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(load_jamf()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jamf_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(load_jamf()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jamf_secret, "bad\nsecret").unwrap();
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(load_jamf()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jamf_secret, "jamf-offline-secret\n").unwrap();
+        std::fs::set_permissions(&jamf_secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = std::fs::read_to_string(&jamf_secret).is_ok();
+        let unreadable_status = OptionalConfiguration::jamf_pro(load_jamf()).await;
+        std::fs::set_permissions(&jamf_secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        if !readable_anyway {
+            assert_eq!(unreadable_status, OptionalConfiguration::Invalid);
+        }
+        assert_eq!(
+            OptionalConfiguration::jamf_pro(load_jamf()).await,
+            OptionalConfiguration::Configured
+        );
     }
 }

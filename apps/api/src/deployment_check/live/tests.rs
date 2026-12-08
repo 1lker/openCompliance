@@ -891,6 +891,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         render: ConnectorSetup::Disabled,
         digitalocean: ConnectorSetup::Disabled,
         mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -951,6 +953,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::RenderConnection,
             ProbeId::DigitaloceanConnection,
             ProbeId::MongodbAtlasConnection,
+            ProbeId::IntuneConnection,
+            ProbeId::JamfProConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -1988,6 +1992,775 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
         assert!(
             !guide.contains(retired),
             "docs/connector-setup.md still mentions retired setting {retired}"
+        );
+    }
+}
+
+// ---- Microsoft Intune and Jamf Pro ----
+
+#[tokio::test]
+async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let tenant = "11111111-1111-1111-1111-111111111111";
+    let client = "22222222-2222-2222-2222-222222222222";
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("intune-secret");
+    let cert_path = directory.path().join("intune-cert.pem");
+    let secret_file = secret_path.to_str().unwrap();
+    let cert_file = cert_path.to_str().unwrap();
+
+    let disabled = intune::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &intune::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::IntuneConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = intune::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &intune::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = intune::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &intune::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code, expected_setting) in [
+        (
+            vec![("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant)],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_INTUNE_WORKSPACE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "demo"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_INTUNE_WORKSPACE",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")],
+            "tenant_id_missing",
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", "not-a-guid"),
+            ],
+            "tenant_id_missing",
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ],
+            "client_id_missing",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+            ],
+            "credential_file_missing",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE", secret_file),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE", cert_file),
+            ],
+            "multiple_credential_files",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE", "   "),
+            ],
+            "client_secret_file_missing",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+                ("OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE", "   "),
+            ],
+            "client_certificate_file_missing",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+        ),
+    ] {
+        let setup = intune::load_with(&policy, true, lookup(&settings));
+        let probes = intune::probes(&setup, Scope::Installation).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::IntuneConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(
+            probes[0].hint.unwrap().contains(expected_setting),
+            "{expected_code}: {:?}",
+            probes[0].hint
+        );
+    }
+
+    let other_workspace_invalid = intune::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &intune::probes(&other_workspace_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let secret_setup = intune::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE", secret_file),
+        ]),
+    );
+    assert_probe(
+        &intune::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &intune::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "intune-fixture-secret\n").unwrap();
+    std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable_anyway = std::fs::read_to_string(&secret_path).is_ok();
+    let unreadable = intune::probes(&secret_setup, Scope::Workspace("northwind")).await;
+    std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    if !readable_anyway {
+        assert_probe(
+            &unreadable[0],
+            ProbeId::IntuneConnection,
+            Status::Failed,
+            "client_secret_unreadable",
+        );
+    }
+    let ready_secret = intune::probes(&secret_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready_secret[0],
+        ProbeId::IntuneConnection,
+        Status::Ok,
+        "client_secret_configured",
+    );
+    assert!(
+        ready_secret[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE")
+    );
+    assert_probe(
+        &intune::probes(&secret_setup, Scope::Workspace("other")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cert_setup = intune::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", client),
+            ("OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE", cert_file),
+        ]),
+    );
+    assert_probe(
+        &intune::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "client_certificate_unreadable",
+    );
+    std::fs::write(&cert_path, "not a pem certificate").unwrap();
+    assert_probe(
+        &intune::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "client_certificate_unreadable",
+    );
+    let (_, ec_pem) = ec_certificate_pem();
+    std::fs::write(&cert_path, ec_pem).unwrap();
+    assert_probe(
+        &intune::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Failed,
+        "client_certificate_not_rsa",
+    );
+    std::fs::write(&cert_path, rsa_certificate_pem()).unwrap();
+    let ready_cert = intune::probes(&cert_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready_cert[0],
+        ProbeId::IntuneConnection,
+        Status::Ok,
+        "client_certificate_configured",
+    );
+    assert!(
+        ready_cert[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE")
+    );
+    assert_probe(
+        &intune::probes(&cert_setup, Scope::Workspace("other")).await[0],
+        ProbeId::IntuneConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("jamf-pro-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    let disabled = jamf_pro::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &jamf_pro::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::JamfProConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = jamf_pro::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jamf_pro::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::JamfProConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = jamf_pro::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jamf_pro::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::JamfProConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code, expected_setting) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                "https://northwind.jamfcloud.com",
+            )],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "demo"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com",
+                ),
+            ],
+            "workspace_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")],
+            "server_url_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "http://northwind.jamfcloud.com",
+                ),
+            ],
+            "server_url_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_JAMF_PRO_URL", "https://127.0.0.1:8443"),
+            ],
+            "server_url_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com/api",
+                ),
+            ],
+            "server_url_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com",
+                ),
+            ],
+            "client_id_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com",
+                ),
+                ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+            ],
+            "client_secret_file_missing",
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+        ),
+    ] {
+        let setup = jamf_pro::load_with(&policy, true, lookup(&settings));
+        let probes = jamf_pro::probes(&setup, Scope::Installation).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::JamfProConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(
+            probes[0].hint.unwrap().contains(expected_setting),
+            "{expected_code}: {:?}",
+            probes[0].hint
+        );
+    }
+
+    let other_workspace_invalid = jamf_pro::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jamf_pro::probes(&other_workspace_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::JamfProConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = jamf_pro::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                "https://jamf.northwind.example:8443",
+            ),
+            ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+            ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE", secret_file),
+        ]),
+    );
+    assert_probe(
+        &jamf_pro::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JamfProConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "   \n").unwrap();
+    assert_probe(
+        &jamf_pro::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JamfProConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "bad\nsecret").unwrap();
+    assert_probe(
+        &jamf_pro::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JamfProConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "jamf-fixture-secret\n").unwrap();
+    std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable_anyway = std::fs::read_to_string(&secret_path).is_ok();
+    let unreadable = jamf_pro::probes(&configured, Scope::Workspace("northwind")).await;
+    std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    if !readable_anyway {
+        assert_probe(
+            &unreadable[0],
+            ProbeId::JamfProConnection,
+            Status::Failed,
+            "client_secret_unreadable",
+        );
+    }
+    let ready = jamf_pro::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::JamfProConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE")
+    );
+    assert_probe(
+        &jamf_pro::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::JamfProConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn intune_and_jamf_pro_probes_never_leak_secrets_to_output_or_logs() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let intune_secret = "intune-sentinel-client-secret-must-never-appear";
+    let intune_cert_pem = rsa_certificate_pem();
+    let jamf_secret = "jamf-sentinel-client-secret-must-never-appear";
+    let jamf_bad_secret = "jamf-bad-sentinel\nsecond-line";
+
+    let intune_secret_file = directory.path().join("intune-secret");
+    let intune_cert_file = directory.path().join("intune-cert.pem");
+    let jamf_secret_file = directory.path().join("jamf-secret");
+    std::fs::write(&intune_secret_file, intune_secret).unwrap();
+    std::fs::write(&intune_cert_file, &intune_cert_pem).unwrap();
+    std::fs::write(&jamf_secret_file, jamf_secret).unwrap();
+
+    let mut secrets: Vec<&str> = vec![intune_secret, jamf_secret, "jamf-bad-sentinel"];
+    secrets.extend(
+        intune_cert_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty()),
+    );
+
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let output = async {
+        let mut all = Vec::new();
+        let intune_secret_setup = intune::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+                    intune_secret_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(intune::probes(&intune_secret_setup, Scope::Installation).await);
+
+        let intune_cert_setup = intune::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+                    intune_cert_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(intune::probes(&intune_cert_setup, Scope::Installation).await);
+
+        let jamf_setup = jamf_pro::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com",
+                ),
+                ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+                    jamf_secret_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(jamf_pro::probes(&jamf_setup, Scope::Installation).await);
+        std::fs::write(&jamf_secret_file, jamf_bad_secret).unwrap();
+        all.extend(jamf_pro::probes(&jamf_setup, Scope::Installation).await);
+        serde_json::to_string(&Report::new(all)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in secrets {
+        assert!(!output.contains(secret), "probe output leaked a secret");
+        assert!(!logs.contains(secret), "a log line leaked a secret");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
+    let pool = scratch_pool().await;
+    let existing = workspace_with(&pool, "operator").await;
+    let missing = crate::access::random_token().unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let intune_file = directory.path().join("intune-secret");
+    let jamf_file = directory.path().join("jamf-secret");
+    std::fs::write(&intune_file, "intune-workspace-probe-secret\n").unwrap();
+    std::fs::write(&jamf_file, "jamf-workspace-probe-secret\n").unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: intune::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+                    intune_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        jamf_pro: jamf_pro::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                    "https://northwind.jamfcloud.com",
+                ),
+                ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+                (
+                    "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+                    jamf_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 2);
+    assert_probe(
+        &present[0],
+        ProbeId::IntuneWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+    assert_probe(
+        &present[1],
+        ProbeId::JamfProWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 2);
+    assert_probe(
+        &absent[0],
+        ProbeId::IntuneWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+    assert_probe(
+        &absent[1],
+        ProbeId::JamfProWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 2);
+    assert_probe(
+        &no_db[0],
+        ProbeId::IntuneWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+    assert_probe(
+        &no_db[1],
+        ProbeId::JamfProWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[test]
+fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: &str| {
+        std::fs::read_to_string(root.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+    };
+    let compose = read("compose.yaml");
+    let app_section = compose
+        .split_once("\n  db:")
+        .expect("compose.yaml defines app before db")
+        .0;
+    for setting in crate::intune::SETTINGS
+        .iter()
+        .chain(crate::jamf_pro::SETTINGS.iter())
+    {
+        assert!(
+            app_section
+                .lines()
+                .any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
+            "compose.yaml app service does not forward {setting}"
+        );
+    }
+
+    // Docker Compose top-level `secrets:` mounts host files read-only at `/run/secrets/<name>`
+    // (https://docs.docker.com/reference/compose-file/secrets/).
+    for (overlay, setting, secret_name, secret_path) in [
+        (
+            "compose.intune.yaml",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+            "intune_client_secret",
+            "/run/secrets/intune_client_secret",
+        ),
+        (
+            "compose.intune-certificate.yaml",
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+            "intune_client_certificate",
+            "/run/secrets/intune_client_certificate",
+        ),
+        (
+            "compose.jamf-pro.yaml",
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+            "jamf_pro_client_secret",
+            "/run/secrets/jamf_pro_client_secret",
+        ),
+    ] {
+        let content = read(overlay);
+        assert!(
+            content.contains(&format!("{setting}: {secret_path}")),
+            "{overlay} does not point {setting} at {secret_path}"
+        );
+        assert!(
+            content
+                .lines()
+                .any(|line| line.trim() == format!("- {secret_name}")),
+            "{overlay} does not attach secret {secret_name} to the app service"
+        );
+        assert!(
+            content
+                .lines()
+                .any(|line| line.trim() == format!("{secret_name}:")),
+            "{overlay} does not define top-level secret {secret_name}"
+        );
+        assert!(
+            content.contains(&format!("${{{setting}:?")),
+            "{overlay} does not mount host file from {setting}"
         );
     }
 }

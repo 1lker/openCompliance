@@ -52,6 +52,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   render: "Sign in to view the Render connection",
   digitalocean: "Sign in to view the DigitalOcean connection",
   "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",
+  intune: "Sign in to view Microsoft Intune",
+  "jamf-pro": "Sign in to view Jamf Pro",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

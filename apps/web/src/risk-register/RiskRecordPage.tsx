@@ -102,7 +102,14 @@ export default function RiskRecordPage({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label="Loading risk" hideHeader />;
+    return (
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
+          {crumbs}
+          <PageSkeleton kind="record" label="Loading risk" />
+        </ContentStack>
+      </Page>
+    );
   }
 
   const reassessId = `reassess-risk-${risk.id}`;

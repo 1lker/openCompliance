@@ -232,7 +232,7 @@ export default function StatementForm({
           <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
             Details
           </Heading>
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Name this statement, then choose the controls it covers.
           </Text>
           <TextInput
@@ -252,7 +252,7 @@ export default function StatementForm({
           <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
             Controls
           </Heading>
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Choose the controls included in this statement.
           </Text>
           <StatementControlCatalog

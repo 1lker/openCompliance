@@ -53,6 +53,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   render: "render",
   digitalocean: "digitalocean",
   "mongodb-atlas": "mongodb_atlas",
+  "microsoft-intune": "intune",
+  jamf: "jamf_pro",
 };
 
 /**

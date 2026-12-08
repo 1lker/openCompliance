@@ -1558,3 +1558,105 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
+
+test("keeps an open follow-up resolution draft and retry requestId attached to its thread when a newer follow-up is prepended", async ({ page }) => {
+  const initialFollowUp = {
+    id: "1",
+    status: "open" as const,
+    observationId: "observation-1",
+    prompt: "Verify approval ticket for PR #42.",
+    requestedByMemberId: reviewerAccess.memberId,
+    requestedBy: reviewerPerson,
+    requestedAt: "2026-10-16T09:00:00.000000Z",
+    evidenceRevisionDigest: digestV1,
+    responses: [],
+    resolvedByMemberId: null,
+    resolvedBy: null,
+    resolvedAt: null,
+    resolutionNote: null,
+  };
+  let reviewState: ReviewResponse = {
+    ...emptyReview(reviewerAccess, digestV1, evidenceV1),
+    followUps: [initialFollowUp],
+  };
+  const resolveAttempts: Array<Record<string, unknown>> = [];
+
+  await mockSession(page, reviewerAccess, [evidenceV1]);
+  await page.route(reviewPath, (route) => route.fulfill({ json: reviewState }));
+  await page.route(followUpsPath, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reviewState = {
+      ...reviewState,
+      followUps: [
+        {
+          id: "2",
+          status: "open",
+          observationId: (body.observationId as string | null) ?? null,
+          prompt: body.prompt as string,
+          requestedByMemberId: reviewerAccess.memberId,
+          requestedBy: reviewerPerson,
+          requestedAt: "2026-10-16T10:00:00.000000Z",
+          evidenceRevisionDigest: digestV1,
+          responses: [],
+          resolvedByMemberId: null,
+          resolvedBy: null,
+          resolvedAt: null,
+          resolutionNote: null,
+        },
+        ...reviewState.followUps,
+      ],
+    };
+    await route.fulfill({ status: 201, json: reviewState });
+  });
+  await page.route(`${followUpsPath}/1/resolve`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    resolveAttempts.push(body);
+    if (resolveAttempts.length === 1) {
+      await route.fulfill({ status: 500, json: { error: "review_unavailable" } });
+      return;
+    }
+    reviewState = {
+      ...reviewState,
+      followUps: reviewState.followUps.map((item) =>
+        item.id === "1"
+          ? {
+              ...item,
+              status: "resolved",
+              resolvedByMemberId: reviewerAccess.memberId,
+              resolvedBy: reviewerPerson,
+              resolvedAt: "2026-10-16T10:30:00.250000Z",
+              resolutionNote: (body.resolutionNote as string | null) ?? null,
+            }
+          : item,
+      ),
+    };
+    await route.fulfill({ json: reviewState });
+  });
+
+  await page.goto("/?view=evidence&check=check-42");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  const firstThread = () => followUpThreads(reviewRegion).filter({ hasText: "Verify approval ticket for PR #42." });
+  const prependedThread = () => followUpThreads(reviewRegion).filter({ hasText: "Confirm rollback procedure." });
+
+  await firstThread().getByRole("button", { name: "Mark resolved", exact: true }).click();
+  await firstThread().getByLabel("Resolution note").fill("Verified CHG-8841 before prepending follow-up #2.");
+  await firstThread().getByRole("button", { name: "Confirm resolution", exact: true }).click();
+  await expect(reviewRegion.getByRole("alert")).toBeVisible();
+  expect(resolveAttempts).toHaveLength(1);
+
+  await reviewRegion.getByRole("button", { name: "Request follow-up", exact: true }).click();
+  await reviewRegion.getByLabel("Requested clarification or artifact").fill("Confirm rollback procedure.");
+  await reviewRegion.getByRole("button", { name: "Send follow-up request", exact: true }).click();
+
+  await expect(prependedThread()).toBeVisible();
+  await expect(prependedThread().getByLabel("Resolution note")).toHaveCount(0);
+  await expect(firstThread().getByLabel("Resolution note")).toHaveValue(
+    "Verified CHG-8841 before prepending follow-up #2.",
+  );
+
+  await firstThread().getByRole("button", { name: "Confirm resolution", exact: true }).click();
+  await expect(firstThread().getByText("Resolved", { exact: true })).toBeVisible();
+  expect(resolveAttempts).toHaveLength(2);
+  expect(resolveAttempts[0]?.requestId).toEqual(expect.stringMatching(validIdPattern));
+  expect(resolveAttempts[1]?.requestId).toBe(resolveAttempts[0]?.requestId);
+});

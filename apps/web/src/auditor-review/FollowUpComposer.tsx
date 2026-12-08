@@ -78,11 +78,15 @@ export function FollowUpComposer({
       <InlineRow justify="between">
         <TightStack>
           <Heading level={4} id="follow-ups-heading">Follow-up requests</Heading>
-          <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-            {followUps.length === 0
-              ? "No follow-up requests open for this check."
-              : `${activeCount} active · ${followUps.length} total`}
-          </Text>
+          {followUps.length === 0 ? (
+            <Text as="p" color="secondary">
+              No follow-up requests open for this check.
+            </Text>
+          ) : (
+            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+              {`${activeCount} active · ${followUps.length} total`}
+            </Text>
+          )}
         </TightStack>
         {isReviewer && !formOpen && (
           <Button

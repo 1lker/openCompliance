@@ -45,7 +45,7 @@ export function HerokuTestsTable({
       renderCell: (row) => (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.result && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+          {row.result && <Text color="secondary">{row.result.description}</Text>}
           <InlineRow>
             <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
             {row.result && finishedAt ? (
@@ -68,7 +68,7 @@ export function HerokuTestsTable({
       renderCell: (row) => (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.result && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+          {row.result && <Text color="secondary">{row.result.description}</Text>}
         </TightStack>
       ),
     },

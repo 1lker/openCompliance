@@ -11,7 +11,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack, WrapButton } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DateText } from "../ui/DateText";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
@@ -267,7 +267,7 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "checks" && (
         <ContentStack>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Selecting a check pins the exact evidence it shows today. GitHub captures use their UTC merge date when checked by the server.
           </Text>
           <RecordPicker
@@ -313,7 +313,7 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "findings" && (
         <ContentStack>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Load reports for a finding to inspect assessed dates against the half-open UTC period.
           </Text>
           {findingState.loading && <Spinner label="Loading external findings" />}
@@ -333,7 +333,7 @@ export function CreateEngagementSelectionPicker({
                       </TightStack>
                       {!details && (
                         <Actions stretchBelow="narrow">
-                          <Button
+                          <WrapButton
                             label={`Load reports for ${finding.title}`}
                             variant="secondary"
                             size="sm"
@@ -346,7 +346,7 @@ export function CreateEngagementSelectionPicker({
                     {details && (
                       <ContentStack>
                         {details.reports.length === 0 ? (
-                          <Text type="supporting" color="secondary">No reports recorded for this finding.</Text>
+                          <Text color="secondary">No reports recorded for this finding.</Text>
                         ) : (
                           details.reports.map((report) => {
                             const selection: AuditSelection = {

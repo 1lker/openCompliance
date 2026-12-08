@@ -30,6 +30,8 @@ export type FormDialogProps = {
   footer?: ReactNode;
   secondaryActions?: ReactNode;
   formRef?: RefObject<HTMLFormElement | null>;
+  /** Optional accessible name applied to the inner `<form>` element. */
+  formAriaLabel?: string;
   /** When false, renders children in `VStack gap={4}` without wrapping in `FormLayout`. */
   useFormLayout?: boolean;
   children: ReactNode;
@@ -56,6 +58,7 @@ export function FormDialog({
   footer,
   secondaryActions,
   formRef,
+  formAriaLabel,
   useFormLayout = true,
   children,
 }: FormDialogProps) {
@@ -112,7 +115,7 @@ export function FormDialog({
   return (
     <Dialog isOpen={isOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
       {onSubmit ? (
-        <VStack as="form" ref={formRef} onSubmit={handleSubmit} {...noValidate}>
+        <VStack as="form" ref={formRef} aria-label={formAriaLabel} onSubmit={handleSubmit} {...noValidate}>
           {layout}
         </VStack>
       ) : layout}
@@ -250,7 +253,7 @@ export type InfoDialogProps = {
   isOpen?: boolean;
   onClose: () => void;
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   purpose?: "info" | "required";
   closeLabel?: string;
   /** Shows a close icon button in the header; set false when Close button in footer is the sole dismiss control. */

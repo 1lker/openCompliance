@@ -28,7 +28,7 @@ export function PinnedException({ exception }: { exception: CheckException }) {
           <Heading level={3} id="pinned-check-exception-heading">Exception</Heading>
           <ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresAt} />
         </InlineRow>
-        {decision?.singleOperator && <Text as="p" type="supporting" color="secondary">{singleOperatorText(exception)}</Text>}
+        {decision?.singleOperator && <Text as="p" color="secondary">{singleOperatorText(exception)}</Text>}
       </TightStack>
       <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={exception.owner} /></MetadataListItem>

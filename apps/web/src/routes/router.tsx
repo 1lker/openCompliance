@@ -363,6 +363,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("mongodb-atlas", () => import("./screens/MongoDbAtlasScreen")),
   });
+  const intuneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.intune,
+    validateSearch: searchParams(),
+    ...screenOptions("intune", () => import("./screens/IntuneScreen")),
+  });
+  const jamfProRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["jamf-pro"],
+    validateSearch: searchParams(),
+    ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -557,6 +569,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       renderRoute,
       digitaloceanRoute,
       mongodbAtlasRoute,
+      intuneRoute,
+      jamfProRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

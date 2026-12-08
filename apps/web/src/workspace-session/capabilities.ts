@@ -37,6 +37,8 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   render: { route: "GET /api/connectors/render", requires: "workspace_administration:workspace" },
   digitalocean: { route: "GET /api/connectors/digitalocean", requires: "workspace_administration:workspace" },
   "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },
+  intune: { route: "GET /api/connectors/intune", requires: "workspace_administration:workspace" },
+  "jamf-pro": { route: "GET /api/connectors/jamf-pro", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

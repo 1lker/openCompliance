@@ -1,8 +1,8 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, type FilterBarProps } from "./FilterBar";
-export { CardGrid, GridCard, MetricTile, SecretCard, Tile, TileGrid } from "./Grids";
-export { InlineFact, InlineFacts, InlineRow, type InlineFactsProps } from "./InlineFacts";
+export { MetricTile, SecretCard, Tile, TileGrid } from "./Grids";
+export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { Page, type PageProps, type PageType } from "./Page";
 export {
@@ -23,6 +23,7 @@ export {
   ContentStack,
   FormRow,
   IndentedRow,
+  InlineActionText,
   MachineText,
   NativeDateTimeInput,
   NavigationRoot,
@@ -31,15 +32,14 @@ export {
   TabPanel,
   TableRowButton,
   TightStack,
+  WrapButton,
 } from "./TextHelpers";
 export { Region } from "../Region";
 export { RowWithAction } from "../RowWithAction";
 export {
   PageHeader,
   PageHeaderActions,
-  PageHeaderDescription,
   PageHeaderMenu,
-  PageHeaderStatus,
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";

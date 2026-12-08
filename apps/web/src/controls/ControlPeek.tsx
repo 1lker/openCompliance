@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Actions, Facts, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -113,53 +113,57 @@ export default function ControlPeek({
         <Banner status="warning" role="alert" title="Control unavailable." />
       ) : (
         <>
-          {hasTopActions && (
-            <Actions align={canRequest ? "between" : "end"}>
-              {canRequest && (
-                <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-              )}
-              {hasNav && (
-                <Actions align="end">
-                  <Button
-                    label="Previous"
-                    variant="ghost"
-                    isDisabled={!previousControl}
-                    onClick={() => { if (previousControl) onStep(previousControl.id); }}
-                  />
-                  <Button
-                    label="Next"
-                    variant="ghost"
-                    isDisabled={!nextControl}
-                    onClick={() => { if (nextControl) onStep(nextControl.id); }}
-                  />
-                </Actions>
-              )}
-            </Actions>
-          )}
+          <ContentStack>
+            {hasTopActions && (
+              <Actions align={canRequest ? "between" : "end"}>
+                {canRequest && (
+                  <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
+                )}
+                {hasNav && (
+                  <Actions align="end">
+                    <Button
+                      label="Previous"
+                      variant="ghost"
+                      isDisabled={!previousControl}
+                      onClick={() => { if (previousControl) onStep(previousControl.id); }}
+                    />
+                    <Button
+                      label="Next"
+                      variant="ghost"
+                      isDisabled={!nextControl}
+                      onClick={() => { if (nextControl) onStep(nextControl.id); }}
+                    />
+                  </Actions>
+                )}
+              </Actions>
+            )}
 
-          <Facts placement="peek">
-            <MetadataListItem label="Owner">
-              <MemberPerson person={control.owner} operator={control.ownerActive} />
-            </MetadataListItem>
-            <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
-            <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
-            <MetadataListItem label="Evidence"><ControlEvidenceState control={control} /></MetadataListItem>
-            <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
-          </Facts>
+            <Facts placement="peek">
+              <MetadataListItem label="Owner">
+                <MemberPerson person={control.owner} operator={control.ownerActive} />
+              </MetadataListItem>
+              <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
+              <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
+              <MetadataListItem label="Evidence"><ControlEvidenceState control={control} /></MetadataListItem>
+              <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
+            </Facts>
+          </ContentStack>
 
-          <PeekBlock title="Objective">
-            <WrittenText>{control.objective}</WrittenText>
-          </PeekBlock>
-
-          <PeekBlock title="Scope">
-            <WrittenText>{control.scope}</WrittenText>
-          </PeekBlock>
-
-          {control.applicabilityRationale && (
-            <PeekBlock title="Applicability rationale">
-              <WrittenText>{control.applicabilityRationale}</WrittenText>
+          <ContentStack>
+            <PeekBlock title="Objective">
+              <WrittenText>{control.objective}</WrittenText>
             </PeekBlock>
-          )}
+
+            <PeekBlock title="Scope">
+              <WrittenText>{control.scope}</WrittenText>
+            </PeekBlock>
+
+            {control.applicabilityRationale && (
+              <PeekBlock title="Applicability rationale">
+                <WrittenText>{control.applicabilityRationale}</WrittenText>
+              </PeekBlock>
+            )}
+          </ContentStack>
 
           <PeekBlock title="Record sections">
             <Rows aria-label="Control sections">

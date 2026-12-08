@@ -1,7 +1,7 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import { Facts } from "../ui/layout";
+import { Facts, InlineActionText } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { packAttributions } from "./packAttributions";
 import type { PackSummary } from "./transport";
@@ -14,10 +14,10 @@ import type { PackSummary } from "./transport";
 export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen: () => void }) {
   const attribution = pack.origin === "shipped" ? packAttributions[pack.framework] : undefined;
   return (
-    <Text as="p" type="supporting">
+    <InlineActionText as="p" type="supporting">
       {attribution && <>Adapted from {attribution.source}, {attribution.edition} · {attribution.licence}.{" "}</>}
       <Link onClick={onOpen} hasUnderline type="inherit">Licence note</Link>
-    </Text>
+    </InlineActionText>
   );
 }
 

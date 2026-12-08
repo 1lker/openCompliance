@@ -13,7 +13,7 @@ import "../ui.css";
  * at `gap={4}` with a divider between blocks ([T:incident-console:426, 478-481]), and pins an
  * end-aligned `Actions` footer when `footer` is passed.
  */
-export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, footer, children }: {
+export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, wholeTimes = false, footer, children }: {
   title: string;
   /** The framework or connector the panel is about: its mark is drawn before the title. */
   mark?: MarkRef;
@@ -22,6 +22,8 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   onClose: () => void;
   /** An action the panel started is running: closing waits until it ends. */
   isBusy?: boolean;
+  /** Keeps date/time values inside the drawer unbroken across lines (`oc-whole-times`). */
+  wholeTimes?: boolean;
   /** Actions at the end of the footer. No footer shows when absent. */
   footer?: ReactNode;
   children: ReactNode;
@@ -82,7 +84,10 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
         )}
         content={(
           <LayoutContent>
-            <VStack gap={4} className="oc-drawer-content oc-peek-blocks">
+            <VStack
+              gap={4}
+              className={wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
+            >
               {children}
             </VStack>
           </LayoutContent>

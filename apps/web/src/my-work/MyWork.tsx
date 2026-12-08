@@ -255,7 +255,6 @@ function ActionButton({ item, access, onOpen, id, describedBy }: {
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
-      size="sm"
     />
   );
 }

@@ -110,7 +110,7 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
               presentation="popover" format={dateInputFormat} value={nextReviewOn} onChange={setNextReviewOn}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy} />
             {own && (
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 You wrote this revision. Recording an approval asks you to confirm a single-operator approval, which is marked in every view and export.
               </Text>
             )}

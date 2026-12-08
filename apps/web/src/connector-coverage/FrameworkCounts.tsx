@@ -81,7 +81,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
           actions={<Link href={workspaceHref("frameworks")} hasUnderline>Open Frameworks</Link>} />
       ) : (
         <RegisterTable
-          kind="log"
+          kind="records"
           aria-label="Requirements by framework"
           data={rows}
           idKey="key"

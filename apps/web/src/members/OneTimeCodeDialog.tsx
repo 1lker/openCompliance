@@ -44,7 +44,7 @@ export default function OneTimeCodeDialog({ member, code, onClose }: {
           copyButtonRef={copyButton}
         />
       </SecretCard>
-      <Text as="p" type="supporting">
+      <Text as="p" color="secondary">
         Expires <DateText value={code.expiresAt} withTime />. Share it with {hasDisplayName(member) ? memberLabel(member) : "this member"} through a private channel; it works once.
       </Text>
       <CheckboxInput label="I stored this sign-in code" value={stored} onChange={setStored} />

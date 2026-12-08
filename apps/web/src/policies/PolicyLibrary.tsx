@@ -14,7 +14,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Page, Region, Rows, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -125,7 +125,16 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
       </Breadcrumbs>
     );
-    if (panel.kind === "loading") return <PageSkeleton kind="record" label="Loading policy" hideHeader />;
+    if (panel.kind === "loading") {
+      return (
+        <Page type="record" hideHeader>
+          <ContentStack>
+            {crumbs}
+            <PageSkeleton kind="record" label="Loading policy" />
+          </ContentStack>
+        </Page>
+      );
+    }
     if (panel.kind === "error") {
       return (
         <Page type="record" title={title} breadcrumbs={crumbs}>

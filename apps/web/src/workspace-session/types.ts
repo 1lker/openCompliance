@@ -51,6 +51,8 @@ export type WorkspaceView =
   | "render"
   | "digitalocean"
   | "mongodb-atlas"
+  | "intune"
+  | "jamf-pro"
   | "setup-check"
   | "migrations"
   | "connectors"

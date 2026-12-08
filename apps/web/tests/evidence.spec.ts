@@ -482,3 +482,27 @@ test("reads demo evidence from the running server", { tag: "@matrix" }, async ({
   await expect(details.getByText("Merge event on pull request #28", { exact: true })).toBeVisible();
   expect([...offOrigin]).toEqual([]);
 });
+
+test("selecting a check moves focus to the detail heading whenever the split stacks below 1024 px", { tag: "@matrix" }, async ({ page }) => {
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await page.goto(evidencePath);
+
+  const trigger = page.getByRole("button", { name: incompleteLabel, exact: true });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+
+  const detailHeading = page.locator("#selected-check");
+  await expect(detailHeading).toHaveText(incompleteCheck.title);
+  if (isCompact(page)) {
+    await expect(detailHeading).toBeFocused();
+  } else {
+    await expect(trigger).toBeFocused();
+  }
+
+  // Opening a check directly by URL also focuses the stacked detail heading below 1024 px.
+  await page.goto(`${evidencePath}?check=${failedCheck.id}`);
+  await expect(detailHeading).toHaveText(failedCheck.title);
+  if (isCompact(page)) {
+    await expect(detailHeading).toBeFocused();
+  }
+});

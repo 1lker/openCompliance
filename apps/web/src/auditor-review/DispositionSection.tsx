@@ -210,7 +210,7 @@ export function DispositionSection({
           </Actions>
         )
       ) : (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Read-only for operators. Independent dispositions can only be recorded or revised by an assigned reviewer.
         </Text>
       )}

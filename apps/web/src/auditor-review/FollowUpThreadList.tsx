@@ -122,7 +122,7 @@ function FollowUpCard({
       <WrittenText as="p">{followUp.prompt}</WrittenText>
 
       <InlineRow justify="between">
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           {isHistoricalDigest
             ? "Bound to an earlier revision of this evidence."
             : "Bound to the current revision of this evidence."}
@@ -151,13 +151,13 @@ function FollowUpCard({
             {followUp.resolvedBy && people(followUp.resolvedBy)}
           </InlineRow>
           {followUp.resolutionNote && (
-            <WrittenText as="p" type="supporting">{followUp.resolutionNote}</WrittenText>
+            <WrittenText as="p">{followUp.resolutionNote}</WrittenText>
           )}
         </TightStack>
       )}
 
       {followUp.status === "superseded" && (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Superseded by a newer evidence revision. This thread is read-only; open a new follow-up on the current revision if clarification is still needed.
         </Text>
       )}

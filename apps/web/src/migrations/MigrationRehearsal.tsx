@@ -19,7 +19,7 @@ import { DateField } from "../ui/DateField";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, Region, SettingsGroup } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import {
   fileInputDescription,
@@ -287,7 +287,6 @@ export default function MigrationRehearsal({
         description="Upload a CISO Assistant backup or Drata snapshot to preview what carries over."
         breadcrumbs={breadcrumbs}
         headingRef={headingRef}
-        toolbar={stepper}
         notice={notice}
         actions={(
           <>
@@ -309,6 +308,8 @@ export default function MigrationRehearsal({
           </>
         )}
       >
+        {stepper}
+
         {settings && !settings.documentStorageAvailable && (
           <ContentStack as="section" aria-label="Document storage">
             <NotSetUp
@@ -320,7 +321,7 @@ export default function MigrationRehearsal({
           </ContentStack>
         )}
 
-        <Region
+        <SettingsGroup
           title="Upload export"
           description="Rehearsal reads the export without changing any controls, policies, evidence, or checks."
         >
@@ -468,7 +469,7 @@ export default function MigrationRehearsal({
               />
             </FormLayout>
           </form>
-        </Region>
+        </SettingsGroup>
       </Page>
     );
   }
@@ -543,9 +544,7 @@ export default function MigrationRehearsal({
       description="Review preserved records, missing links, unsupported items, and period boundaries before confirming."
       breadcrumbs={breadcrumbs}
       headingRef={headingRef}
-      toolbar={stepper}
       notice={previewNotice}
-      facts={previewFacts}
       actions={(
         <>
           <Button
@@ -567,6 +566,10 @@ export default function MigrationRehearsal({
         </>
       )}
     >
+      {stepper}
+
+      {previewFacts}
+
       {storageBlockedOnPreview && (
         <ContentStack as="section" aria-label="Document storage">
           <NotSetUp

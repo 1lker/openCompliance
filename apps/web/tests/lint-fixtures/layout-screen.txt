@@ -1,8 +1,12 @@
 // Linted by tests/lint-rules.spec.ts as if it were src/lint-fixture/Screen.tsx. Every line that ends in
 // "// caught" or "{/* caught */}" must raise an oc-layout/screen-owns-no-layout error, and no other line may.
+import React, { createElement as makeElement } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { Text as BodyText } from "@astryxdesign/core/Text";
+import { "Text" as StringText } from "@astryxdesign/core/Text";
+import * as TextNs from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack"; // caught
+import { "VStack" as StringVStack } from "@astryxdesign/core/VStack"; // caught
 import { HStack } from "@astryxdesign/core/HStack"; // caught
 import { Stack, StackItem } from "@astryxdesign/core/Stack"; // caught
 import { Grid, GridSpan } from "@astryxdesign/core/Grid"; // caught
@@ -15,12 +19,22 @@ import { Dialog } from "@astryxdesign/core/Dialog"; // caught
 import { AlertDialog } from "@astryxdesign/core/AlertDialog"; // caught
 import * as CoreLayout from "@astryxdesign/core/Layout"; // caught
 export { Card as ReExportedCard } from "@astryxdesign/core/Card"; // caught
+export { "Card" as StringReExportedCard } from "@astryxdesign/core/Card"; // caught
 export const lazyLayout = () => import("@astryxdesign/core/VStack"); // caught
 export const lazyRoot = () => import("@astryxdesign/core"); // caught
+export const lazyTemplateLayout = () => import(`@astryxdesign/core/VStack`); // caught
+export const lazyTemplateRoot = () => import(`@astryxdesign/core`); // caught
+export const lazyTemplateDynamic = (part: string) => import(`@astryxdesign/core/${part}`); // caught
 import { Page, Region, RegisterTable } from "../ui/layout";
 
+const allowedSpread = { title: "Allowed spread" };
+const spreadLayoutProps = { padding: 4 };
+const spreadTextProps = { size: "sm" };
+
 export function Screen() {
-  void [VStack, HStack, Stack, StackItem, Grid, GridSpan, Center, Section, Card, Layout, LayoutHeader, LayoutContent, LayoutFooter, LayoutPanel, Toolbar, Dialog, AlertDialog, CoreLayout];
+  void [StringVStack, VStack, HStack, Stack, StackItem, Grid, GridSpan, Center, Section, Card, Layout, LayoutHeader, LayoutContent, LayoutFooter, LayoutPanel, Toolbar, Dialog, AlertDialog, CoreLayout];
+  const anchor = document.createElement("a");
+  void anchor;
   return (
     <Page type="register">
       <Region title="Allowed">
@@ -84,8 +98,22 @@ export function Screen() {
         <Text type={"body"}>Expression body</Text> {/* caught */}
         <Text type={`body`}>Template body</Text> {/* caught */}
         <BodyText type="body">Aliased body</BodyText> {/* caught */}
+        <StringText type="body">String-specifier body</StringText> {/* caught */}
+        <TextNs.Text type="body">Namespace body</TextNs.Text> {/* caught */}
         <Text size="sm">Sized text</Text> {/* caught */}
         <BodyText size="lg">Aliased sized text</BodyText> {/* caught */}
+        <StringText size="sm">String-specifier sized text</StringText> {/* caught */}
+        <TextNs.Text size="sm">Namespace sized text</TextNs.Text> {/* caught */}
+
+        {/* (e) JSX prop spreads and React.createElement */}
+        <Region {...allowedSpread} />
+        <Region title="Inline spread" {...{ gap: 4, className: "x", density: "compact" }} /> {/* caught */}
+        <Region title="Variable spread" {...spreadLayoutProps} /> {/* caught */}
+        <Text {...{ type: "body" }}>Spread body</Text> {/* caught */}
+        <Text {...spreadTextProps}>Spread sized</Text> {/* caught */}
+        {React.createElement("div", null, "raw createElement")} {/* caught */}
+        {React.createElement(Region, { title: "Bad", className: "x" })} {/* caught */}
+        {makeElement(Text, { size: "sm" }, "createElement sized")} {/* caught */}
       </Region>
     </Page>
   );

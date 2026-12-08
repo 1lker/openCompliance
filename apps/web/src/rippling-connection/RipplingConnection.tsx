@@ -35,7 +35,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -341,7 +341,7 @@ function PageNotice({ connection, dataFailure }: {
 function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[]; running: boolean }) {
   const resultCell = (row: RipplingTestRow) => {
     if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
+      return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable" || row.result === null) {
       return <Text color="secondary">Not available</Text>;
@@ -369,7 +369,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
   );
   const checkedCell = (row: RipplingTestRow) => {
     if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
+      return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable") {
       return <Text color="secondary">Not available</Text>;

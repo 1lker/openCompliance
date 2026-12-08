@@ -202,7 +202,7 @@ function LinkedRecordPicker({
             <RegionSkeleton label={`Loading ${noun}`} rows={1} />
           ) : allOptions.length === 0 ? (
             !loadError && (
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 {search.trim() ? `No ${noun} match this search.` : `No ${noun} recorded in this workspace.`}
               </Text>
             )

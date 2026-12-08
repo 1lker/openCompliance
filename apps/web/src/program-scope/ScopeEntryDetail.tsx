@@ -147,6 +147,7 @@ export default function ScopeEntryDetail({ isOpen, state, preview, busy, onClose
       subtitle={header.subtitle}
       isOpen={isOpen}
       isBusy={busy}
+      wholeTimes
       onClose={onClose}
       footer={ready ? (
         <>

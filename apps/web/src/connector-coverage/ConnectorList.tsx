@@ -68,7 +68,7 @@ export default function ConnectorList({ connectors, opened, onOpen }: {
     <Region title="Connectors" meta={connectors.length === 1 ? "1 connector" : `${connectors.length} connectors`}
       description="Every connector this release supports, whether or not it is connected.">
       <RegisterTable
-        kind="log"
+        kind="records"
         aria-label="Connectors"
         data={connectors}
         idKey="provider"

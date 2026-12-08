@@ -5,7 +5,11 @@
 //! result is not read whole. A result of a scope that was taken out of the configuration stays
 //! recorded, but it neither counts as coverage nor holds a test's count back.
 
-use std::{collections::BTreeSet, num::NonZeroU64, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    sync::Arc,
+};
 
 use axum::Extension;
 use sqlx::PgConnection;
@@ -17,8 +21,8 @@ use crate::{
     digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, heroku_connector, jumpcloud_connector, mongodb_atlas_connector, netlify,
-    okta_connector, render_connector, rippling, supabase,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    mongodb_atlas_connector, netlify, okta_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
@@ -65,6 +69,9 @@ pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
     rippling_workers: BTreeSet<String>,
+    intune_rules: BTreeMap<&'static str, BTreeSet<String>>,
+    jamf_pro_rules: BTreeMap<&'static str, BTreeSet<String>>,
+    empty: BTreeSet<String>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     listed: Vec<(Provider, Listed)>,
@@ -192,6 +199,35 @@ impl Configured {
                 },
             ),
         ));
+        let mut intune_rules = BTreeMap::new();
+        if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
+            for rule in intune::rules::RULES {
+                let mut scopes = BTreeSet::new();
+                if intune::rule_scope_decided(connection, workspace, config.tenant_id(), rule.id)
+                    .await?
+                {
+                    scopes.insert(config.tenant_id().to_owned());
+                }
+                intune_rules.insert(rule.id, scopes);
+            }
+        }
+        let mut jamf_pro_rules = BTreeMap::new();
+        if let Some(config) = jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace) {
+            for rule in jamf_pro::rules::RULES {
+                let mut scopes = BTreeSet::new();
+                if jamf_pro::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.server_host(),
+                    rule.id,
+                )
+                .await?
+                {
+                    scopes.insert(config.server_host().to_owned());
+                }
+                jamf_pro_rules.insert(rule.id, scopes);
+            }
+        }
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
@@ -288,6 +324,9 @@ impl Configured {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
             rippling_workers,
+            intune_rules,
+            jamf_pro_rules,
+            empty: BTreeSet::new(),
             sending_domains,
             parked_domains,
             listed,
@@ -303,6 +342,10 @@ impl Configured {
             Provider::Github => Scopes::Only(&self.github_repositories),
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => {
                 Scopes::Only(&self.rippling_workers)
+            }
+            Provider::Intune => Scopes::Only(self.intune_rules.get(rule_id).unwrap_or(&self.empty)),
+            Provider::JamfPro => {
+                Scopes::Only(self.jamf_pro_rules.get(rule_id).unwrap_or(&self.empty))
             }
             Provider::EmailDomain if reads_email_domain(rule_id, true) => {
                 Scopes::Only(&self.sending_domains)

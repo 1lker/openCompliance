@@ -173,7 +173,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
-          supporting={test.statement}
+          body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">Not read: {test.latest.unreadRegions.join(", ")}</Text>
@@ -197,7 +197,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
-          supporting={test.statement}
+          body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">Not read: {test.latest.unreadRegions.join(", ")}</Text>

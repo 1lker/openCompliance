@@ -100,6 +100,8 @@ open-compliance-heroku = { path = "apps/api/crates/heroku" }
 open-compliance-render = { path = "apps/api/crates/render" }
 open-compliance-digitalocean = { path = "apps/api/crates/digitalocean" }
 open-compliance-mongodb-atlas = { path = "apps/api/crates/mongodb-atlas" }
+open-compliance-intune = { path = "apps/api/crates/intune" }
+open-compliance-jamf-pro = { path = "apps/api/crates/jamf-pro" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

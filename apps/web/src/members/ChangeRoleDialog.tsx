@@ -46,7 +46,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
         onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setValidation(""); }}
         status={validation ? { type: "error", message: validation } : undefined}
       />
-      <Text as="p" type="supporting">
+      <Text as="p" color="secondary">
         {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new role. Review grants, audit engagement access,
         finding assignments and policy acknowledgement requests that only the current role can hold end now.
       </Text>

@@ -87,7 +87,7 @@ export function OverviewAssignPanel({
           {assignableFailures.length === 0 ? (
             runsError !== null ? (
               <InlineRow justify="between">
-                <Text as="p" type="supporting" color="secondary">
+                <Text as="p" color="secondary">
                   {runsError === "timeout"
                     ? "Latest scheduled GitHub runs could not be confirmed because the lookup timed out. Refresh or check for new runs before concluding no failed runs need assignment."
                     : "Latest scheduled GitHub runs could not be confirmed because the refresh failed. Refresh or check for new runs before concluding no failed runs need assignment."}
@@ -100,7 +100,7 @@ export function OverviewAssignPanel({
                 />
               </InlineRow>
             ) : (
-              <Text as="p" type="supporting" color="secondary">
+              <Text as="p" color="secondary">
                 {runsComplete
                   ? "No unverified failed scheduled runs are available to assign."
                   : "No unverified failed scheduled runs were found in the scanned pages, and older runs remain uninspected."}

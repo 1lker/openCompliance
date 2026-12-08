@@ -1,4 +1,5 @@
 import { HStack } from "@astryxdesign/core/HStack";
+import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, isValidElement, type ReactNode, type Ref } from "react";
 import "../ui.css";
@@ -54,7 +55,8 @@ export function InlineFacts({
 
   const wrapped = raw.map((item, index) => {
     if (isValidElement(item) && (item.type === InlineFact)) return item;
-    return <InlineFact key={index}>{item}</InlineFact>;
+    const key = isValidElement(item) && item.key != null ? item.key : index;
+    return <InlineFact key={key}>{item}</InlineFact>;
   });
 
   if (tone === "body") {
@@ -75,10 +77,15 @@ export function InlineFacts({
 /**
  * Tight inline group of elements on one baseline (`HStack gap={2} wrap="wrap" vAlign="center"`):
  * status beside due date, icon beside link, or compact metadata chips (LAYOUT-SPEC §1).
+ * Optional `as="span"` keeps valid inline HTML inside phrasing elements; `wrap="nowrap"` keeps
+ * paired controls on one line; `fill="start"` / `fill="end"` grows that side with `min-inline-size: 0`.
  */
 export function InlineRow({
+  as,
   justify = "start",
   vAlign = "center",
+  wrap = "wrap",
+  fill,
   role,
   tabIndex,
   containerRef,
@@ -87,8 +94,11 @@ export function InlineRow({
   "aria-describedby": ariaDescribedBy,
   children,
 }: {
+  as?: "div" | "span";
   justify?: "start" | "between" | "end" | "center";
   vAlign?: "start" | "center" | "end" | "stretch";
+  wrap?: "wrap" | "nowrap";
+  fill?: "start" | "end";
   role?: "group" | "region" | "status";
   tabIndex?: number;
   containerRef?: Ref<HTMLDivElement>;
@@ -97,10 +107,17 @@ export function InlineRow({
   "aria-describedby"?: string;
   children?: ReactNode;
 }) {
+  const className = [
+    "oc-inline-row",
+    wrap === "nowrap" ? "oc-inline-row-nowrap" : undefined,
+    fill === "start" ? "oc-inline-row-fill-start" : fill === "end" ? "oc-inline-row-fill-end" : undefined,
+  ].filter(Boolean).join(" ");
+
   return (
     <HStack
       ref={containerRef}
-      wrap="wrap"
+      as={as}
+      wrap={wrap}
       vAlign={vAlign}
       justify={justify}
       role={role}
@@ -108,9 +125,34 @@ export function InlineRow({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
-      className="oc-inline-row"
+      className={className}
     >
       {children}
     </HStack>
+  );
+}
+
+/**
+ * Horizontal wrapping list of tokens or compact removable chips (`role="list"` / `role="listitem"`)
+ * pinned at default (`md`) size even inside compact log rows.
+ */
+export function TokenList({
+  "aria-label": ariaLabel,
+  children,
+}: {
+  "aria-label"?: string;
+  children?: ReactNode;
+}) {
+  const items = Children.toArray(children).filter((child) => child !== "");
+  return (
+    <SizeProvider value={null}>
+      <HStack gap={2} wrap="wrap" vAlign="center" role="list" aria-label={ariaLabel}>
+        {items.map((child, index) => (
+          <div key={isValidElement(child) && child.key != null ? child.key : index} role="listitem">
+            {child}
+          </div>
+        ))}
+      </HStack>
+    </SizeProvider>
   );
 }

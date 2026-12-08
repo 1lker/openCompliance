@@ -8,7 +8,8 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { DividerRows, Facts, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
+import { DividerRows, Facts, InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -125,20 +126,29 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
           </InlineRow>
         </MetadataListItem>
       </Facts>
-      <Region title="Tests" level={3} meta={connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`}>
+      <PeekBlock
+        title="Tests"
+        actions={(
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`}
+          </Text>
+        )}
+      >
         <DividerRows>
           {connector.tests.map((test) => (
             <Test key={test.ruleId} connector={connector} test={test} hasFrameworks={hasFrameworks} />
           ))}
         </DividerRows>
-      </Region>
+      </PeekBlock>
       {hasFrameworks && (
-        <Region title="Stays manual without this connector" level={3}
-          description="Requirements of your active frameworks that only this connector's tests could cover.">
+        <PeekBlock title="Stays manual without this connector">
+          <Text color="secondary">
+            Requirements of your active frameworks that only this connector's tests could cover.
+          </Text>
           {connector.manualWithout.length > 0
             ? <RequirementCodes requirements={connector.manualWithout} />
             : <Text color="secondary">No requirement depends on this connector alone.</Text>}
-        </Region>
+        </PeekBlock>
       )}
     </PeekPanel>
   );

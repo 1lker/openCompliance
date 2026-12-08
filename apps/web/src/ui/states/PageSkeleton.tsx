@@ -47,7 +47,7 @@ function SkeletonRows({ count }: { count: number }) {
 }
 
 /** Companion skeleton for an overview page (counts + recent rows). */
-export function OverviewSkeletonBody() {
+function OverviewSkeletonBody() {
   return (
     <VStack gap={6}>
       <VStack gap={4}>
@@ -226,8 +226,20 @@ export function InlineRowSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Small standalone loading bar (e.g. initial session verification). */
-export function EntryPendingSkeleton({ label }: { label: string }) {
+/** Decorative loading bar for an individual cell inside a table that already announces busy state. */
+export function CellPendingSkeleton() {
+  return (
+    <span aria-hidden="true">
+      <Bar width="var(--spacing-12)" height={3} radius="rounded" />
+    </span>
+  );
+}
+
+/** Small standalone loading bar (e.g. initial session verification). Omit `label` for decorative placeholders. */
+export function EntryPendingSkeleton({ label }: { label?: string }) {
+  if (!label || !label.trim()) {
+    return <CellPendingSkeleton />;
+  }
   return (
     <PendingBox label={label}>
       <Bar width="var(--spacing-12)" height={3} radius="rounded" />

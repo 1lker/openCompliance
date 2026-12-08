@@ -6,7 +6,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState } from "./connectionState";
@@ -79,6 +79,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   rippling: () => providerDisplay.rippling.resources,
   // JumpCloud's server settings name no organisation; the connected org lives on the JumpCloud screen.
   jumpcloud: () => providerDisplay.jumpcloud.resources,
+  intune: ({ resources }) => count(resources.length, "tenant", "tenants"),
+  jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
@@ -100,7 +102,7 @@ function supportingText(row: ConnectorRow): string {
 
 /** A cell whose own read has not answered keeps its height, so the row does not move when it does. */
 function Pending() {
-  return <EntryPendingSkeleton label="" />;
+  return <CellPendingSkeleton />;
 }
 
 const NOT_AVAILABLE = "Not available";
@@ -289,7 +291,6 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
         label={`Actions for ${providerDisplay[row.provider].label}`}
-        size="lg"
         alignment="end"
         items={actionsFor(row.connector, (action) => onAction(row.connector, action))}
       />
@@ -314,7 +315,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
       : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Connectors"
       data={rows}
       idKey="provider"

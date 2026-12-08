@@ -148,7 +148,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           </Actions>
         )}
       </InlineRow>
-      <Text as="p" type="supporting" color="secondary">
+      <Text as="p" color="secondary">
         {byFix
           ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
           : "The failed result stays recorded. The task is fixed when a later complete run of the same check passes."}
@@ -172,7 +172,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
       )}
 
       {task && !failedAgain && (
-        <Facts placement="page">
+        <Facts placement="stack">
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">

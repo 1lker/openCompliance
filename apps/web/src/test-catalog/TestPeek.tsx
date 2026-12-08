@@ -193,7 +193,7 @@ export default function TestPeek({
                     {group.codes.map((requirement, index) => (
                       <Fragment key={requirement.identifier}>
                         {index > 0 && ", "}
-                        <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+                        <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
                       </Fragment>
                     ))}
                   </Text>
@@ -218,7 +218,7 @@ export default function TestPeek({
         )}
         {loaded && recentRuns.length === 0 && (
           <TightStack>
-            <Text type="supporting" color="secondary">
+            <Text color="secondary">
               {entry.state === "disabled"
                 ? `Runs appear here once ${provider.label} is connected and collects its first result.`
                 : "No runs yet."}
@@ -229,7 +229,7 @@ export default function TestPeek({
           </TightStack>
         )}
         {loaded && recentRuns.length > 0 && (
-          <Rows aria-label="Latest runs">
+          <Rows kind="log" aria-label="Latest runs">
             {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} />)}
           </Rows>
         )}

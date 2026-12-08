@@ -132,7 +132,7 @@ export default function ControlEvidence({
             </ContentStack>
           )}
           {vm.stage === "confirm" && vm.preview && (
-            <Facts>
+            <Facts placement="stack">
               <MetadataListItem label="Check">{vm.preview.title}</MetadataListItem>
               {vm.preview.selfReported ? (
                 <SelfReportedSubject subject={vm.preview.repository} source={vm.preview.selfReported} />

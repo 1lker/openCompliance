@@ -23,6 +23,7 @@ import {
   InlineRow,
   MachineText,
   TightStack,
+  WrapButton,
 } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -129,12 +130,10 @@ function FindingChoiceList({
         return (
           <InlineRow key={finding.id} justify="between" vAlign="start">
             <TightStack>
-              <WrittenText>
-                <Text weight="semibold">{finding.checkTitle}</Text>
-              </WrittenText>
+              <WrittenText weight="semibold">{finding.checkTitle}</WrittenText>
               <InlineFacts
                 items={[
-                  <MachineText type="supporting">
+                  <MachineText type="supporting" color="secondary">
                     <bdi>
                       <BreakAtSeparators value={finding.prowlerCheckId} />
                     </bdi>
@@ -533,15 +532,13 @@ export function ProwlerEvidenceChoices({
                   {controlsState.page.controls.map((control) => (
                     <InlineRow key={control.id} justify="between">
                       <TightStack>
-                        <WrittenText>
-                          <Text weight="semibold">{control.title}</Text>
-                        </WrittenText>
+                        <WrittenText weight="semibold">{control.title}</WrittenText>
                         <Text type="supporting" color="secondary" hasTabularNumbers>
                           Current revision {control.revision}
                         </Text>
                       </TightStack>
                       <Actions stretchBelow="narrow">
-                        <Button
+                        <WrapButton
                           type="button"
                           label={`Browse Prowler results for ${control.title}`}
                           variant="secondary"
@@ -784,10 +781,8 @@ export function ProwlerEvidenceChoices({
                       return (
                         <InlineRow key={item.id} justify="between" vAlign="start">
                           <TightStack>
-                            <WrittenText>
-                              <Text weight="semibold">
-                                Prowler {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
-                              </Text>
+                            <WrittenText weight="semibold">
+                              Prowler {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
                             </WrittenText>
                             <Text type="supporting" color="secondary" hasTabularNumbers>
                               Revision {item.controlRevision} ({revisionTag}) · Observed <CheckTimestamp value={item.observedAt} />
@@ -942,15 +937,13 @@ export function ProwlerEvidenceChoices({
                   {scansState.page.imports.map((scan) => (
                     <InlineRow key={scan.id} justify="between">
                       <TightStack>
-                        <WrittenText>
-                          <Text weight="semibold">
-                            Scan #{scan.id} · <BreakAtSeparators value={scan.fileName} />
-                          </Text>
+                        <WrittenText weight="semibold">
+                          Scan #{scan.id} · <BreakAtSeparators value={scan.fileName} />
                         </WrittenText>
                         <InlineFacts
                           items={[
                             `Prowler ${scan.scannerVersion}`,
-                            <>AWS account <MachineText type="supporting"><bdi>{scan.accountId}</bdi></MachineText></>,
+                            <>AWS account <MachineText type="supporting" color="secondary"><bdi>{scan.accountId}</bdi></MachineText></>,
                             `${scan.findingCount} ${scan.findingCount === 1 ? "finding" : "findings"}`,
                             <>Observed <CheckTimestamp value={scan.observedAt} /></>,
                           ]}
