@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -260,7 +261,7 @@ export default function CrowdStrikeFalconComputersRegion({
   connection: CrowdstrikeFalconConnection;
 }) {
   const { parameters, latestRun: run } = connection;
-  const completedAssessment = run && run.failure === null && run.assessment.coverage === "complete"
+  const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
     : null;
   const computers = completedAssessment

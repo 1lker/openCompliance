@@ -9,7 +9,7 @@ use super::{
     Evaluation, Inputs, PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA,
     PERMS_DOKS_NET, Parameters, checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
 
 /// DigitalOcean Managed Database engines with included daily automated backups.
 fn supports_managed_backups(engine: &str) -> bool {
@@ -159,6 +159,7 @@ pub(super) fn database_trusted_sources_restricted(
             "Evaluated {} Managed Database cluster(s) for Trusted Sources; {failing} unrestricted.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -261,6 +262,7 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
             "Evaluated {} Managed Database cluster(s) for TLS enforcement; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -315,6 +317,7 @@ pub(super) fn database_supported_version(
             failing_count: 0,
             observations,
             description: format!("eolWarningDays={warning_days} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let mut failing = 0_usize;
@@ -461,6 +464,7 @@ pub(super) fn database_supported_version(
             "Evaluated {} Managed Database cluster(s) for supported versions; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -487,6 +491,8 @@ pub(super) fn database_backups_present(
     }
 
     let Some(max_hours) = params.max_backup_age_hours else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-backup-age-hours",
             "Missing parameter: maxBackupAgeHours",
@@ -503,6 +509,7 @@ pub(super) fn database_backups_present(
             failing_count: 0,
             observations,
             description: "maxBackupAgeHours parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum backup age"],
         };
     };
 
@@ -522,6 +529,7 @@ pub(super) fn database_backups_present(
             failing_count: 0,
             observations,
             description: format!("maxBackupAgeHours={max_hours} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let newborn_window = TimeDelta::hours(24);
@@ -724,6 +732,7 @@ pub(super) fn database_backups_present(
             "Evaluated {} Managed Database cluster(s) against {max_hours}h backup limit; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -769,6 +778,8 @@ pub(super) fn database_high_availability(
         .collect();
 
     if prod_ids.is_empty() && prod_projects.is_empty() && prod_tags.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-db-ha-scope",
             "Missing production database scope",
@@ -785,6 +796,11 @@ pub(super) fn database_high_availability(
             failing_count: 0,
             observations,
             description: "No production Managed Database scope parameters configured.".to_owned(),
+            blocking_settings: vec![
+                "Production database cluster IDs",
+                "Production project IDs",
+                "Production tags",
+            ],
         };
     }
 
@@ -978,6 +994,7 @@ pub(super) fn database_high_availability(
         description: format!(
             "Evaluated {evaluated_count} production Managed Database cluster(s) for HA; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1166,6 +1183,7 @@ pub(super) fn database_logsink_and_audit_logging(
             "Evaluated {} Managed Database cluster(s) for audit logging and Logsinks; {failing} failed.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1304,6 +1322,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
             "Evaluated {} DOKS cluster(s) for supported version and auto-upgrade; {failing} non-compliant.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1340,6 +1359,8 @@ pub(super) fn doks_ha_and_surge_upgrade(
         .collect();
 
     if prod_ids.is_empty() && prod_tags.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-doks-ha-scope",
             "Missing production DOKS scope",
@@ -1356,6 +1377,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
             failing_count: 0,
             observations,
             description: "No production DOKS scope parameters configured.".to_owned(),
+            blocking_settings: vec!["Production DOKS cluster IDs", "Production tags"],
         };
     }
 
@@ -1426,6 +1448,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
         description: format!(
             "Evaluated {evaluated_count} production DOKS cluster(s) for HA and surge upgrades; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1566,6 +1589,7 @@ pub(super) fn doks_network_isolation_and_cpf(
             "Evaluated {} DOKS cluster(s) for VPC and Control Plane Firewall; {failing} failed.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1673,5 +1697,6 @@ pub(super) fn doks_sso_enforced(
             "Evaluated {} DOKS cluster(s) for OIDC SSO enforcement; {failing} failed.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }

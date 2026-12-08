@@ -49,7 +49,7 @@ fn fixed_time() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
 }
 
-fn replay_e8(check: &CheckResult) -> std::io::Result<portable::Verification> {
+pub(super) fn replay_e8(check: &CheckResult) -> std::io::Result<portable::Verification> {
     let bundle = portable::export("northwind", check).unwrap();
     bundle.replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
 }
@@ -98,7 +98,7 @@ fn device_json(
     })
 }
 
-fn base_tenant_for_e8() -> Recorded {
+pub(super) fn base_tenant_for_e8() -> Recorded {
     let mut fetch = tenant();
     fetch.set(
         collect::roles_url(),
@@ -208,7 +208,10 @@ fn base_tenant_for_e8() -> Recorded {
     fetch
 }
 
-async fn run_e8(fetch: &Recorded, settings: &EssentialEightSettings) -> [CheckResult; 4] {
+pub(super) async fn run_e8(
+    fetch: &Recorded,
+    settings: &EssentialEightSettings,
+) -> [CheckResult; 4] {
     let cfg = config(&[PRIYA]);
     let snapshot = collect::snapshot(fetch, &cfg).await;
     let at = fixed_time();

@@ -14,7 +14,7 @@ use super::{
     SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days, checked_future_cutoff,
     obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
 
 /// Rule 23: `digitalocean-certificates-valid-and-not-expiring`.
 pub(super) fn certificates_valid_and_not_expiring(
@@ -36,6 +36,8 @@ pub(super) fn certificates_valid_and_not_expiring(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -52,6 +54,7 @@ pub(super) fn certificates_valid_and_not_expiring(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -81,6 +84,7 @@ pub(super) fn certificates_valid_and_not_expiring(
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -157,6 +161,7 @@ pub(super) fn certificates_valid_and_not_expiring(
         description: format!(
             "Evaluated {evaluated_count} TLS certificate(s) against {min_days}d validity window; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -191,6 +196,8 @@ pub(super) fn cdn_custom_domain_tls(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -207,6 +214,7 @@ pub(super) fn cdn_custom_domain_tls(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -235,6 +243,7 @@ pub(super) fn cdn_custom_domain_tls(
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -349,6 +358,7 @@ pub(super) fn cdn_custom_domain_tls(
         description: format!(
             "Evaluated {evaluated_count} Spaces CDN custom domain(s); {failing} non-compliant."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -372,6 +382,8 @@ pub(super) fn app_platform_tls_and_threat_control(
     }
 
     let Some(min_days) = params.min_certificate_validity_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-min-cert-validity-days",
             "Missing parameter: minCertificateValidityDays",
@@ -388,6 +400,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -412,6 +425,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut failing = 0_usize;
@@ -504,6 +518,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             "Evaluated {} App Platform app(s) for TLS and threat control; {failing} failed.",
             inputs.apps.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -543,6 +558,8 @@ pub(super) fn droplet_backups_enabled(
     }
 
     let Some(max_days) = params.max_droplet_backup_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-droplet-backup-age-days",
             "Missing parameter: maxDropletBackupAgeDays",
@@ -558,6 +575,7 @@ pub(super) fn droplet_backups_enabled(
             failing_count: 0,
             observations,
             description: "maxDropletBackupAgeDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum Droplet backup age"],
         };
     };
 
@@ -596,6 +614,7 @@ pub(super) fn droplet_backups_enabled(
             description: format!(
                 "maxDropletBackupAgeDays={max_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -678,6 +697,7 @@ pub(super) fn droplet_backups_enabled(
         description: format!(
             "Evaluated {evaluated_count} stateful Droplet(s) against {max_days}d backup window; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -712,6 +732,8 @@ pub(super) fn volume_snapshots_recent(
     }
 
     let Some(max_days) = params.max_volume_snapshot_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-vol-snap-age-days",
             "Missing parameter: maxVolumeSnapshotAgeDays",
@@ -728,6 +750,7 @@ pub(super) fn volume_snapshots_recent(
             failing_count: 0,
             observations,
             description: "maxVolumeSnapshotAgeDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum volume snapshot age"],
         };
     };
 
@@ -773,6 +796,7 @@ pub(super) fn volume_snapshots_recent(
             description: format!(
                 "maxVolumeSnapshotAgeDays={max_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -828,6 +852,7 @@ pub(super) fn volume_snapshots_recent(
         description: format!(
             "Evaluated {evaluated_count} Block Storage Volume(s) against {max_days}d snapshot limit; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -918,6 +943,7 @@ pub(super) fn monitoring_alert_policies_active(
             observations,
             description: "Monitoring alert policies could not be read; grant monitoring:read."
                 .to_owned(),
+            blocking_settings: Vec::new(),
         };
     }
 
@@ -1139,6 +1165,7 @@ pub(super) fn monitoring_alert_policies_active(
             active_classic.len(),
             active_insights.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1167,6 +1194,8 @@ pub(super) fn app_platform_secrets_encrypted(
         .as_deref()
         .filter(|p| !p.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-secret-key-patterns",
             "Missing parameter: secretKeyPatterns",
@@ -1183,6 +1212,7 @@ pub(super) fn app_platform_secrets_encrypted(
             failing_count: 0,
             observations,
             description: "secretKeyPatterns parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Secret key patterns"],
         };
     };
 
@@ -1263,6 +1293,7 @@ pub(super) fn app_platform_secrets_encrypted(
         description: format!(
             "Evaluated {evaluated_count} sensitive App Platform env var(s) (metadata only); {failing} stored as plaintext GENERAL."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1287,6 +1318,8 @@ pub(super) fn secrets_manager_rotation_hygiene(
     }
 
     let Some(max_days) = params.max_secret_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-secret-age-days",
             "Missing parameter: maxSecretAgeDays",
@@ -1303,6 +1336,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             failing_count: 0,
             observations,
             description: "maxSecretAgeDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum secret age"],
         };
     };
 
@@ -1355,6 +1389,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             failing_count: 0,
             observations,
             description: "No active secrets observed in DigitalOcean Secrets Manager.".to_owned(),
+            blocking_settings: Vec::new(),
         };
     }
 
@@ -1374,6 +1409,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             failing_count: 0,
             observations,
             description: format!("maxSecretAgeDays={max_days} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -1443,6 +1479,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
         description: format!(
             "Evaluated {evaluated_count} active Secrets Manager secret(s) against {max_days}d age limit; {failing} stale."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1500,6 +1537,8 @@ pub(super) fn cspm_recent_scan_completed(
     }
 
     let Some(max_scan_age_days) = params.max_scan_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-scan-age-days",
             "Missing parameter: maxScanAgeDays",
@@ -1515,6 +1554,7 @@ pub(super) fn cspm_recent_scan_completed(
             failing_count: 0,
             observations,
             description: "maxScanAgeDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum CSPM scan age"],
         };
     };
 
@@ -1527,6 +1567,7 @@ pub(super) fn cspm_recent_scan_completed(
             failing_count: 0,
             observations,
             description: "Latest CSPM scan status could not be read.".to_owned(),
+            blocking_settings: Vec::new(),
         };
     };
 
@@ -1548,6 +1589,7 @@ pub(super) fn cspm_recent_scan_completed(
             description: format!(
                 "maxScanAgeDays={max_scan_age_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let status = latest.status.trim().to_ascii_uppercase();
@@ -1730,6 +1772,7 @@ pub(super) fn cspm_recent_scan_completed(
         description: format!(
             "CSPM latest scan status={status} (maxScanAgeDays={max_scan_age_days})."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1784,6 +1827,15 @@ pub(super) fn cspm_no_critical_high_findings(
     let (Some(max_scan_age_days), Some(max_finding_age_days)) =
         (params.max_scan_age_days, params.max_finding_age_days)
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        let mut blocking_settings = Vec::new();
+        if params.max_scan_age_days.is_none() {
+            blocking_settings.push("Maximum CSPM scan age");
+        }
+        if params.max_finding_age_days.is_none() {
+            blocking_settings.push("Maximum CSPM finding age");
+        }
         observations.push(obs(
             "param-cspm-findings",
             "Missing CSPM finding parameters",
@@ -1801,6 +1853,7 @@ pub(super) fn cspm_no_critical_high_findings(
             observations,
             description: "maxScanAgeDays and/or maxFindingAgeDays parameters are not configured."
                 .to_owned(),
+            blocking_settings,
         };
     };
 
@@ -1837,6 +1890,7 @@ pub(super) fn cspm_no_critical_high_findings(
             failing_count: 0,
             observations,
             description: "Latest CSPM scan was not returned.".to_owned(),
+            blocking_settings: Vec::new(),
         };
     };
 
@@ -1858,6 +1912,7 @@ pub(super) fn cspm_no_critical_high_findings(
             description: format!(
                 "maxScanAgeDays={max_scan_age_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let scan_fresh = latest.status.eq_ignore_ascii_case("COMPLETED")
@@ -1886,6 +1941,7 @@ pub(super) fn cspm_no_critical_high_findings(
                 "No completed CSPM scan within {max_scan_age_days}d (status={}).",
                 latest.status
             ),
+            blocking_settings: Vec::new(),
         };
     }
 
@@ -1909,6 +1965,7 @@ pub(super) fn cspm_no_critical_high_findings(
             description: format!(
                 "maxFindingAgeDays={max_finding_age_days} is out of representable range."
             ),
+            blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -1985,5 +2042,6 @@ pub(super) fn cspm_no_critical_high_findings(
         description: format!(
             "Evaluated {evaluated_count} {kind_label} CRITICAL/HIGH CSPM finding(s); {failing} overdue."
         ),
+        blocking_settings: Vec::new(),
     }
 }

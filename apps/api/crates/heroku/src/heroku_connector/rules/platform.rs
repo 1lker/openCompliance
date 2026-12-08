@@ -625,19 +625,22 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Internal apps not configured",
             "Configure internalApps to designate internal-only Heroku services that must use Internal Routing.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             INTERNAL_APPS_USE_INTERNAL_ROUTING,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "internalApps is not configured.",
+            &["Internal apps"],
         );
     };
 
@@ -1364,7 +1367,11 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let total = valid.saturating_add(failed).saturating_add(undecided);
+    let mut blocking_settings: Vec<&str> = Vec::new();
     if min_days.is_none() && total > 0 && failed == 0 {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        blocking_settings.push("Minimum SNI certificate days remaining");
         facts.push(ctx.obs(
             "missing-parameter",
             "Expiry threshold not configured",
@@ -1393,13 +1400,14 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
         Outcome::Passed
     };
 
-    ctx.finish(
+    ctx.finish_with_blocking_settings(
         SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated {total} SNI certificate(s) ({failed} invalid/expiring)."),
+        &blocking_settings,
     )
 }
 
@@ -1572,19 +1580,22 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Production apps not configured",
             "Configure productionApps to identify which Heroku Postgres add-ons require Continuous Protection Rollback.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "productionApps is not configured.",
+            &["Production apps"],
         );
     };
 
@@ -1828,6 +1839,7 @@ pub(crate) fn eval_postgres_high_availability_for(
     }
 
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let prod_list = ctx
         .params
         .production_apps
@@ -1835,11 +1847,15 @@ pub(crate) fn eval_postgres_high_availability_for(
         .filter(|list| !list.is_empty());
     if prod_list.is_none() {
         missing_params.push("productionApps");
+        blocking_settings.push("Production apps");
     }
     if ctx.params.require_production_ha.is_none() {
         missing_params.push("requireProductionHa");
+        blocking_settings.push("Require production Postgres HA");
     }
     if !missing_params.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameters",
             "Parameters not configured",
@@ -1849,13 +1865,14 @@ pub(crate) fn eval_postgres_high_availability_for(
             ),
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "Required parameters for Postgres High Availability are unset.",
+            &blocking_settings,
         );
     }
 
@@ -2102,6 +2119,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let prod_list = ctx
         .params
         .production_apps
@@ -2109,12 +2127,16 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         .filter(|list| !list.is_empty());
     if prod_list.is_none() {
         missing_params.push("productionApps");
+        blocking_settings.push("Production apps");
     }
     let ephemeral = ctx.params.ephemeral_cache_addons.as_deref();
     if ephemeral.is_none() {
         missing_params.push("ephemeralCacheAddons");
+        blocking_settings.push("Ephemeral cache add-ons");
     }
     if !missing_params.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameters",
             "Parameters not configured",
@@ -2124,13 +2146,14 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
             ),
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             KVS_PERSISTENCE_AND_HA_TIER,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "Required Key-Value Store parameters are unset.",
+            &blocking_settings,
         );
     }
 
@@ -2348,6 +2371,7 @@ pub(crate) fn eval_apps_supported_stack_for(
     let mut supported = 0u32;
     let mut failed = 0u32;
     let mut undecided = 0u32;
+    let mut missing_deprecated_policy = false;
 
     for app in &active_apps {
         let Some(runtime_stack) = app
@@ -2441,6 +2465,9 @@ pub(crate) fn eval_apps_supported_stack_for(
                     Some(false) => {}
                     None => {
                         app_undecided = true;
+                        missing_deprecated_policy = true;
+                        let observed = coverage.state() != CoverageState::Unknown;
+                        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                         facts.push(ctx.obs(
                             format!("undecided-deprecated-{field}-{}", app.id),
                             "Deprecated stack policy unset",
@@ -2497,7 +2524,12 @@ pub(crate) fn eval_apps_supported_stack_for(
         Outcome::Passed
     };
 
-    ctx.finish(
+    let blocking_settings: &[&str] = if missing_deprecated_policy {
+        &["Fail on deprecated stacks"]
+    } else {
+        &[]
+    };
+    ctx.finish_with_blocking_settings(
         rule,
         scope,
         coverage,
@@ -2507,6 +2539,7 @@ pub(crate) fn eval_apps_supported_stack_for(
             "Evaluated OS stack lifecycle across {} active app(s) ({failed} unsupported).",
             active_apps.len()
         ),
+        blocking_settings,
     )
 }
 
@@ -2532,19 +2565,22 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
         .as_deref()
         .filter(|list| !list.is_empty())
     else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push(ctx.obs(
             "missing-parameter",
             "Production apps not configured",
             "Configure productionApps to identify apps required to forward logs over encrypted, certificate-verified drains.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "productionApps is not configured.",
+            &["Production apps"],
         );
     };
 
@@ -2879,6 +2915,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
     let mut compliant = 0u32;
     let mut failed = 0u32;
     let mut undecided = 0u32;
+    let mut missing_allowlist_policy = false;
 
     for team in &inputs.teams {
         if let Some(err) = inputs.team_preferences_errors.get(&team.id).copied() {
@@ -2986,34 +3023,45 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
 
         if exceptions.is_empty() {
             compliant = compliant.saturating_add(1);
-        } else if fail_exceptions == Some(true) {
-            failed = failed.saturating_add(1);
-            for addon in exceptions {
-                facts.push(ctx.obs(
-                    format!("fail-addon-exception-{}-{}", team.id, addon.id),
-                    "Provisioned add-on outside team allowlist",
-                    format!(
-                        "Team {} add-on {} ({}) on app {} is not in allowed-addon-services.",
-                        team.name,
-                        addon.name,
-                        addon.addon_service_name,
-                        addon.app_name.as_deref().unwrap_or("unknown")
-                    ),
-                    format!("{SOURCE}, team {} add-on {}", team.name, addon.name),
-                ));
-            }
         } else {
-            undecided = undecided.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("undecided-addon-exceptions-{}", team.id),
-                "Allowlist exceptions policy unset",
-                format!(
-                    "Team {} enables addons-controls but has {} provisioned add-on(s) outside allowed-addon-services; configure failOnAllowlistExceptions.",
-                    team.name,
-                    exceptions.len()
-                ),
-                "Open Compliance Heroku parameters",
-            ));
+            match fail_exceptions {
+                Some(true) => {
+                    failed = failed.saturating_add(1);
+                    for addon in exceptions {
+                        facts.push(ctx.obs(
+                            format!("fail-addon-exception-{}-{}", team.id, addon.id),
+                            "Provisioned add-on outside team allowlist",
+                            format!(
+                                "Team {} add-on {} ({}) on app {} is not in allowed-addon-services.",
+                                team.name,
+                                addon.name,
+                                addon.addon_service_name,
+                                addon.app_name.as_deref().unwrap_or("unknown")
+                            ),
+                            format!("{SOURCE}, team {} add-on {}", team.name, addon.name),
+                        ));
+                    }
+                }
+                Some(false) => {
+                    compliant = compliant.saturating_add(1);
+                }
+                None => {
+                    undecided = undecided.saturating_add(1);
+                    missing_allowlist_policy = true;
+                    let observed = coverage.state() != CoverageState::Unknown;
+                    coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+                    facts.push(ctx.obs(
+                        format!("undecided-addon-exceptions-{}", team.id),
+                        "Allowlist exceptions policy unset",
+                        format!(
+                            "Team {} enables addons-controls but has {} provisioned add-on(s) outside allowed-addon-services; configure failOnAllowlistExceptions.",
+                            team.name,
+                            exceptions.len()
+                        ),
+                        "Open Compliance Heroku parameters",
+                    ));
+                }
+            }
         }
     }
 
@@ -3038,7 +3086,12 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    let blocking_settings: &[&str] = if missing_allowlist_policy {
+        &["Fail on add-on allowlist exceptions"]
+    } else {
+        &[]
+    };
+    ctx.finish_with_blocking_settings(
         TEAM_ADDON_CONTROLS_ENFORCED,
         scope,
         coverage,
@@ -3048,5 +3101,6 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             "Evaluated Team Add-on Controls across {} Heroku Team(s) ({failed} failed).",
             inputs.teams.len()
         ),
+        blocking_settings,
     )
 }

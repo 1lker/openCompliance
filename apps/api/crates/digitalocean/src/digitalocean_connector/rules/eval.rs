@@ -15,7 +15,7 @@ use super::{
     VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
     parse_ssh_public_key,
 };
-use crate::connector_contract::{Coverage, CoverageReason, Outcome, RuleIdentity};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
 
 const APPROVED_NON_RSA_SSH_ALGORITHMS: &[&str] = &[
     "ssh-ed25519",
@@ -113,6 +113,7 @@ pub(super) fn spaces_keys_least_privilege(
         description: format!(
             "Evaluated {total} Spaces access keys; {failing} unapproved fullaccess key(s)."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -136,6 +137,8 @@ pub(super) fn spaces_keys_rotated(
     }
 
     let Some(max_days) = params.max_spaces_key_age_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-max-spaces-key-age-days",
             "Missing parameter: maxSpacesKeyAgeDays",
@@ -151,6 +154,7 @@ pub(super) fn spaces_keys_rotated(
             failing_count: 0,
             observations,
             description: "maxSpacesKeyAgeDays parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Maximum Spaces key age"],
         };
     };
 
@@ -170,6 +174,7 @@ pub(super) fn spaces_keys_rotated(
             failing_count: 0,
             observations,
             description: format!("maxSpacesKeyAgeDays={max_days} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let mut failing = 0_usize;
@@ -233,6 +238,7 @@ pub(super) fn spaces_keys_rotated(
         description: format!(
             "Evaluated {total} Spaces access keys against {max_days}-day limit; {failing} overdue."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -257,6 +263,7 @@ pub(super) fn ssh_keys_strong_algorithms(
 
     let mut failing = 0_usize;
     let mut undetermined = false;
+    let mut missing_min_rsa_bits = false;
 
     for key in &inputs.ssh_keys {
         match parse_ssh_public_key(&key.public_key) {
@@ -289,6 +296,9 @@ pub(super) fn ssh_keys_strong_algorithms(
                     match (params.min_rsa_key_bits, parsed.rsa_bits) {
                         (None, Some(bits)) => {
                             undetermined = true;
+                            missing_min_rsa_bits = true;
+                            let observed = coverage.state() != CoverageState::Unknown;
+                            coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                             observations.push(obs(
                                 format!("ssh-key-{}", key.id),
                                 format!("SSH key {}", key.name),
@@ -374,6 +384,11 @@ pub(super) fn ssh_keys_strong_algorithms(
         description: format!(
             "Evaluated {total} team SSH key(s); {failing} weak or deprecated key(s)."
         ),
+        blocking_settings: if missing_min_rsa_bits {
+            vec!["Minimum RSA key size"]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -397,6 +412,8 @@ pub(super) fn ssh_keys_approved_inventory(
     }
 
     let Some(approved_list) = params.approved_ssh_key_fingerprints.as_ref() else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-approved-ssh-fingerprints",
             "Missing parameter: approvedSshKeyFingerprints",
@@ -412,6 +429,7 @@ pub(super) fn ssh_keys_approved_inventory(
             failing_count: 0,
             observations,
             description: "approvedSshKeyFingerprints parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Approved SSH key fingerprints"],
         };
     };
 
@@ -456,6 +474,7 @@ pub(super) fn ssh_keys_approved_inventory(
         failing_count: failing,
         observations,
         description: format!("Evaluated {total} team SSH key(s); {failing} unapproved key(s)."),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -571,12 +590,14 @@ pub(super) fn log_export_configured(
             observations,
             description: "No external DigitalOcean log forwarding paths are provisioned."
                 .to_owned(),
+            blocking_settings: Vec::new(),
         };
     }
 
     let mut failing = 0_usize;
     let mut has_passing_path = false;
     let mut has_undetermined_path = false;
+    let mut missing_min_log_retention = false;
 
     // 1. Insights OTLP/HTTP log export
     // Delivery status enum per DO OpenAPI v2 (`log_export_destination.status.delivery_status`):
@@ -684,6 +705,9 @@ pub(super) fn log_export_configured(
         match params.min_log_retention_days {
             None => {
                 has_undetermined_path = true;
+                missing_min_log_retention = true;
+                let observed = coverage.state() != CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                 observations.push(obs(
                     "monitoring-sinks-param",
                     "Monitoring OpenSearch sinks retention parameter missing",
@@ -780,6 +804,11 @@ pub(super) fn log_export_configured(
         description: format!(
             "Evaluated {evaluated_count} external log forwarding configuration(s); {failing} non-compliant."
         ),
+        blocking_settings: if missing_min_log_retention {
+            vec!["Minimum log retention"]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -835,11 +864,13 @@ pub(super) fn microvm_tokens_expire(
                 "Observed {} MicroVM(s) with 0 live access tokens.",
                 inputs.microvms.len()
             ),
+            blocking_settings: Vec::new(),
         };
     }
 
     let mut failing = 0_usize;
     let mut missing_param = false;
+    let mut missing_max_token_lifetime = false;
 
     for token in &tokens {
         match token.expires_at {
@@ -864,6 +895,9 @@ pub(super) fn microvm_tokens_expire(
                 match params.max_microvm_token_lifetime_days {
                     None => {
                         missing_param = true;
+                        missing_max_token_lifetime = true;
+                        let observed = coverage.state() != CoverageState::Unknown;
+                        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                         observations.push(obs(
                             format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
                             format!("MicroVM token {}", token.name),
@@ -937,6 +971,11 @@ pub(super) fn microvm_tokens_expire(
             "Evaluated {} MicroVM access token(s); {failing} non-expiring or over-limit.",
             tokens.len()
         ),
+        blocking_settings: if missing_max_token_lifetime {
+            vec!["Maximum MicroVM token lifetime"]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -1054,6 +1093,7 @@ pub(super) fn firewall_no_open_admin_ports(
         description: format!(
             "Evaluated {evaluated_count} Cloud Firewall(s) for open SSH/RDP; {failing} exposed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1077,6 +1117,8 @@ pub(super) fn firewall_no_open_sensitive_ports(
     }
 
     let Some(sensitive_ports) = params.sensitive_ports.as_deref().filter(|p| !p.is_empty()) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-sensitive-ports",
             "Missing parameter: sensitivePorts",
@@ -1093,6 +1135,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             failing_count: 0,
             observations,
             description: "sensitivePorts parameter is not configured.".to_owned(),
+            blocking_settings: vec!["Sensitive ports"],
         };
     };
 
@@ -1182,6 +1225,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
         description: format!(
             "Evaluated {evaluated_count} Cloud Firewall(s) for sensitive ports; {failing} exposed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1304,6 +1348,7 @@ pub(super) fn droplets_have_firewall(
         description: format!(
             "Evaluated {evaluated_count} active public-facing Droplet(s); {failing} unprotected."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1650,6 +1695,7 @@ pub(super) fn vpc_custom_isolation(
         failing_count: failing,
         observations,
         description,
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1777,6 +1823,7 @@ pub(super) fn lb_https_and_redirect(
         description: format!(
             "Evaluated {evaluated_count} external HTTP/HTTPS Load Balancer(s); {failing} non-compliant."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1882,5 +1929,6 @@ pub(super) fn lb_strong_tls_cipher_policy(
         description: format!(
             "Evaluated {evaluated_count} TLS-terminating Load Balancer(s); {failing} using DEFAULT policy."
         ),
+        blocking_settings: Vec::new(),
     }
 }
