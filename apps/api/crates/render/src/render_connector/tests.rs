@@ -3691,7 +3691,10 @@ fn web_ip_allowlist_rejects_blank_and_unparseable_cidrs_and_handles_non_canonica
             description: None,
         },
     ]);
-    let res = check_of(&non_canonical, "render-web-services-ip-allowlist-restricted");
+    let res = check_of(
+        &non_canonical,
+        "render-web-services-ip-allowlist-restricted",
+    );
     assert_eq!(res.outcome(), Outcome::Failed);
     assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
 
