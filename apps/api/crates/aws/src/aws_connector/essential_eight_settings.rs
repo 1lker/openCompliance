@@ -1694,7 +1694,8 @@ fn judge_ssm_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(SSM_OS_CURRENCY_PARAMS.parameters) {
         return None;
     }
-    match serde_json::from_value::<JudgedPayload<SsmOsCurrencyInputs>>(judged.judged.clone()).ok()?
+    match serde_json::from_value::<JudgedPayload<SsmOsCurrencyInputs>>(judged.judged.clone())
+        .ok()?
     {
         JudgedPayload::Unreadable { call } => {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)

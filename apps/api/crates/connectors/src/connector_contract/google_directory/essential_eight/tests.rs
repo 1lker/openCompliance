@@ -237,8 +237,12 @@ fn catalog_entries_match_rules_and_have_no_invented_defaults() {
     assert!(valid_gws_os_override_entry("chromeos:159=2027-01-05"));
     assert!(valid_gws_os_override_entry("android:16=2028-06-01"));
     assert!(!valid_gws_os_override_entry("windows:11=2028-06-01"));
-    assert!(valid_gws_os_currency_override_entry("chromeos:150=previous"));
-    assert!(!valid_gws_os_currency_override_entry("chromeos:150=current"));
+    assert!(valid_gws_os_currency_override_entry(
+        "chromeos:150=previous"
+    ));
+    assert!(!valid_gws_os_currency_override_entry(
+        "chromeos:150=current"
+    ));
     assert!(valid_gws_chrome_override_entry("chrome:157=2027-03-01"));
     assert!(valid_gws_chrome_override_entry("157=2027-03-01"));
     assert!(!valid_gws_chrome_override_entry("chrome:0157=2027-03-01"));
@@ -728,7 +732,11 @@ fn mobile_devices_sharing_device_id_emit_unique_observation_keys() {
     for res in [&device_result, &currency_result] {
         assert_eq!(res.outcome(), Outcome::Failed);
         assert_unique_observation_keys(res);
-        let keys: BTreeSet<&str> = res.observations().iter().map(|obs| obs.key.as_str()).collect();
+        let keys: BTreeSet<&str> = res
+            .observations()
+            .iter()
+            .map(|obs| obs.key.as_str())
+            .collect();
         assert!(keys.contains("device-fail-mobile-res-fail-1"), "{keys:?}");
         assert!(keys.contains("device-fail-mobile-res-fail-2"), "{keys:?}");
         assert!(keys.contains("device-gap-mobile-res-gap-1"), "{keys:?}");
@@ -990,8 +998,10 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
         chrome_policies: configured_settings().chrome_policies,
         device_os_eol: Settings::defaults(PARAMETERS[1].parameters)
             .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
-        chrome_reports: Settings::defaults(PARAMETERS[2].parameters)
-            .with(UNSUPPORTED_EXTENSION_IDS.key, Value::Names { names: vec![] }),
+        chrome_reports: Settings::defaults(PARAMETERS[2].parameters).with(
+            UNSUPPORTED_EXTENSION_IDS.key,
+            Value::Names { names: vec![] },
+        ),
         device_os_currency: Settings::defaults(PARAMETERS[3].parameters)
             .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
     };
@@ -999,8 +1009,7 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     // 1. ChromeOS M150 LTS (EOS 2027-03-23, Older than N=159/N-1=158) with no mobile devices:
     //    PASSES ISM-1501 (vendor-supported) while FAILING ISM-1407 (older than N / N-1)!
     let mut lts_reading = passing_reading();
-    lts_reading.devices.chromeos.as_mut().unwrap()[0].os_version =
-        Some("150.0.7000.12".to_owned());
+    lts_reading.devices.chromeos.as_mut().unwrap()[0].os_version = Some("150.0.7000.12".to_owned());
     lts_reading.devices.mobile = Ok(vec![]);
     let [_, lts_eol, _, lts_currency] = results(&run(&granted), &lts_reading, &sync_only_settings);
     assert_eq!(
@@ -1045,21 +1054,29 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     //    ISM-1501 returns InsufficientEvidence (Android/iOS have no published fixed EOS date),
     //    while ISM-1407 PASSES (all three are Latest or Previous)!
     let mut mixed_mobile = passing_reading();
-    mixed_mobile.devices.mobile.as_mut().unwrap().push(MobileDevice {
-        resource_id: "m-ios".to_owned(),
-        device_id: Some("m-ios".to_owned()),
-        status: Some("APPROVED".to_owned()),
-        last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-        os: Some("iOS 26.2".to_owned()),
-        release_version: Some("26.2".to_owned()),
-        build_number: None,
-        security_patch_level: None,
-        device_type: Some("IOS_SYNC".to_owned()),
-    });
+    mixed_mobile
+        .devices
+        .mobile
+        .as_mut()
+        .unwrap()
+        .push(MobileDevice {
+            resource_id: "m-ios".to_owned(),
+            device_id: Some("m-ios".to_owned()),
+            status: Some("APPROVED".to_owned()),
+            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+            os: Some("iOS 26.2".to_owned()),
+            release_version: Some("26.2".to_owned()),
+            build_number: None,
+            security_patch_level: None,
+            device_type: Some("IOS_SYNC".to_owned()),
+        });
     let [_, mobile_eol, _, mobile_curr] =
         results(&run(&granted), &mixed_mobile, &sync_only_settings);
     assert_eq!(mobile_eol.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(verify_export_judged(&mobile_eol), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_export_judged(&mobile_eol),
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(mobile_curr.outcome(), Outcome::Passed);
     assert_eq!(verify_export_judged(&mobile_curr), Outcome::Passed);
 
@@ -1096,7 +1113,10 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
                 names: vec!["chrome:157=2027-03-01".to_owned()],
             },
         )
-        .with(UNSUPPORTED_EXTENSION_IDS.key, Value::Names { names: vec![] });
+        .with(
+            UNSUPPORTED_EXTENSION_IDS.key,
+            Value::Names { names: vec![] },
+        );
     let [_, _, r157_pass, _] = results(&run(&granted), &chrome_157, &lts_ovr);
     assert_eq!(r157_pass.outcome(), Outcome::Passed);
     assert_eq!(verify_export_judged(&r157_pass), Outcome::Passed);

@@ -2300,7 +2300,11 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
             .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
         assert_eq!(catalog_rule.rule.version, current);
         if is_v3 {
-            assert_eq!(catalog_rule.versions.len(), 3, "{rule_id} must keep @1, @2, @3");
+            assert_eq!(
+                catalog_rule.versions.len(),
+                3,
+                "{rule_id} must keep @1, @2, @3"
+            );
             assert_eq!(catalog_rule.versions[0].version, current);
             assert_eq!(catalog_rule.versions[1].version, v2);
             assert_eq!(catalog_rule.versions[2].version, v1);

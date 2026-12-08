@@ -649,9 +649,11 @@ fn supported_os_release_validation_and_platform_normalization_are_canonical() {
             "windows-server:10.0.17763=OLDER".into(),
         ],
     }));
-    assert!(!OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
-        names: vec!["linux:6.8=current".into()],
-    }));
+    assert!(
+        !OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec!["linux:6.8=current".into()],
+        })
+    );
 
     for invalid in [
         "",
@@ -784,7 +786,10 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
         Outcome::InsufficientEvidence
     );
     assert_eq!(ie_no_macos_eos[4].outcome(), Outcome::Passed);
-    assert_eq!(replay_e8(&ie_no_macos_eos[4]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(
+        replay_e8(&ie_no_macos_eos[4]).unwrap().outcome,
+        Outcome::Passed
+    );
 
     // Pass when all enabled active devices are vendor-supported via shipped catalog or overrides
     // (disabled EOL device excluded).
@@ -1416,8 +1421,10 @@ async fn replay_refuses_tampered_outcomes_impossible_counts_and_unnormalized_set
             "names": ["macos:26=older"]
         }
     });
-    let currency_setting_bundle =
-        readdress(currency_setting_bundle, DEVICE_OS_RELEASE_CURRENCY.check_prefix);
+    let currency_setting_bundle = readdress(
+        currency_setting_bundle,
+        DEVICE_OS_RELEASE_CURRENCY.check_prefix,
+    );
     assert!(
         currency_setting_bundle
             .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
@@ -1830,7 +1837,11 @@ async fn entra_large_device_and_holder_fleets_stay_within_portable_export_limit_
         .with_active_device_window_days(30);
     let results = run_e8(&fetch, &settings).await;
 
-    for (idx, label) in [(0, "backup-roles"), (1, "device-os"), (4, "device-os-currency")] {
+    for (idx, label) in [
+        (0, "backup-roles"),
+        (1, "device-os"),
+        (4, "device-os-currency"),
+    ] {
         let check = &results[idx];
         assert_eq!(check.outcome(), Outcome::Failed, "{label}");
         assert!(

@@ -54,7 +54,10 @@ pub const VENDOR_DOMAINS: &[(&str, &[&str])] = &[
             "source.android.com",
         ],
     ),
-    ("microsoft", &["learn.microsoft.com", "dotnet.microsoft.com"]),
+    (
+        "microsoft",
+        &["learn.microsoft.com", "dotnet.microsoft.com"],
+    ),
     ("nodejs", &["nodejs.org"]),
     ("opensuse", &["opensuse.org"]),
     ("oracle", &["oracle.com"]),
@@ -1038,11 +1041,7 @@ fn normalize_sles_sp_version(raw: &str) -> String {
                 .rsplit(|ch: char| !ch.is_ascii_alphanumeric())
                 .find(|part| !part.is_empty())
                 .unwrap_or("");
-            let sp_digits: String = sp
-                .trim()
-                .chars()
-                .take_while(char::is_ascii_digit)
-                .collect();
+            let sp_digits: String = sp.trim().chars().take_while(char::is_ascii_digit).collect();
             if !major.is_empty()
                 && major.bytes().all(|b| b.is_ascii_digit())
                 && !sp_digits.is_empty()
@@ -1201,8 +1200,8 @@ pub(crate) fn extract_azure_vm_target(
             if !version.is_empty() {
                 push_pair("windows server", &version);
             }
-            if let Some(year) = extract_windows_server_year(&name)
-                .or_else(|| extract_windows_server_year(&version))
+            if let Some(year) =
+                extract_windows_server_year(&name).or_else(|| extract_windows_server_year(&version))
             {
                 push_pair("windows server", year);
             }
@@ -1269,16 +1268,16 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("rocky") {
             if !version.is_empty() {
                 push_pair("rocky linux", &version);
-            } else if let Some(ver) = first_dotted_version(&name)
-                .or_else(|| first_major_number(&name, &["10", "9", "8"]))
+            } else if let Some(ver) =
+                first_dotted_version(&name).or_else(|| first_major_number(&name, &["10", "9", "8"]))
             {
                 push_pair("rocky linux", &ver);
             }
         } else if name.contains("alma") {
             if !version.is_empty() {
                 push_pair("almalinux", &version);
-            } else if let Some(ver) = first_dotted_version(&name)
-                .or_else(|| first_major_number(&name, &["10", "9", "8"]))
+            } else if let Some(ver) =
+                first_dotted_version(&name).or_else(|| first_major_number(&name, &["10", "9", "8"]))
             {
                 push_pair("almalinux", &ver);
             }
@@ -1324,8 +1323,8 @@ pub(crate) fn extract_azure_vm_target(
         }
 
         if offer.contains("windowsserver") || offer.contains("windows-server") {
-            if let Some(year) = extract_windows_server_year(&sku)
-                .or_else(|| extract_windows_server_year(&offer))
+            if let Some(year) =
+                extract_windows_server_year(&sku).or_else(|| extract_windows_server_year(&offer))
             {
                 push_pair("windows server", year);
                 raw_override_keys.push(format!("windows server {year}"));
@@ -1911,26 +1910,27 @@ impl LifecycleCatalog {
         }
     }
 
-    fn find_azure_vm_entry(&self, target: &AzureVmTarget) -> Option<(&LifecycleEntry, Option<String>)> {
+    fn find_azure_vm_entry(
+        &self,
+        target: &AzureVmTarget,
+    ) -> Option<(&LifecycleEntry, Option<String>)> {
         if let Some(ref lic) = target.license {
             for (plat, ver) in &target.pairs {
-                if let Some(entry) = self.find_best_entry(
-                    LifecycleService::AzureVm,
-                    plat,
-                    ver,
-                    |entry| !entry.licenses.is_empty() && entry.licenses.contains(lic),
-                ) {
+                if let Some(entry) =
+                    self.find_best_entry(LifecycleService::AzureVm, plat, ver, |entry| {
+                        !entry.licenses.is_empty() && entry.licenses.contains(lic)
+                    })
+                {
                     return Some((entry, Some(lic.clone())));
                 }
             }
         }
         for (plat, ver) in &target.pairs {
-            if let Some(entry) = self.find_best_entry(
-                LifecycleService::AzureVm,
-                plat,
-                ver,
-                |entry| entry.licenses.is_empty(),
-            ) {
+            if let Some(entry) =
+                self.find_best_entry(LifecycleService::AzureVm, plat, ver, |entry| {
+                    entry.licenses.is_empty()
+                })
+            {
                 return Some((entry, None));
             }
         }

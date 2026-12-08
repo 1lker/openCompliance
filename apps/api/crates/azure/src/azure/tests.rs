@@ -9625,7 +9625,12 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
             || rule.id == essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id
         {
             assert!(rule.version.ends_with("@3"));
-            assert_eq!(catalog.versions.len(), 3, "{} must keep @3, @2 and @1", rule.id);
+            assert_eq!(
+                catalog.versions.len(),
+                3,
+                "{} must keep @3, @2 and @1",
+                rule.id
+            );
             assert!(catalog.versions[1].version.ends_with("@2"));
             assert!(catalog.versions[2].version.ends_with("@1"));
         } else if rule.id == essential_eight::VM_OS_RELEASE_CURRENCY.id {
@@ -10701,16 +10706,17 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     );
 
     // 4. Historical @2 bundles continue to replay via V2_RULES + HISTORICAL_JUDGES.
-    let make_v2_bundle = |base: &CheckResult, rule: RuleIdentity, settings: Value, judged: Value| {
-        let mut bundle = portable::export("northwind", base).unwrap();
-        bundle.record["rule"]["id"] = json!(rule.id);
-        bundle.record["rule"]["version"] = json!(rule.version);
-        bundle.record["outcome"] = json!("passed");
-        bundle.record["settings"] = settings;
-        bundle.record["judged"] = judged;
-        readdress_bundle(&mut bundle, rule);
-        bundle
-    };
+    let make_v2_bundle =
+        |base: &CheckResult, rule: RuleIdentity, settings: Value, judged: Value| {
+            let mut bundle = portable::export("northwind", base).unwrap();
+            bundle.record["rule"]["id"] = json!(rule.id);
+            bundle.record["rule"]["version"] = json!(rule.version);
+            bundle.record["outcome"] = json!("passed");
+            bundle.record["settings"] = settings;
+            bundle.record["judged"] = judged;
+            readdress_bundle(&mut bundle, rule);
+            bundle
+        };
     let v2_vm_bundle = make_v2_bundle(
         find_rule(&pro_res, essential_eight::VM_OS_VERSION_AND_EOL),
         essential_eight::VM_OS_VERSION_AND_EOL_V2,
@@ -10732,7 +10738,10 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     );
     assert_eq!(
         v2_vm_bundle
-            .replay_judged(essential_eight::V2_RULES, &essential_eight::HISTORICAL_JUDGES)
+            .replay_judged(
+                essential_eight::V2_RULES,
+                &essential_eight::HISTORICAL_JUDGES
+            )
             .unwrap()
             .outcome,
         Outcome::Passed
@@ -10760,7 +10769,10 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     );
     assert_eq!(
         v2_rt_bundle
-            .replay_judged(essential_eight::V2_RULES, &essential_eight::HISTORICAL_JUDGES)
+            .replay_judged(
+                essential_eight::V2_RULES,
+                &essential_eight::HISTORICAL_JUDGES
+            )
             .unwrap()
             .outcome,
         Outcome::Passed

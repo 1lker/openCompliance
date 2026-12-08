@@ -2330,8 +2330,7 @@ async fn ssm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
             },
         ]),
     );
-    let (roll_eval, _) =
-        evaluated_with(&rolling, rules::SSM_OS_RELEASE_CURRENCY, &defaults).await;
+    let (roll_eval, _) = evaluated_with(&rolling, rules::SSM_OS_RELEASE_CURRENCY, &defaults).await;
     assert_eq!(roll_eval.outcome, Outcome::InsufficientEvidence);
     assert!(details(&roll_eval).contains("release_currency_overrides"));
 

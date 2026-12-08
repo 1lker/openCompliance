@@ -255,8 +255,12 @@ pub(crate) async fn record_tests(
             .await
             .map_err(|_| RecordError::Check)?;
     }
-    let [chrome_policies, device_os_eol, chrome_reports, device_os_currency] =
-        google_directory::essential_eight::PARAMETERS;
+    let [
+        chrome_policies,
+        device_os_eol,
+        chrome_reports,
+        device_os_currency,
+    ] = google_directory::essential_eight::PARAMETERS;
     let e8_settings = google_directory::essential_eight::EssentialEightTestSettings {
         chrome_policies: test_settings::resolve(&mut *connection, workspace, &chrome_policies)
             .await?,

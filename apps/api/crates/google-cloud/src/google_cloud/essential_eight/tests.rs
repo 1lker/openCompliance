@@ -6202,8 +6202,7 @@ async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_
 
 #[tokio::test]
 async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
-    let pro_license =
-        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
+    let pro_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
     let make_vm_source = |short: &str, version: &str, license: Option<&str>| {
         let mut source = e8_compliant();
         let disks = match license {
@@ -6254,7 +6253,10 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         "expected ISM-1407 provenance: {:?}",
         currency_res.observations()
     );
-    assert_eq!(verify_exported_bundle(currency_res).outcome, Outcome::Failed);
+    assert_eq!(
+        verify_exported_bundle(currency_res).outcome,
+        Outcome::Failed
+    );
 
     // 2. COS 125 (supported through 2028-02-29) passes ISM-1501 but fails ISM-1407,
     //    whereas COS 129 (Previous) passes both.
@@ -6295,7 +6297,9 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
     let fcos = make_vm_source(
         "fedora",
         "43.20261115.3.0",
-        Some("https://www.googleapis.com/compute/v1/projects/fedora-coreos-cloud/global/licenses/fedora-coreos-stable"),
+        Some(
+            "https://www.googleapis.com/compute/v1/projects/fedora-coreos-cloud/global/licenses/fedora-coreos-stable",
+        ),
     );
     let fcos_results = run_with_times(&fcos, project(), &defaults, run_time, run_time).await;
     let fcos_res = result_of(&fcos_results, VM_OS_RELEASE_CURRENCY);

@@ -1507,11 +1507,7 @@ pub(crate) fn ssm_os_release_currency(
                             entry_id,
                             release_currency,
                             ..
-                        } => (
-                            Some(entry_id),
-                            release_currency,
-                            release_currency.is_none(),
-                        ),
+                        } => (Some(entry_id), release_currency, release_currency.is_none()),
                         CurrencyProvenance::Unmapped { .. }
                         | CurrencyProvenance::WorkspaceOverride { .. } => (None, None, false),
                     };

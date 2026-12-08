@@ -989,7 +989,14 @@ fn evaluate_azure_vm_instance_view_image_fallback_ubuntu_pro_and_overrides() {
     );
     assert_eq!(
         catalog
-            .evaluate_azure_vm("", "", "flatcar-container-linux", "stable", run_date, &empty)
+            .evaluate_azure_vm(
+                "",
+                "",
+                "flatcar-container-linux",
+                "stable",
+                run_date,
+                &empty
+            )
             .status,
         SupportStatus::NoPublishedEndDate
     );
@@ -1000,7 +1007,8 @@ fn evaluate_azure_vm_instance_view_image_fallback_ubuntu_pro_and_overrides() {
 
     let mut overrides = BTreeMap::new();
     overrides.insert("custom-corp-os:v1".to_owned(), date(2029, 1, 1));
-    let overridden = catalog.evaluate_azure_vm("", "", "custom-corp-os", "v1", run_date, &overrides);
+    let overridden =
+        catalog.evaluate_azure_vm("", "", "custom-corp-os", "v1", run_date, &overrides);
     assert_eq!(overridden.status, SupportStatus::Supported);
     assert!(matches!(
         overridden.provenance,
@@ -1121,7 +1129,12 @@ fn evaluate_azure_runtime_app_service_aks_containers_and_overrides() {
     // Custom container images stay Unknown unless explicitly overridden.
     assert_eq!(
         catalog
-            .evaluate_azure_runtime("app-service", "DOCKER|myregistry.azurecr.io/app:1", run_date, &empty)
+            .evaluate_azure_runtime(
+                "app-service",
+                "DOCKER|myregistry.azurecr.io/app:1",
+                run_date,
+                &empty
+            )
             .status,
         SupportStatus::Unknown
     );
@@ -1132,7 +1145,12 @@ fn evaluate_azure_runtime_app_service_aks_containers_and_overrides() {
     );
     assert_eq!(
         catalog
-            .evaluate_azure_runtime("app-service", "DOCKER|myregistry.azurecr.io/app:1", run_date, &docker_ovr)
+            .evaluate_azure_runtime(
+                "app-service",
+                "DOCKER|myregistry.azurecr.io/app:1",
+                run_date,
+                &docker_ovr
+            )
             .status,
         SupportStatus::Supported
     );
@@ -1298,7 +1316,9 @@ fn evaluate_gws_device_and_chrome_catalog_and_overrides() {
     let mut chrome_ovr = BTreeMap::new();
     chrome_ovr.insert("chrome:157".to_owned(), date(2027, 2, 1));
     assert_eq!(
-        catalog.evaluate_gws_chrome(157, run_date, &chrome_ovr).status,
+        catalog
+            .evaluate_gws_chrome(157, run_date, &chrome_ovr)
+            .status,
         SupportStatus::Supported
     );
 }
@@ -1402,13 +1422,25 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
     );
     assert_eq!(
         catalog
-            .evaluate_azure_vm_currency("Windows Server 2025", "10.0.26100", "", "", &empty_currency)
+            .evaluate_azure_vm_currency(
+                "Windows Server 2025",
+                "10.0.26100",
+                "",
+                "",
+                &empty_currency
+            )
             .status,
         CurrencyStatus::Current
     );
     assert_eq!(
         catalog
-            .evaluate_azure_vm_currency("", "", "flatcar-container-linux", "stable", &empty_currency)
+            .evaluate_azure_vm_currency(
+                "",
+                "",
+                "flatcar-container-linux",
+                "stable",
+                &empty_currency
+            )
             .status,
         CurrencyStatus::NoPublishedCurrencyRule
     );

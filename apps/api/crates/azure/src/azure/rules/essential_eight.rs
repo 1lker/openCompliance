@@ -1611,9 +1611,8 @@ struct VmOsCatalogItem {
 
 impl VmOsCatalogItem {
     fn consistent(&self) -> bool {
-        let has_identity = !self.os_name.is_empty()
-            || !self.image_offer.is_empty()
-            || !self.image_sku.is_empty();
+        let has_identity =
+            !self.os_name.is_empty() || !self.image_offer.is_empty() || !self.image_sku.is_empty();
         if !has_identity
             || self.os_name != lifecycle_catalog::normalize_identifier(&self.os_name)
             || self.os_version != lifecycle_catalog::normalize_identifier(&self.os_version)
@@ -1716,7 +1715,8 @@ fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
         });
     }
     let run_date = judged.finished_at.date_naive();
-    let overrides = test_settings::parse_override_entries(&judged.settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let overrides =
+        test_settings::parse_override_entries(&judged.settings, SUPPORT_DATE_OVERRIDES_KEY);
     let mut failed = false;
     let mut undecided = inputs.has_unresolved_vm || inputs.has_vm_gap;
     for item in &inputs.items {
@@ -1756,9 +1756,8 @@ struct VmOsCurrencyItem {
 
 impl VmOsCurrencyItem {
     fn consistent(&self) -> bool {
-        let has_identity = !self.os_name.is_empty()
-            || !self.image_offer.is_empty()
-            || !self.image_sku.is_empty();
+        let has_identity =
+            !self.os_name.is_empty() || !self.image_offer.is_empty() || !self.image_sku.is_empty();
         if !has_identity
             || self.os_name != lifecycle_catalog::normalize_identifier(&self.os_name)
             || self.os_version != lifecycle_catalog::normalize_identifier(&self.os_version)
@@ -2459,14 +2458,12 @@ impl OnlineRuntimeCatalogItem {
         run_date: NaiveDate,
         overrides: &BTreeMap<String, NaiveDate>,
     ) -> SupportStatus {
-        if let Some(decision) =
-            lifecycle_catalog::LifecycleCatalog::evaluate_azure_runtime_override(
-                &self.service,
-                &self.runtime_id,
-                run_date,
-                overrides,
-            )
-        {
+        if let Some(decision) = lifecycle_catalog::LifecycleCatalog::evaluate_azure_runtime_override(
+            &self.service,
+            &self.runtime_id,
+            run_date,
+            overrides,
+        ) {
             return decision.status;
         }
         if let Some(date) = self.catalog_end_of_support_date {
@@ -5339,7 +5336,10 @@ fn extract_azure_vm_os(
                         .is_some_and(|code| code.eq_ignore_ascii_case("PowerState/deallocated"))
                 });
             let raw_name = view["osName"].as_str().map(str::trim).unwrap_or_default();
-            let raw_ver = view["osVersion"].as_str().map(str::trim).unwrap_or_default();
+            let raw_ver = view["osVersion"]
+                .as_str()
+                .map(str::trim)
+                .unwrap_or_default();
             if !raw_name.is_empty() {
                 os_name = raw_name.to_owned();
                 os_version = raw_ver.to_owned();
@@ -5458,23 +5458,22 @@ fn vm_os_version_and_eol(
             &overrides,
         );
         let provenance = decision.provenance_summary();
-        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
-            if matches!(
-                decision.provenance,
-                DecisionProvenance::WorkspaceOverride { .. }
-            ) {
-                let baseline = catalog.evaluate_azure_vm(
-                    &extracted.os_name,
-                    &extracted.os_version,
-                    &extracted.image_offer,
-                    &extracted.image_sku,
-                    run_date,
-                    &no_overrides,
-                );
-                catalog_metadata_from_decision(&baseline)
-            } else {
-                catalog_metadata_from_decision(&decision)
-            };
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+            decision.provenance,
+            DecisionProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline = catalog.evaluate_azure_vm(
+                &extracted.os_name,
+                &extracted.os_version,
+                &extracted.image_offer,
+                &extracted.image_sku,
+                run_date,
+                &no_overrides,
+            );
+            catalog_metadata_from_decision(&baseline)
+        } else {
+            catalog_metadata_from_decision(&decision)
+        };
 
         judged_items.insert(VmOsCatalogItem {
             os_name: norm_name,
@@ -5591,7 +5590,11 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
             } else {
                 format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
             };
-            eval.trimmable_fact(format!("os-currency-{vm_key}"), "VM OS release currency", detail);
+            eval.trimmable_fact(
+                format!("os-currency-{vm_key}"),
+                "VM OS release currency",
+                detail,
+            );
             continue;
         }
 
@@ -5603,22 +5606,21 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
             &overrides,
         );
         let provenance = decision.provenance_summary();
-        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
-            if matches!(
-                decision.provenance,
-                CurrencyProvenance::WorkspaceOverride { .. }
-            ) {
-                let baseline = catalog.evaluate_azure_vm_currency(
-                    &extracted.os_name,
-                    &extracted.os_version,
-                    &extracted.image_offer,
-                    &extracted.image_sku,
-                    &no_overrides,
-                );
-                catalog_currency_metadata_from_decision(&baseline)
-            } else {
-                catalog_currency_metadata_from_decision(&decision)
-            };
+        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) = if matches!(
+            decision.provenance,
+            CurrencyProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline = catalog.evaluate_azure_vm_currency(
+                &extracted.os_name,
+                &extracted.os_version,
+                &extracted.image_offer,
+                &extracted.image_sku,
+                &no_overrides,
+            );
+            catalog_currency_metadata_from_decision(&baseline)
+        } else {
+            catalog_currency_metadata_from_decision(&decision)
+        };
 
         judged_items.insert(VmOsCurrencyItem {
             os_name: norm_name,
@@ -7220,23 +7222,23 @@ fn unsupported_online_service_runtimes(
                 eval.undecided();
                 continue;
             }
-            let decision = catalog.evaluate_azure_runtime("app-service", &norm_rt, run_date, &overrides);
+            let decision =
+                catalog.evaluate_azure_runtime("app-service", &norm_rt, run_date, &overrides);
             let provenance = decision.provenance_summary();
-            let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
-                if matches!(
-                    decision.provenance,
-                    DecisionProvenance::WorkspaceOverride { .. }
-                ) {
-                    let baseline = catalog.evaluate_azure_runtime(
-                        "app-service",
-                        &norm_rt,
-                        run_date,
-                        &no_overrides,
-                    );
-                    catalog_metadata_from_decision(&baseline)
-                } else {
-                    catalog_metadata_from_decision(&decision)
-                };
+            let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+                decision.provenance,
+                DecisionProvenance::WorkspaceOverride { .. }
+            ) {
+                let baseline = catalog.evaluate_azure_runtime(
+                    "app-service",
+                    &norm_rt,
+                    run_date,
+                    &no_overrides,
+                );
+                catalog_metadata_from_decision(&baseline)
+            } else {
+                catalog_metadata_from_decision(&decision)
+            };
             judged_items.insert(OnlineRuntimeCatalogItem {
                 service: "app-service".to_owned(),
                 runtime_id: norm_rt,
@@ -7311,15 +7313,20 @@ fn unsupported_online_service_runtimes(
             }
             Some(version) => {
                 let norm_ver = lifecycle_catalog::normalize_identifier(version);
-                let decision = catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &overrides);
+                let decision =
+                    catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &overrides);
                 let provenance = decision.provenance_summary();
                 let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
                     if matches!(
                         decision.provenance,
                         DecisionProvenance::WorkspaceOverride { .. }
                     ) {
-                        let baseline =
-                            catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &no_overrides);
+                        let baseline = catalog.evaluate_azure_runtime(
+                            "aks",
+                            &norm_ver,
+                            run_date,
+                            &no_overrides,
+                        );
                         catalog_metadata_from_decision(&baseline)
                     } else {
                         catalog_metadata_from_decision(&decision)

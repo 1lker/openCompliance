@@ -1300,11 +1300,7 @@ impl DeviceOsInputs {
     }
 }
 
-fn device_os_outcome(
-    inputs: &DeviceOsInputs,
-    settings: &Settings,
-    run_date: NaiveDate,
-) -> Outcome {
+fn device_os_outcome(inputs: &DeviceOsInputs, settings: &Settings, run_date: NaiveDate) -> Outcome {
     if settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key).is_none() {
         return Outcome::InsufficientEvidence;
     }
@@ -1479,25 +1475,31 @@ fn evaluate_device_os(
         let (platform, version) = release.split_once(':').unwrap_or(("", ""));
         let decision = catalog.evaluate_entra_device(platform, version, run_date, &overrides);
         let provenance = decision.provenance_summary();
-        observed_by_release.entry(release.clone()).or_insert_with(|| {
-            let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
-                if matches!(
-                    decision.provenance,
-                    DecisionProvenance::WorkspaceOverride { .. }
-                ) {
-                    let baseline =
-                        catalog.evaluate_entra_device(platform, version, run_date, &no_overrides);
-                    catalog_metadata_from_decision(&baseline)
-                } else {
-                    catalog_metadata_from_decision(&decision)
-                };
-            DeviceOsCatalogRelease {
-                release: release.clone(),
-                catalog_entry_id,
-                catalog_end_of_support_date,
-                catalog_no_published_end_date,
-            }
-        });
+        observed_by_release
+            .entry(release.clone())
+            .or_insert_with(|| {
+                let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
+                    if matches!(
+                        decision.provenance,
+                        DecisionProvenance::WorkspaceOverride { .. }
+                    ) {
+                        let baseline = catalog.evaluate_entra_device(
+                            platform,
+                            version,
+                            run_date,
+                            &no_overrides,
+                        );
+                        catalog_metadata_from_decision(&baseline)
+                    } else {
+                        catalog_metadata_from_decision(&decision)
+                    };
+                DeviceOsCatalogRelease {
+                    release: release.clone(),
+                    catalog_entry_id,
+                    catalog_end_of_support_date,
+                    catalog_no_published_end_date,
+                }
+            });
 
         match decision.status {
             SupportStatus::Supported => {
@@ -1950,9 +1952,14 @@ fn evaluate_device_os_currency(
         let (platform, version) = release.split_once(':').unwrap_or(("", ""));
         let decision = catalog.evaluate_entra_device_currency(platform, version, &overrides);
         let provenance = decision.provenance_summary();
-        observed_by_release.entry(release.clone()).or_insert_with(|| {
-            let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
-                if matches!(
+        observed_by_release
+            .entry(release.clone())
+            .or_insert_with(|| {
+                let (
+                    catalog_entry_id,
+                    catalog_release_currency,
+                    catalog_no_published_currency_rule,
+                ) = if matches!(
                     decision.provenance,
                     CurrencyProvenance::WorkspaceOverride { .. }
                 ) {
@@ -1962,13 +1969,13 @@ fn evaluate_device_os_currency(
                 } else {
                     catalog_currency_metadata_from_decision(&decision)
                 };
-            DeviceOsCurrencyRelease {
-                release: release.clone(),
-                catalog_entry_id,
-                catalog_release_currency,
-                catalog_no_published_currency_rule,
-            }
-        });
+                DeviceOsCurrencyRelease {
+                    release: release.clone(),
+                    catalog_entry_id,
+                    catalog_release_currency,
+                    catalog_no_published_currency_rule,
+                }
+            });
 
         match decision.status {
             CurrencyStatus::Current => {

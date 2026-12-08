@@ -1214,8 +1214,8 @@ fn device_os_v1_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
-    let releases: Option<Vec<SupportedRelease>> =
-        listed(settings, SUPPORTED_OS_RELEASES_V1.key).map(|names| {
+    let releases: Option<Vec<SupportedRelease>> = listed(settings, SUPPORTED_OS_RELEASES_V1.key)
+        .map(|names| {
             names
                 .iter()
                 .filter_map(|name| devices::parse_supported_release(name))
@@ -1506,10 +1506,10 @@ fn judge_device_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 fn judge_chrome_reports_v1(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged
-        .settings
-        .conforms(&[SUPPORTED_CHROME_MAJOR_VERSIONS_V1, UNSUPPORTED_EXTENSION_IDS])
-    {
+    if !judged.settings.conforms(&[
+        SUPPORTED_CHROME_MAJOR_VERSIONS_V1,
+        UNSUPPORTED_EXTENSION_IDS,
+    ]) {
         return None;
     }
     let inputs = serde_json::from_value::<ChromeReportsV1Inputs>(judged.judged.clone())
@@ -1998,8 +1998,12 @@ fn device_os_eol_result(
             match devices::parse_chromeos_version(raw_os) {
                 Some(ver) => {
                     let ver_str = format_os_version(ver.major, ver.minor);
-                    let decision =
-                        catalog.evaluate_gws_device(ver.platform.as_str(), &ver_str, run_date, &overrides);
+                    let decision = catalog.evaluate_gws_device(
+                        ver.platform.as_str(),
+                        &ver_str,
+                        run_date,
+                        &overrides,
+                    );
                     let provenance = decision.provenance_summary();
                     observed_versions
                         .entry((ver.platform, ver.major, ver.minor))
@@ -2127,8 +2131,12 @@ fn device_os_eol_result(
             ) {
                 Some(ver) => {
                     let ver_str = format_os_version(ver.major, ver.minor);
-                    let decision =
-                        catalog.evaluate_gws_device(ver.platform.as_str(), &ver_str, run_date, &overrides);
+                    let decision = catalog.evaluate_gws_device(
+                        ver.platform.as_str(),
+                        &ver_str,
+                        run_date,
+                        &overrides,
+                    );
                     let provenance = decision.provenance_summary();
                     observed_versions
                         .entry((ver.platform, ver.major, ver.minor))

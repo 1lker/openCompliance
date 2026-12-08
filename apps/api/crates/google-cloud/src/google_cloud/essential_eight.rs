@@ -1542,10 +1542,7 @@ fn normalize_override_key(raw: &str) -> String {
         .join(":")
 }
 
-fn find_exact_override<T: Copy>(
-    overrides: &BTreeMap<String, T>,
-    canonical_key: &str,
-) -> Option<T> {
+fn find_exact_override<T: Copy>(overrides: &BTreeMap<String, T>, canonical_key: &str) -> Option<T> {
     if let Some(&value) = overrides.get(canonical_key) {
         return Some(value);
     }
@@ -3482,20 +3479,18 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
             continue;
         }
         let os_label = normalize_os_release(short, version).unwrap_or_else(|| short_norm.clone());
-        let decision =
-            catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &overrides);
+        let decision = catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &overrides);
         let provenance = decision.provenance_summary();
-        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
-            if matches!(
-                decision.provenance,
-                CurrencyProvenance::WorkspaceOverride { .. }
-            ) {
-                let baseline =
-                    catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &no_overrides);
-                catalog_currency_metadata_from_decision(&baseline)
-            } else {
-                catalog_currency_metadata_from_decision(&decision)
-            };
+        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) = if matches!(
+            decision.provenance,
+            CurrencyProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline =
+                catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &no_overrides);
+            catalog_currency_metadata_from_decision(&baseline)
+        } else {
+            catalog_currency_metadata_from_decision(&decision)
+        };
 
         judged_items.insert(VmOsCurrencyJudgedItem {
             short_name: short_norm,
