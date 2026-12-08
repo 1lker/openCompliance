@@ -587,7 +587,7 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@matr
 });
 
 /** Every scanner owner file, for both appearances, is served as shipped and decodes. */
-test("every scanner's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+test("every scanner's owner file is served as shipped and decodes", async ({ page }) => {
   const scannerIds = Object.keys(scannerMarks);
   expect(scannerIds).toEqual(expect.arrayContaining(["prowler"]));
   const expected = markAssets.filter((asset) => asset.kind === "scanner");

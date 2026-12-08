@@ -358,7 +358,7 @@ export function ProwlerFindingsRegion({
               />
             )}
             body={(
-              <InlineRow justify="between">
+              <InlineRow justify="between" vAlign="start" fill="start" wrap="nowrap">
                 <ItemLines
                   lead={(
                     <InlineRow>

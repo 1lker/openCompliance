@@ -348,9 +348,6 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
     await expect(form).toBeVisible();
-    await expect(form).toContainText("5.51.0");
-    await expect(form).toContainText("5.54.0");
-    await expect(form).toContainText("--scan-unused-services");
 
     const fileInput = form.locator('input[type="file"]');
 

@@ -208,10 +208,6 @@ export function ProwlerFindingVerificationDrawer({
                 </Text>
               )}
 
-              {finding?.suppressionNote && (
-                <Text color="secondary">{finding.suppressionNote}</Text>
-              )}
-
               {finding?.superseded && (
                 <Text color="secondary">
                   Superseded by a newer Prowler scan.{" "}

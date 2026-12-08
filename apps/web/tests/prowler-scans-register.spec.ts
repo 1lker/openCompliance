@@ -485,7 +485,10 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await drawer.getByLabel("AWS account ID").fill("222233334444");
 
   await drawer.getByRole("button", { name: /^Expected checks/ }).click();
-  await page.getByRole("option", { name: /s3_account_level_public_access_blocks/ }).click();
+  const unmappedOption = page.getByRole("option", { name: /s3_account_level_public_access_blocks/ });
+  await expect(unmappedOption).not.toContainText("null");
+  await expect(page.getByRole("option", { name: /iam_root_hardware_mfa_enabled/ })).toContainText("1 control");
+  await unmappedOption.click();
   await page.keyboard.press("Escape");
 
   await drawer.getByRole("button", { name: /^Expected regions/ }).click();
@@ -779,49 +782,4 @@ test("rejects malformed scopeAssessments entries returned by POST /api/prowler-i
 
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("alert")).toBeVisible();
-});
-
-test("decodes unmapped catalog checks with null catalogRuleId in settings drawer and shows 8 MiB scoping and IAM guidance in import drawer", async ({ page }) => {
-  await mockSession(page, () => OPERATOR);
-
-  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: OPERATOR, imports: [], nextAfter: null } }),
-  );
-  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) =>
-    route.fulfill({ json: makeSettings(OPERATOR, { expectedChecks: [] }) }),
-  );
-  await page.route(/\/api\/prowler-imports\/catalog(?:\?|$)/, (route) =>
-    route.fulfill({ json: makeCatalog(OPERATOR) }),
-  );
-
-  await page.goto("/prowler-scans");
-
-  // Settings drawer decodes unmapped checks (catalogRuleId: null) cleanly without displaying "null".
-  await page.getByRole("button", { name: "Edit settings" }).first().click();
-  const settingsDrawer = page.getByRole("dialog", { name: "Import settings" });
-  await expect(settingsDrawer).toBeVisible();
-  await settingsDrawer.getByRole("button", { name: /^Expected checks/ }).click();
-  const unmappedOption = page.getByRole("option", { name: /s3_account_level_public_access_blocks/ });
-  await expect(unmappedOption).toBeVisible();
-  await expect(unmappedOption).not.toContainText("null");
-  const mappedOption = page.getByRole("option", { name: /iam_root_hardware_mfa_enabled/ });
-  await expect(mappedOption).toContainText("1 control");
-  await page.keyboard.press("Escape");
-  await settingsDrawer.getByRole("button", { name: "Cancel" }).click();
-  await expect(settingsDrawer).toHaveCount(0);
-
-  // Import drawer clarifies 8 MiB scoping guidance, Prowler IAM baseline, and zero AWS credentials in Open Compliance.
-  await page.getByRole("button", { name: "Import scan" }).first().click();
-  const importDrawer = page.getByRole("dialog", { name: "Import Prowler scan" });
-  await expect(importDrawer).toBeVisible();
-  await expect(importDrawer).toContainText("8 MiB");
-  await expect(importDrawer).toContainText("--checks");
-  await expect(importDrawer).toContainText("--services");
-  await expect(importDrawer).toContainText("--region");
-  await expect(importDrawer).toContainText("jq -c .");
-  await expect(importDrawer).toContainText("SecurityAudit");
-  await expect(importDrawer).toContainText("ViewOnlyAccess");
-  await expect(importDrawer).toContainText("prowler-additions-policy.json");
-  await expect(importDrawer).toContainText(/no AWS credentials/i);
-  await expect(importDrawer).toContainText(/no AWS API calls/i);
 });

@@ -170,6 +170,7 @@ export default function PinnedProwlerEvidence({
   return (
     <Region
       title={`Pinned Prowler scanner results (${totalCount})`}
+      mark={{ kind: "scanner", id: "prowler" }}
       headingId="pinned-prowler-evidence-heading"
       level={headingLevel}
       description="Frozen scanner projections captured when this engagement was created. Scanner reported verdicts, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition."

@@ -1407,6 +1407,7 @@ test("renders unmapped checks with null catalogRuleId and verdict-accurate copy 
   const passDrawer = page.getByRole("dialog", { name: findingMutedPass.checkTitle });
   await expect(passDrawer).toContainText(/underlying Prowler check passed/i);
   await expect(passDrawer).not.toContainText(/Imported as failed/i);
+  await expect(passDrawer).not.toContainText("status_code");
   await passDrawer.getByRole("button", { name: "Close" }).first().click();
 
   // 2) Muted MANUAL: records Insufficient evidence, never says "counts as failed".
@@ -1419,6 +1420,7 @@ test("renders unmapped checks with null catalogRuleId and verdict-accurate copy 
   const manualDrawer = page.getByRole("dialog", { name: findingMutedManual.checkTitle });
   await expect(manualDrawer).toContainText(/manual verification/i);
   await expect(manualDrawer).not.toContainText(/Imported as failed/i);
+  await expect(manualDrawer).not.toContainText("status_code");
   await manualDrawer.getByRole("button", { name: "Close" }).first().click();
 
   // 3) Muted FAIL: counts as failed until covered by an approved check exception.
@@ -1429,5 +1431,6 @@ test("renders unmapped checks with null catalogRuleId and verdict-accurate copy 
   await failRow.getByRole("button", { name: "Verify" }).click();
   const failDrawer = page.getByRole("dialog", { name: findingMutedFail.checkTitle });
   await expect(failDrawer).toContainText(/approved Open Compliance check exception/i);
+  await expect(failDrawer).not.toContainText("status_code");
   await failDrawer.getByRole("button", { name: "Close" }).first().click();
 });
