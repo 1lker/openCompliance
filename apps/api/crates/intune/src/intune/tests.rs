@@ -3757,6 +3757,189 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
         assert_all_replay("acme", &collected);
     }
 
+    // (b2) Windows policy whose matched anti-malware summaries have zero evaluated devices
+    // (only notApplicable, only unknown, or all zeros — even alongside a compliant non-antimalware
+    // setting like PasswordRequired) stays InsufficientEvidence (never Passed and never bogus
+    // Failed), keeps verified anti-malware settings as "none" in result(), and agrees on @2 replay.
+    for (case_name, summaries) in [
+        (
+            "notApplicable-only",
+            vec![
+                json!({
+                    "id": "s-pw",
+                    "settingName": "Windows10CompliancePolicy.PasswordRequired",
+                    "compliantDeviceCount": 1,
+                    "nonCompliantDeviceCount": 0,
+                    "errorDeviceCount": 0,
+                    "conflictDeviceCount": 0,
+                    "unknownDeviceCount": 0,
+                    "notApplicableDeviceCount": 0,
+                }),
+                json!({
+                    "id": "s-def-na",
+                    "settingName": "Windows10CompliancePolicy.DefenderEnabled",
+                    "compliantDeviceCount": 0,
+                    "nonCompliantDeviceCount": 0,
+                    "errorDeviceCount": 0,
+                    "conflictDeviceCount": 0,
+                    "unknownDeviceCount": 0,
+                    "notApplicableDeviceCount": 2,
+                }),
+            ],
+        ),
+        (
+            "unknown-only",
+            vec![json!({
+                "id": "s-rtp-unk",
+                "settingName": "Windows10CompliancePolicy.RtpEnabled",
+                "compliantDeviceCount": 0,
+                "nonCompliantDeviceCount": 0,
+                "errorDeviceCount": 0,
+                "conflictDeviceCount": 0,
+                "unknownDeviceCount": 3,
+                "notApplicableDeviceCount": 0,
+            })],
+        ),
+        (
+            "all-zero",
+            vec![json!({
+                "id": "s-av-zero",
+                "settingName": "Windows10CompliancePolicy.AntivirusRequired",
+                "compliantDeviceCount": 0,
+                "nonCompliantDeviceCount": 0,
+                "errorDeviceCount": 0,
+                "conflictDeviceCount": 0,
+                "unknownDeviceCount": 0,
+                "notApplicableDeviceCount": 0,
+            })],
+        ),
+    ] {
+        for status in ["compliant", "nonCompliant"] {
+            let graph = FakeGraph::new()
+                .with_managed_devices(vec![make_win_device()])
+                .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win Policy")])
+                .with_policy_statuses(
+                    POLICY_WIN_AV,
+                    vec![policy_status_json(
+                        DEV_WIN_OK,
+                        "LAPTOP-WIN-01",
+                        "priya@northwind.example",
+                        status,
+                        Some(recent),
+                    )],
+                )
+                .with_policy_summaries(POLICY_WIN_AV, summaries.clone())
+                .with_protection_state(DEV_WIN_OK, make_protection());
+            let collected = observe_with_fetch(&graph, TENANT_ID, &settings).await;
+            assert_eq!(
+                collected.receipt.antimalware_policy.outcome,
+                Outcome::InsufficientEvidence,
+                "{case_name} with status={status} must be InsufficientEvidence"
+            );
+            assert_eq!(collected.receipt.antimalware_policy.non_compliant, 0);
+            let checks = rules::results(
+                "acme",
+                &collected.receipt,
+                &collected.settings,
+                collected.started_at,
+            );
+            assert!(
+                checks.antimalware_policy.observations().iter().any(
+                    |obs| obs.key == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}")
+                ),
+                "{case_name} must emit missing verified anti-malware settings observation"
+            );
+            let policy_obs = checks
+                .antimalware_policy
+                .observations()
+                .iter()
+                .find(|obs| obs.key == format!("policy-{POLICY_WIN_AV}"))
+                .expect("selected policy observation");
+            let policy_detail = &policy_obs.detail;
+            assert!(
+                policy_detail.contains("verified anti-malware settings: none"),
+                "{case_name} policy observation must align with partition: {policy_detail}"
+            );
+            assert_all_replay("acme", &collected);
+        }
+    }
+
+    // (b3) Windows policy whose matched anti-malware summaries have zero compliant devices but
+    // non-zero failing counts (nonCompliant / error / conflict): Failed stays Failed when an
+    // in-scope device fails, and compliant deviceStatuses cannot yield Passed (InsufficientEvidence).
+    for (count_field, failing_status) in [
+        ("nonCompliantDeviceCount", "nonCompliant"),
+        ("errorDeviceCount", "error"),
+        ("conflictDeviceCount", "conflict"),
+    ] {
+        let failing_summaries = vec![json!({
+            "id": format!("s-{count_field}"),
+            "settingName": "Windows10CompliancePolicy.DefenderEnabled",
+            "compliantDeviceCount": 0,
+            count_field: 1,
+        })];
+
+        let fail_graph = FakeGraph::new()
+            .with_managed_devices(vec![make_win_device()])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win Policy")])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    failing_status,
+                    Some(recent),
+                )],
+            )
+            .with_policy_summaries(POLICY_WIN_AV, failing_summaries.clone())
+            .with_protection_state(DEV_WIN_OK, make_protection());
+        let collected_fail = observe_with_fetch(&fail_graph, TENANT_ID, &settings).await;
+        assert_eq!(
+            collected_fail.receipt.antimalware_policy.outcome,
+            Outcome::Failed,
+            "{count_field}=1 with device status={failing_status} must stay Failed"
+        );
+        assert_all_replay("acme", &collected_fail);
+
+        let compliant_status_graph = FakeGraph::new()
+            .with_managed_devices(vec![make_win_device()])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win Policy")])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_policy_summaries(POLICY_WIN_AV, failing_summaries)
+            .with_protection_state(DEV_WIN_OK, make_protection());
+        let collected_ie = observe_with_fetch(&compliant_status_graph, TENANT_ID, &settings).await;
+        assert_eq!(
+            collected_ie.receipt.antimalware_policy.outcome,
+            Outcome::InsufficientEvidence,
+            "{count_field}=1 with compliantDeviceCount=0 must never yield Passed"
+        );
+        let checks = rules::results(
+            "acme",
+            &collected_ie.receipt,
+            &collected_ie.settings,
+            collected_ie.started_at,
+        );
+        let key = format!("policy-zero-compliant-antimalware-settings-{POLICY_WIN_AV}");
+        assert!(
+            checks
+                .antimalware_policy
+                .observations()
+                .iter()
+                .any(|obs| obs.key == key)
+        );
+        assert_all_replay("acme", &collected_ie);
+    }
+
     // (c) Windows policy whose deviceSettingStateSummaries call failed (Unavailable) with a
     // nonCompliant row must return InsufficientEvidence (never false Failed), live and on replay.
     let summary_err_graph = FakeGraph::new()
