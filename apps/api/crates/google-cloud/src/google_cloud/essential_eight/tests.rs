@@ -2108,6 +2108,7 @@ fn whitespace_only_parameter_lists_are_rejected_by_accepts() {
         &APPROVED_BACKUP_ADMIN_PRINCIPALS,
         &APP_CONTROL_POLICY_ASSIGNMENT_IDS,
         &VM_OS_SUPPORT_DATE_OVERRIDES,
+        &VM_OS_RELEASE_CURRENCY_OVERRIDES,
         &ALLOWED_BACKUP_VAULT_LOCATIONS,
         &BACKUP_BUCKETS,
         &RUNTIME_SUPPORT_DATE_OVERRIDES,
@@ -4940,6 +4941,42 @@ fn ian_441_parameter_validators_enforce_provider_documented_bounds() {
     }));
 
     for ok in [
+        "cos:125=previous",
+        "ubuntu:22.04=Previous",
+        "ubuntu-pro-2204-lts=older",
+        "windows:2012 r2=older",
+    ] {
+        assert!(
+            VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "VM currency override {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "debian:10=current",
+        "debian:10 = previous",
+        "ubuntu:22.04:extra=older",
+        "ubuntu pro=previous",
+        "ubuntu linux:22.04=older",
+    ] {
+        assert!(
+            !VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "VM currency override {bad:?} must be rejected"
+        );
+    }
+    assert!(
+        !VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "debian:10=previous".to_owned(),
+                "DEBIAN:10=older".to_owned()
+            ]
+        })
+    );
+
+    for ok in [
         "cloud-functions:python310=2028-01-01",
         "app-engine:python=2028-01-01",
         "gke:1.33=2027-08-12",
@@ -5117,14 +5154,17 @@ async fn ian_441_state_none_semantics_across_all_names_parameters() {
     let verified = verify_exported_bundle(bucket_res);
     assert_eq!(verified.outcome, Outcome::NotApplicable);
 
-    // 5 & 6. support_date_overrides == State::None on both EOL rules -> 0 overrides, uses catalog
+    // 5, 6 & 7. support_date_overrides / release_currency_overrides == State::None -> 0 overrides, uses catalog
     let none_overrides = EssentialEightSettings::defaults()
         .with_no_vm_os_support_date_overrides()
+        .with_no_vm_os_release_currency_overrides()
         .with_no_runtime_support_date_overrides();
     let eol_results = run_with(&source, project(), &none_overrides).await;
     assert!(passed(&eol_results, VM_OS_VERSION_AND_EOL));
+    assert!(passed(&eol_results, VM_OS_RELEASE_CURRENCY));
     assert!(passed(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
     verify_exported_bundle(result_of(&eol_results, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&eol_results, VM_OS_RELEASE_CURRENCY));
     verify_exported_bundle(result_of(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
 }
 
@@ -5523,10 +5563,11 @@ async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
     let settings = full_parameters();
     let results = run_with(&e8_compliant(), project(), &settings).await;
 
-    let judged_rules: [RuleIdentity; 10] = [
+    let judged_rules: [RuleIdentity; 11] = [
         BACKUPDR_VAULT_IAM_CONTROLS,
         OSCONFIG_APP_CONTROL_POLICIES,
         VM_OS_VERSION_AND_EOL,
+        VM_OS_RELEASE_CURRENCY,
         BACKUPDR_PLAN_COVERAGE_AND_JOBS,
         BACKUPDR_RESTORE_OPERATIONS,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK,
@@ -5536,7 +5577,7 @@ async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ];
 
-    // 1. All 10 passing @2 rules replay cleanly, and tampering `outcome` is rejected by every Judge
+    // 1. All 11 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
     for rule in judged_rules {
         let result = result_of(&results, rule);
         assert_eq!(result.outcome(), Outcome::Passed, "{}", rule.id);
@@ -6278,7 +6319,8 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         Outcome::Passed
     );
 
-    // 3. License and platform release_currency_overrides override the catalog and replay cleanly.
+    // 3. License and platform release_currency_overrides override the catalog, replay cleanly,
+    //    and reject override tampering.
     let lic_ovr = EssentialEightSettings::defaults()
         .with_vm_os_release_currency_overrides(&["ubuntu-pro-2204-lts=previous"]);
     let ovr_results = run_with_times(&pro22, project(), &lic_ovr, run_time, run_time).await;
@@ -6292,6 +6334,32 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         "expected override provenance"
     );
     assert_eq!(verify_exported_bundle(ovr_res).outcome, Outcome::Passed);
+    let mut tampered_lic = portable::export("northwind", ovr_res).unwrap();
+    tampered_lic.record["settings"][0]["value"]["names"] = json!(["ubuntu-pro-2204-lts=older"]);
+    assert!(
+        readdress_and_verify(tampered_lic, VM_OS_RELEASE_CURRENCY).is_err(),
+        "tampering license release_currency_overrides must fail replay"
+    );
+
+    let plat_ovr =
+        EssentialEightSettings::defaults().with_vm_os_release_currency_overrides(&["cos:125=previous"]);
+    let plat_results = run_with_times(&cos125, project(), &plat_ovr, run_time, run_time).await;
+    let plat_res = result_of(&plat_results, VM_OS_RELEASE_CURRENCY);
+    assert!(passed(&plat_results, VM_OS_RELEASE_CURRENCY));
+    assert!(
+        plat_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("release_currency_overrides")),
+        "expected platform override provenance"
+    );
+    assert_eq!(verify_exported_bundle(plat_res).outcome, Outcome::Passed);
+    let mut tampered_plat = portable::export("northwind", plat_res).unwrap();
+    tampered_plat.record["settings"][0]["value"]["names"] = json!(["cos:125=older"]);
+    assert!(
+        readdress_and_verify(tampered_plat, VM_OS_RELEASE_CURRENCY).is_err(),
+        "tampering platform release_currency_overrides must fail replay"
+    );
 
     // 4. Rolling Fedora CoreOS stream stays InsufficientEvidence under ISM-1407.
     let fcos = make_vm_source(

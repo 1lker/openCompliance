@@ -258,7 +258,7 @@ const SUPPORTED_OS_RELEASES_V1: Parameter = Parameter {
 pub const OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     key: SUPPORT_DATE_OVERRIDES_KEY,
     label: "OS support-date overrides",
-    description: "Optional per-workspace end-of-support date overrides in canonical <platform>:<version>=<YYYY-MM-DD> form (e.g. windows:10.0.26100=2027-10-12 for Windows 11 24H2 Enterprise, macos:26=2028-09-30, linux:6.8=2029-05-31). Unset or confirmed none uses the shipped lifecycle catalog.",
+    description: "Optional per-workspace end-of-support date overrides in canonical <platform>:<version>=<YYYY-MM-DD> form taking precedence over the shipped lifecycle catalog. Unset or confirmed none uses the shipped lifecycle catalog.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_entra_os_override_entry,

@@ -276,7 +276,7 @@ const SUPPORTED_OS_RELEASES_V1: Parameter = Parameter {
 pub const OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     key: SUPPORT_DATE_OVERRIDES_KEY,
     label: "OS support-date overrides",
-    description: "Optional per-workspace end-of-support date overrides in canonical <platform>:<version>=<YYYY-MM-DD> form (for example chromeos:150=2027-03-23, android:16=2028-06-01, ios:26=2028-09-30). Unset or confirmed none uses the shipped lifecycle catalog (ISM-1501).",
+    description: "Optional per-workspace end-of-support date overrides in canonical <platform>:<version>=<YYYY-MM-DD> form taking precedence over the shipped lifecycle catalog. Unset or confirmed none uses the shipped lifecycle catalog (ISM-1501).",
     kind: Kind::Names,
     default: None,
     valid_name: valid_gws_os_override_entry,
@@ -321,7 +321,7 @@ const SUPPORTED_CHROME_MAJOR_VERSIONS_V1: Parameter = Parameter {
 pub const CHROME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     key: SUPPORT_DATE_OVERRIDES_KEY,
     label: "Chrome support-date overrides",
-    description: "Optional per-workspace Chrome browser end-of-support date overrides formatted as chrome:<major>=<YYYY-MM-DD> or <major>=<YYYY-MM-DD> (for example chrome:156=2027-01-05). Unset or confirmed none uses the shipped lifecycle catalog (ISM-1704).",
+    description: "Optional per-workspace Chrome browser end-of-support date overrides formatted as chrome:<major>=<YYYY-MM-DD> or <major>=<YYYY-MM-DD> taking precedence over the shipped lifecycle catalog. Unset or confirmed none uses the shipped lifecycle catalog (ISM-1704).",
     kind: Kind::Names,
     default: None,
     valid_name: valid_gws_chrome_override_entry,

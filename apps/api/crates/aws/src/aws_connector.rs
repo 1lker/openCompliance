@@ -54,12 +54,13 @@ pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
     &rules::ESSENTIAL_EIGHT_V1
 }
 
-/// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
+/// Per-workspace test parameters for the ten parameterized AWS Essential Eight rules.
 pub fn rule_parameters() -> &'static [RuleParameters] {
     &essential_eight_settings::PARAMETERS
 }
 
-/// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
+/// Offline replay judges for the ten parameterized AWS Essential Eight rules (nine `@2` rules and
+/// `aws-ssm-os-release-currency@1`).
 pub fn replay_judges() -> &'static [Judge] {
     &essential_eight_settings::JUDGES
 }

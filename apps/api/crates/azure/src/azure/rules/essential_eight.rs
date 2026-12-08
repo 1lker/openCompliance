@@ -5432,6 +5432,9 @@ fn vm_os_version_and_eol(
     let no_overrides = BTreeMap::new();
     let mut judged_items: BTreeSet<VmOsCatalogItem> = BTreeSet::new();
     let mut has_unresolved_vm = false;
+    let mut failing_facts: Vec<(String, String, String)> = Vec::new();
+    let mut undecided_facts: Vec<(String, String, String)> = Vec::new();
+    let mut passing_facts: Vec<(String, String, String)> = Vec::new();
 
     for (index, vm) in vms.items.iter().enumerate() {
         let vm_name = resource_name(vm);
@@ -5455,7 +5458,7 @@ fn vm_os_version_and_eol(
             } else {
                 format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
             };
-            eval.trimmable_fact(format!("os-{vm_key}"), "VM OS version", detail);
+            undecided_facts.push((format!("os-{vm_key}"), "VM OS version".to_owned(), detail));
             continue;
         }
 
@@ -5498,44 +5501,48 @@ fn vm_os_version_and_eol(
         let display_os = &extracted.display_os;
         match decision.status {
             SupportStatus::Supported => {
-                eval.trimmable_fact(
+                passing_facts.push((
                     format!("os-{vm_key}"),
-                    "VM OS version",
+                    "VM OS version".to_owned(),
                     format!("{vm_name}: {display_os} is vendor-supported as of {run_date}; decided by {provenance}."),
-                );
+                ));
             }
             SupportStatus::Unsupported => {
                 eval.fail();
-                eval.trimmable_fact(
+                failing_facts.push((
                     format!("os-{vm_key}"),
-                    "Unsupported VM OS",
+                    "Unsupported VM OS".to_owned(),
                     format!("{vm_name}: {display_os} is unsupported as of {run_date}; decided by {provenance} (ISM-1501)."),
-                );
+                ));
             }
             SupportStatus::NoPublishedEndDate => {
                 eval.undecided();
-                eval.trimmable_fact(
+                undecided_facts.push((
                     format!("os-{vm_key}"),
-                    "VM OS end-of-support date not published",
+                    "VM OS end-of-support date not published".to_owned(),
                     format!(
                         "{vm_name}: {display_os} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page once vendor support dates are established.",
                         VM_OS_SUPPORT_DATE_OVERRIDES.key
                     ),
-                );
+                ));
             }
             SupportStatus::Unknown => {
                 eval.undecided();
-                eval.trimmable_fact(
+                undecided_facts.push((
                     format!("os-{vm_key}"),
-                    "Unmapped VM OS",
+                    "Unmapped VM OS".to_owned(),
                     format!(
                         "{vm_name}: {display_os} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
                         VM_OS_SUPPORT_DATE_OVERRIDES.key
                     ),
-                );
+                ));
             }
         }
     }
+
+    eval.trimmable.extend(failing_facts);
+    eval.trimmable.extend(undecided_facts);
+    eval.trimmable.extend(passing_facts);
 
     eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
         catalog_version: catalog.catalog_version.clone(),
@@ -5577,6 +5584,9 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
     let no_overrides = BTreeMap::new();
     let mut judged_items: BTreeSet<VmOsCurrencyItem> = BTreeSet::new();
     let mut has_unresolved_vm = false;
+    let mut failing_facts: Vec<(String, String, String)> = Vec::new();
+    let mut undecided_facts: Vec<(String, String, String)> = Vec::new();
+    let mut passing_facts: Vec<(String, String, String)> = Vec::new();
 
     for (index, vm) in vms.items.iter().enumerate() {
         let vm_name = resource_name(vm);
@@ -5600,11 +5610,11 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
             } else {
                 format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
             };
-            eval.trimmable_fact(
+            undecided_facts.push((
                 format!("os-currency-{vm_key}"),
-                "VM OS release currency",
+                "VM OS release currency".to_owned(),
                 detail,
-            );
+            ));
             continue;
         }
 
@@ -5645,44 +5655,48 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
         let display_os = &extracted.display_os;
         match decision.status {
             CurrencyStatus::Current => {
-                eval.trimmable_fact(
+                passing_facts.push((
                     format!("os-currency-{vm_key}"),
-                    "VM OS release currency",
+                    "VM OS release currency".to_owned(),
                     format!("{vm_name}: {display_os} is a latest or previous (N / N-1) OS release; decided by {provenance}."),
-                );
+                ));
             }
             CurrencyStatus::Outdated => {
                 eval.fail();
-                eval.trimmable_fact(
+                failing_facts.push((
                     format!("os-currency-{vm_key}"),
-                    "Older VM OS release",
+                    "Older VM OS release".to_owned(),
                     format!("{vm_name}: {display_os} is older than the vendor's latest or previous (N / N-1) release; decided by {provenance} (ISM-1407)."),
-                );
+                ));
             }
             CurrencyStatus::NoPublishedCurrencyRule => {
                 eval.undecided();
-                eval.trimmable_fact(
+                undecided_facts.push((
                     format!("os-currency-{vm_key}"),
-                    "No discrete VM OS release currency rule",
+                    "No discrete VM OS release currency rule".to_owned(),
                     format!(
                         "{vm_name}: {display_os} has no discrete N / N-1 release track ({provenance}); add an override under {} on this test's Settings page if applicable.",
                         VM_OS_RELEASE_CURRENCY_OVERRIDES.key
                     ),
-                );
+                ));
             }
             CurrencyStatus::Unknown => {
                 eval.undecided();
-                eval.trimmable_fact(
+                undecided_facts.push((
                     format!("os-currency-{vm_key}"),
-                    "Unmapped VM OS release",
+                    "Unmapped VM OS release".to_owned(),
                     format!(
                         "{vm_name}: {display_os} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
                         VM_OS_RELEASE_CURRENCY_OVERRIDES.key
                     ),
-                );
+                ));
             }
         }
     }
+
+    eval.trimmable.extend(failing_facts);
+    eval.trimmable.extend(undecided_facts);
+    eval.trimmable.extend(passing_facts);
 
     eval.judged = Some(to_judged_value(&VmOsCurrencyJudged::Evaluated(
         VmOsCurrencyInputs {
@@ -7157,6 +7171,9 @@ fn unsupported_online_service_runtimes(
     let no_overrides = BTreeMap::new();
     let mut judged_items: BTreeSet<OnlineRuntimeCatalogItem> = BTreeSet::new();
     let mut has_unresolved_resource = false;
+    let mut failing_facts: Vec<(String, String, String)> = Vec::new();
+    let mut undecided_facts: Vec<(String, String, String)> = Vec::new();
+    let mut passing_facts: Vec<(String, String, String)> = Vec::new();
 
     for (index, site) in snapshot.web_apps.sites.items.iter().enumerate() {
         let name = resource_name(site);
@@ -7217,11 +7234,11 @@ fn unsupported_online_service_runtimes(
         if runtimes.is_empty() {
             has_unresolved_resource = true;
             eval.undecided();
-            eval.trimmable_fact(
+            undecided_facts.push((
                 format!("webapp-{site_key}"),
-                "App Service runtime",
+                "App Service runtime".to_owned(),
                 format!("{name}: no active runtime stack reported in SiteConfig."),
-            );
+            ));
             continue;
         }
         for (rt_idx, rt) in runtimes.into_iter().enumerate() {
@@ -7258,30 +7275,30 @@ fn unsupported_online_service_runtimes(
             });
             match decision.status {
                 SupportStatus::Supported => {
-                    eval.trimmable_fact(
+                    passing_facts.push((
                         obs_key,
-                        "App Service runtime",
+                        "App Service runtime".to_owned(),
                         format!("{name}: runtime {rt} is supported as of {run_date}; decided by {provenance}."),
-                    );
+                    ));
                 }
                 SupportStatus::Unsupported => {
                     eval.fail();
-                    eval.trimmable_fact(
+                    failing_facts.push((
                         obs_key,
-                        "Unsupported App Service runtime",
+                        "Unsupported App Service runtime".to_owned(),
                         format!("{name}: runtime {rt} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
-                    );
+                    ));
                 }
                 SupportStatus::NoPublishedEndDate => {
                     eval.undecided();
-                    eval.trimmable_fact(
+                    undecided_facts.push((
                         obs_key,
-                        "App Service runtime end-of-support date not published",
+                        "App Service runtime end-of-support date not published".to_owned(),
                         format!(
                             "{name}: runtime {rt} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page once support dates are established.",
                             RUNTIME_SUPPORT_DATE_OVERRIDES.key
                         ),
-                    );
+                    ));
                 }
                 SupportStatus::Unknown => {
                     eval.undecided();
@@ -7290,14 +7307,14 @@ fn unsupported_online_service_runtimes(
                     } else {
                         "Unmapped App Service runtime"
                     };
-                    eval.trimmable_fact(
+                    undecided_facts.push((
                         obs_key,
-                        label,
+                        label.to_owned(),
                         format!(
                             "{name}: runtime {rt} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
                             RUNTIME_SUPPORT_DATE_OVERRIDES.key
                         ),
-                    );
+                    ));
                 }
             }
         }
@@ -7315,11 +7332,11 @@ fn unsupported_online_service_runtimes(
             None => {
                 has_unresolved_resource = true;
                 eval.undecided();
-                eval.trimmable_fact(
+                undecided_facts.push((
                     format!("aks-{cluster_key}"),
-                    "AKS version",
+                    "AKS version".to_owned(),
                     format!("{name}: currentKubernetesVersion is not reported."),
-                );
+                ));
             }
             Some(version) => {
                 let norm_ver = lifecycle_catalog::normalize_identifier(version);
@@ -7350,41 +7367,41 @@ fn unsupported_online_service_runtimes(
                 });
                 match decision.status {
                     SupportStatus::Supported => {
-                        eval.trimmable_fact(
+                        passing_facts.push((
                             format!("aks-{cluster_key}"),
-                            "AKS Kubernetes version",
+                            "AKS Kubernetes version".to_owned(),
                             format!("{name}: Kubernetes control plane {version} is supported as of {run_date}; decided by {provenance}."),
-                        );
+                        ));
                     }
                     SupportStatus::Unsupported => {
                         eval.fail();
-                        eval.trimmable_fact(
+                        failing_facts.push((
                             format!("aks-{cluster_key}"),
-                            "Unsupported AKS version",
+                            "Unsupported AKS version".to_owned(),
                             format!("{name}: Kubernetes control plane {version} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
-                        );
+                        ));
                     }
                     SupportStatus::NoPublishedEndDate => {
                         eval.undecided();
-                        eval.trimmable_fact(
+                        undecided_facts.push((
                             format!("aks-{cluster_key}"),
-                            "AKS version end-of-support date not published",
+                            "AKS version end-of-support date not published".to_owned(),
                             format!(
                                 "{name}: Kubernetes control plane {version} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page.",
                                 RUNTIME_SUPPORT_DATE_OVERRIDES.key
                             ),
-                        );
+                        ));
                     }
                     SupportStatus::Unknown => {
                         eval.undecided();
-                        eval.trimmable_fact(
+                        undecided_facts.push((
                             format!("aks-{cluster_key}"),
-                            "Unmapped AKS version",
+                            "Unmapped AKS version".to_owned(),
                             format!(
                                 "{name}: Kubernetes control plane {version} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
                                 RUNTIME_SUPPORT_DATE_OVERRIDES.key
                             ),
-                        );
+                        ));
                     }
                 }
             }
@@ -7403,13 +7420,13 @@ fn unsupported_online_service_runtimes(
                     None => {
                         has_unresolved_resource = true;
                         eval.undecided();
-                        eval.trimmable_fact(
+                        undecided_facts.push((
                             pool_key,
-                            "AKS node pool version",
+                            "AKS node pool version".to_owned(),
                             format!(
                                 "{name}/{pool_name}: currentOrchestratorVersion is not reported."
                             ),
-                        );
+                        ));
                     }
                     Some(version) => {
                         let norm_ver = lifecycle_catalog::normalize_identifier(version);
@@ -7443,41 +7460,41 @@ fn unsupported_online_service_runtimes(
                         });
                         match decision.status {
                             SupportStatus::Supported => {
-                                eval.trimmable_fact(
+                                passing_facts.push((
                                     pool_key,
-                                    "AKS node pool version",
+                                    "AKS node pool version".to_owned(),
                                     format!("{name}/{pool_name}: Kubernetes {version} is supported as of {run_date}; decided by {provenance}."),
-                                );
+                                ));
                             }
                             SupportStatus::Unsupported => {
                                 eval.fail();
-                                eval.trimmable_fact(
+                                failing_facts.push((
                                     pool_key,
-                                    "Unsupported AKS node pool version",
+                                    "Unsupported AKS node pool version".to_owned(),
                                     format!("{name}/{pool_name}: Kubernetes {version} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
-                                );
+                                ));
                             }
                             SupportStatus::NoPublishedEndDate => {
                                 eval.undecided();
-                                eval.trimmable_fact(
+                                undecided_facts.push((
                                     pool_key,
-                                    "AKS node pool end-of-support date not published",
+                                    "AKS node pool end-of-support date not published".to_owned(),
                                     format!(
                                         "{name}/{pool_name}: Kubernetes {version} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page.",
                                         RUNTIME_SUPPORT_DATE_OVERRIDES.key
                                     ),
-                                );
+                                ));
                             }
                             SupportStatus::Unknown => {
                                 eval.undecided();
-                                eval.trimmable_fact(
+                                undecided_facts.push((
                                     pool_key,
-                                    "Unmapped AKS node pool version",
+                                    "Unmapped AKS node pool version".to_owned(),
                                     format!(
                                         "{name}/{pool_name}: Kubernetes {version} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
                                         RUNTIME_SUPPORT_DATE_OVERRIDES.key
                                     ),
-                                );
+                                ));
                             }
                         }
                     }
@@ -7485,6 +7502,10 @@ fn unsupported_online_service_runtimes(
             }
         }
     }
+
+    eval.trimmable.extend(failing_facts);
+    eval.trimmable.extend(undecided_facts);
+    eval.trimmable.extend(passing_facts);
 
     eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
         OnlineRuntimesInputs {

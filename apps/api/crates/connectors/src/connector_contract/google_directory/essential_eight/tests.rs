@@ -578,6 +578,81 @@ fn large_failing_device_fleet_stays_within_export_limit_and_still_replays() {
     assert_eq!(replay(&device_result), Outcome::Failed);
 }
 
+#[test]
+fn oversized_chrome_report_trims_provenance_before_flagged_apps_and_replays() {
+    let mut reading = passing_reading();
+    // Emit 280 distinct supported Chrome browser majors (via overrides) so browser-provenance-*
+    // rows alone push the bundle past 64 KiB, followed by a flagged unsupported extension.
+    let mut chrome_versions = Vec::new();
+    let mut override_entries = Vec::new();
+    for major in 200..480 {
+        chrome_versions.push(BrowserVersionReport {
+            version: format!("{major}.0.0.1"),
+            channel: Some("STABLE".to_owned()),
+            count: 5,
+            system: Some("SYSTEM_MAC".to_owned()),
+            device_os_version: None,
+        });
+        override_entries.push(format!("chrome:{major}=2029-12-31"));
+    }
+    reading.chrome_reports = Ok(ChromeReportsSnapshot {
+        browser_versions: chrome_versions,
+        installed_apps: vec![InstalledAppReport {
+            app_id: BAD_EXT_ID.to_owned(),
+            app_type: Some("EXTENSION".to_owned()),
+            app_install_type: Some("ADMIN".to_owned()),
+            app_source: Some("CHROME_WEBSTORE".to_owned()),
+            display_name: Some("Unsupported Tail Extension".to_owned()),
+            browser_device_count: 3,
+            os_user_count: 0,
+            profile_count: 0,
+            disabled: false,
+        }],
+    });
+    let mut settings = configured_settings();
+    settings.chrome_reports = Settings::defaults(PARAMETERS[2].parameters)
+        .with(
+            CHROME_SUPPORT_DATE_OVERRIDES.key,
+            Value::Names {
+                names: override_entries,
+            },
+        )
+        .with(
+            UNSUPPORTED_EXTENSION_IDS.key,
+            Value::Names {
+                names: vec![BAD_EXT_ID.to_owned()],
+            },
+        );
+    let granted = all_scopes();
+    let [_, _, chrome_result, _] = results(&run(&granted), &reading, &settings);
+    assert_eq!(chrome_result.outcome(), Outcome::Failed);
+    assert!(portable::fits("northwind", &chrome_result));
+    assert!(
+        chrome_result
+            .observations()
+            .iter()
+            .any(|o| o.key == "items-not-listed"),
+        "oversized Chrome report must trim provenance rows and record items-not-listed"
+    );
+    assert!(
+        chrome_result
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("app-flagged-")),
+        "app-flagged-* failure observation must survive ahead of browser-provenance-*"
+    );
+    assert!(
+        chrome_result
+            .observations()
+            .iter()
+            .filter(|o| o.key.starts_with("browser-provenance-"))
+            .count()
+            < 280,
+        "browser-provenance-* rows must be trimmed first"
+    );
+    assert_eq!(replay(&chrome_result), Outcome::Failed);
+}
+
 fn assert_unique_observation_keys(result: &CheckResult) {
     let mut seen = BTreeSet::new();
     for obs in result.observations() {
@@ -1199,6 +1274,17 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
             .outcome,
         Outcome::Passed
     );
+    // 349-15: Negative tampering on historical @1 Google Workspace device OS bundle must fail.
+    let v1_device_tampered = edited(&lts_eol, |doc| {
+        *doc = v1_device_bundle.record.clone();
+        doc["settings"][0]["value"]["names"] = json!(["chromeos:133"]);
+    });
+    assert!(
+        v1_device_tampered
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .is_err(),
+        "tampering legacy supported_os_releases on @1 GWS device OS bundle must fail replay"
+    );
 
     let v1_chrome_bundle = edited(&r156, |doc| {
         doc["rule"]["id"] = json!(CHROME_BROWSER_VERSION_EXTENSIONS_V1.id);
@@ -1234,5 +1320,16 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
             .expect("historical @1 Google Workspace Chrome reports bundle must replay")
             .outcome,
         Outcome::Passed
+    );
+    // 349-15: Negative tampering on historical @1 Google Workspace Chrome reports bundle must fail.
+    let v1_chrome_tampered = edited(&r156, |doc| {
+        *doc = v1_chrome_bundle.record.clone();
+        doc["settings"][0]["value"]["names"] = json!(["133"]);
+    });
+    assert!(
+        v1_chrome_tampered
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .is_err(),
+        "tampering legacy supported_chrome_major_versions on @1 GWS Chrome bundle must fail replay"
     );
 }

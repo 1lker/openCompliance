@@ -10218,6 +10218,10 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             Outcome::NotApplicable,
         ),
         (
+            essential_eight::VM_OS_RELEASE_CURRENCY,
+            Outcome::NotApplicable,
+        ),
+        (
             essential_eight::BACKUP_COVERAGE_AND_JOBS,
             Outcome::NotApplicable,
         ),
@@ -10402,6 +10406,32 @@ async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
     let vm_unset = find_rule(&unset_res, vm_rule);
     assert_eq!(
         portable::export("northwind", vm_unset)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // B-10 (currency): stripping items when vmsPresent == true must be refused by
+    // judge_vm_os_currency, while unset overrides still replay as Passed using the catalog.
+    let vm_curr_rule = essential_eight::VM_OS_RELEASE_CURRENCY;
+    let vm_curr_check = find_rule(&pass_res, vm_curr_rule);
+    let mut vm_curr_bundle = portable::export("northwind", vm_curr_check).unwrap();
+    vm_curr_bundle.record["judged"]["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("items");
+    readdress_bundle(&mut vm_curr_bundle, vm_curr_rule);
+    assert!(
+        vm_curr_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-10: omitting items on VM_OS_RELEASE_CURRENCY with vmsPresent=true must fail replay"
+    );
+    let vm_curr_unset = find_rule(&unset_res, vm_curr_rule);
+    assert_eq!(
+        portable::export("northwind", vm_curr_unset)
             .unwrap()
             .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap()
@@ -10824,6 +10854,19 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
             .outcome,
         Outcome::Passed
     );
+    // 349-15: Negative tampering on historical @2 VM OS bundle must fail replay.
+    let mut v2_vm_tampered = v2_vm_bundle;
+    v2_vm_tampered.record["settings"][0]["value"]["names"] = json!(["windows server 2022"]);
+    readdress_bundle(&mut v2_vm_tampered, essential_eight::VM_OS_VERSION_AND_EOL_V2);
+    assert!(
+        v2_vm_tampered
+            .replay_judged(
+                essential_eight::V2_RULES,
+                &essential_eight::HISTORICAL_JUDGES
+            )
+            .is_err(),
+        "tampering legacy supported_vm_os_releases on @2 VM OS bundle must fail replay"
+    );
     let v2_rt_bundle = make_v2_bundle(
         aks_lts_check,
         essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
@@ -10854,6 +10897,22 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
             .unwrap()
             .outcome,
         Outcome::Passed
+    );
+    // 349-15: Negative tampering on historical @2 online runtimes bundle must fail replay.
+    let mut v2_rt_tampered = v2_rt_bundle;
+    v2_rt_tampered.record["settings"][0]["value"]["names"] = json!(["aks:1.35"]);
+    readdress_bundle(
+        &mut v2_rt_tampered,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
+    );
+    assert!(
+        v2_rt_tampered
+            .replay_judged(
+                essential_eight::V2_RULES,
+                &essential_eight::HISTORICAL_JUDGES
+            )
+            .is_err(),
+        "tampering legacy supported_online_runtimes on @2 runtimes bundle must fail replay"
     );
 
     // 5. Windows App Service reporting only netFrameworkVersion="v4.0" (Azure's value for CLR 4 /
@@ -11063,4 +11122,157 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
             .outcome,
         Outcome::Passed
     );
+}
+
+#[tokio::test]
+async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undecided() {
+    let dec8 = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let defaults = EssentialEightSettings::defaults();
+
+    // 220 passing VMs returned BEFORE 1 failing EOL Ubuntu 16.04 VM and 1 unmapped VM:
+    // the 64 KiB trimmer must keep failing and undecided observations ahead of passing provenance.
+    let mut mock = compliant_mock(dec8);
+    let mut vm_list = Vec::new();
+    for idx in 0..220 {
+        let id = format!(
+            "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-pass-{idx:03}"
+        );
+        vm_list.push(json!({ "id": id, "name": format!("vm-pass-{idx:03}"), "properties": {} }));
+        mock.set(
+            format!("{RESOURCE_MANAGER}{id}/instanceView?api-version={}", collect::COMPUTE_API),
+            Ok(json!({
+                "osName": "Windows Server 2025 Datacenter",
+                "osVersion": "Microsoft Windows NT 10.0.26100.0",
+                "statuses": [{ "code": "PowerState/running" }]
+            })),
+        );
+    }
+    let unmapped_id = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-unmapped-tail"
+    );
+    vm_list.push(json!({ "id": unmapped_id, "name": "vm-unmapped-tail", "properties": {} }));
+    mock.set(
+        format!("{RESOURCE_MANAGER}{unmapped_id}/instanceView?api-version={}", collect::COMPUTE_API),
+        Ok(json!({
+            "osName": "CustomCorpOS",
+            "osVersion": "9.9",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let fail_id = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-eol-tail"
+    );
+    vm_list.push(json!({ "id": fail_id, "name": "vm-eol-tail", "properties": {} }));
+    mock.set(
+        format!("{RESOURCE_MANAGER}{fail_id}/instanceView?api-version={}", collect::COMPUTE_API),
+        Ok(json!({
+            "osName": "Ubuntu",
+            "osVersion": "16.04",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!(vm_list),
+    );
+
+    // Also 220 passing Linux App Services returned BEFORE 1 failing EOL App Service (node|20-lts).
+    let mut sites = Vec::new();
+    for idx in 0..220 {
+        let id = format!(
+            "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-prod/providers/Microsoft.Web/sites/app-pass-{idx:03}"
+        );
+        sites.push(json!({
+            "id": id,
+            "name": format!("app-pass-{idx:03}"),
+            "kind": "app,linux",
+            "properties": { "reserved": true }
+        }));
+        mock.set(
+            format!("{RESOURCE_MANAGER}{id}/config/web?api-version={}", collect::WEB_APPS_API),
+            Ok(json!({ "name": "web", "properties": { "linuxFxVersion": "NODE|22-lts" } })),
+        );
+    }
+    let fail_site_id = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-prod/providers/Microsoft.Web/sites/app-eol-tail"
+    );
+    sites.push(json!({
+        "id": fail_site_id,
+        "name": "app-eol-tail",
+        "kind": "app,linux",
+        "properties": { "reserved": true }
+    }));
+    mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{fail_site_id}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({ "name": "web", "properties": { "linuxFxVersion": "DOTNET-ISOLATED|8.0" } })),
+    );
+    mock.list("Microsoft.Web/sites", collect::WEB_APPS_API, json!(sites));
+
+    let res = evaluate_all(&mock, &defaults, dec8).await;
+
+    for (rule, expected_fail_snippet, expected_undecided_snippet) in [
+        (
+            essential_eight::VM_OS_VERSION_AND_EOL,
+            "vm-eol-tail",
+            Some("vm-unmapped-tail"),
+        ),
+        (
+            essential_eight::VM_OS_RELEASE_CURRENCY,
+            "vm-eol-tail",
+            Some("vm-unmapped-tail"),
+        ),
+        (
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            "app-eol-tail",
+            None,
+        ),
+    ] {
+        let check = find_rule(&res, rule);
+        assert_eq!(check.outcome(), Outcome::Failed, "{}", rule.id);
+        assert!(
+            portable::fits("northwind", check),
+            "{}: trimmed check must fit within portable::MAX_BYTES",
+            rule.id
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.key == "observations-not-listed"),
+            "{}: oversized check must record observations-not-listed",
+            rule.id
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.detail.contains(expected_fail_snippet)),
+            "{}: failing observation ({expected_fail_snippet}) must survive trimming",
+            rule.id
+        );
+        if let Some(undecided_snippet) = expected_undecided_snippet {
+            assert!(
+                check
+                    .observations()
+                    .iter()
+                    .any(|o| o.detail.contains(undecided_snippet)),
+                "{}: undecided observation ({undecided_snippet}) must survive trimming ahead of passing provenance",
+                rule.id
+            );
+        }
+        assert_eq!(
+            portable::export("northwind", check)
+                .unwrap()
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .unwrap()
+                .outcome,
+            Outcome::Failed,
+            "{}: trimmed check must replay cleanly",
+            rule.id
+        );
+    }
 }

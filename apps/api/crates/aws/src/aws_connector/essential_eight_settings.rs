@@ -951,8 +951,9 @@ impl EssentialEightSettings {
     }
 }
 
-/// Builds the serialized `Unreadable` judged payload for any of the nine `@2` judged AWS rules
-/// when the account or a required top-level listing could not be read.
+/// Builds the serialized `Unreadable` judged payload for any of the ten judged AWS Essential Eight
+/// rules (nine `@2` rules and `aws-ssm-os-release-currency@1`) when the account or a required
+/// top-level listing could not be read.
 pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json::Value> {
     let is_judged = PARAMETERS.iter().any(|p| p.rule_id == rule_id);
     if !is_judged {
@@ -965,7 +966,8 @@ pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json:
     }))
 }
 
-/// Shared envelope for every judged `@2` AWS rule so unreadable / timeout records replay cleanly
+/// Shared envelope for every judged AWS Essential Eight rule (including `@2` rules and
+/// `aws-ssm-os-release-currency@1`) so unreadable / timeout records replay cleanly
 /// to `Outcome::InsufficientEvidence` while evaluated records verify all judged invariants.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

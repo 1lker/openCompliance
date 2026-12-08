@@ -860,6 +860,40 @@ fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
         "case-insensitive duplicate override keys must be rejected"
     );
 
+    // release_currency_overrides (349-13)
+    assert!(
+        essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:22.04=previous".to_owned(),
+                "Amazon Linux:2023=Latest".to_owned(),
+            ],
+        })
+    );
+    for bad in [
+        "Ubuntu 22.04=older",
+        "Ubuntu:=older",
+        ":22.04=older",
+        "Ubuntu:22.04=current",
+        "Ubuntu:22.04 = older",
+        "Ubuntu:22.04:extra=older",
+    ] {
+        assert!(
+            !essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()],
+            }),
+            "expected currency override {bad:?} to be rejected"
+        );
+    }
+    assert!(
+        !essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:22.04=previous".to_owned(),
+                "ubuntu:22.04=older".to_owned(),
+            ],
+        }),
+        "case-insensitive duplicate currency override keys must be rejected"
+    );
+
     // backup_min_retention_days (plan + vault lock) & s3_object_lock_min_retention_days: 1..=36500
     for param in [
         essential_eight_settings::PLAN_BACKUP_MIN_RETENTION_DAYS,
@@ -2307,6 +2341,16 @@ async fn ssm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         .unwrap()
         .outcome,
         Outcome::Passed
+    );
+    // Tampering release_currency_overrides back to older on a Passed bundle must fail replay.
+    let mut tampered_ovr = serde_json::to_value(&ovr_check).unwrap();
+    tampered_ovr["settings"][0]["value"]["names"] = serde_json::json!([
+        "Ubuntu:22.04=older",
+        "Microsoft Windows Server 2019 Datacenter:10.0.17763=previous"
+    ]);
+    assert!(
+        replayed(tampered_ovr, rules::SSM_OS_RELEASE_CURRENCY.check_prefix).is_err(),
+        "tampering release_currency_overrides on a Passed bundle must fail replay"
     );
 
     // 3. Rolling OS without discrete N / N-1 release tracks (Bottlerocket) -> InsufficientEvidence.
@@ -3935,6 +3979,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::BACKUP_VAULT_ACCESS_CONTROLS,
         rules::SSM_APP_CONTROL_COMPLIANCE,
         rules::SSM_OS_VERSION_AND_EOL,
+        rules::SSM_OS_RELEASE_CURRENCY,
         rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
         rules::BACKUP_RESTORE_TESTING,
         rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
@@ -4034,8 +4079,8 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         }
     }
 
-    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 9
-    // judged @2 rules and rejects outcome tampering to Passed.
+    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 10
+    // judged Essential Eight rules and rejects outcome tampering to Passed.
     let now = fixed_now();
     for (rule, eval) in
         collect::not_read(CallError::Unavailable, "EC2 DescribeRegions", &healthy_cfg)
