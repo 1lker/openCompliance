@@ -242,7 +242,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
         />
       )}
       {setting.control === "count" && (
-        <CountSettingField value={form.count} onChange={editText("count")} isDisabled={busy} />
+        <CountSettingField value={form.count} onChange={editText("count")} status={fieldStatus} isDisabled={busy} />
       )}
       {setting.control === "hours" && (
         <TextInput

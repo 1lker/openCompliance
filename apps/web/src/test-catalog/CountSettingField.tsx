@@ -14,9 +14,10 @@ export function parseCountValue(text: string): number | null {
 }
 
 /** Single-number input control for non-negative `count` test parameters. */
-export default function CountSettingField({ value, onChange, isDisabled }: {
+export default function CountSettingField({ value, onChange, status, isDisabled }: {
   value: string;
   onChange: (text: string) => void;
+  status?: { type: "error"; message: string };
   isDisabled: boolean;
 }) {
   const invalid = value.trim().length > 0 && parseCountValue(value) === null;
@@ -28,7 +29,7 @@ export default function CountSettingField({ value, onChange, isDisabled }: {
       description={COUNT_RULE}
       value={value}
       onChange={onChange}
-      status={invalid ? { type: "error", message: "Enter a whole number, 0 or greater." } : undefined}
+      status={invalid ? { type: "error", message: "Enter a whole number, 0 or greater." } : status}
       isDisabled={isDisabled}
     />
   );
