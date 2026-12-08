@@ -1198,13 +1198,16 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
         updatedBy: person(operator.memberId, "Priya Shah"),
       },
       audienceRules: {
-        groups: [
-          {
-            id: engineeringGroup.id,
-            name: engineeringGroup.name,
-            memberCount: engineeringGroup.memberCount,
-          },
-        ],
+        groups:
+          rounds.length > 0
+            ? [
+                {
+                  id: engineeringGroup.id,
+                  name: engineeringGroup.name,
+                  memberCount: engineeringGroup.memberCount,
+                },
+              ]
+            : [],
         people: [],
       },
       rounds,
