@@ -707,7 +707,7 @@ export const connections = {
       },
       projects: [],
       latestRun: {
-        id: 1, baseUrl: "https://gitlab.northwind.example", trigger: "scheduled",
+        id: 1, baseUrl: "https://gitlab.northwind.example", trigger: "scheduled", requestedByMemberId: null,
         startedAt: "2026-12-07T14:29:00Z", finishedAt: "2026-12-07T14:30:00Z", complete: true, failure: null,
         checks: [{
           checkId: "chk-gl-mr-101", ruleId: "gitlab-merged-mr-approved", projectId: 101,
