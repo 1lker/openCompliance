@@ -1,7 +1,11 @@
 import { Code } from "@astryxdesign/core/Code";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { Check, CheckSource, SelfReportedSource } from "../api";
+import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
+import { testRecordHref } from "../test-catalog/route";
+import { changesSettings } from "../test-catalog/TestSettings";
+import { TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
@@ -18,7 +22,19 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   source_unavailable: "source unavailable",
   out_of_licence: "out of licence",
   unconfirmed_roster: "undecided roster difference",
+  setting_not_set: "test setting not set",
 };
+
+const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+function formatReason(reason: CheckSource["coverageReasons"][number], unsetSettings?: readonly string[]): string {
+  if (reason === "setting_not_set" && unsetSettings && unsetSettings.length > 0) {
+    return unsetSettings.length === 1
+      ? `${unsetSettings[0]} is not set`
+      : `${settingListFormat.format(unsetSettings)} are not set`;
+  }
+  return reasons[reason];
+}
 
 const UNAVAILABLE = "Not available";
 
@@ -90,7 +106,7 @@ export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
  */
-export function CheckSourceFacts({ check }: { check: Check }) {
+export function CheckSourceFacts({ check, access }: { check: Check; access?: WorkspaceAccess }) {
   const reported = check.selfReported;
   if (reported) {
     return (
@@ -113,7 +129,14 @@ export function CheckSourceFacts({ check }: { check: Check }) {
     </MetadataListItem>
   );
   if (!source) return location;
-  const gaps = source.coverageReasons.map((reason) => reasons[reason]).join(", ");
+  const gaps = source.coverageReasons.map((reason) => formatReason(reason, source.unsetSettings)).join(", ");
+  const settingsHref = access
+    && changesSettings(access)
+    && source.coverageReasons.includes("setting_not_set")
+    && source.ruleId
+    && (source.unsetSettings?.length ?? 0) > 0
+    ? testRecordHref(source.ruleId, "settings")
+    : undefined;
   return (
     <>
       {location}
@@ -121,7 +144,14 @@ export function CheckSourceFacts({ check }: { check: Check }) {
         {source.health ? <ConnectorHealthText state={source.health} /> : <Text color="secondary">{UNAVAILABLE}</Text>}
       </MetadataListItem>
       <MetadataListItem label="Coverage">
-        <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+        {settingsHref ? (
+          <TightStack>
+            <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+            <Link href={settingsHref} hasUnderline>Open test settings</Link>
+          </TightStack>
+        ) : (
+          <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+        )}
       </MetadataListItem>
     </>
   );

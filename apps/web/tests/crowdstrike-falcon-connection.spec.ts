@@ -433,7 +433,10 @@ test("disconnects through confirmation dialog and reconnects via connector inven
 
 test("surfaces token failure, missing scope, missing roster, missing settings, and load errors", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
+  let catalogEntries: unknown[] = [];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
 
   let state: CrowdstrikeFalconConnection | null = null;
   let loadStatus = 500;
@@ -604,7 +607,42 @@ test("surfaces token failure, missing scope, missing roster, missing settings, a
 
   expect(new Set([missingRosterText, incompleteRosterText, revokedText, degradedHostsText]).size).toBe(4);
 
-  // Missing operator settings links to test settings.
+  // Missing operator settings links to test settings, names unset settings on both run-backed
+  // and catalog-backed rows, and keeps the Managed computers table visible.
+  catalogEntries = [{
+    ruleId: "crowdstrike-falcon-policy-check",
+    title: "CrowdStrike Falcon sensor policy",
+    provider: "crowdstrike_falcon",
+    version: "crowdstrike-falcon-policy-check@1",
+    permissions: ["Hosts: READ"],
+    resourceScope: "Connected CrowdStrike Falcon tenant.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Configure the approved Falcon sensor policy.",
+    versions: [{
+      version: "crowdstrike-falcon-policy-check@1",
+      checks: "CrowdStrike Falcon sensor policy",
+      passesWhen: "Policy matches approved configuration.",
+      failsWhen: "Policy deviates.",
+      insufficientWhen: "Approved Falcon policy is not set.",
+    }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: "https://api.crowdstrike.com",
+      targetName: "CrowdStrike Falcon (us-1)",
+      result: "insufficient_evidence",
+      ruleVersion: "crowdstrike-falcon-policy-check@1",
+      versionKnown: true,
+      checkId: "chk-falcon-policy",
+      checkedAt: "2026-12-08T09:00:00Z",
+      coverage: "partial",
+      coverageReasons: ["setting_not_set"],
+      unsetSettings: ["Approved Falcon policy"],
+      runReason: null,
+      lastCompleteRunAt: null,
+    }],
+  }];
   state = completedConnection({
     parameters: { maxDaysSinceLastSeen: null, maxComputersWithoutSerial: null, excludedSerialNumbers: null },
     latestRun: {
@@ -613,6 +651,8 @@ test("surfaces token failure, missing scope, missing roster, missing settings, a
       assessment: {
         ...completedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
         missingParameters: ["maxDaysSinceLastSeen", "maxComputersWithoutSerial"],
       },
     },
@@ -620,6 +660,20 @@ test("surfaces token failure, missing scope, missing roster, missing settings, a
   await page.reload();
   await expect(page.getByRole("link", { name: "the test's Settings page" }))
     .toHaveAttribute("href", "/tests?rule=crowdstrike-falcon-sensor-coverage");
+  const testsTable = page.getByRole("table", { name: "CrowdStrike Falcon tests" });
+  const sensorRow = testsTable.getByRole("row").filter({
+    hasText: "CrowdStrike Falcon sensor coverage of managed computers",
+  });
+  await expect(sensorRow).toContainText("1 of 3 covered");
+  await expect(sensorRow).toContainText(
+    "Last-seen window and Computers without a serial number allowed are not set",
+  );
+  const catalogRow = testsTable.getByRole("row").filter({ hasText: "CrowdStrike Falcon sensor policy" });
+  await expect(catalogRow).toContainText("Approved Falcon policy is not set");
+  const computersTable = page.getByRole("table", { name: "CrowdStrike Falcon managed computers" });
+  await expect(computersTable).toBeVisible();
+  await expect(computersTable).toContainText("laptop-eng-01.corp.northwind.example");
+  await expect(page.locator('[aria-label="Sensor coverage parameters"]')).toContainText("1 of 3");
 });
 
 test("does not claim zero computers in scope when a run with failure: null did not complete", async ({ page }) => {

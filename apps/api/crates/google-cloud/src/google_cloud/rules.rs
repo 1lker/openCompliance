@@ -258,6 +258,7 @@ pub(crate) struct Evaluation {
 pub(crate) struct RuleEvaluation {
     pub(crate) evaluation: Evaluation,
     pub(crate) settings: Option<Settings>,
+    pub(crate) blocking_settings: Vec<&'static str>,
     pub(crate) judged: Option<Value>,
 }
 
@@ -266,6 +267,7 @@ impl From<Evaluation> for RuleEvaluation {
         Self {
             evaluation,
             settings: None,
+            blocking_settings: Vec::new(),
             judged: None,
         }
     }
@@ -925,6 +927,7 @@ fn check(
     let RuleEvaluation {
         evaluation,
         settings,
+        blocking_settings,
         judged,
     } = rule_eval;
     let observations: Vec<Observation> = evaluation
@@ -962,6 +965,9 @@ fn check(
         );
         if let Some(ref settings) = settings {
             result = result.with_settings(settings.clone());
+        }
+        if !blocking_settings.is_empty() {
+            result = result.with_blocking_settings(blocking_settings.iter().copied());
         }
         if let Some(ref judged) = judged {
             result = result.with_judged(judged.clone());

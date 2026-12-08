@@ -4979,33 +4979,42 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
     let source = e8_compliant();
     let results = run_with(&source, project(), &EssentialEightSettings::defaults()).await;
 
-    let expected_missing: [(RuleIdentity, &str); 8] = [
+    let expected_missing: [(RuleIdentity, &[&str]); 8] = [
         (
             BACKUPDR_VAULT_IAM_CONTROLS,
-            "approved_backup_admin_principals",
+            &[APPROVED_BACKUP_ADMIN_PRINCIPALS.key],
         ),
         (
             OSCONFIG_APP_CONTROL_POLICIES,
-            "app_control_policy_assignment_ids",
+            &[APP_CONTROL_POLICY_ASSIGNMENT_IDS.key],
         ),
-        (BACKUPDR_PLAN_COVERAGE_AND_JOBS, "min_backup_retention_days"),
-        (BACKUPDR_RESTORE_OPERATIONS, "restore_test_interval_days"),
+        (
+            BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+            &[PLAN_MIN_BACKUP_RETENTION_DAYS.key, MAX_BACKUP_AGE_HOURS.key],
+        ),
+        (
+            BACKUPDR_RESTORE_OPERATIONS,
+            &[RESTORE_TEST_INTERVAL_DAYS.key],
+        ),
         (
             BACKUPDR_VAULT_IMMUTABILITY_LOCK,
-            "min_backup_retention_days",
+            &[VAULT_MIN_BACKUP_RETENTION_DAYS.key],
         ),
         (
             BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
-            "require_backup_vault_cmek",
+            &[
+                REQUIRE_BACKUP_VAULT_CMEK.key,
+                ALLOWED_BACKUP_VAULT_LOCATIONS.key,
+            ],
         ),
         (
             CLOUD_LOGGING_APP_CONTROL_EVENTS,
-            "app_control_log_window_hours",
+            &[APP_CONTROL_LOG_WINDOW_HOURS.key],
         ),
-        (STORAGE_BUCKET_LOCK_IMMUTABILITY, "backup_buckets"),
+        (STORAGE_BUCKET_LOCK_IMMUTABILITY, &[BACKUP_BUCKETS.key]),
     ];
 
-    for (rule, param_key) in expected_missing {
+    for (rule, param_keys) in expected_missing {
         let result = result_of(&results, rule);
         assert_eq!(
             result.outcome(),
@@ -5013,15 +5022,34 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
             "{}",
             rule.id
         );
-        assert!(
-            result
-                .observations()
-                .iter()
-                .any(|obs| obs.detail.contains(param_key) && obs.detail.contains("Settings page")),
-            "{} must mention {param_key} and Settings page: {:?}",
-            rule.id,
-            result.observations()
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            rule.id
         );
+        assert!(
+            !result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            rule.id
+        );
+        assert_eq!(result.blocking_settings(), param_keys, "{}", rule.id);
+        for param_key in param_keys {
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains(param_key)
+                        && obs.detail.contains("Settings page")),
+                "{} must mention {param_key} and Settings page: {:?}",
+                rule.id,
+                result.observations()
+            );
+        }
         verify_exported_bundle(result);
     }
 
@@ -5032,6 +5060,21 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
     let bucket_results = run_with(&source, project(), &bucket_no_days).await;
     let bucket_res = result_of(&bucket_results, STORAGE_BUCKET_LOCK_IMMUTABILITY);
     assert_eq!(bucket_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        bucket_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !bucket_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        bucket_res.blocking_settings(),
+        [BUCKET_MIN_BACKUP_RETENTION_DAYS.key]
+    );
     assert!(
         bucket_res
             .observations()
@@ -5048,6 +5091,21 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
     let vault_results = run_with(&source, project(), &vault_no_cmek).await;
     let vault_res = result_of(&vault_results, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE);
     assert_eq!(vault_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        vault_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !vault_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        vault_res.blocking_settings(),
+        [REQUIRE_BACKUP_VAULT_CMEK.key]
+    );
     assert!(
         vault_res
             .observations()

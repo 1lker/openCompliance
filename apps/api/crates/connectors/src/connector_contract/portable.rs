@@ -37,8 +37,19 @@ struct Record {
     observations: Vec<RecordedObservation>,
     #[serde(default)]
     settings: Vec<Setting>,
+    #[serde(default, deserialize_with = "deserialize_present_blocking_settings")]
+    blocking_settings: Option<Vec<String>>,
     #[serde(default)]
     judged: Option<serde_json::Value>,
+}
+
+fn deserialize_present_blocking_settings<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -201,6 +212,14 @@ impl Bundle {
             || (coverage.state == CoverageState::Complete) != coverage.reasons.is_empty()
             || settle(&coverage, record.outcome) != record.outcome
             || !settings_recorded(&record.settings)
+            || (coverage.reasons.contains(&CoverageReason::SettingNotSet)
+                && record.outcome != Outcome::InsufficientEvidence)
+            || !blocking_settings_valid(
+                record.blocking_settings.as_deref(),
+                &record.settings,
+                &coverage,
+                record.outcome,
+            )
         {
             return Err(invalid());
         }
@@ -253,6 +272,35 @@ fn settings_recorded(settings: &[Setting]) -> bool {
             .all(|setting| !setting.key.is_empty() && !setting.label.is_empty())
 }
 
+/// When `blockingSettings` is present on the record, it must be non-empty, paired with
+/// `Outcome::InsufficientEvidence` and `CoverageReason::SettingNotSet`, and name unique,
+/// non-empty entries that — when the record carries `settings` — exist in `settings`.
+fn blocking_settings_valid(
+    blocking: Option<&[String]>,
+    settings: &[Setting],
+    coverage: &Coverage,
+    outcome: Outcome,
+) -> bool {
+    let Some(blocking) = blocking else {
+        return true;
+    };
+    !blocking.is_empty()
+        && outcome == Outcome::InsufficientEvidence
+        && coverage.reasons.contains(&CoverageReason::SettingNotSet)
+        && blocking_settings_recorded(blocking, settings)
+}
+
+/// Each recorded blocking setting is non-empty, unique, and — when the record carries
+/// `settings` — names a key present in `settings`.
+fn blocking_settings_recorded(blocking: &[String], settings: &[Setting]) -> bool {
+    let keys: std::collections::BTreeSet<&str> = blocking.iter().map(String::as_str).collect();
+    keys.len() == blocking.len()
+        && blocking.iter().all(|key| {
+            !key.is_empty()
+                && (settings.is_empty() || settings.iter().any(|setting| setting.key == *key))
+        })
+}
+
 /// The export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record` builds
 /// it once the result is recorded.
 pub fn export(workspace_id: &str, result: &CheckResult) -> Result<Bundle, serde_json::Error> {
@@ -296,4 +344,312 @@ pub fn verify_judged(
     serde_json::from_slice::<Bundle>(&bytes)
         .map_err(|_| invalid())?
         .replay_judged(rules, judges)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::{
+        connector_contract::{Collection, CollectionRun, RuleIdentity, Target},
+        test_settings::{Kind, Parameter, Value, any_name},
+    };
+
+    const JUDGED_RULE: RuleIdentity = RuleIdentity {
+        id: "example.judged-blocking",
+        version: "example.judged-blocking@1",
+        provider: Provider::Github,
+        permissions: &["example:read"],
+        check_prefix: "example-judged-blocking",
+        record_addressed: true,
+        title: "Judged rule",
+        statement: "Example judged rule.",
+    };
+
+    const UNJUDGED_RULE: RuleIdentity = RuleIdentity {
+        id: "example.unjudged-blocking",
+        version: "example.unjudged-blocking@1",
+        provider: Provider::EmailDomain,
+        permissions: &["dns:read"],
+        check_prefix: "example-unjudged-blocking",
+        record_addressed: true,
+        title: "Unjudged rule",
+        statement: "Example non-judged rule.",
+    };
+
+    const DAYS: Parameter = Parameter {
+        key: "days",
+        label: "Remediation time",
+        description: "Days allowed.",
+        kind: Kind::Days,
+        default: None,
+        valid_name: any_name,
+        name_hint: "",
+        ignore_case: false,
+    };
+
+    fn judge(judged: &Judged<'_>) -> Option<Outcome> {
+        let open = judged.judged.get("open")?.as_u64()?;
+        Some(match judged.settings.days(DAYS.key) {
+            None if open > 0 => Outcome::InsufficientEvidence,
+            None => Outcome::Passed,
+            Some(days) if open > u64::from(days) => Outcome::Failed,
+            Some(_) => Outcome::Passed,
+        })
+    }
+
+    const JUDGE: Judge = Judge {
+        rule_id: JUDGED_RULE.id,
+        rule_version: JUDGED_RULE.version,
+        judge,
+    };
+
+    fn test_collection(rule: RuleIdentity, coverage: Coverage) -> Collection {
+        let at = DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        Collection {
+            rule,
+            target: Target {
+                id: "target-1".to_owned(),
+                name: "Example target".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["target-1".to_owned()],
+                window_from: None,
+                as_of: at,
+                collector_version: "example@1",
+                started_at: at,
+                finished_at: at,
+            },
+            coverage,
+        }
+    }
+
+    fn readdressed(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bundle {
+        let mut document = result.document().unwrap();
+        edit(&mut document);
+        document.sort_all_objects();
+        let address = Sha256::digest(serde_json::to_vec(&document).unwrap());
+        Bundle {
+            format: FORMAT.to_owned(),
+            workspace_id: "northwind".to_owned(),
+            check_id: format!("{}-{address:x}", result.collection().rule.check_prefix),
+            record: document,
+        }
+    }
+
+    #[test]
+    fn replay_judged_validates_blocking_settings_invariants_and_compat() {
+        // 1. Valid blockingSettings key present in recorded settings replays cleanly.
+        let valid = CheckResult::new(
+            test_collection(
+                JUDGED_RULE,
+                Coverage::complete().and(true, CoverageReason::SettingNotSet),
+            ),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Waiting for days".to_owned(),
+        )
+        .with_blocking_settings([DAYS.key])
+        .with_settings(Settings::defaults(&[DAYS]))
+        .with_judged(json!({"open": 1}));
+        let verified = export("northwind", &valid)
+            .unwrap()
+            .replay_judged([JUDGED_RULE], &[JUDGE])
+            .unwrap();
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(verified.coverage, CoverageState::Partial);
+
+        // 2. Unknown, duplicate, empty-string, empty-array, or null blockingSettings are rejected.
+        for bad in [
+            json!(["unknown_key"]),
+            json!([DAYS.key, DAYS.key]),
+            json!([""]),
+            json!([]),
+            json!(null),
+        ] {
+            let forged = readdressed(&valid, |doc| {
+                doc["blockingSettings"] = bad;
+            });
+            assert!(forged.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+        }
+
+        // 3. blockingSettings without SettingNotSet reason is rejected.
+        let wrong_reason = readdressed(&valid, |doc| {
+            doc["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+        });
+        assert!(wrong_reason.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+
+        // 4. Outcome::Failed and Outcome::Passed reject SettingNotSet (with or without
+        //    blockingSettings), non-empty blockingSettings, empty blockingSettings, and null
+        //    blockingSettings; omitting blockingSettings on clean exports keeps replaying.
+        let zero_days = Settings::defaults(&[DAYS]).with(DAYS.key, Value::Days { days: 0 });
+        let failed = CheckResult::new(
+            test_collection(JUDGED_RULE, Coverage::complete()),
+            Outcome::Failed,
+            Vec::new(),
+            "Failed".to_owned(),
+        )
+        .with_settings(zero_days.clone())
+        .with_judged(json!({"open": 1}));
+        assert_eq!(
+            export("northwind", &failed)
+                .unwrap()
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::Failed
+        );
+
+        let passed = CheckResult::new(
+            test_collection(JUDGED_RULE, Coverage::complete()),
+            Outcome::Passed,
+            Vec::new(),
+            "Passed".to_owned(),
+        )
+        .with_settings(zero_days)
+        .with_judged(json!({"open": 0}));
+        assert_eq!(
+            export("northwind", &passed)
+                .unwrap()
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::Passed
+        );
+
+        let failed_with_blocking = readdressed(&failed, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["setting_not_set"]});
+            doc["blockingSettings"] = json!([DAYS.key]);
+        });
+        assert!(
+            failed_with_blocking
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+
+        // Failed with SettingNotSet and blockingSettings omitted is rejected.
+        let failed_with_setting_not_set_only = readdressed(&failed, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["setting_not_set"]});
+            doc.as_object_mut().unwrap().remove("blockingSettings");
+        });
+        assert!(
+            failed_with_setting_not_set_only
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+
+        // Passed with non-empty blockingSettings (complete or partial+setting_not_set) is rejected.
+        let passed_with_blocking = readdressed(&passed, |doc| {
+            doc["blockingSettings"] = json!([DAYS.key]);
+        });
+        assert!(
+            passed_with_blocking
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+        let passed_with_setting_not_set_and_blocking = readdressed(&passed, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["setting_not_set"]});
+            doc["blockingSettings"] = json!([DAYS.key]);
+        });
+        assert!(
+            passed_with_setting_not_set_and_blocking
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+
+        // Explicit empty or null blockingSettings is rejected on passed, failed, and
+        // unconfirmed_roster outcomes.
+        for bad in [json!([]), json!(null)] {
+            for base in [&passed, &failed] {
+                let forged = readdressed(base, |doc| {
+                    doc["blockingSettings"] = bad.clone();
+                });
+                assert!(forged.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+            }
+            let unconfirmed_bad = readdressed(&valid, |doc| {
+                doc["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+                doc["blockingSettings"] = bad;
+            });
+            assert!(
+                unconfirmed_bad
+                    .replay_judged([JUDGED_RULE], &[JUDGE])
+                    .is_err()
+            );
+        }
+
+        // 5. Pre-PR record omitting blockingSettings replays cleanly.
+        let pre_pr_unconfirmed = readdressed(&valid, |doc| {
+            doc.as_object_mut().unwrap().remove("blockingSettings");
+            doc["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+        });
+        assert_eq!(
+            pre_pr_unconfirmed
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+        let pre_pr_setting_not_set = readdressed(&valid, |doc| {
+            doc.as_object_mut().unwrap().remove("blockingSettings");
+        });
+        assert_eq!(
+            pre_pr_setting_not_set
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // 6. Non-judged rule with empty settings and display label in blockingSettings replays,
+        //    and enforces the same invariants through Bundle::replay().
+        let unjudged = CheckResult::new(
+            test_collection(
+                UNJUDGED_RULE,
+                Coverage::complete().and(true, CoverageReason::SettingNotSet),
+            ),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "DKIM selectors missing".to_owned(),
+        )
+        .with_blocking_settings(["DKIM selectors"]);
+        assert_eq!(
+            export("northwind", &unjudged)
+                .unwrap()
+                .replay([UNJUDGED_RULE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+        let unjudged_failed = readdressed(&unjudged, |doc| {
+            doc["outcome"] = json!("failed");
+        });
+        assert!(unjudged_failed.replay([UNJUDGED_RULE]).is_err());
+        let unjudged_failed_without_blocking = readdressed(&unjudged, |doc| {
+            doc["outcome"] = json!("failed");
+            doc.as_object_mut().unwrap().remove("blockingSettings");
+        });
+        assert!(
+            unjudged_failed_without_blocking
+                .replay([UNJUDGED_RULE])
+                .is_err()
+        );
+        let unjudged_passed_with_blocking = readdressed(&unjudged, |doc| {
+            doc["outcome"] = json!("passed");
+            doc["coverage"] = json!({"state": "complete", "reasons": []});
+        });
+        assert!(
+            unjudged_passed_with_blocking
+                .replay([UNJUDGED_RULE])
+                .is_err()
+        );
+        for bad in [json!([]), json!(null)] {
+            let unjudged_bad = readdressed(&unjudged, |doc| {
+                doc["blockingSettings"] = bad;
+            });
+            assert!(unjudged_bad.replay([UNJUDGED_RULE]).is_err());
+        }
+    }
 }

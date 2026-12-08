@@ -530,7 +530,7 @@ pub(super) fn leavers_result(
 
     let mut coverage = Coverage::complete();
     if waiting > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     let admin_errors: Vec<(&str, SlackError)> = [
         ("admin.users.list", reading.admin),
@@ -632,6 +632,7 @@ pub(super) fn leavers_result(
             observations,
             description.clone(),
         )
+        .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(inputs.clone())
         .with_settings(settings.clone())
     })
