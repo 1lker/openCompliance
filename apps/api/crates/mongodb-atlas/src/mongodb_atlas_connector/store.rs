@@ -1,6 +1,6 @@
 //! Persistence for MongoDB Atlas connections, check schedules, run leases, and run receipts.
 //! Backed by `mongodb_atlas_connections`, `mongodb_atlas_check_schedules`, and
-//! `mongodb_atlas_runs` from `0157_platform_connectors_b.sql`.
+//! `mongodb_atlas_runs` from `0160_platform_connectors_b.sql`.
 
 use std::fmt;
 

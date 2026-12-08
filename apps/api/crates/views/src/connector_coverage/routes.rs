@@ -14,8 +14,8 @@ use crate::{
     errors, github_routes,
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, DigitaloceanConfig, EntraConfig, GoogleCloudConfig, HerokuConfig,
-        MongodbAtlasConfig, OktaConfig, RenderConfig, RipplingConfig, sources,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig, sources,
     },
     test_catalog_view::Sources,
 };
@@ -42,10 +42,8 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
-    heroku: HerokuConfig,
-    render: RenderConfig,
-    digitalocean: DigitaloceanConfig,
-    mongodb_atlas: MongodbAtlasConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -61,10 +59,8 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
-            heroku,
-            render,
-            digitalocean,
-            mongodb_atlas,
+            jumpcloud,
+            platforms,
         },
     )
     .await?;
@@ -81,10 +77,8 @@ pub(crate) struct Configs {
     pub(crate) google_workspace: GoogleWorkspaceConfig,
     pub(crate) entra: EntraConfig,
     pub(crate) rippling: RipplingConfig,
-    pub(crate) heroku: HerokuConfig,
-    pub(crate) render: RenderConfig,
-    pub(crate) digitalocean: DigitaloceanConfig,
-    pub(crate) mongodb_atlas: MongodbAtlasConfig,
+    pub(crate) jumpcloud: JumpcloudConfig,
+    pub(crate) platforms: PlatformConfigs,
 }
 
 /// What every connector read takes from the deployment and the workspace: the test catalog's
@@ -101,10 +95,8 @@ async fn inputs(
         google_workspace,
         entra,
         rippling,
-        heroku,
-        render,
-        digitalocean,
-        mongodb_atlas,
+        jumpcloud,
+        platforms,
     }: Configs,
 ) -> Result<(Sources, Configured), AppError> {
     let sources = sources(
@@ -115,10 +107,8 @@ async fn inputs(
         entra.clone(),
         &okta,
         &rippling,
-        &heroku,
-        &render,
-        &digitalocean,
-        &mongodb_atlas,
+        &jumpcloud,
+        &platforms,
         tx,
         &member.workspace_id,
     )
@@ -137,10 +127,8 @@ async fn inputs(
         &google_workspace,
         &entra,
         &rippling,
-        &heroku,
-        &render,
-        &digitalocean,
-        &mongodb_atlas,
+        &jumpcloud,
+        &platforms,
     )
     .await
     .map_err(errors::database_unavailable)?;

@@ -1,7 +1,7 @@
 //! PostgreSQL storage for DigitalOcean connections, schedules, leases, and runs.
 //!
 //! Uses `digitalocean_connections`, `digitalocean_check_schedules`, and `digitalocean_runs`
-//! defined in migration `0157_platform_connectors_b.sql`.
+//! defined in migration `0160_platform_connectors_b.sql`.
 
 use std::fmt;
 

@@ -309,6 +309,36 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
+  const supabaseRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.supabase,
+    validateSearch: searchParams(),
+    ...screenOptions("supabase", () => import("./screens/SupabaseScreen")),
+  });
+  const vercelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vercel,
+    validateSearch: searchParams(),
+    ...screenOptions("vercel", () => import("./screens/VercelScreen")),
+  });
+  const cloudflareRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.cloudflare,
+    validateSearch: searchParams(),
+    ...screenOptions("cloudflare", () => import("./screens/CloudflareScreen")),
+  });
+  const netlifyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.netlify,
+    validateSearch: searchParams(),
+    ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
+  });
   const herokuRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.heroku,
@@ -493,6 +523,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      jumpcloudRoute,
+      supabaseRoute,
+      vercelRoute,
+      cloudflareRoute,
+      netlifyRoute,
       herokuRoute,
       renderRoute,
       digitaloceanRoute,

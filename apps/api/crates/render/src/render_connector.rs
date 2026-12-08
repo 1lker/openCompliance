@@ -68,7 +68,7 @@ pub const SETTINGS: [&str; 4] = [
     ORG_ID_ENV,
 ];
 
-/// Activity event names recorded in `access_events` (matching `0157_platform_connectors_b.sql`).
+/// Activity event names recorded in `access_events` (matching `0160_platform_connectors_b.sql`).
 pub(crate) const EVENT_CONNECTED: &str = "render_connected";
 pub(crate) const EVENT_DISCONNECTED: &str = "render_disconnected";
 pub(crate) const EVENT_COLLECTED: &str = "render_collected";

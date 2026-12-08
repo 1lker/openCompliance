@@ -52,7 +52,7 @@ const WORKSPACE: &str = "OPEN_COMPLIANCE_HEROKU_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE";
 const SETTINGS: [&str; 2] = [WORKSPACE, TOKEN_FILE];
 
-/// Activity event kinds allowed by `access_events_kind_check` in `0157_platform_connectors_b.sql`.
+/// Activity event kinds allowed by `access_events_kind_check` in `0160_platform_connectors_b.sql`.
 pub(crate) const EVENT_CONNECTED: &str = "heroku_connected";
 pub(crate) const EVENT_DISCONNECTED: &str = "heroku_disconnected";
 pub(crate) const EVENT_COLLECTED: &str = "heroku_collected";

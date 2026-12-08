@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 31,
+  "version": 33,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1385,6 +1385,11 @@
         "slack.leavers-deactivated@1",
         "azure-rbac-no-disabled-accounts@1",
         "github.accounts-linked-to-current-people@1",
+        "jumpcloud.leavers-suspended@1",
+        "supabase-org-leavers-removed@1",
+        "vercel-leavers-removed@1",
+        "cloudflare-leavers-removed@1",
+        "netlify-leavers-removed@1",
         "heroku-leavers-removed@1",
         "render-leavers-removed@1",
         "digitalocean-ssh-keys-approved-inventory@1",
@@ -1535,6 +1540,11 @@
         "google-cloud.kms-key-not-public@1",
         "google-cloud.bq-dataset-not-public@1",
         "azure-rbac-no-guest-owners@1",
+        "supabase-security-advisor-rls-protected@1",
+        "supabase-storage-buckets-not-public@1",
+        "vercel-preview-deployment-protection@1",
+        "vercel-production-secrets-separated@1",
+        "vercel-saml-sso-enforced@1",
         "heroku-team-default-role-least-privilege@1",
         "heroku-app-collaborators-authorized@1",
         "heroku-sso-configured@1",
@@ -1912,6 +1922,26 @@
       "scope": "Every system in program scope.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "vercel-team-owner-count@1",
+        "cloudflare-super-admin-count@1",
+        "netlify-leavers-removed@1",
+        "netlify-owner-count@1",
+        "netlify-owner-roster-approved@1",
+        "heroku-admin-count-bounded@1",
+        "heroku-app-collaborators-authorized@1",
+        "heroku-stale-team-invitations@1",
+        "render-members-linked-to-people@1",
+        "render-no-inactive-members@1",
+        "render-postgres-credential-rotation@1",
+        "digitalocean-spaces-keys-rotated@1",
+        "digitalocean-ssh-keys-approved-inventory@1",
+        "mongodb-atlas-org-owners-bounded@1",
+        "mongodb-atlas-database-users-least-privilege@1",
+        "mongodb-atlas-org-users-allowed-domains@1",
+        "mongodb-atlas-inactive-users-and-stale-invites@1",
+        "mongodb-atlas-service-account-secret-hygiene@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2045,21 +2075,6 @@
             "314.4(c)(1)(ii)"
           ]
         }
-      ],
-      "connectorTests": [
-        "heroku-admin-count-bounded@1",
-        "heroku-app-collaborators-authorized@1",
-        "heroku-stale-team-invitations@1",
-        "render-members-linked-to-people@1",
-        "render-no-inactive-members@1",
-        "render-postgres-credential-rotation@1",
-        "digitalocean-spaces-keys-rotated@1",
-        "digitalocean-ssh-keys-approved-inventory@1",
-        "mongodb-atlas-org-owners-bounded@1",
-        "mongodb-atlas-database-users-least-privilege@1",
-        "mongodb-atlas-org-users-allowed-domains@1",
-        "mongodb-atlas-inactive-users-and-stale-invites@1",
-        "mongodb-atlas-service-account-secret-hygiene@1"
       ]
     },
     {
@@ -2084,6 +2099,13 @@
         "azure-rbac-owner-count-max@1",
         "azure-rbac-no-guest-owners@1",
         "github.org-owners-approved@1",
+        "jumpcloud.admin-mfa@1",
+        "supabase-org-admins-mfa@1",
+        "vercel-team-owner-count@1",
+        "cloudflare-admins-2fa@1",
+        "cloudflare-super-admin-count@1",
+        "netlify-owner-count@1",
+        "netlify-owner-roster-approved@1",
         "heroku-admins-mfa-or-sso@1",
         "heroku-admin-count-bounded@1",
         "heroku-team-default-role-least-privilege@1",
@@ -2277,6 +2299,10 @@
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
         "aws-iam-admin-users-mfa@1",
+        "jumpcloud.admin-mfa@1",
+        "supabase-org-admins-mfa@1",
+        "cloudflare-account-2fa-enforced@1",
+        "cloudflare-admins-2fa@1",
         "heroku-admins-mfa-or-sso@1",
         "render-admins-mfa@1",
         "mongodb-atlas-org-mfa-required@1"
@@ -2378,6 +2404,14 @@
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
         "github.secret-alerts-resolved@1",
+        "jumpcloud.users-mfa-configured@1",
+        "supabase-auth-mfa-enabled@1",
+        "supabase-org-members-mfa@1",
+        "vercel-saml-sso-enforced@1",
+        "cloudflare-account-2fa-enforced@1",
+        "cloudflare-all-members-2fa@1",
+        "netlify-env-production-secrets-isolated@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
         "heroku-all-members-mfa-or-sso@1",
         "heroku-sso-configured@1",
         "heroku-members-sso-federated@1",
@@ -2647,7 +2681,8 @@
         "github.stale-approvals-dismissed@1",
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
-        "github.code-owner-review-required@1"
+        "github.code-owner-review-required@1",
+        "vercel-git-fork-protection@1"
       ],
       "mappings": [
         {
@@ -2741,6 +2776,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-git-fork-protection@1",
+        "netlify-secrets-scanning-not-disabled@1",
+        "digitalocean-app-platform-secrets-encrypted@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2896,9 +2936,6 @@
             "314.4(c)(4)"
           ]
         }
-      ],
-      "connectorTests": [
-        "digitalocean-app-platform-secrets-encrypted@1"
       ]
     },
     {
@@ -3032,6 +3069,15 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-preview-deployment-protection@1",
+        "vercel-production-secrets-separated@1",
+        "netlify-env-production-secrets-isolated@1",
+        "render-production-environments-protected@1",
+        "render-environment-network-isolation@1",
+        "render-env-groups-scoped-to-environments@1",
+        "digitalocean-vpc-custom-isolation@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3095,12 +3141,6 @@
             "SA-3(2)"
           ]
         }
-      ],
-      "connectorTests": [
-        "render-production-environments-protected@1",
-        "render-environment-network-isolation@1",
-        "render-env-groups-scoped-to-environments@1",
-        "digitalocean-vpc-custom-isolation@1"
       ]
     },
     {
@@ -3791,6 +3831,7 @@
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chromeos-mobile-os-eol@1",
         "google-workspace.chrome-browser-version-extensions@1",
+        "supabase-security-advisor-no-critical-findings@1",
         "github.default-code-security-configuration@1",
         "github.security-issues-resolved-within-time@1",
         "heroku-apps-supported-stack@1",
@@ -4033,6 +4074,13 @@
         "aws-ssm-os-version-and-eol@1",
         "azure-machine-config-windows-hardening@1",
         "google-workspace.chrome-browser-policies@1",
+        "supabase-security-advisor-no-critical-findings@1",
+        "supabase-security-advisor-rls-protected@1",
+        "vercel-env-no-readable-secrets@1",
+        "cloudflare-min-tls-version@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
+        "netlify-secrets-scanning-not-disabled@1",
+        "netlify-site-tls-certificate-valid@1",
         "github.default-code-security-configuration@1",
         "heroku-team-apps-locked@1",
         "heroku-sni-certificates-valid-and-not-expiring@1",
@@ -4433,6 +4481,14 @@
         "rippling.device-disk-encryption@2",
         "google-cloud.kms-key-not-public@1",
         "azure-sql-tde-enabled@1",
+        "supabase-ssl-enforcement-enabled@1",
+        "vercel-env-no-readable-secrets@1",
+        "vercel-tls-certificates-valid@1",
+        "cloudflare-always-use-https@1",
+        "cloudflare-min-tls-version@1",
+        "cloudflare-ssl-mode-full-strict@1",
+        "netlify-site-https-enforced@1",
+        "netlify-site-tls-certificate-valid@1",
         "heroku-custom-domains-tls-active@1",
         "heroku-sni-certificates-valid-and-not-expiring@1",
         "heroku-private-space-tls-cipher-suite-modern@1",
@@ -4857,6 +4913,14 @@
         "aws-redshiftserverless-not-public@1",
         "github.repository-visibility-approved@1",
         "google-cloud.bq-dataset-not-public@1",
+        "supabase-security-advisor-rls-protected@1",
+        "supabase-storage-buckets-not-public@1",
+        "vercel-env-no-readable-secrets@1",
+        "vercel-git-fork-protection@1",
+        "vercel-production-secrets-separated@1",
+        "netlify-env-production-secrets-isolated@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
+        "netlify-secrets-scanning-not-disabled@1",
         "github.default-code-security-configuration@1",
         "digitalocean-app-platform-secrets-encrypted@1",
         "mongodb-atlas-cluster-hardening-process-args@1",
@@ -4995,6 +5059,9 @@
         "microsoft-entra-id-m365-backup-policies@1",
         "microsoft-entra-id-m365-backup-restore-sessions@1",
         "google-cloud.sql-automated-backups@1",
+        "supabase-database-backups-enabled@1",
+        "supabase-database-pitr-enabled@1",
+        "netlify-database-backups-current@1",
         "heroku-postgres-production-tier-rollback-capable@1",
         "heroku-kvs-persistence-and-ha-tier@1",
         "render-postgres-pitr-available@1",
@@ -5264,6 +5331,10 @@
         "azure-monitor-dcr-windows-event-logging@1",
         "google-cloud.audit-logs-data-access@1",
         "azure-sql-auditing-enabled@1",
+        "jumpcloud.directory-insights-enabled@1",
+        "vercel-audit-log-drain-enabled-and-healthy@1",
+        "cloudflare-audit-logs-active@1",
+        "netlify-account-audit-log-active@1",
         "heroku-enterprise-audit-trail-active@1",
         "heroku-enterprise-audit-archives-retained@1",
         "heroku-apps-log-drains-configured-and-encrypted@1",
@@ -5560,6 +5631,14 @@
         "google-cloud.run-no-public-invoker@1",
         "google-cloud.functions-no-public-invoker@1",
         "azure-nsg-no-all-ports-from-internet@1",
+        "supabase-network-restrictions-applied@1",
+        "supabase-ssl-enforcement-enabled@1",
+        "vercel-preview-deployment-protection@1",
+        "vercel-tls-certificates-valid@1",
+        "vercel-waf-enabled@1",
+        "cloudflare-always-use-https@1",
+        "cloudflare-ssl-mode-full-strict@1",
+        "cloudflare-waf-managed-rules-enabled@1",
         "heroku-private-space-inbound-ruleset-restricted@1",
         "heroku-production-apps-in-private-space@1",
         "heroku-internal-apps-use-internal-routing@1",
@@ -5762,6 +5841,31 @@
       "scope": "Suppliers and service providers that handle data or affect production.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "supabase-network-restrictions-applied@1",
+        "supabase-security-advisor-no-critical-findings@1",
+        "vercel-waf-enabled@1",
+        "cloudflare-waf-managed-rules-enabled@1",
+        "netlify-site-https-enforced@1",
+        "heroku-private-space-inbound-ruleset-restricted@1",
+        "heroku-production-apps-in-private-space@1",
+        "heroku-internal-apps-use-internal-routing@1",
+        "heroku-private-space-data-addons-isolated@1",
+        "render-postgres-ip-allowlist-restricted@1",
+        "render-key-value-ip-allowlist-restricted@1",
+        "render-postgres-pitr-available@1",
+        "render-log-stream-configured@1",
+        "render-public-services-approved@1",
+        "render-disks-snapshots-recent@1",
+        "render-web-services-ip-allowlist-restricted@1",
+        "render-postgres-storage-autoscaling@1",
+        "digitalocean-cspm-recent-scan-completed@1",
+        "mongodb-atlas-ip-access-list-no-wildcard@1",
+        "mongodb-atlas-tls-min-version-and-ciphers@1",
+        "mongodb-atlas-private-connectivity@1",
+        "mongodb-atlas-cmk-encryption-at-rest@1",
+        "mongodb-atlas-resource-policy-compliance@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5849,26 +5953,6 @@
             "MAS-CSO-TPR"
           ]
         }
-      ],
-      "connectorTests": [
-        "heroku-private-space-inbound-ruleset-restricted@1",
-        "heroku-production-apps-in-private-space@1",
-        "heroku-internal-apps-use-internal-routing@1",
-        "heroku-private-space-data-addons-isolated@1",
-        "render-postgres-ip-allowlist-restricted@1",
-        "render-key-value-ip-allowlist-restricted@1",
-        "render-postgres-pitr-available@1",
-        "render-log-stream-configured@1",
-        "render-public-services-approved@1",
-        "render-disks-snapshots-recent@1",
-        "render-web-services-ip-allowlist-restricted@1",
-        "render-postgres-storage-autoscaling@1",
-        "digitalocean-cspm-recent-scan-completed@1",
-        "mongodb-atlas-ip-access-list-no-wildcard@1",
-        "mongodb-atlas-tls-min-version-and-ciphers@1",
-        "mongodb-atlas-private-connectivity@1",
-        "mongodb-atlas-cmk-encryption-at-rest@1",
-        "mongodb-atlas-resource-policy-compliance@1"
       ]
     },
     {
@@ -6543,6 +6627,20 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "supabase-database-backups-enabled@1",
+        "supabase-database-pitr-enabled@1",
+        "netlify-database-backups-current@1",
+        "heroku-postgres-production-tier-rollback-capable@1",
+        "heroku-postgres-high-availability-tier@1",
+        "render-postgres-high-availability@1",
+        "digitalocean-database-high-availability@1",
+        "digitalocean-doks-ha-and-surge-upgrade@1",
+        "mongodb-atlas-cloud-backups-enabled@1",
+        "mongodb-atlas-backup-pitr-and-retention@1",
+        "mongodb-atlas-cluster-termination-protection@1",
+        "mongodb-atlas-backup-restore-tested@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -6699,17 +6797,6 @@
             "500.16(d)(1)"
           ]
         }
-      ],
-      "connectorTests": [
-        "heroku-postgres-production-tier-rollback-capable@1",
-        "heroku-postgres-high-availability-tier@1",
-        "render-postgres-high-availability@1",
-        "digitalocean-database-high-availability@1",
-        "digitalocean-doks-ha-and-surge-upgrade@1",
-        "mongodb-atlas-cloud-backups-enabled@1",
-        "mongodb-atlas-backup-pitr-and-retention@1",
-        "mongodb-atlas-cluster-termination-protection@1",
-        "mongodb-atlas-backup-restore-tested@1"
       ]
     },
     {
@@ -6775,6 +6862,11 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-audit-log-drain-enabled-and-healthy@1",
+        "heroku-enterprise-audit-archives-retained@1",
+        "digitalocean-log-export-configured@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -6904,10 +6996,6 @@
             "314.4(c)(6)(ii)"
           ]
         }
-      ],
-      "connectorTests": [
-        "heroku-enterprise-audit-archives-retained@1",
-        "digitalocean-log-export-configured@1"
       ]
     },
     {

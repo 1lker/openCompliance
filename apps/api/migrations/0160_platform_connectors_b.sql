@@ -4,18 +4,23 @@ ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_prov
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws',
-        'entra', 'okta', 'rippling', 'heroku', 'render', 'digitalocean', 'mongodb_atlas'
+        'entra', 'okta', 'rippling', 'jumpcloud',
+        'supabase', 'vercel', 'cloudflare', 'netlify',
+        'heroku', 'render', 'digitalocean', 'mongodb_atlas'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws',
-        'entra', 'okta', 'rippling', 'heroku', 'render', 'digitalocean', 'mongodb_atlas'
+        'entra', 'okta', 'rippling', 'jumpcloud',
+        'supabase', 'vercel', 'cloudflare', 'netlify',
+        'heroku', 'render', 'digitalocean', 'mongodb_atlas'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta', 'rippling',
+        'jumpcloud', 'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas'
     ));
 
@@ -280,6 +285,12 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'nonconformity_revised',
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
+    'jumpcloud_connected', 'jumpcloud_disconnected', 'jumpcloud_collected',
+    'jumpcloud_schedule_configured',
+    'supabase_collected', 'supabase_schedule_configured',
+    'vercel_collected', 'vercel_schedule_configured',
+    'cloudflare_collected', 'cloudflare_schedule_configured',
+    'netlify_collected', 'netlify_schedule_configured',
     'heroku_connected', 'heroku_disconnected', 'heroku_collected', 'heroku_schedule_configured',
     'render_connected', 'render_disconnected', 'render_collected', 'render_schedule_configured',
     'digitalocean_connected', 'digitalocean_disconnected', 'digitalocean_collected',

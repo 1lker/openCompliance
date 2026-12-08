@@ -1,6 +1,6 @@
 import {
-  connectorMarks as shippedConnectorMarks, frameworkMarks as shippedFrameworkMarks, markAssets as shippedMarkAssets,
-  type ConnectorMark, type ConnectorTile, type FrameworkMark, type MarkAsset, type MarkKind,
+  connectorMarks as shippedConnectorMarks, frameworkMarks as shippedFrameworkMarks, markAssets as shippedMarkAssets, vendorMarks as shippedVendorMarks,
+  type ConnectorMark, type ConnectorTile, type FrameworkMark, type MarkAsset, type MarkKind, type VendorMark,
 } from "./manifest";
 
 /** What is drawn before the name. `fallback` is an id the manifest does not know, or a file it cannot draw. */
@@ -14,10 +14,16 @@ export type MarkForm =
 export type MarkManifest = {
   frameworkMarks: Record<string, FrameworkMark>;
   connectorMarks: Record<string, ConnectorMark>;
+  vendorMarks: Record<string, VendorMark>;
   markAssets: MarkAsset[];
 };
 
-const shipped: MarkManifest = { frameworkMarks: shippedFrameworkMarks, connectorMarks: shippedConnectorMarks, markAssets: shippedMarkAssets };
+const shipped: MarkManifest = {
+  frameworkMarks: shippedFrameworkMarks,
+  connectorMarks: shippedConnectorMarks,
+  vendorMarks: shippedVendorMarks,
+  markAssets: shippedMarkAssets,
+};
 
 /**
  * The files that draw one mark in either appearance: one file for any appearance, or one for light and one for
@@ -35,7 +41,10 @@ export function drawableAssets<T extends { theme: MarkAsset["theme"] }>(assets: 
  * never a broken image and never a row with no mark in one appearance.
  */
 export function resolveMarkForm(kind: MarkKind, id: string, urls: Readonly<Record<string, string>>, manifest: MarkManifest = shipped): MarkForm {
-  const marks: Record<string, { decision: string; text?: string; tile?: ConnectorTile }> = kind === "framework" ? manifest.frameworkMarks : manifest.connectorMarks;
+  const marks: Record<string, { decision: string; text?: string; tile?: ConnectorTile }> =
+    kind === "framework" ? manifest.frameworkMarks
+      : kind === "connector" ? manifest.connectorMarks
+        : manifest.vendorMarks;
   const mark = Object.hasOwn(marks, id) ? marks[id] : undefined;
   if (!mark) return { form: "fallback" };
   if (mark.decision === "monogram" && mark.text) return { form: "monogram", text: mark.text };

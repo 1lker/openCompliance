@@ -1204,14 +1204,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/digitalocean": {
+    "/api/connectors/cloudflare": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["readDigitaloceanConnection"];
+        get: operations["readCloudflareConnection"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1220,7 +1220,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/digitalocean/connect": {
+    "/api/connectors/cloudflare/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1229,14 +1229,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["connectDigitalocean"];
+        post: operations["runCloudflareChecks"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/digitalocean/disconnect": {
+    "/api/connectors/cloudflare/schedule": {
         parameters: {
             query?: never;
             header?: never;
@@ -1245,55 +1245,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["disconnectDigitalocean"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/digitalocean/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runDigitaloceanTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/digitalocean/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["scheduleDigitaloceanTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/digitalocean/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyDigitaloceanConnection"];
+        post: operations["scheduleCloudflareChecks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1764,102 +1716,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/heroku": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readHerokuConnection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/heroku/connect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["connectHeroku"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/heroku/disconnect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["disconnectHeroku"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/heroku/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runHerokuTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/heroku/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["scheduleHerokuTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/heroku/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyHerokuConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectors/inventory": {
         parameters: {
             query?: never;
@@ -1956,14 +1812,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas": {
+    "/api/connectors/jumpcloud": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["readMongodbAtlasConnection"];
+        get: operations["readJumpcloudConnection"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1972,7 +1828,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas/connect": {
+    "/api/connectors/jumpcloud/connect": {
         parameters: {
             query?: never;
             header?: never;
@@ -1981,14 +1837,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["connectMongodbAtlas"];
+        post: operations["connectJumpcloud"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas/disconnect": {
+    "/api/connectors/jumpcloud/disconnect": {
         parameters: {
             query?: never;
             header?: never;
@@ -1997,14 +1853,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["disconnectMongodbAtlas"];
+        post: operations["disconnectJumpcloud"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas/runs": {
+    "/api/connectors/jumpcloud/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -2013,14 +1869,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["runMongodbAtlasTests"];
+        post: operations["runJumpcloudTests"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas/schedule": {
+    "/api/connectors/jumpcloud/schedule": {
         parameters: {
             query?: never;
             header?: never;
@@ -2029,14 +1885,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["scheduleMongodbAtlasTests"];
+        post: operations["scheduleJumpcloudTests"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/mongodb-atlas/verify": {
+    "/api/connectors/jumpcloud/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -2045,7 +1901,55 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["verifyMongodbAtlasConnection"];
+        post: operations["verifyJumpcloudConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/netlify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readNetlifyConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/netlify/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runNetlifyChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/netlify/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleNetlifyChecks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2110,102 +2014,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["scheduleOktaCheck"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readRenderConnection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render/connect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["connectRender"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render/disconnect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["disconnectRender"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runRenderTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["scheduleRenderTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/render/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyRenderConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2398,6 +2206,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["verifySlackConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSupabaseConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readVercelConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runVercelChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleVercelChecks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8081,6 +7985,92 @@ export interface components {
          * @enum {string}
          */
         ClosedTimeliness: "on_time" | "late";
+        /**
+         * @description Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by
+         *     `GET /api/connectors/cloudflare`.
+         */
+        CloudflareCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["CloudflareOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        CloudflareConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["CloudflareRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["CloudflarePermission"][];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["CloudflareSchedule"];
+            /** @description Configured Cloudflare Account ID; null when not configured. */
+            target: string | null;
+        };
+        CloudflareOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        CloudflareOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        CloudflarePermission: {
+            /**
+             * @description Whether the latest run's reads were allowed under this permission; null before the first
+             *     run, when the token was refused/unreadable, or when no endpoint using it was queried.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        CloudflareRun: {
+            checks: components["schemas"]["CloudflareCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["CloudflareRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["CloudflareRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from Cloudflare.
+         * @enum {string}
+         */
+        CloudflareRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        CloudflareRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        CloudflareSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        CloudflareScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -8337,7 +8327,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "heroku" | "render" | "digitalocean" | "mongodb_atlas";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -9654,615 +9644,6 @@ export interface components {
             /** @description `pending`, `sent`, `failed` or `suppressed`. */
             status: string;
         };
-        DigitaloceanAppDomain: {
-            /** Format: date-time */
-            certificateExpiresAt: string | null;
-            domain: string;
-            domainType: string;
-            minimumTlsVersion: string | null;
-            phase: string;
-        };
-        /**
-         * @description Metadata-only App Platform environment variable record.
-         *     NEVER stores `envs[].value`!
-         */
-        DigitaloceanAppEnvVarMeta: {
-            componentName: string;
-            /** @description `GENERAL` (plaintext default) or `SECRET` (encrypted). */
-            envType: string;
-            key: string;
-            scope: string;
-        };
-        /** @description Metadata-only App Platform log destination record. NEVER stores credentials/tokens! */
-        DigitaloceanAppLogDestination: {
-            componentName: string;
-            name: string;
-            provider: string;
-        };
-        DigitaloceanAppPlatformApp: {
-            domains: components["schemas"]["DigitaloceanAppDomain"][];
-            enhancedThreatControlEnabled: boolean;
-            envVars: components["schemas"]["DigitaloceanAppEnvVarMeta"][];
-            id: string;
-            logDestinations: components["schemas"]["DigitaloceanAppLogDestination"][];
-            name: string;
-            tierSlug: string | null;
-        };
-        DigitaloceanCdnEndpoint: {
-            certificateId: string | null;
-            customDomain: string | null;
-            endpoint: string;
-            id: string;
-            origin: string;
-            /** Format: int32 */
-            ttl: number | null;
-        };
-        DigitaloceanCertificate: {
-            certType: string;
-            dnsNames: string[];
-            id: string;
-            name: string;
-            /** Format: date-time */
-            notAfter: string | null;
-            sha1Fingerprint: string;
-            state: string;
-        };
-        /**
-         * @description Conflict error payload returned by `verify` and `run_now`, naming both targets when a sealed
-         *     credential resolves to a different DigitalOcean account/team than stored.
-         */
-        DigitaloceanConflictError: {
-            detail?: string | null;
-            error: components["schemas"]["ErrorCode"];
-            observedTargetId?: string | null;
-            storedTargetId?: string | null;
-        };
-        /**
-         * @description Request body to connect or update the DigitalOcean connector parameters.
-         *     Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
-         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
-         */
-        DigitaloceanConnectRequest: {
-            parameters?: null | components["schemas"]["DigitaloceanParameters"];
-            plan?: null | components["schemas"]["DigitaloceanPlan"];
-        };
-        DigitaloceanConnection: {
-            access: components["schemas"]["Member"];
-            configured: boolean;
-            connection: null | components["schemas"]["DigitaloceanConnectionDetails"];
-            disconnected: boolean;
-            hasTokenFile: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DigitaloceanRun"];
-            /** Format: date-time */
-            nextRunAt: string | null;
-            running: boolean;
-            schedule: null | components["schemas"]["DigitaloceanSchedule"];
-            scopes: components["schemas"]["DigitaloceanScope"][];
-            secretReference: string | null;
-        };
-        DigitaloceanConnectionDetails: {
-            /** Format: date-time */
-            connectedAt: string;
-            connectedBy: components["schemas"]["PersonRef"];
-            parameters: components["schemas"]["DigitaloceanParameters"];
-            plan: components["schemas"]["DigitaloceanPlan"];
-            targetId: string;
-            targetName: string;
-        };
-        DigitaloceanCspmFinding: {
-            affectedResourceUrns: string[];
-            /** Format: int64 */
-            affectedResourcesCount: number;
-            /** Format: date-time */
-            foundAt: string | null;
-            name: string;
-            ruleUuid: string;
-            severity: string;
-            suppressed: boolean;
-            uuid: string;
-        };
-        DigitaloceanCspmScan: {
-            /** Format: date-time */
-            createdAt: string | null;
-            id: string;
-            status: string;
-        };
-        DigitaloceanCspmSettings: {
-            /** Format: int64 */
-            basicCoveredTags?: number;
-            /** Format: int64 */
-            basicCoveredWorkloads: number;
-            hasBasicTierCoverage: boolean;
-            /** Format: int64 */
-            suppressionsCount: number;
-        };
-        DigitaloceanDatabaseBackup: {
-            /** Format: date-time */
-            createdAt: string;
-            sizeGigabytes: string | null;
-        };
-        DigitaloceanDatabaseCluster: {
-            backups: components["schemas"]["DigitaloceanDatabaseBackup"][] | null;
-            backupsError: null | components["schemas"]["DigitaloceanSourceError"];
-            configError: null | components["schemas"]["DigitaloceanSourceError"];
-            connectionSsl: boolean | null;
-            /** Format: date-time */
-            createdAt: string | null;
-            engine: string;
-            firewallError: null | components["schemas"]["DigitaloceanSourceError"];
-            firewallRules: components["schemas"]["DigitaloceanDatabaseFirewallRule"][] | null;
-            hasStandbyConnection: boolean;
-            id: string;
-            logsinkError: null | components["schemas"]["DigitaloceanSourceError"];
-            logsinks: components["schemas"]["DigitaloceanDatabaseLogsink"][] | null;
-            maintenanceWindowDay: string | null;
-            maintenanceWindowHour: string | null;
-            name: string;
-            /** Format: int32 */
-            numNodes: number;
-            opensearchSecurityAudit: boolean | null;
-            pgauditEnabled: boolean | null;
-            privateConnectionSsl: boolean | null;
-            projectId: string | null;
-            redisPersistence: string | null;
-            redisSsl: boolean | null;
-            region: string;
-            semanticVersion: string | null;
-            size: string;
-            tags: string[];
-            valkeyPersistence: string | null;
-            valkeySsl: boolean | null;
-            version: string;
-            /** Format: date-time */
-            versionEndOfAvailability: string | null;
-            /** Format: date-time */
-            versionEndOfLife: string | null;
-        };
-        DigitaloceanDatabaseFirewallRule: {
-            ruleType: string;
-            value: string;
-        };
-        DigitaloceanDatabaseLogsink: {
-            /** Format: int32 */
-            indexDaysMax: number | null;
-            rsyslogTls: boolean | null;
-            sinkId: string;
-            sinkName: string;
-            sinkType: string;
-        };
-        DigitaloceanDatabaseVersionOption: {
-            /** Format: date-time */
-            endOfAvailability: string | null;
-            /** Format: date-time */
-            endOfLife: string | null;
-            engine: string;
-            version: string;
-        };
-        DigitaloceanDoksCluster: {
-            autoUpgrade: boolean;
-            availableUpgradeVersions: string[];
-            controlPlaneFirewall: null | components["schemas"]["DigitaloceanDoksControlPlaneFirewall"];
-            ha: boolean;
-            id: string;
-            isolatedWorkers: boolean;
-            maintenancePolicyDay: string | null;
-            maintenancePolicyStartTime: string | null;
-            name: string;
-            region: string;
-            sso: null | components["schemas"]["DigitaloceanDoksSso"];
-            surgeUpgrade: boolean;
-            tags: string[];
-            version: string;
-            vpcUuid: string | null;
-        };
-        DigitaloceanDoksControlPlaneFirewall: {
-            allowedAddresses: string[];
-            enabled: boolean;
-        };
-        DigitaloceanDoksSso: {
-            clientId: string;
-            enabled: boolean;
-            issuerUrl: string;
-            required: boolean;
-        };
-        DigitaloceanDroplet: {
-            /** Format: date-time */
-            createdAt: string | null;
-            features: string[];
-            hasPublicIpv4: boolean;
-            hasPublicIpv6: boolean;
-            /** Format: int64 */
-            id: number;
-            /** Format: date-time */
-            latestBackupAt: string | null;
-            name: string;
-            region: string;
-            status: string;
-            tags: string[];
-        };
-        DigitaloceanDropletBackupPolicy: {
-            backupEnabled: boolean;
-            /** Format: int64 */
-            dropletId: number;
-            plan: string | null;
-            /** Format: int32 */
-            retentionPeriodDays: number | null;
-        };
-        DigitaloceanFirewall: {
-            dropletIds: number[];
-            id: string;
-            inboundRules: components["schemas"]["DigitaloceanFirewallInboundRule"][];
-            name: string;
-            status: string;
-            tags: string[];
-        };
-        DigitaloceanFirewallInboundRule: {
-            /** @description `allow` or `deny`; DigitalOcean defaults omitted action to `allow`. */
-            action: string | null;
-            ports: string;
-            protocol: string;
-            sourceAddresses: string[];
-        };
-        /**
-         * @description All read-only DigitalOcean inputs collected in one run, with per-endpoint error state.
-         *     Contains ZERO tokens, ZERO passwords, ZERO App Platform env var values, and ZERO secret values.
-         */
-        DigitaloceanInputs: {
-            accountError: null | components["schemas"]["DigitaloceanSourceError"];
-            apps?: components["schemas"]["DigitaloceanAppPlatformApp"][];
-            appsError: null | components["schemas"]["DigitaloceanSourceError"];
-            cdnEndpoints?: components["schemas"]["DigitaloceanCdnEndpoint"][];
-            cdnEndpointsError: null | components["schemas"]["DigitaloceanSourceError"];
-            certificates?: components["schemas"]["DigitaloceanCertificate"][];
-            certificatesError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmCriticalHighFindings?: components["schemas"]["DigitaloceanCspmFinding"][];
-            cspmFindingsError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmLatestScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmPriorCompletedScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmScanError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmScansError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmSettings: null | components["schemas"]["DigitaloceanCspmSettings"];
-            cspmSettingsError: null | components["schemas"]["DigitaloceanSourceError"];
-            databaseOptions?: components["schemas"]["DigitaloceanDatabaseVersionOption"][];
-            databaseOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
-            /**
-             * @description Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).
-             *     Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
-             */
-            databaseSupportedVersions?: {
-                [key: string]: string[];
-            };
-            databases?: components["schemas"]["DigitaloceanDatabaseCluster"][];
-            databasesError: null | components["schemas"]["DigitaloceanSourceError"];
-            doksClusters?: components["schemas"]["DigitaloceanDoksCluster"][];
-            doksError: null | components["schemas"]["DigitaloceanSourceError"];
-            doksOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
-            doksSupportedVersions?: string[];
-            dropletBackupPolicies?: components["schemas"]["DigitaloceanDropletBackupPolicy"][];
-            dropletBackupPoliciesError: null | components["schemas"]["DigitaloceanSourceError"];
-            dropletBackupsError: null | components["schemas"]["DigitaloceanSourceError"];
-            droplets?: components["schemas"]["DigitaloceanDroplet"][];
-            dropletsError: null | components["schemas"]["DigitaloceanSourceError"];
-            /** @description Whether `droplet:read` / `tag:read` attachment enrichment was available. */
-            firewallAttachmentsEnriched?: boolean;
-            firewalls?: components["schemas"]["DigitaloceanFirewall"][];
-            firewallsError: null | components["schemas"]["DigitaloceanSourceError"];
-            insightsAlertRules?: components["schemas"]["DigitaloceanInsightsAlertRule"][];
-            insightsAlertRulesError: null | components["schemas"]["DigitaloceanSourceError"];
-            insightsLogDestinations?: components["schemas"]["DigitaloceanInsightsLogDestination"][];
-            insightsLogExportError: null | components["schemas"]["DigitaloceanSourceError"];
-            insightsLogPolicies?: components["schemas"]["DigitaloceanInsightsLogPolicy"][];
-            loadBalancers?: components["schemas"]["DigitaloceanLoadBalancer"][];
-            loadBalancersError: null | components["schemas"]["DigitaloceanSourceError"];
-            microvmTokensError: null | components["schemas"]["DigitaloceanSourceError"];
-            microvms?: components["schemas"]["DigitaloceanMicroVm"][];
-            microvmsError: null | components["schemas"]["DigitaloceanSourceError"];
-            monitoringAlerts?: components["schemas"]["DigitaloceanMonitoringAlertPolicy"][];
-            monitoringAlertsError: null | components["schemas"]["DigitaloceanSourceError"];
-            monitoringSinks?: components["schemas"]["DigitaloceanMonitoringSink"][];
-            monitoringSinksError: null | components["schemas"]["DigitaloceanSourceError"];
-            /** Format: date-time */
-            observedAt: string;
-            parameters?: components["schemas"]["DigitaloceanParameters"];
-            secretsError: null | components["schemas"]["DigitaloceanSourceError"];
-            secretsMetadata?: components["schemas"]["DigitaloceanSecretMetadata"][];
-            secretsUnavailableRegions?: string[];
-            spacesKeys?: components["schemas"]["DigitaloceanSpacesKey"][];
-            spacesKeysError: null | components["schemas"]["DigitaloceanSourceError"];
-            sshKeys?: components["schemas"]["DigitaloceanSshKey"][];
-            sshKeysError: null | components["schemas"]["DigitaloceanSourceError"];
-            targetId: string;
-            targetMismatch?: null | components["schemas"]["DigitaloceanTargetMismatch"];
-            targetName: string;
-            volumeSnapshots?: components["schemas"]["DigitaloceanVolumeSnapshot"][];
-            volumeSnapshotsError: null | components["schemas"]["DigitaloceanSourceError"];
-            volumes?: components["schemas"]["DigitaloceanVolume"][];
-            volumesError: null | components["schemas"]["DigitaloceanSourceError"];
-            vpcMembersError: null | components["schemas"]["DigitaloceanSourceError"];
-            vpcs?: components["schemas"]["DigitaloceanVpc"][];
-            vpcsError: null | components["schemas"]["DigitaloceanSourceError"];
-        };
-        DigitaloceanInsightsAlertRule: {
-            alertType: string;
-            hasNotificationChannel: boolean;
-            name: string;
-            resourceUrns: string[];
-            status: string;
-            tags?: string[];
-            uuid: string;
-        };
-        DigitaloceanInsightsLogDestination: {
-            enabled: boolean;
-            endpointHost: string;
-            name: string;
-            status: string;
-            uuid: string;
-        };
-        DigitaloceanInsightsLogPolicy: {
-            destinationUuid: string;
-            enabled: boolean;
-            name: string;
-            region: string;
-            resourceUrns: string[];
-            uuid: string;
-        };
-        DigitaloceanLbForwardingRule: {
-            certificateId: string | null;
-            /** Format: int32 */
-            entryPort: number;
-            entryProtocol: string;
-            /** Format: int32 */
-            targetPort: number;
-            targetProtocol: string;
-            tlsPassthrough: boolean;
-        };
-        DigitaloceanLoadBalancer: {
-            dropletIds?: number[];
-            forwardingRules: components["schemas"]["DigitaloceanLbForwardingRule"][];
-            id: string;
-            lbType: string;
-            name: string;
-            network: string;
-            redirectHttpToHttps: boolean;
-            status: string;
-            tag: string | null;
-            tlsCipherPolicy: string | null;
-        };
-        DigitaloceanMicroVm: {
-            id: string;
-            name: string;
-            tokens: components["schemas"]["DigitaloceanMicroVmToken"][];
-        };
-        DigitaloceanMicroVmToken: {
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            expiresAt: string | null;
-            id: string;
-            microVmId: string;
-            name: string;
-        };
-        DigitaloceanMonitoringAlertPolicy: {
-            alertType: string;
-            description: string;
-            enabled: boolean;
-            entities: string[];
-            hasNotificationTarget: boolean;
-            tags: string[];
-            uuid: string;
-        };
-        DigitaloceanMonitoringSink: {
-            destinationType: string;
-            id: string;
-            name: string;
-            resourceUrns: string[];
-            /** Format: int32 */
-            retentionDays: number | null;
-        };
-        /**
-         * @description Serializable rule outcome matching [`Outcome`], prefixed for OpenAPI schemas.
-         * @enum {string}
-         */
-        DigitaloceanOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
-        /**
-         * @description Operator-configured parameters for DigitalOcean checks.
-         *
-         *     Every org-specific threshold or allowlist is optional (`None` when unset) with NO invented
-         *     numeric defaults. Rules requiring an unset parameter return `InsufficientEvidence`.
-         */
-        DigitaloceanParameters: {
-            approvedFullAccessKeyNames?: string[] | null;
-            approvedSshKeyFingerprints?: string[] | null;
-            /** Format: int32 */
-            eolWarningDays?: number | null;
-            exemptCertificateIds?: string[] | null;
-            exemptDropletIds?: number[] | null;
-            exemptDropletTags?: string[] | null;
-            exemptEnvKeys?: string[] | null;
-            exemptFirewallIds?: string[] | null;
-            exemptLoadBalancerIds?: string[] | null;
-            exemptResourceIds?: string[] | null;
-            exemptSecretNames?: string[] | null;
-            exemptVolumeIds?: string[] | null;
-            exemptVolumeTags?: string[] | null;
-            inScopeRegions?: string[] | null;
-            /** Format: int32 */
-            maxBackupAgeHours?: number | null;
-            /** Format: int32 */
-            maxDropletBackupAgeDays?: number | null;
-            /** Format: int32 */
-            maxFindingAgeDays?: number | null;
-            /** Format: int32 */
-            maxMicrovmTokenLifetimeDays?: number | null;
-            /** Format: int32 */
-            maxScanAgeDays?: number | null;
-            /** Format: int32 */
-            maxSecretAgeDays?: number | null;
-            /** Format: int32 */
-            maxSpacesKeyAgeDays?: number | null;
-            /** Format: int32 */
-            maxVolumeSnapshotAgeDays?: number | null;
-            /** Format: int32 */
-            minCertificateValidityDays?: number | null;
-            /** Format: int32 */
-            minLogRetentionDays?: number | null;
-            /** Format: int32 */
-            minRsaKeyBits?: number | null;
-            productionDatabaseClusterIds?: string[] | null;
-            productionDoksClusterIds?: string[] | null;
-            productionProjectIds?: string[] | null;
-            productionTags?: string[] | null;
-            requireBasicWorkloadCoverage?: boolean | null;
-            requireEnhancedThreatControl?: boolean | null;
-            requireIsolatedWorkers?: boolean | null;
-            requiredAlertTypes?: string[] | null;
-            secretKeyPatterns?: string[] | null;
-            sensitivePorts?: number[] | null;
-        };
-        /**
-         * @description DigitalOcean account/CSPM plan tier as recorded on the connection.
-         * @enum {string}
-         */
-        DigitaloceanPlan: "standard" | "cspm_basic" | "unknown";
-        /** @description Offline-replayable receipt capturing all secret-free inputs and rule assessments of one run. */
-        DigitaloceanReceipt: {
-            assessments: components["schemas"]["DigitaloceanRuleAssessment"][];
-            collectorVersion: string;
-            inputs: components["schemas"]["DigitaloceanInputs"];
-        };
-        /** @description Summary assessment for one rule inside [`Receipt`]. */
-        DigitaloceanRuleAssessment: {
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            evaluatedCount: number;
-            failingCount: number;
-            outcome: components["schemas"]["DigitaloceanOutcome"];
-            ruleId: string;
-            ruleVersion: string;
-            summary: string;
-        };
-        /** @description A stored DigitalOcean run returned by the API. */
-        DigitaloceanRun: {
-            checks: components["schemas"]["DigitaloceanRunCheck"][];
-            complete: boolean;
-            failure: null | components["schemas"]["DigitaloceanRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            /** Format: int64 */
-            id: number;
-            receipt: components["schemas"]["DigitaloceanReceipt"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["DigitaloceanRunTrigger"];
-        };
-        /** @description One recorded rule result inside a DigitalOcean run. */
-        DigitaloceanRunCheck: {
-            checkId: string;
-            description: string;
-            outcome: components["schemas"]["DigitaloceanOutcome"];
-            ruleId: string;
-        };
-        /**
-         * @description Top-level failure preventing DigitalOcean collection, matching `digitalocean_runs.failure`.
-         * @enum {string}
-         */
-        DigitaloceanRunFailure: "token_unreadable" | "token_refused" | "no_scope" | "unavailable";
-        /**
-         * @description Who started a DigitalOcean collection run.
-         * @enum {string}
-         */
-        DigitaloceanRunTrigger: "scheduled" | "manual";
-        DigitaloceanSchedule: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        DigitaloceanScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        DigitaloceanScope: {
-            purpose: string;
-            scope: string;
-        };
-        /**
-         * @description Metadata-only Secrets Manager record from `GET /v2/security/secrets` (`security:read`).
-         *     NEVER stores secret values!
-         */
-        DigitaloceanSecretMetadata: {
-            /** Format: date-time */
-            createdAt: string | null;
-            /** Format: date-time */
-            deleteRequestedAt: string | null;
-            name: string;
-            region: string;
-            /** Format: date-time */
-            updatedAt: string | null;
-            version: string;
-        };
-        /**
-         * @description Why reading one DigitalOcean API surface did not complete.
-         * @enum {string}
-         */
-        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported";
-        DigitaloceanSpacesGrant: {
-            bucket: string;
-            permission: string;
-        };
-        DigitaloceanSpacesKey: {
-            accessKey: string;
-            /** Format: date-time */
-            createdAt: string | null;
-            grants: components["schemas"]["DigitaloceanSpacesGrant"][];
-            name: string;
-        };
-        DigitaloceanSshKey: {
-            fingerprint: string;
-            /** Format: int64 */
-            id: number;
-            name: string;
-            publicKey: string;
-        };
-        /**
-         * @description Recorded when DigitalOcean's `/v2/account` identity no longer matches the stored connection
-         *     target under a sealed credential.
-         */
-        DigitaloceanTargetMismatch: {
-            observedTargetId: string;
-            storedTargetId: string;
-        };
-        DigitaloceanVolume: {
-            dropletIds: number[];
-            id: string;
-            name: string;
-            region: string;
-            /** Format: int64 */
-            sizeGigabytes: number;
-            tags: string[];
-        };
-        DigitaloceanVolumeSnapshot: {
-            /** Format: date-time */
-            createdAt: string;
-            id: string;
-            name: string;
-            resourceId: string;
-        };
-        DigitaloceanVpc: {
-            id: string;
-            ipRange: string;
-            isDefault: boolean;
-            members: components["schemas"]["DigitaloceanVpcMember"][];
-            name: string;
-            region: string;
-            urn: string;
-        };
-        DigitaloceanVpcMember: {
-            name: string;
-            tags?: string[];
-            urn: string;
-        };
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -11141,7 +10522,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_jumpcloud_connection" | "invalid_observation" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_state_transition" | "invalid_test_setting" | "invalid_timestamp_order" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "supabase_run_in_progress" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -12592,192 +11973,6 @@ export interface components {
         HealthResponse: {
             status: components["schemas"]["Health"];
         };
-        /**
-         * @description Request body for `POST /api/connectors/heroku/connect`. Credentials are loaded exclusively from
-         *     the server-side `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and never accepted in HTTP payloads.
-         */
-        HerokuConnectRequest: {
-            parameters?: null | components["schemas"]["HerokuParameters"];
-            plan?: null | components["schemas"]["HerokuPlan"];
-        };
-        HerokuConnection: {
-            access: components["schemas"]["Member"];
-            configured: boolean;
-            connection: null | components["schemas"]["HerokuConnectionDetails"];
-            disconnected: boolean;
-            hasTokenFile: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["HerokuRun"];
-            /** Format: date-time */
-            nextRunAt: string | null;
-            running: boolean;
-            schedule: null | components["schemas"]["HerokuSchedule"];
-            scopes: components["schemas"]["HerokuScope"][];
-        };
-        HerokuConnectionDetails: {
-            /** Format: date-time */
-            connectedAt: string;
-            connectedBy: components["schemas"]["PersonRef"];
-            parameters: components["schemas"]["HerokuParameters"];
-            plan: components["schemas"]["HerokuPlan"];
-            targetId: string;
-            targetName: string;
-        };
-        /**
-         * @description Operator-supplied parameters stored in `heroku_connections.config_json` and copied verbatim
-         *     into `Inputs` for deterministic offline replay. Every org-specific parameter is optional (`None`
-         *     = unset) so no numeric threshold or policy choice is ever invented.
-         */
-        HerokuParameters: {
-            /** @default null */
-            allowedCollaboratorDomains: string[] | null;
-            /** @default null */
-            allowedDefaultRoles: string[] | null;
-            /** @default null */
-            allowedEmailDomains: string[] | null;
-            /** @default null */
-            approvedCollaboratorEmails: string[] | null;
-            /** @default null */
-            approvedExternalMembers: string[] | null;
-            /** @default null */
-            approvedKeyFingerprints: string[] | null;
-            /** @default null */
-            approvedNonFederatedAccounts: string[] | null;
-            /** @default null */
-            ephemeralCacheAddons: string[] | null;
-            /** @default null */
-            exemptAddons: string[] | null;
-            /** @default null */
-            externalTlsDomains: string[] | null;
-            /** @default null */
-            failOnAllowlistExceptions: boolean | null;
-            /** @default null */
-            failOnDeprecatedStack: boolean | null;
-            /** @default null */
-            internalApps: string[] | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            leaverGraceDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxEnterpriseManagers: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxPendingInvitationDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxSshKeyAgeDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxTeamAdmins: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxTokenAgeDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minArchiveMonths: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minCertDaysRemaining: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minEnterpriseManagers: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minIpv4PrefixLength: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minTeamAdmins: number | null;
-            /** @default null */
-            productionApps: string[] | null;
-            /** @default null */
-            publicFacingSpaces: string[] | null;
-            /** @default null */
-            requireProductionHa: boolean | null;
-            /** @default null */
-            requireShieldDataPlans: boolean | null;
-            /** @default null */
-            requireShieldSpace: boolean | null;
-            /** @default null */
-            requireTokenExpiry: boolean | null;
-        };
-        /**
-         * @description Heroku account plan tier stored on `heroku_connections.plan`.
-         * @enum {string}
-         */
-        HerokuPlan: "personal" | "teams" | "enterprise" | "unknown";
-        /**
-         * @description Serializable rule outcome mirrored into stored receipts and UI responses.
-         * @enum {string}
-         */
-        HerokuRuleOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
-        /** @description Latest recorded run displayed on the Heroku connection screen. */
-        HerokuRun: {
-            checks: components["schemas"]["HerokuTestResult"][];
-            complete: boolean;
-            failure: null | components["schemas"]["HerokuRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["HerokuRunTrigger"];
-        };
-        /**
-         * @description Fatal run-level failure matching `heroku_runs.failure` CHECK constraint.
-         * @enum {string}
-         */
-        HerokuRunFailure: "token_unreadable" | "token_refused" | "no_scope" | "unavailable";
-        /**
-         * @description Who started a Heroku check run.
-         * @enum {string}
-         */
-        HerokuRunTrigger: "scheduled" | "manual";
-        /** @description Schedule row summary returned on read. */
-        HerokuSchedule: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        /** @description Request body for `POST /api/connectors/heroku/schedule`. */
-        HerokuScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-            parameters?: null | components["schemas"]["HerokuParameters"];
-        };
-        HerokuScope: {
-            purpose: string;
-            scope: string;
-        };
-        /** @description One test's summary stored in `heroku_runs.checks`. */
-        HerokuTestResult: {
-            checkId: string;
-            description: string;
-            outcome: components["schemas"]["HerokuRuleOutcome"];
-            ruleId: string;
-        };
         HistoryEntry: {
             actor: components["schemas"]["PersonRef"];
             actorMemberId: string;
@@ -13347,6 +12542,239 @@ export interface components {
             access: components["schemas"]["Member"];
             accessCode?: null | components["schemas"]["OneTimeCode"];
             reviewer: components["schemas"]["EngagementReviewer"];
+        };
+        /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
+        JumpcloudAdministrator: {
+            email: string | null;
+            enableMultiFactor: boolean | null;
+            id: string;
+            roleName: string | null;
+            suspended: boolean;
+        };
+        /** @description Combined assessment of all four JumpCloud critical tests from one run's inputs. */
+        JumpcloudAssessment: {
+            adminMfa: components["schemas"]["JumpcloudRuleSummary"];
+            directoryInsights: components["schemas"]["JumpcloudRuleSummary"];
+            leavers: components["schemas"]["JumpcloudRuleSummary"];
+            usersMfa: components["schemas"]["JumpcloudRuleSummary"];
+        };
+        /**
+         * @description Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
+         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.
+         */
+        JumpcloudConnectRequest: {
+            /** @description Whether scheduled runs start enabled (requires `intervalHours`). */
+            enabled?: boolean;
+            /**
+             * Format: int32
+             * @description Optional schedule interval in hours (1 to 168).
+             */
+            intervalHours?: number | null;
+            /**
+             * @description Optional organisation ID sent in the `x-org-id` header for multi-tenant (MSP)
+             *     administrators. Omit for single-organisation administrators.
+             */
+            orgId?: string | null;
+            /**
+             * @description Optional provider ID for provider (MSP) tenants so `jumpcloud.admin-mfa` can list
+             *     administrators via `GET /api/v2/providers/{provider_id}/administrators`.
+             */
+            providerId?: string | null;
+        };
+        JumpcloudConnection: {
+            configured: boolean;
+            connection: null | components["schemas"]["JumpcloudConnectionDetails"];
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["JumpcloudRun"];
+            region: null | components["schemas"]["JumpcloudRegion"];
+            scopes: components["schemas"]["JumpcloudScope"][];
+        };
+        JumpcloudConnectionDetails: {
+            /** Format: date-time */
+            connectedAt: string;
+            connectedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            orgId: string;
+            orgName: string;
+            providerId: string | null;
+            running: boolean;
+            schedule: null | components["schemas"]["JumpcloudSchedule"];
+            sendOrgHeader: boolean;
+        };
+        /** @description Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`. */
+        JumpcloudDirectoryInsightsPremium: {
+            createdAt: string | null;
+            enabled: boolean | null;
+            updatedAt: string | null;
+        };
+        /** @description Directory Insights enablement flag from `settings.features.directoryInsights`. */
+        JumpcloudDirectoryInsightsStatus: {
+            enabled: boolean | null;
+        };
+        /** @description Per-factor enrolment status from `systemuserreturn.mfaEnrollment`. */
+        JumpcloudMfaEnrollment: {
+            jcGoStatus: string | null;
+            overallStatus: string | null;
+            pushStatus: string | null;
+            smsStatus: string | null;
+            totpStatus: string | null;
+            webAuthnStatus: string | null;
+        };
+        /**
+         * @description Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
+         *     Contains zero API keys or secret material.
+         */
+        JumpcloudObservedInputs: {
+            /**
+             * @description Provider administrators when `provider_id` is configured; null on single-organisation
+             *     tenants or when the listing did not start.
+             */
+            administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
+            administratorsError: null | components["schemas"]["JumpcloudSourceError"];
+            hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            insightsError: null | components["schemas"]["JumpcloudSourceError"];
+            /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
+            insightsEventCount: number | null;
+            /** @description Snapshot of `jumpcloud.leavers-suspended` operator settings at run start. */
+            leaversSettings: components["schemas"]["TestSetting"][];
+            /** @description Read-only scopes refused with HTTP 403 during this run. */
+            missingScopes: string[];
+            /** Format: date-time */
+            observedAt: string;
+            orgId: string;
+            orgName: string;
+            organization: null | components["schemas"]["JumpcloudOrganization"];
+            organizationError: null | components["schemas"]["JumpcloudSourceError"];
+            providerId: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            users: components["schemas"]["JumpcloudSystemUser"][];
+            usersError: null | components["schemas"]["JumpcloudSourceError"];
+            /** @description Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start. */
+            usersMfaSettings: components["schemas"]["TestSetting"][];
+        };
+        /** @description Organisation settings observed from `GET /api/organizations/{id}`. */
+        JumpcloudOrganization: {
+            directoryInsights: null | components["schemas"]["JumpcloudDirectoryInsightsStatus"];
+            directoryInsightsPremium: null | components["schemas"]["JumpcloudDirectoryInsightsPremium"];
+            displayName: string;
+            id: string;
+            requireAdminMfa: boolean | null;
+        };
+        /**
+         * @description Outcome of one JumpCloud check as stored in receipts and run summaries.
+         * @enum {string}
+         */
+        JumpcloudOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description Snapshot of the latest HR roster read at collection time, stored in the receipt for offline
+         *     replay.
+         */
+        JumpcloudPeopleRoster: {
+            provider: components["schemas"]["ConnectorProvider"];
+            roster: components["schemas"]["HrRoster"];
+        };
+        /** @description The stored record of one JumpCloud run: its inputs and the four rule assessments. */
+        JumpcloudReceipt: {
+            assessment: components["schemas"]["JumpcloudAssessment"];
+            inputs: components["schemas"]["JumpcloudObservedInputs"];
+            receiptVersion: string;
+        };
+        /**
+         * @description JumpCloud API region from JumpCloud's OpenAPI specifications:
+         *     - v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)
+         *     - v2 (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `servers`)
+         *     - Directory Insights 1.0 (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+         *       `servers`: `us` -> `https://api.jumpcloud.com/insights/directory/v1`,
+         *       `eu` -> `https://api.eu.jumpcloud.com/insights/directory/v1`,
+         *       `in` -> `https://api.in.jumpcloud.com/insights/directory/v1`)
+         * @enum {string}
+         */
+        JumpcloudRegion: "us" | "eu" | "in";
+        /** @description Summary of one rule inside a JumpCloud run receipt. */
+        JumpcloudRuleSummary: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            description: string;
+            outcome: components["schemas"]["JumpcloudOutcome"];
+            ruleId: string;
+            ruleVersion: string;
+        };
+        JumpcloudRun: {
+            checks: components["schemas"]["JumpcloudTestResult"][];
+            complete: boolean;
+            failure: null | components["schemas"]["JumpcloudRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            receipt: components["schemas"]["JumpcloudReceipt"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["JumpcloudRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from JumpCloud.
+         * @enum {string}
+         */
+        JumpcloudRunFailure: "key_unreadable" | "key_refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        JumpcloudRunTrigger: "scheduled" | "manual";
+        JumpcloudSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        JumpcloudScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        JumpcloudScope: {
+            /**
+             * @description Whether the latest run succeeded under this scope; null before the first run, when the
+             *     scope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key
+             *     was refused (HTTP 401), or when Directory Insights returned HTTP 402.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /**
+         * @description Why a JumpCloud API read did not finish.
+         * @enum {string}
+         */
+        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
+        JumpcloudSystemUser: {
+            activated: boolean;
+            email: string | null;
+            enableUserPortalMultifactor: boolean | null;
+            id: string;
+            mfa: null | components["schemas"]["JumpcloudUserMfa"];
+            mfaEnrollment: null | components["schemas"]["JumpcloudMfaEnrollment"];
+            state: string | null;
+            suspended: boolean;
+            totpEnabled: boolean | null;
+            username: string | null;
+        };
+        /** @description One test's result recorded inside a JumpCloud run. */
+        JumpcloudTestResult: {
+            checkId: string;
+            description: string;
+            outcome: components["schemas"]["JumpcloudOutcome"];
+            ruleId: string;
+        };
+        /** @description User MFA settings from `systemuserreturn.mfa`. */
+        JumpcloudUserMfa: {
+            configured: boolean | null;
+            exclusion: boolean | null;
+            /** Format: int64 */
+            exclusionDays: number | null;
+            exclusionUntil: string | null;
         };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
@@ -13994,592 +13422,6 @@ export interface components {
             /** Format: int64 */
             uploadedBytes: number;
         };
-        MongodbAtlasAccessListEntry: {
-            awsSecurityGroup?: string | null;
-            cidrBlock?: string | null;
-            comment?: string | null;
-            /** Format: date-time */
-            created?: string | null;
-            /** Format: date-time */
-            deleteAfterDate?: string | null;
-            ipAddress?: string | null;
-            /** Format: date-time */
-            lastUsed?: string | null;
-        };
-        MongodbAtlasActivityEvent: {
-            apiKeyId?: string | null;
-            /** Format: date-time */
-            created: string;
-            eventTypeName: string;
-            groupId?: string | null;
-            id: string;
-            remoteAddress?: string | null;
-            userId?: string | null;
-            username?: string | null;
-        };
-        MongodbAtlasAlert: {
-            /** Format: date-time */
-            acknowledgedUntil?: string | null;
-            acknowledgingUsername?: string | null;
-            /** Format: date-time */
-            created: string;
-            eventTypeName: string;
-            id: string;
-            severity?: string | null;
-            status?: string;
-            /** Format: date-time */
-            updated?: string | null;
-        };
-        MongodbAtlasAlertConfig: {
-            enabled?: boolean;
-            eventTypeName: string;
-            id: string;
-            notifications?: components["schemas"]["MongodbAtlasAlertNotification"][];
-        };
-        MongodbAtlasAlertNotification: {
-            typeName?: string;
-        };
-        MongodbAtlasApiKey: {
-            accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            atlasRoles?: components["schemas"]["MongodbAtlasRoleAssignment"][];
-            desc?: string | null;
-            id: string;
-            publicKey?: string;
-        };
-        MongodbAtlasAwsKms: {
-            customerMasterKeyId?: string | null;
-            enabled?: boolean | null;
-            region?: string | null;
-            requirePrivateNetworking?: boolean | null;
-            valid?: boolean | null;
-        };
-        MongodbAtlasAzureKeyVault: {
-            enabled?: boolean | null;
-            keyIdentifier?: string | null;
-            keyVaultName?: string | null;
-            requirePrivateNetworking?: boolean | null;
-            valid?: boolean | null;
-        };
-        MongodbAtlasBackupCopySetting: {
-            cloudProvider?: string;
-            regionName?: string;
-            shouldCopyOplogs?: boolean | null;
-        };
-        MongodbAtlasBackupPolicy: {
-            policyItems?: components["schemas"]["MongodbAtlasBackupPolicyItem"][];
-        };
-        MongodbAtlasBackupPolicyItem: {
-            /** Format: int32 */
-            frequencyInterval?: number;
-            frequencyType?: string;
-            retentionUnit?: string;
-            /** Format: int32 */
-            retentionValue?: number;
-        };
-        MongodbAtlasBackupSchedule: {
-            autoExportEnabled?: boolean | null;
-            copySettings?: components["schemas"]["MongodbAtlasBackupCopySetting"][];
-            policies?: components["schemas"]["MongodbAtlasBackupPolicy"][];
-            /** Format: int32 */
-            restoreWindowDays?: number | null;
-        };
-        MongodbAtlasBackupSnapshot: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            /** Format: date-time */
-            expiresAt?: string | null;
-            /** Format: date-time */
-            finishTime?: string | null;
-            frequencyType?: string | null;
-            id: string;
-            snapshotType?: string | null;
-            status?: string;
-        };
-        MongodbAtlasCluster: {
-            backupEnabled?: boolean | null;
-            backupSchedule?: null | components["schemas"]["MongodbAtlasBackupSchedule"];
-            backupScheduleError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
-            cloudProviders?: string[];
-            clusterType?: string;
-            effectiveDatabaseEdition?: string | null;
-            employeeAccessGrant?: null | components["schemas"]["MongodbAtlasSupportGrant"];
-            encryptionAtRestProvider?: string | null;
-            featureCompatibilityVersion?: string | null;
-            id?: string;
-            mongoDbMajorVersion?: string | null;
-            mongoDbVersion?: string | null;
-            name: string;
-            paused?: boolean;
-            pitEnabled?: boolean | null;
-            processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
-            processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
-            providerNames?: string[];
-            redactClientLogData?: boolean | null;
-            restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            rootCertType?: string | null;
-            tags?: {
-                [key: string]: string;
-            };
-            terminationProtectionEnabled?: boolean | null;
-            /** @description Instance tier size such as `M0`, `M2`, `M5`, `M10`, `M30`, or `INFINITE`. */
-            tier?: string;
-            versionReleaseSystem?: string | null;
-        };
-        /**
-         * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
-         *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
-         *     the server and never accepted in HTTP request bodies.
-         */
-        MongodbAtlasConnectRequest: {
-            /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
-            clientId?: string | null;
-            /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
-            orgId?: string | null;
-            parameters?: null | components["schemas"]["MongodbAtlasParameters"];
-        };
-        MongodbAtlasConnection: {
-            access: components["schemas"]["Member"];
-            configured: boolean;
-            connection: null | components["schemas"]["MongodbAtlasConnectionDetails"];
-            defaultOrgId: string | null;
-            disconnected: boolean;
-            hasSecretFile: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MongodbAtlasRun"];
-            /** Format: date-time */
-            nextRunAt: string | null;
-            permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
-            running: boolean;
-            schedule: null | components["schemas"]["MongodbAtlasSchedule"];
-            secretReference: string;
-        };
-        MongodbAtlasConnectionDetails: {
-            clientId: string;
-            /** Format: date-time */
-            connectedAt: string;
-            connectedBy: components["schemas"]["PersonRef"];
-            orgId: string;
-            orgName: string;
-            parameters: components["schemas"]["MongodbAtlasParameters"];
-            secretReference: string;
-        };
-        MongodbAtlasCustomDbRole: {
-            inheritedRoles?: components["schemas"]["MongodbAtlasCustomDbRoleInherited"][];
-            roleName: string;
-        };
-        MongodbAtlasCustomDbRoleInherited: {
-            databaseName?: string;
-            roleName: string;
-        };
-        MongodbAtlasDatabaseUser: {
-            atlasRoles?: components["schemas"]["MongodbAtlasDatabaseUserRole"][];
-            awsIamType?: string;
-            databaseName: string;
-            /** Format: date-time */
-            deleteAfterDate?: string | null;
-            ldapAuthType?: string;
-            oidcAuthType?: string;
-            scopes?: components["schemas"]["MongodbAtlasDatabaseUserScope"][];
-            username: string;
-            x509Type?: string;
-        };
-        MongodbAtlasDatabaseUserRole: {
-            collectionName?: string | null;
-            databaseName?: string;
-            roleName: string;
-        };
-        MongodbAtlasDatabaseUserScope: {
-            name: string;
-            scopeType?: string;
-        };
-        MongodbAtlasEncryptionAtRest: {
-            awsKms?: null | components["schemas"]["MongodbAtlasAwsKms"];
-            azureKeyVault?: null | components["schemas"]["MongodbAtlasAzureKeyVault"];
-            enabledForSearchNodes?: boolean | null;
-            googleCloudKms?: null | components["schemas"]["MongodbAtlasGcpKms"];
-        };
-        MongodbAtlasFlexCluster: {
-            backupEnabled?: boolean | null;
-            backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            cloudProvider?: string | null;
-            /** Format: date-time */
-            createDate?: string | null;
-            id?: string;
-            mongoDbVersion?: string | null;
-            name: string;
-            regionName?: string | null;
-            restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            tags?: {
-                [key: string]: string;
-            };
-            terminationProtectionEnabled?: boolean | null;
-            versionReleaseSystem?: string | null;
-        };
-        MongodbAtlasGcpKms: {
-            enabled?: boolean | null;
-            keyVersionResourceId?: string | null;
-            valid?: boolean | null;
-        };
-        MongodbAtlasGroupData: {
-            alertConfigs?: components["schemas"]["MongodbAtlasAlertConfig"][];
-            alertConfigsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            clusters?: components["schemas"]["MongodbAtlasCluster"][];
-            clustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            customDbRoles?: components["schemas"]["MongodbAtlasCustomDbRole"][];
-            customDbRolesError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            databaseUsers?: components["schemas"]["MongodbAtlasDatabaseUser"][];
-            databaseUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            encryptionAtRest?: null | components["schemas"]["MongodbAtlasEncryptionAtRest"];
-            encryptionAtRestError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            events?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            eventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            flexClusters?: components["schemas"]["MongodbAtlasFlexCluster"][];
-            flexClustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            id: string;
-            ipAccessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            ipAccessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            name: string;
-            networkPeers?: components["schemas"]["MongodbAtlasNetworkPeer"][];
-            networkPeersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            openAlerts?: components["schemas"]["MongodbAtlasAlert"][];
-            openAlertsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            privateEndpoints?: components["schemas"]["MongodbAtlasPrivateEndpointService"][];
-            privateEndpointsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            serviceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            serviceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            settings?: null | components["schemas"]["MongodbAtlasGroupSettings"];
-            settingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            supportedMongodbVersions?: string[];
-            supportedMongodbVersionsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            userCerts?: {
-                [key: string]: components["schemas"]["MongodbAtlasX509Cert"][];
-            };
-            userCertsErrors?: {
-                [key: string]: components["schemas"]["MongodbAtlasSourceError"];
-            };
-            users?: components["schemas"]["MongodbAtlasGroupUser"][];
-            usersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-        };
-        MongodbAtlasGroupSettings: {
-            isAtlasHomePageAiAssistantEnabled?: boolean | null;
-            isClusterAiAssistantEnabled?: boolean | null;
-            isCollectDatabaseSpecificsStatisticsEnabled?: boolean | null;
-            isDataExplorerEnabled?: boolean | null;
-            isDataExplorerGenAiFeaturesEnabled?: boolean | null;
-            isDataExplorerGenAiSampleDocumentPassingEnabled?: boolean | null;
-            isDataValidationEnabled?: boolean | null;
-            isNativeRerankingEnabled?: boolean | null;
-            isPerformanceAdvisorEnabled?: boolean | null;
-            isSchemaAdvisorEnabled?: boolean | null;
-        };
-        MongodbAtlasGroupUser: {
-            atlasRoles?: string[];
-            id: string;
-            orgMembershipStatus?: string | null;
-            username: string;
-        };
-        /**
-         * @description Complete sanitized snapshot of one collection run. Contains zero secrets, tokens, or masked
-         *     credentials, and is stored inside [`Receipt`] for deterministic offline replay.
-         */
-        MongodbAtlasInputs: {
-            groups?: components["schemas"]["MongodbAtlasGroupData"][];
-            groupsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            hrRoster?: null | components["schemas"]["HrRoster"];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
-            mfaEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            mfaEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            nonCompliantResources?: components["schemas"]["MongodbAtlasNonCompliantResource"][];
-            nonCompliantResourcesError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            /** Format: date-time */
-            observedAt: string;
-            orgApiKeys?: components["schemas"]["MongodbAtlasApiKey"][];
-            orgApiKeysError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgId: string;
-            orgName: string;
-            orgSecurityEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            orgSecurityEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgServiceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            orgServiceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgSettings?: null | components["schemas"]["MongodbAtlasOrgSettings"];
-            orgSettingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgUsers?: components["schemas"]["MongodbAtlasOrgUser"][];
-            orgUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            parameters?: components["schemas"]["MongodbAtlasParameters"];
-            resourcePolicies?: components["schemas"]["MongodbAtlasResourcePolicy"][];
-            resourcePoliciesError?: null | components["schemas"]["MongodbAtlasSourceError"];
-        };
-        MongodbAtlasNetworkPeer: {
-            id: string;
-            networkName?: string | null;
-            providerName?: string;
-            status?: string | null;
-            statusName?: string | null;
-            vnetName?: string | null;
-            vpcId?: string | null;
-        };
-        MongodbAtlasNonCompliantResource: {
-            resourceId: string;
-            resourceName?: string;
-            resourceType?: string;
-            violatedPolicyIds?: string[];
-            violatedPolicyNames?: string[];
-        };
-        MongodbAtlasOrgSettings: {
-            apiAccessListRequired?: boolean | null;
-            customSessionTimeouts?: null | components["schemas"]["MongodbAtlasSessionTimeouts"];
-            genAIFeaturesEnabled?: boolean | null;
-            /** Format: int32 */
-            maxServiceAccountSecretValidityInHours?: number | null;
-            multiFactorAuthRequired?: boolean | null;
-            operationsContact?: string | null;
-            restrictEmployeeAccess?: boolean | null;
-            securityContact?: string | null;
-        };
-        MongodbAtlasOrgUser: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            groupRoles?: {
-                [key: string]: string[];
-            };
-            id: string;
-            /** Format: date-time */
-            invitationCreatedAt?: string | null;
-            /** Format: date-time */
-            invitationExpiresAt?: string | null;
-            inviterUsername?: string | null;
-            /** Format: date-time */
-            lastAuth?: string | null;
-            orgMembershipStatus: string;
-            orgRoles?: string[];
-            username: string;
-        };
-        /**
-         * @description Operator-supplied parameters for MongoDB Atlas rules. Organization-specific thresholds remain
-         *     `Option<...>` with no invented defaults; unset thresholds yield `InsufficientEvidence`.
-         */
-        MongodbAtlasParameters: {
-            allowCustomCipherConfig?: boolean | null;
-            allowedEmailDomains?: string[] | null;
-            approvedCidrExceptions?: string[] | null;
-            approvedCustomCiphers?: string[] | null;
-            approvedExternalUsernames?: string[] | null;
-            approvedLegacyApiKeyIds?: string[] | null;
-            approvedOrgOwnerUsernames?: string[] | null;
-            approvedOwnerProgrammaticIds?: string[] | null;
-            approvedPrivilegedDbUsers?: string[] | null;
-            approvedScramDbUsers?: string[] | null;
-            approvedSupportGrants?: string[] | null;
-            checkDatabaseUsers?: boolean | null;
-            exemptUsernames?: string[] | null;
-            inScopeProjectsOrTags?: string[] | null;
-            /** Format: int32 */
-            leaverGraceDays?: number | null;
-            /** Format: int32 */
-            lookbackDays?: number | null;
-            /** Format: int32 */
-            maxAbsoluteSessionTimeoutSeconds?: number | null;
-            /** Format: int32 */
-            maxIdleSessionTimeoutSeconds?: number | null;
-            /** Format: int32 */
-            maxOpenAlertAgeDays?: number | null;
-            /** Format: int32 */
-            maxOrgOwners?: number | null;
-            /** Format: int32 */
-            maxPendingInviteDays?: number | null;
-            /** Format: int32 */
-            maxRestoreTestAgeDays?: number | null;
-            /** Format: int32 */
-            maxSecretAgeDays?: number | null;
-            /** Format: int32 */
-            maxSecretValidityHours?: number | null;
-            /** Format: int32 */
-            maxSnapshotAgeHours?: number | null;
-            /** Format: int32 */
-            maxUnusedSecretDays?: number | null;
-            /** Format: int32 */
-            maxUserInactivityDays?: number | null;
-            /** Format: int32 */
-            minAllowedCidrPrefixLength?: number | null;
-            /** Format: int32 */
-            minCertDaysRemaining?: number | null;
-            /** Format: int32 */
-            minOrgOwners?: number | null;
-            /** Format: int32 */
-            minRestoreWindowDays?: number | null;
-            /** Format: int32 */
-            minSnapshotRetentionDays?: number | null;
-            minimumTlsProtocol?: string | null;
-            requireCrossRegionCopy?: boolean | null;
-            requireDataExplorerDisabled?: boolean | null;
-            requireExplicitScopes?: boolean | null;
-            requireGenAiDisabled?: boolean | null;
-            requireLogRedaction?: boolean | null;
-            requireNoTableScan?: boolean | null;
-            requirePrivateOnly?: boolean | null;
-            requireRestrictEmployeeAccess?: boolean | null;
-            requireSearchNodeCmk?: boolean | null;
-            requiredAlertEventTypes?: string[] | null;
-            scopeLevel?: null | components["schemas"]["MongodbAtlasRestoreScopeLevel"];
-        };
-        MongodbAtlasPermissionPurpose: {
-            purpose: string;
-            roleName: string;
-        };
-        MongodbAtlasPrivateEndpointService: {
-            cloudProvider?: string;
-            id: string;
-            interfaceEndpoints?: string[];
-            portMappingEnabled?: boolean | null;
-            privateEndpoints?: string[];
-            regionName?: string | null;
-            serviceAttachmentNames?: string[];
-            status?: string;
-        };
-        MongodbAtlasProcessArgs: {
-            customOpensslCipherConfigTls12?: string[];
-            customOpensslCipherConfigTls13?: string[];
-            javascriptEnabled?: boolean | null;
-            minimumEnabledTlsProtocol?: string | null;
-            noTableScan?: boolean | null;
-            tlsCipherConfigMode?: string | null;
-        };
-        /** @description Self-contained run receipt that replays offline to the identical assessments. */
-        MongodbAtlasReceipt: {
-            assessments: components["schemas"]["MongodbAtlasRuleAssessment"][];
-            inputs: components["schemas"]["MongodbAtlasInputs"];
-        };
-        MongodbAtlasResourcePolicy: {
-            description?: string | null;
-            id: string;
-            /** Format: date-time */
-            lastUpdatedDate?: string | null;
-            name: string;
-            version?: string | null;
-        };
-        MongodbAtlasRestoreJob: {
-            cancelled?: boolean | null;
-            deliveryType?: string;
-            failed?: boolean | null;
-            /** Format: date-time */
-            finishedAt?: string | null;
-            id: string;
-            snapshotId?: string | null;
-            status?: string | null;
-        };
-        /**
-         * @description Scope level for [`BACKUP_RESTORE_TESTED`].
-         * @enum {string}
-         */
-        MongodbAtlasRestoreScopeLevel: "cluster" | "project";
-        MongodbAtlasRoleAssignment: {
-            groupId?: string | null;
-            orgId?: string | null;
-            roleName: string;
-        };
-        /** @description Summary verdict for one rule stored in [`Receipt`]. */
-        MongodbAtlasRuleAssessment: {
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
-            ruleId: string;
-            summary: string;
-        };
-        /**
-         * @description Outcome of one MongoDB Atlas compliance rule evaluation.
-         * @enum {string}
-         */
-        MongodbAtlasRuleOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
-        /** @description A recorded MongoDB Atlas collection run as returned by the API. */
-        MongodbAtlasRun: {
-            checks: components["schemas"]["MongodbAtlasTestResult"][];
-            complete: boolean;
-            failure: null | components["schemas"]["MongodbAtlasRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            receipt: components["schemas"]["MongodbAtlasReceipt"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["MongodbAtlasRunTrigger"];
-        };
-        /**
-         * @description Why a run failed before reading Atlas (matches `mongodb_atlas_runs.failure` CHECK constraint).
-         * @enum {string}
-         */
-        MongodbAtlasRunFailure: "token_unreadable" | "token_refused" | "no_scope" | "unavailable";
-        /**
-         * @description Who started a MongoDB Atlas run.
-         * @enum {string}
-         */
-        MongodbAtlasRunTrigger: "scheduled" | "manual";
-        MongodbAtlasSchedule: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        MongodbAtlasScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        MongodbAtlasServiceAccount: {
-            accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            atlasRoles?: string[];
-            clientId: string;
-            /** Format: date-time */
-            createdAt?: string | null;
-            name?: string;
-            secrets?: components["schemas"]["MongodbAtlasServiceAccountSecret"][];
-        };
-        MongodbAtlasServiceAccountSecret: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            /** Format: date-time */
-            expiresAt?: string | null;
-            id: string;
-            /** Format: date-time */
-            lastUsedAt?: string | null;
-        };
-        MongodbAtlasSessionTimeouts: {
-            /** Format: int32 */
-            absoluteSessionTimeoutInSeconds?: number | null;
-            /** Format: int32 */
-            idleSessionTimeoutInSeconds?: number | null;
-        };
-        /**
-         * @description Why a MongoDB Atlas Administration API read did not finish.
-         * @enum {string}
-         */
-        MongodbAtlasSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
-        MongodbAtlasSupportGrant: {
-            /** Format: date-time */
-            expirationTime?: string | null;
-            grantType?: string;
-        };
-        /** @description Summary of one rule recorded in a MongoDB Atlas run. */
-        MongodbAtlasTestResult: {
-            checkId: string;
-            description: string;
-            outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
-            ruleId: string;
-        };
-        MongodbAtlasX509Cert: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            id: string;
-            /** Format: date-time */
-            notAfter?: string | null;
-            subject?: string | null;
-        };
         MyWork: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
@@ -14607,6 +13449,92 @@ export interface components {
             /** Format: date-time */
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
+        };
+        /** @description Summary of one check recorded by a Netlify run, stored in `netlify_runs.checks`. */
+        NetlifyCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["NetlifyOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        NetlifyConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Netlify team configured in deployment settings. */
+            configured: boolean;
+            /** @description True when the connector is disconnected in the Connectors inventory. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["NetlifyRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is disabled or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["NetlifyPermission"][];
+            /** @description Explicit warning explaining Netlify's lack of read-only tokens and rotation expectations. */
+            readOnlyWarning: string;
+            /** @description Whether a run currently holds the workspace lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["NetlifySchedule"];
+            /** @description The configured Netlify team `account_slug`, or null when unconfigured. */
+            target: string | null;
+        };
+        NetlifyOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of one evaluated Netlify rule, matching the connector contract outcomes.
+         * @enum {string}
+         */
+        NetlifyOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        NetlifyPermission: {
+            /**
+             * @description Whether the latest run's reads succeeded under this permission; null before the first run,
+             *     when the token was refused or unreadable, or when the endpoint was skipped (for example
+             *     out of licence or no sites requiring it).
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        NetlifyRun: {
+            checks: components["schemas"]["NetlifyCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["NetlifyRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["NetlifyRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from Netlify.
+         * @enum {string}
+         */
+        NetlifyRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        NetlifyRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as saved by an operator. */
+        NetlifySchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        NetlifyScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
         };
         /**
          * @description What the operator should do next to reach a first check result.
@@ -15736,7 +14664,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -16713,526 +15641,6 @@ export interface components {
         };
         /** @enum {string} */
         RemediationTaskStatus: "open" | "fixed" | "verified" | "closed_without_proof";
-        RenderAuditLogEntry: {
-            event: string;
-            id: string;
-            status?: string | null;
-            /** Format: date-time */
-            timestamp: string;
-        };
-        RenderAuditLogWindow: {
-            /** Format: date-time */
-            endTime: string;
-            events: components["schemas"]["RenderAuditLogEntry"][];
-            /**
-             * @description True when the single-page audit log sample hit the page limit (at least `events.len()`
-             *     events exist inside `[start_time, end_time]`).
-             */
-            sampled?: boolean;
-            /** Format: date-time */
-            startTime: string;
-        };
-        RenderCidrEntry: {
-            cidrBlock: string;
-            description?: string | null;
-        };
-        /**
-         * @description Request body for `POST /api/connectors/render/connect`.
-         *
-         *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
-         *     audit API keys are read strictly from server-configured secret files
-         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
-         */
-        RenderConnectRequest: {
-            /**
-             * @description Optional Scale/Enterprise Render organization ID (requires
-             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
-             */
-            orgId?: string | null;
-            /** @description Optional Render owner ID to select if a key sees more than one workspace. */
-            ownerId?: string | null;
-            parameters?: null | components["schemas"]["RenderParameters"];
-            plan?: null | components["schemas"]["RenderPlan"];
-        };
-        /** @description Render connector state as returned by operator endpoints. */
-        RenderConnection: {
-            access: components["schemas"]["Member"];
-            configured: boolean;
-            connection: null | components["schemas"]["RenderConnectionDetails"];
-            disconnected: boolean;
-            hasTokenFile: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["RenderRun"];
-            /** Format: date-time */
-            nextRunAt: string | null;
-            running: boolean;
-            schedule: null | components["schemas"]["RenderSchedule"];
-            scopes: components["schemas"]["RenderScope"][];
-            secretReference: string | null;
-        };
-        /** @description Active connection details shown to workspace operators (never contains secrets). */
-        RenderConnectionDetails: {
-            /** Format: date-time */
-            connectedAt: string;
-            connectedBy: components["schemas"]["PersonRef"];
-            hasOrgAuditToken: boolean;
-            orgId: string | null;
-            parameters: components["schemas"]["RenderParameters"];
-            plan: components["schemas"]["RenderPlan"];
-            targetId: string;
-            targetName: string;
-        };
-        RenderCustomDomain: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            domainType?: string | null;
-            id: string;
-            name: string;
-            redirectForName?: string | null;
-            verificationStatus?: string | null;
-        };
-        RenderCustomDomainsRead: {
-            domains?: components["schemas"]["RenderCustomDomain"][];
-            error?: null | components["schemas"]["RenderSourceError"];
-        };
-        RenderDisk: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            id: string;
-            mountPath?: string | null;
-            name: string;
-            serviceId?: string | null;
-            /** Format: int64 */
-            sizeGb?: number | null;
-        };
-        RenderDiskSnapshot: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            instanceId?: string | null;
-            snapshotKey?: string | null;
-        };
-        RenderDiskSnapshotsRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
-            snapshots?: components["schemas"]["RenderDiskSnapshot"][];
-        };
-        /**
-         * @description Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
-         *     secret file contents).
-         */
-        RenderEnvGroup: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            environmentId?: string | null;
-            id: string;
-            name: string;
-            serviceLinks?: components["schemas"]["RenderEnvGroupLink"][];
-            /** Format: date-time */
-            updatedAt?: string | null;
-        };
-        RenderEnvGroupLink: {
-            id: string;
-            name?: string | null;
-            serviceType?: string | null;
-        };
-        RenderEnvironment: {
-            databaseIds?: string[];
-            envGroupIds?: string[];
-            id: string;
-            ipAllowList?: components["schemas"]["RenderCidrEntry"][] | null;
-            name: string;
-            networkIsolationEnabled?: boolean | null;
-            projectId?: string | null;
-            protectedStatus?: string | null;
-            redisIds?: string[];
-            serviceIds?: string[];
-        };
-        RenderHeaderRule: {
-            id?: string | null;
-            name: string;
-            path: string;
-            value: string;
-        };
-        RenderHeadersRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
-            headers?: components["schemas"]["RenderHeaderRule"][];
-        };
-        /**
-         * @description Complete non-secret snapshot of one Render collection run, stored in every receipt for
-         *     deterministic offline replay.
-         */
-        RenderInputs: {
-            diskSnapshots?: {
-                [key: string]: components["schemas"]["RenderDiskSnapshotsRead"];
-            };
-            disks?: components["schemas"]["RenderDisk"][];
-            disksError?: null | components["schemas"]["RenderSourceError"];
-            envGroups?: components["schemas"]["RenderEnvGroup"][];
-            envGroupsError?: null | components["schemas"]["RenderSourceError"];
-            environments?: components["schemas"]["RenderEnvironment"][];
-            environmentsError?: null | components["schemas"]["RenderSourceError"];
-            /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
-            expectedOwnerId?: string | null;
-            hrRoster?: null | components["schemas"]["HrRoster"];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
-            keyValue?: components["schemas"]["RenderKeyValueInstance"][];
-            keyValueError?: null | components["schemas"]["RenderSourceError"];
-            members?: components["schemas"]["RenderTeamMember"][];
-            membersError?: null | components["schemas"]["RenderSourceError"];
-            /** Format: date-time */
-            observedAt: string;
-            orgAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            orgAuditLogsError?: null | components["schemas"]["RenderSourceError"];
-            orgAuditTokenConfigured?: boolean;
-            orgId?: string | null;
-            owner?: null | components["schemas"]["RenderOwner"];
-            ownerError?: null | components["schemas"]["RenderSourceError"];
-            ownerLogStream?: components["schemas"]["RenderOwnerLogStream"];
-            /** @description True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped. */
-            ownerNotFound?: boolean;
-            parameters?: components["schemas"]["RenderParameters"];
-            plan?: components["schemas"]["RenderPlan"];
-            postgres?: components["schemas"]["RenderPostgresInstance"][];
-            postgresCredentials?: {
-                [key: string]: components["schemas"]["RenderPostgresCredentialsRead"];
-            };
-            postgresError?: null | components["schemas"]["RenderSourceError"];
-            postgresRecovery?: {
-                [key: string]: components["schemas"]["RenderPostgresRecoveryRead"];
-            };
-            projects?: components["schemas"]["RenderProject"][];
-            projectsError?: null | components["schemas"]["RenderSourceError"];
-            resourceLogStreams?: components["schemas"]["RenderResourceLogStream"][];
-            resourceLogStreamsError?: null | components["schemas"]["RenderSourceError"];
-            serviceCustomDomains?: {
-                [key: string]: components["schemas"]["RenderCustomDomainsRead"];
-            };
-            serviceHeaders?: {
-                [key: string]: components["schemas"]["RenderHeadersRead"];
-            };
-            services?: components["schemas"]["RenderService"][];
-            servicesError?: null | components["schemas"]["RenderSourceError"];
-            workspaceAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            workspaceAuditLogsError?: null | components["schemas"]["RenderSourceError"];
-        };
-        RenderKeyValueInstance: {
-            environmentId?: string | null;
-            id: string;
-            ipAllowList?: components["schemas"]["RenderCidrEntry"][] | null;
-            maxmemoryPolicy?: string | null;
-            name: string;
-            persistenceMode?: string | null;
-            plan?: string | null;
-            region?: string | null;
-            status?: string | null;
-            version?: string | null;
-        };
-        RenderOwner: {
-            email?: string | null;
-            id: string;
-            ipAllowList?: components["schemas"]["RenderCidrEntry"][] | null;
-            name: string;
-            twoFactorAuthEnabled?: boolean | null;
-            type: string;
-        };
-        RenderOwnerLogStream: {
-            /** @enum {string} */
-            state: "configured";
-            value: components["schemas"]["RenderOwnerLogStreamConfig"];
-        } | {
-            /** @enum {string} */
-            state: "not_configured";
-        } | {
-            /** @enum {string} */
-            state: "error";
-            value: components["schemas"]["RenderSourceError"];
-        } | {
-            /** @enum {string} */
-            state: "unchecked";
-        };
-        RenderOwnerLogStreamConfig: {
-            endpoint: string;
-            preview?: string | null;
-        };
-        /**
-         * @description Operator-configured parameters for the 29 Render compliance rules.
-         *
-         *     Every organisation-specific field is `Option<...>` with NO invented defaults. Published
-         *     vendor/upstream defaults live in documented constants citing their primary URLs.
-         */
-        RenderParameters: {
-            /** @default null */
-            allowedMemberDomains: string[] | null;
-            /** @default null */
-            approvedExternalCidrs: string[] | null;
-            /** @default null */
-            approvedExternalEmails: string[] | null;
-            /** @default null */
-            approvedGlobalEnvGroupIds: string[] | null;
-            /** @default null */
-            approvedPublicServiceIds: string[] | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            auditLogLookbackDays: number | null;
-            /** @default null */
-            excludedPostgresIds: string[] | null;
-            /** @default null */
-            excludedResourceIds: string[] | null;
-            /** @default null */
-            excludedServiceIds: string[] | null;
-            /** @default null */
-            excludedStaticSiteIds: string[] | null;
-            /** @default null */
-            includePreviews: boolean | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            initialBackupGraceHours: number | null;
-            /** @default null */
-            isolatedEnvironmentIds: string[] | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            leaverGraceDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxAdmins: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxCredentialAgeDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            maxSnapshotAgeHours: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minAdmins: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minAllowedPrefixLength: number | null;
-            /**
-             * Format: int64
-             * @default null
-             */
-            minHstsMaxAgeSeconds: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minRecoveryWindowDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minimumKeyValueMajorVersion: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            minimumSupportedPostgresMajorVersion: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            orgAuditLogLookbackDays: number | null;
-            /** @default null */
-            persistentKeyValueIds: string[] | null;
-            /** @default null */
-            productionEnvironmentIds: string[] | null;
-            /** @default null */
-            productionServiceIds: string[] | null;
-            /** @default null */
-            protectedEnvironmentIds: string[] | null;
-            /** @default null */
-            protectedEnvironmentNamePatterns: string[] | null;
-            /** @default null */
-            requiredPersistenceModes: string[] | null;
-            /** @default null */
-            restrictedEnvironmentIds: string[] | null;
-            /** @default null */
-            restrictedServiceIds: string[] | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            staleCredentialGraceDays: number | null;
-            /**
-             * Format: int32
-             * @default null
-             */
-            verificationGraceHours: number | null;
-        };
-        /**
-         * @description Operator-declared Render workspace plan tier (because `GET /v1/owners/{ownerId}` does not
-         *     expose workspace billing plan tier).
-         * @enum {string}
-         */
-        RenderPlan: "hobby" | "pro" | "scale" | "enterprise" | "unknown";
-        RenderPostgresCredential: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            default: boolean;
-            /** Format: int64 */
-            openConnections?: number | null;
-            username: string;
-        };
-        RenderPostgresCredentialsRead: {
-            credentials?: components["schemas"]["RenderPostgresCredential"][];
-            error?: null | components["schemas"]["RenderSourceError"];
-        };
-        RenderPostgresInstance: {
-            /** Format: date-time */
-            createdAt?: string | null;
-            diskAutoscalingEnabled?: boolean | null;
-            /** Format: int64 */
-            diskSizeGb?: number | null;
-            environmentId?: string | null;
-            /** Format: date-time */
-            expiresAt?: string | null;
-            highAvailabilityEnabled?: boolean | null;
-            id: string;
-            ipAllowList?: components["schemas"]["RenderCidrEntry"][] | null;
-            name: string;
-            plan?: string | null;
-            region?: string | null;
-            /**
-             * @description Named `instance_role` in Rust (serialized as `"role"` in JSON) to avoid colliding with
-             *     Open Compliance's route-guard member-role static check.
-             */
-            role?: string | null;
-            status?: string | null;
-            suspended?: string | null;
-            version?: string | null;
-        };
-        RenderPostgresRecovery: {
-            recoveryStatus: string;
-            /** Format: date-time */
-            startsAt?: string | null;
-        };
-        RenderPostgresRecoveryRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
-            recovery?: null | components["schemas"]["RenderPostgresRecovery"];
-        };
-        RenderProject: {
-            environmentIds?: string[];
-            id: string;
-            name: string;
-        };
-        /** @description Offline-replayable receipt of one Render collection run. */
-        RenderReceipt: {
-            assessments: components["schemas"]["RenderRuleAssessment"][];
-            collectorVersion: string;
-            inputs: components["schemas"]["RenderInputs"];
-        };
-        RenderResourceLogStream: {
-            endpoint?: string | null;
-            resourceId: string;
-            setting: string;
-        };
-        /** @description Summary of one evaluated rule stored inside a [`Receipt`]. */
-        RenderRuleAssessment: {
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            outcome: components["schemas"]["RenderRuleOutcome"];
-            ruleId: string;
-            ruleVersion: string;
-            summary: string;
-        };
-        /**
-         * @description Rule outcome serialized inside receipts and API responses.
-         * @enum {string}
-         */
-        RenderRuleOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
-        /** @description Latest recorded Render run as exposed to operators. */
-        RenderRun: {
-            checks: components["schemas"]["RenderTestResult"][];
-            complete: boolean;
-            failure: null | components["schemas"]["RenderRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            receipt: components["schemas"]["RenderReceipt"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["RenderRunTrigger"];
-        };
-        /**
-         * @description Why a run read nothing at all (values match `render_runs.failure` CHECK constraint).
-         * @enum {string}
-         */
-        RenderRunFailure: "token_unreadable" | "token_refused" | "no_scope" | "unavailable";
-        /**
-         * @description Who started a Render collection run.
-         * @enum {string}
-         */
-        RenderRunTrigger: "scheduled" | "manual";
-        RenderSchedule: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        RenderScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-        };
-        RenderScope: {
-            granted: boolean | null;
-            purpose: string;
-            scope: string;
-        };
-        RenderService: {
-            autoDeploy?: string | null;
-            autoDeployTrigger?: string | null;
-            branch?: string | null;
-            buildSourceId?: string | null;
-            environmentId?: string | null;
-            id: string;
-            ipAllowList?: components["schemas"]["RenderCidrEntry"][] | null;
-            name: string;
-            plan?: string | null;
-            renderSubdomainPolicy?: string | null;
-            repo?: string | null;
-            serviceType: string;
-            slug?: string | null;
-            suspended?: string | null;
-            url?: string | null;
-        };
-        /**
-         * @description Why a Render API call did not finish cleanly.
-         * @enum {string}
-         */
-        RenderSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
-        RenderTeamMember: {
-            email: string;
-            mfaEnabled?: boolean | null;
-            name: string;
-            /**
-             * @description Named `workspace_role` in Rust (serialized as `"role"` in JSON) to avoid colliding with
-             *     Open Compliance's route-guard member-role static check.
-             */
-            role: string;
-            status?: string | null;
-            userId: string;
-        };
-        /** @description One test's recorded result in a Render run. */
-        RenderTestResult: {
-            checkId: string;
-            description: string;
-            outcome: components["schemas"]["RenderRuleOutcome"];
-            ruleId: string;
-        };
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -19039,6 +17447,92 @@ export interface components {
             recordedAt: string;
             title: string;
         };
+        /** @description Summary of one recorded check in a Supabase run. */
+        SupabaseCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["SupabaseOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        SupabaseConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Supabase organization connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["SupabaseRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["SupabasePermission"][];
+            /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
+            running: boolean;
+            schedule: null | components["schemas"]["SupabaseSchedule"];
+            /** @description The configured Supabase organization slug; null when not configured for this workspace. */
+            target: string | null;
+        };
+        SupabaseOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Serializable check outcome matching the connector contract.
+         * @enum {string}
+         */
+        SupabaseOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        SupabasePermission: {
+            /**
+             * @description Whether the latest run's calls under this permission were allowed; null before the first
+             *     run, when the token was refused or unreadable, or when the permission was not exercised.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        SupabaseRun: {
+            checks: components["schemas"]["SupabaseCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["SupabaseRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["SupabaseRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        SupabaseRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        SupabaseRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        SupabaseSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        SupabaseScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
         SwitchRole: {
             memberId: string;
         };
@@ -19288,6 +17782,27 @@ export interface components {
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
+        };
+        /** @description One value a result was judged with. */
+        TestSetting: ({
+            /** @enum {string} */
+            state: "unset";
+        } | {
+            /** @enum {string} */
+            state: "none";
+        } | {
+            /** @enum {string} */
+            state: "operator";
+            value: components["schemas"]["TestParameterValue"];
+        } | {
+            source: string;
+            /** @enum {string} */
+            state: "default";
+            value: components["schemas"]["TestParameterValue"];
+            version: string;
+        }) & {
+            key: string;
+            label: string;
         };
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
@@ -19967,6 +18482,89 @@ export interface components {
         VendorWriteBinding: {
             memberId: string;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description One check summary stored in `vercel_runs.checks` and returned on the connection view. */
+        VercelCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["VercelOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        VercelConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Vercel team configured in the deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["VercelRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["VercelPermission"][];
+            /** @description Whether a run currently holds the lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["VercelSchedule"];
+            /** @description The configured Vercel team ID; null when not configured for this workspace. */
+            target: string | null;
+        };
+        VercelOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of one Vercel rule.
+         * @enum {string}
+         */
+        VercelOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        VercelPermission: {
+            /**
+             * @description Whether the latest run was allowed under this permission; null before the first run, when
+             *     the token was refused/unreadable, or when the endpoint does not apply to the team's plan.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        VercelRun: {
+            checks: components["schemas"]["VercelCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["VercelRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["VercelRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        VercelRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        VercelRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        VercelSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        VercelScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
             workspaceId: string;
         };
         VerifiedProof: {
@@ -26611,7 +25209,7 @@ export interface operations {
             };
         };
     };
-    readDigitaloceanConnection: {
+    readCloudflareConnection: {
         parameters: {
             query?: never;
             header?: never;
@@ -26620,16 +25218,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description DigitalOcean connection state, scopes, schedule, and latest run */
+            /** @description The workspace's Cloudflare connection, read-only permissions, schedule, and latest run */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
+                    "application/json": components["schemas"]["CloudflareConnection"];
                 };
             };
-            /** @description Sign-in required; or a current session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26638,7 +25236,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access required; or the route does not admit the member's role */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26647,16 +25245,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Unavailable in public demo */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connection could not be read */
+            /** @description The connection could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -26667,7 +25256,7 @@ export interface operations {
             };
         };
     };
-    connectDigitalocean: {
+    runCloudflareChecks: {
         parameters: {
             query?: never;
             header?: never;
@@ -26676,20 +25265,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DigitaloceanConnectRequest"];
+                "application/json": components["schemas"]["CloudflareOperatorRequest"];
             };
         };
         responses: {
-            /** @description DigitalOcean PAT read from OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE, verified via GET /v2/account, sealed, and connected */
-            200: {
+            /** @description The run started; the connection shows it in progress, and its results replace the latest run when it finishes */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
+                    "application/json": components["schemas"]["CloudflareConnection"];
                 };
             };
-            /** @description Invalid request or out-of-range check parameter */
+            /** @description Invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26698,7 +25287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required; or a current session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26707,7 +25296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26716,7 +25305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description DigitalOcean connector not configured for this workspace */
+            /** @description No Cloudflare account is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26725,7 +25314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (cloudflare_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26734,72 +25323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connection could not be saved or sealed */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description DigitalOcean API unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    disconnectDigitalocean: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description DigitalOcean connection deleted and marked disconnected in inventory */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No DigitalOcean connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Disconnect failed */
+            /** @description The run could not be started */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -26810,72 +25334,7 @@ export interface operations {
             };
         };
     };
-    runDigitaloceanTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All 32 DigitalOcean tests collected and recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No DigitalOcean connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector disconnected, run already in progress, connection changed during run, or token target changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DigitaloceanConflictError"];
-                };
-            };
-            /** @description Run could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    scheduleDigitaloceanTests: {
+    scheduleCloudflareChecks: {
         parameters: {
             query?: never;
             header?: never;
@@ -26884,20 +25343,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DigitaloceanScheduleRequest"];
+                "application/json": components["schemas"]["CloudflareScheduleRequest"];
             };
         };
         responses: {
-            /** @description Schedule saved for DigitalOcean tests */
+            /** @description The schedule is saved; the connection with it */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
+                    "application/json": components["schemas"]["CloudflareConnection"];
                 };
             };
-            /** @description Invalid schedule interval */
+            /** @description Invalid request or schedule interval */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26906,7 +25365,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required; or a current session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26915,7 +25374,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26924,7 +25383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No DigitalOcean connection in this workspace */
+            /** @description No Cloudflare account is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26933,7 +25392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector is disconnected in inventory */
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26942,82 +25401,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Schedule could not be saved */
+            /** @description The schedule could not be saved */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    verifyDigitaloceanConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description DigitalOcean PAT verified via GET /v2/account */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DigitaloceanConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No DigitalOcean connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DigitaloceanConflictError"];
-                };
-            };
-            /** @description Verification state could not be saved */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description DigitalOcean API unavailable */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28933,422 +27318,6 @@ export interface operations {
             };
         };
     };
-    readHerokuConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Heroku connection state, scopes, schedule, health, and latest run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access required; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unavailable in public demo */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku connection state could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    connectHeroku: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HerokuConnectRequest"];
-            };
-        };
-        responses: {
-            /** @description Heroku token verified via GET /account, sealed, and saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Invalid request or out-of-range parameter */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku connector not configured for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku refused the token or required scope, or the token file is unreadable; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku connection could not be sealed or saved */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku API unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    disconnectHeroku: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Heroku connection deleted and inventory marked disconnected */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Heroku connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku connection could not be disconnected */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    runHerokuTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All 28 Heroku checks evaluated and recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Heroku connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector disconnected, another run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Run could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    scheduleHerokuTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HerokuScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description Heroku schedule saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Invalid schedule interval, parameter, or request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Heroku connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector disconnected in inventory */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku schedule could not be saved */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    verifyHerokuConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Stored Heroku token verified against GET /account */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HerokuConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Heroku connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector disconnected, or Heroku refused the token or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku verification could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Heroku API unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     listConnectorInventory: {
         parameters: {
             query?: never;
@@ -29401,14 +27370,14 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; for Google Workspace, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is also deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29460,7 +27429,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -29510,7 +27479,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -29582,7 +27551,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -29663,7 +27632,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -29726,7 +27695,7 @@ export interface operations {
             };
         };
     };
-    readMongodbAtlasConnection: {
+    readJumpcloudConnection: {
         parameters: {
             query?: never;
             header?: never;
@@ -29735,13 +27704,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's MongoDB Atlas connection, permissions, schedule, health, and latest run with receipt */
+            /** @description The workspace's JumpCloud connection, required scopes, latest run receipt and health */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -29762,7 +27731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Unavailable in public demo */
+            /** @description Unavailable in the public demo */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29771,7 +27740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connection could not be read */
+            /** @description The connection could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -29782,7 +27751,7 @@ export interface operations {
             };
         };
     };
-    connectMongodbAtlas: {
+    connectJumpcloud: {
         parameters: {
             query?: never;
             header?: never;
@@ -29791,20 +27760,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MongodbAtlasConnectRequest"];
+                "application/json": components["schemas"]["JumpcloudConnectRequest"];
             };
         };
         responses: {
-            /** @description OAuth 2.0 Service Account verified and sealed; MongoDB Atlas connection stored */
+            /** @description JumpCloud connected; the API key from the server file was verified and sealed at rest */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
-            /** @description Invalid organization ID, client credentials, or rule parameters */
+            /** @description Invalid organisation ID, provider ID or schedule */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29822,7 +27791,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29831,7 +27800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No MongoDB Atlas connector configured for this workspace */
+            /** @description No JumpCloud connector configured for this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29840,7 +27809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29849,7 +27818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connection could not be saved */
+            /** @description The API key could not be sealed or the connection could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -29858,7 +27827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas was unavailable or rate-limited */
+            /** @description JumpCloud was unavailable */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -29869,7 +27838,7 @@ export interface operations {
             };
         };
     };
-    disconnectMongodbAtlas: {
+    disconnectJumpcloud: {
         parameters: {
             query?: never;
             header?: never;
@@ -29878,13 +27847,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description MongoDB Atlas connection removed and inventory marked disconnected */
+            /** @description JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -29896,7 +27865,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29905,7 +27874,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No MongoDB Atlas connection in this workspace */
+            /** @description No JumpCloud connection in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29914,7 +27883,16 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connection could not be removed */
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be disconnected */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -29925,7 +27903,7 @@ export interface operations {
             };
         };
     };
-    runMongodbAtlasTests: {
+    runJumpcloudTests: {
         parameters: {
             query?: never;
             header?: never;
@@ -29934,13 +27912,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description MongoDB Atlas collection completed and all 25 check results were recorded */
+            /** @description All four JumpCloud tests ran and recorded checks and an offline-replayable receipt */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -29952,7 +27930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29961,7 +27939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No MongoDB Atlas connection in this workspace */
+            /** @description No JumpCloud connection in this workspace, or it changed during the run */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29970,7 +27948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector is disconnected, a run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29990,7 +27968,7 @@ export interface operations {
             };
         };
     };
-    scheduleMongodbAtlasTests: {
+    scheduleJumpcloudTests: {
         parameters: {
             query?: never;
             header?: never;
@@ -29999,17 +27977,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MongodbAtlasScheduleRequest"];
+                "application/json": components["schemas"]["JumpcloudScheduleRequest"];
             };
         };
         responses: {
-            /** @description MongoDB Atlas collection schedule updated */
+            /** @description The JumpCloud schedule was saved */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
             /** @description Invalid schedule interval */
@@ -30030,7 +28008,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30039,7 +28017,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No MongoDB Atlas connector configured or connected for this workspace */
+            /** @description No JumpCloud connection in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30048,7 +28026,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector is disconnected in the inventory */
+            /** @description The connector is disconnected in the inventory */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30057,7 +28035,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Schedule could not be saved */
+            /** @description The schedule could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -30068,7 +28046,7 @@ export interface operations {
             };
         };
     };
-    verifyMongodbAtlasConnection: {
+    verifyJumpcloudConnection: {
         parameters: {
             query?: never;
             header?: never;
@@ -30077,13 +28055,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description MongoDB Atlas OAuth 2.0 Service Account verified against the organization */
+            /** @description JumpCloud accepted the sealed API key and returned the organisation record */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MongodbAtlasConnection"];
+                    "application/json": components["schemas"]["JumpcloudConnection"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -30095,7 +28073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30104,7 +28082,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No MongoDB Atlas connection in this workspace */
+            /** @description No JumpCloud connection in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30113,7 +28091,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector is disconnected, or MongoDB Atlas refused the stored credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30122,7 +28100,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Verification state could not be saved */
+            /** @description The connection could not be verified or saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -30131,8 +28109,211 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas was unavailable or rate-limited */
+            /** @description JumpCloud was unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readNetlifyConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Netlify connection, read-only token warning, observed permissions, schedule, and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runNetlifyChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetlifyOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Netlify team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (netlify_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleNetlifyChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetlifyScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Netlify team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be enabled (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30417,440 +28598,6 @@ export interface operations {
             };
             /** @description The schedule could not be saved */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    readRenderConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Render connector state, scopes, schedule, and latest run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access required; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unavailable in public demo mode */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Could not read Render connection */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    connectRender: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RenderConnectRequest"];
-            };
-        };
-        responses: {
-            /** @description Render workspace verified, sealed, and connected */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Invalid parameters, org ID, or unreadable server token file */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render connector is not enabled for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render API rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Could not save Render connection */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render API was unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    disconnectRender: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Render connection removed and marked disconnected */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render connector is not enabled for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Could not disconnect Render */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    runRenderTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Completed one Render collection run and recorded all 29 checks */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Render connection for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A run is already in progress, connector is disconnected, or connection changed during collection; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Run could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    scheduleRenderTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RenderScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description Render schedule saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Invalid schedule interval */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Render connection for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Connector is disconnected in the inventory */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Schedule could not be saved */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    verifyRenderConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Render connection verified against GET /v1/owners */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Render connection for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render refused the stored API key or required scope, or the connector was disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render API rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Could not verify Render connection */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Render API was unavailable */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31525,6 +29272,412 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readSupabaseConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Supabase connection, its read-only permissions, schedule and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runSupabaseChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupabaseOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (supabase_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleSupabaseChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupabaseScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readVercelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Vercel connection, permission status and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runVercelChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VercelOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Vercel team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (vercel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleVercelChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VercelScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Vercel team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

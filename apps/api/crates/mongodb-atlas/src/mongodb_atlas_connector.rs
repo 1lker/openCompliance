@@ -56,7 +56,7 @@ const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FI
 /// Every MongoDB Atlas deployment setting.
 pub const SETTINGS: [&str; 4] = [WORKSPACE, ORG_ID, CLIENT_ID, CLIENT_SECRET_FILE];
 
-/// Activity event kinds recorded in `access_events` (matching `0157_platform_connectors_b.sql`).
+/// Activity event kinds recorded in `access_events` (matching `0160_platform_connectors_b.sql`).
 pub(crate) const CONNECTED: &str = "mongodb_atlas_connected";
 pub(crate) const DISCONNECTED: &str = "mongodb_atlas_disconnected";
 pub(crate) const COLLECTED: &str = "mongodb_atlas_collected";
