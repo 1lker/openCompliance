@@ -204,13 +204,15 @@ export default function OverduePolicyAcknowledgements({
                   }
                   description={
                     <ItemLines>
+                      {row.revision !== null && (
+                        <InlineFacts items={[`Revision ${row.revision}`]} />
+                      )}
                       <InlineFacts
                         tone="body"
                         items={[
                           dueOn ? (
                             <DueText key="due" date={dueOn} state="overdue" asOf={summary.asOfDate} />
                           ) : false,
-                          row.revision !== null ? `Revision ${row.revision}` : false,
                           row.owner ? (
                             <MemberPerson
                               key="owner"
@@ -251,6 +253,9 @@ export default function OverduePolicyAcknowledgements({
                     }
                     description={
                       <ItemLines>
+                        {row.revision !== null && (
+                          <InlineFacts items={[`Revision ${row.revision}`]} />
+                        )}
                         <InlineFacts
                           tone="body"
                           items={[
@@ -262,7 +267,6 @@ export default function OverduePolicyAcknowledgements({
                                 asOf={summary.asOfDate}
                               />
                             ) : false,
-                            row.revision !== null ? `Revision ${row.revision}` : false,
                             row.owner ? (
                               <MemberPerson
                                 key="owner"

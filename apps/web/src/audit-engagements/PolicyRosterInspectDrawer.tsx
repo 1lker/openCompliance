@@ -14,7 +14,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, InlineRow, ItemLines, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, InlineRow, ItemLines, MachineText, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -22,6 +22,7 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
   isPolicyAccessDeniedError,
@@ -69,7 +70,9 @@ function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
           </Text>
         )}
         {row.revisionDigest && (
-          <Identifier value={row.revisionDigest} label="acknowledged revision digest" />
+          <MachineText type="supporting" color="secondary" title={row.revisionDigest}>
+            {truncateMiddle(row.revisionDigest)}
+          </MachineText>
         )}
       </TightStack>
     );
@@ -80,6 +83,9 @@ function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
         {row.reason || "No reason recorded"}
       </Text>
     );
+  }
+  if (row.state === "overdue") {
+    return null;
   }
   if (row.dueOn) {
     return (
@@ -147,7 +153,18 @@ export default function PolicyRosterInspectDrawer({
     ? `${access.workspaceId}:${access.memberId}:${access.role}:${engagementId}:${rosterId}`
     : null;
 
-  useEffect(() => () => exportController.current?.abort(), []);
+  useEffect(() => {
+    if (!isOpen) {
+      exportController.current?.abort();
+      exportController.current = null;
+      setExporting(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    exportController.current?.abort();
+    exportController.current = null;
+  }, []);
 
   useEffect(() => {
     setExportError("");
@@ -253,6 +270,7 @@ export default function PolicyRosterInspectDrawer({
       }
       setExportError("Could not export this acknowledgement roster. Try again.");
     } finally {
+      if (exportController.current === controller) exportController.current = null;
       if (!controller.signal.aborted) setExporting(null);
     }
   }
@@ -340,6 +358,20 @@ export default function PolicyRosterInspectDrawer({
     ? { kind: "policy_roster", policyRosterId: roster.id }
     : undefined;
   const feedbackLabel = roster ? pinnedPolicyRosterLabel(roster) : title;
+  const footer = canReview && feedbackTarget ? (
+    <Actions align="end" stretchBelow="narrow">
+      <Button
+        label="Open follow-up"
+        variant="secondary"
+        onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
+      />
+      <Button
+        label="Record disposition"
+        variant="primary"
+        onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
+      />
+    </Actions>
+  ) : undefined;
 
   return (
     <InfoDrawer
@@ -349,6 +381,7 @@ export default function PolicyRosterInspectDrawer({
       onClose={onClose}
       isBusy={exporting !== null}
       wholeTimes
+      footer={footer}
     >
       {(!requestKey || load.status === "idle" || (load.status === "loading" && load.key === requestKey)) && (
         <PeekSkeleton label="Loading acknowledgement roster" />
@@ -392,7 +425,7 @@ export default function PolicyRosterInspectDrawer({
           <PeekBlock
             title="Roster summary"
             actions={(
-              <Actions>
+              <Actions stretchBelow="narrow">
                 <Button
                   label="Export CSV"
                   variant="secondary"
@@ -427,15 +460,15 @@ export default function PolicyRosterInspectDrawer({
                   {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Digests">
+              <MetadataListItem label="Fingerprints">
                 <TightStack>
                   <InlineRow>
                     <Text type="supporting" color="secondary">Roster</Text>
-                    <Identifier value={roster.rosterDigest} label="acknowledgement roster digest" />
+                    <Identifier value={roster.rosterDigest} label="acknowledgement roster fingerprint" />
                   </InlineRow>
                   <InlineRow>
-                    <Text type="supporting" color="secondary">Version</Text>
-                    <Identifier value={roster.revisionDigest} label="policy revision digest" />
+                    <Text type="supporting" color="secondary">Revision</Text>
+                    <Identifier value={roster.revisionDigest} label="policy revision fingerprint" />
                   </InlineRow>
                 </TightStack>
               </MetadataListItem>
@@ -444,23 +477,7 @@ export default function PolicyRosterInspectDrawer({
             {exportError && <Banner status="error" role="alert" title={exportError} />}
           </PeekBlock>
 
-          <PeekBlock
-            title="Reviewer feedback"
-            actions={canReview && feedbackTarget ? (
-              <Actions>
-                <Button
-                  label="Record disposition"
-                  variant="secondary"
-                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
-                />
-                <Button
-                  label="Open follow-up"
-                  variant="secondary"
-                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
-                />
-              </Actions>
-            ) : undefined}
-          >
+          <PeekBlock title="Reviewer feedback">
             <TightStack>
               {disposition ? (
                 <>

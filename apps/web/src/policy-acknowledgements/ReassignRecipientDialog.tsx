@@ -10,7 +10,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
-import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   listAllActiveAudiencePeople,
   reassignPolicyRecipient,
@@ -48,10 +48,24 @@ export default function ReassignRecipientDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+
+  useEffect(() => {
+    if (!isOpen) {
+      submitAbortRef.current?.abort();
+      submitAbortRef.current = null;
+      setSubmitting(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    submitAbortRef.current?.abort();
+    submitAbortRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -93,6 +107,10 @@ export default function ReassignRecipientDialog({
   );
 
   const disabledReason = dueDateRejected || !dueOn ? "Enter a valid UTC due date." : undefined;
+  const isDirty =
+    dueOn !== (recipient.dueOn as ISODateString) ||
+    replacementPersonId !== null ||
+    reason.trim().length > 0;
 
   async function handleSubmit() {
     if (submitting || disabledReason || !dueOn) return;
@@ -108,7 +126,9 @@ export default function ReassignRecipientDialog({
     }
     const { id: requestId } = requestRef.current;
 
+    submitAbortRef.current?.abort();
     const controller = new AbortController();
+    submitAbortRef.current = controller;
     setSubmitting(true);
     setError("");
     try {
@@ -121,6 +141,7 @@ export default function ReassignRecipientDialog({
         requestId,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
       requestRef.current = undefined;
       setSubmitting(false);
       toast.done(
@@ -129,12 +150,13 @@ export default function ReassignRecipientDialog({
           : `Updated due date for ${recipient.displayName}.`,
       );
       onSaved(updated);
-      onClose();
+      onCloseRef.current();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setSubmitting(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -143,11 +165,13 @@ export default function ReassignRecipientDialog({
       } else {
         setError("Could not save changes. Check the due date and try again.");
       }
+    } finally {
+      if (submitAbortRef.current === controller) submitAbortRef.current = null;
     }
   }
 
   return (
-    <FormDialog
+    <FormDrawer
       title="Reassign or change due date"
       subtitle={recipient.displayName}
       isOpen={isOpen}
@@ -155,6 +179,7 @@ export default function ReassignRecipientDialog({
       onSubmit={() => void handleSubmit()}
       submitLabel="Save changes"
       isSubmitting={submitting}
+      isDirty={isDirty}
       disabledReason={disabledReason}
       error={error || undefined}
     >
@@ -172,7 +197,7 @@ export default function ReassignRecipientDialog({
       <Selector
         label="Reassign to another person"
         isOptional
-        description="Optional. Closes this person's open entry as not required and opens a pending entry for the replacement."
+        description="Closes this person's open entry as not required and opens a pending entry for the replacement."
         placeholder={loadingPeople ? "Loading active people" : "Keep current recipient"}
         options={replacementOptions}
         value={replacementPersonId}
@@ -192,6 +217,6 @@ export default function ReassignRecipientDialog({
         isDisabled={submitting}
         onChange={setReason}
       />
-    </FormDialog>
+    </FormDrawer>
   );
 }

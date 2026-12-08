@@ -13,17 +13,18 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   FilterBar,
   InlineFacts,
   InlineRow,
   ItemLines,
+  MachineText,
   Region,
   RegisterTable,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { truncateMiddle } from "../ui/truncate";
 import PolicyStatus from "./PolicyStatus";
 import {
   readPolicyTimeline,
@@ -196,7 +197,7 @@ export default function PolicyTimeline({
     {
       key: "version",
       header: "Version",
-      width: proportional(1.4, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 104 }),
       renderCell: (version) => (
         <ItemLines
           lead={`Revision ${version.revision}`}
@@ -213,33 +214,35 @@ export default function PolicyTimeline({
     {
       key: "state",
       header: "State",
-      width: proportional(1.3, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 92 }),
       renderCell: (version) => <PolicyStatus state={version.state} />,
     },
     {
       key: "effective",
       header: "Effective / Superseded",
-      width: proportional(1.8, { minWidth: 0 }),
+      width: proportional(1.6, { minWidth: 132 }),
       renderCell: renderEffective,
     },
     {
       key: "approval",
       header: "Approval",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(1.7, { minWidth: 132 }),
       renderCell: renderApproval,
     },
     {
       key: "digest",
-      header: "Digest",
-      width: proportional(1.6, { minWidth: 0 }),
+      header: "Revision fingerprint",
+      width: proportional(2, { minWidth: 164 }),
       renderCell: (version) => (
-        <Identifier value={version.revisionDigest} label={`revision ${version.revision} digest`} />
+        <MachineText type="supporting" color="secondary" title={version.revisionDigest}>
+          {truncateMiddle(version.revisionDigest)}
+        </MachineText>
       ),
     },
     {
       key: "actions",
       header: "Roster",
-      width: pixel(156),
+      width: pixel(124),
       renderCell: renderRosterAction,
     },
   ];

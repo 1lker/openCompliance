@@ -13,7 +13,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, ItemLines, RegisterTable } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -67,6 +67,7 @@ export default function PolicyRosterDrawer({
   const [errorMessage, setErrorMessage] = useState("");
   const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onScopeErrorRef = useRef(onScopeError);
@@ -85,10 +86,18 @@ export default function PolicyRosterDrawer({
 
   useEffect(() => {
     if (!isOpen) {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      setExporting(null);
       setAsOfOverride(null);
       setDateRejectedState(null);
     }
   }, [isOpen]);
+
+  useEffect(() => () => {
+    exportAbortRef.current?.abort();
+    exportAbortRef.current = null;
+  }, []);
 
   const load = useCallback(() => {
     if (!isOpen || dateRejected || !asOfOn) return;
@@ -134,8 +143,10 @@ export default function PolicyRosterDrawer({
 
   async function handleExport(format: "csv" | "json") {
     if (exporting || !roster) return;
-    setExporting(format);
+    exportAbortRef.current?.abort();
     const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(format);
     try {
       const exported = await exportPolicyRevisionRoster(
         access,
@@ -144,9 +155,11 @@ export default function PolicyRosterDrawer({
         { format, asOf: roster.asOfOn, roundId: roster.roundId ?? undefined },
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
       triggerBlobDownload(exported.blob, exported.filename);
       toast.done(`Exported revision ${revision} roster as ${format.toUpperCase()}.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
         onCloseRef.current();
@@ -154,9 +167,43 @@ export default function PolicyRosterDrawer({
       }
       toast.failed(`Could not export roster as ${format.toUpperCase()}.`);
     } finally {
-      setExporting(null);
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
+      if (!controller.signal.aborted) setExporting(null);
     }
   }
+
+  function renderRowStatus(row: PolicyRosterRow) {
+    if (row.state === "overdue") {
+      return <DueText date={row.dueOn} state="overdue" asOf={roster?.asOfOn} size="supporting" />;
+    }
+    return <LifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />;
+  }
+
+  function renderRowDetail(row: PolicyRosterRow) {
+    if (row.state === "acknowledged" && row.acknowledgedAt) {
+      return (
+        <Text type="supporting" color="secondary">
+          Acknowledged <DateText value={row.acknowledgedAt} withTime />
+        </Text>
+      );
+    }
+    if (row.reason) {
+      return <Text type="supporting" color="secondary">{row.reason}</Text>;
+    }
+    if (row.state !== "overdue" && row.dueOn) {
+      return (
+        <Text type="supporting" color="secondary">
+          Due <DateText value={row.dueOn} />
+        </Text>
+      );
+    }
+    return undefined;
+  }
+
+  const sourceLabel = (row: PolicyRosterRow) =>
+    row.sourceKind === "group" && row.sourceGroupName
+      ? `Group: ${row.sourceGroupName}`
+      : "Direct";
 
   const columns: TableColumn<PolicyRosterRow>[] = [
     {
@@ -168,14 +215,16 @@ export default function PolicyRosterDrawer({
           lead={
             <Person
               person={{ id: row.memberId ?? row.personId, displayName: row.displayName }}
-              secondary={row.email ?? undefined}
-              size="supporting"
+              inline
             />
           }
           supporting={
-            row.sourceKind === "group" && row.sourceGroupName
-              ? `Group: ${row.sourceGroupName}`
-              : "Direct"
+            <InlineFacts
+              items={[
+                row.email ?? undefined,
+                sourceLabel(row),
+              ]}
+            />
           }
         />
       ),
@@ -186,49 +235,60 @@ export default function PolicyRosterDrawer({
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
-          lead={
-            row.state === "overdue" ? (
-              <DueText date={row.dueOn} state="overdue" asOf={roster?.asOfOn} size="supporting" />
-            ) : (
-              <LifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />
-            )
-          }
-          supporting={
-            row.state === "acknowledged" && row.acknowledgedAt ? (
-              <Text type="supporting" color="secondary">
-                Acknowledged <DateText value={row.acknowledgedAt} withTime />
-              </Text>
-            ) : row.reason ? (
-              row.reason
-            ) : row.dueOn ? (
-              <Text type="supporting" color="secondary">
-                Due <DateText value={row.dueOn} />
-              </Text>
-            ) : undefined
-          }
+          lead={renderRowStatus(row)}
+          supporting={renderRowDetail(row)}
         />
       ),
     },
   ];
 
-  const exportActions = (
-    <Actions>
+  const narrowColumns: TableColumn<PolicyRosterRow>[] = [
+    {
+      key: "recipient",
+      header: "Recipient",
+      width: proportional(1),
+      renderCell: (row) => (
+        <ItemLines
+          lead={
+            <Person
+              person={{ id: row.memberId ?? row.personId, displayName: row.displayName }}
+              inline
+            />
+          }
+          supporting={
+            <InlineFacts
+              items={[
+                row.email ?? undefined,
+                sourceLabel(row),
+              ]}
+            />
+          }
+        >
+          {renderRowStatus(row)}
+          {renderRowDetail(row)}
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const exportFooter = roster && status === "ready" ? (
+    <Actions align="end" stretchBelow="narrow">
       <Button
         label="Export CSV"
         variant="secondary"
         isLoading={exporting === "csv"}
-        isDisabled={!roster || status !== "ready" || exporting !== null}
+        isDisabled={exporting !== null}
         onClick={() => void handleExport("csv")}
       />
       <Button
         label="Export JSON"
         variant="secondary"
         isLoading={exporting === "json"}
-        isDisabled={!roster || status !== "ready" || exporting !== null}
+        isDisabled={exporting !== null}
         onClick={() => void handleExport("json")}
       />
     </Actions>
-  );
+  ) : undefined;
 
   return (
     <InfoDrawer
@@ -238,8 +298,9 @@ export default function PolicyRosterDrawer({
       onClose={onClose}
       isBusy={exporting !== null}
       wholeTimes
+      footer={exportFooter}
     >
-      <PeekBlock title="Roster as of date" actions={exportActions}>
+      <PeekBlock title="Roster as of date">
         <ContentStack>
           <DateField
             label="As of date (UTC)"
@@ -294,12 +355,12 @@ export default function PolicyRosterDrawer({
                   ),
                 },
                 {
-                  label: "Roster digest",
-                  value: <Identifier value={roster.rosterDigest} label="roster digest" />,
+                  label: "Roster fingerprint",
+                  value: <Identifier value={roster.rosterDigest} label="roster fingerprint" />,
                 },
                 {
-                  label: "Version digest",
-                  value: <Identifier value={roster.revisionDigest} label="policy version digest" />,
+                  label: "Revision fingerprint",
+                  value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" />,
                 },
               ]}
             />
@@ -322,8 +383,11 @@ export default function PolicyRosterDrawer({
               aria-label="Point-in-time acknowledgement roster"
               data={roster.rows}
               idKey="personId"
+              verticalAlign="top"
+              textOverflow="wrap"
               emptyState={false}
               columns={columns}
+              narrowColumns={narrowColumns}
             />
           )}
         </PeekBlock>

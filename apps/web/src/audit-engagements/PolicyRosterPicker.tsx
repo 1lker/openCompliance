@@ -14,10 +14,10 @@ import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
+import { truncateMiddle } from "../ui/truncate";
 import { dayBefore, useAsOfDate } from "./assurance";
 import { PeriodAnswerText } from "./EngagementStates";
 import {
@@ -45,6 +45,10 @@ function appendPage<T extends { id: string }>(current: T[] | undefined, page: T[
   return [...current, ...page.filter((item) => !current.some(({ id }) => id === item.id))];
 }
 
+function todayUtcIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function defaultRosterDate({
   asOfDate,
   periodFrom,
@@ -58,15 +62,18 @@ function defaultRosterDate({
   effectiveFrom: string;
   supersededOn: string | null;
 }): string {
+  const todayUtc = todayUtcIso();
   if (asOfDate && isValidIsoDate(asOfDate)) {
-    return asOfDate >= effectiveFrom ? asOfDate : effectiveFrom;
+    const cappedAsOf = asOfDate < todayUtc ? asOfDate : todayUtc;
+    return cappedAsOf >= effectiveFrom ? cappedAsOf : effectiveFrom;
   }
   if (!isValidIsoDate(periodFrom) || !isValidIsoDate(periodUntil) || periodFrom >= periodUntil) {
     return effectiveFrom;
   }
   const inclusiveEnd = dayBefore(periodUntil);
-  const versionEnd = supersededOn ? dayBefore(supersededOn) : inclusiveEnd;
-  const upper = versionEnd < inclusiveEnd ? versionEnd : inclusiveEnd;
+  const cappedEnd = inclusiveEnd < todayUtc ? inclusiveEnd : todayUtc;
+  const versionEnd = supersededOn ? dayBefore(supersededOn) : cappedEnd;
+  const upper = versionEnd < cappedEnd ? versionEnd : cappedEnd;
   const lower = effectiveFrom > periodFrom ? effectiveFrom : periodFrom;
   return upper >= lower ? upper : lower;
 }
@@ -326,8 +333,14 @@ export default function PolicyRosterPicker({
   const rosterDateError = useMemo(() => {
     if (!activeRosterVersion || !rosterAsOf) return undefined;
     if (!isValidIsoDate(rosterAsOf)) return "Enter a valid UTC date.";
+    if (rosterAsOf > todayUtcIso()) {
+      return "Date cannot be in the future (UTC).";
+    }
     if (rosterAsOf < activeRosterVersion.effectiveFrom) {
       return "Date must be on or after this version's effective date.";
+    }
+    if (activeRosterVersion.supersededOn !== null && rosterAsOf >= activeRosterVersion.supersededOn) {
+      return "Date must be before this version was superseded.";
     }
     if (asOfDate && isValidIsoDate(asOfDate)) {
       if (rosterAsOf > asOfDate) return "Date must be on or before the engagement's as-of date.";
@@ -578,7 +591,9 @@ export default function PolicyRosterPicker({
                               ) : undefined,
                             ]}
                           />
-                          <Identifier value={version.revisionDigest} label="policy revision digest" />
+                          <MachineText type="supporting" color="secondary" title={version.revisionDigest}>
+                            {truncateMiddle(version.revisionDigest)}
+                          </MachineText>
                         </TightStack>
                         <Actions stretchBelow="narrow">
                           <Button
@@ -655,8 +670,10 @@ export default function PolicyRosterPicker({
                             ]}
                           />
                           <InlineRow>
-                            <Text type="supporting" color="secondary">Roster digest</Text>
-                            <Identifier value={rosterPreview.rosterDigest} label="acknowledgement roster digest" />
+                            <Text type="supporting" color="secondary">Roster fingerprint</Text>
+                            <MachineText type="supporting" color="secondary" title={rosterPreview.rosterDigest}>
+                              {truncateMiddle(rosterPreview.rosterDigest)}
+                            </MachineText>
                           </InlineRow>
                         </TightStack>
                         <Actions stretchBelow="narrow">

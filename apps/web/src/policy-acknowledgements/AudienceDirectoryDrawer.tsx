@@ -3,6 +3,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -11,7 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -33,6 +34,8 @@ import {
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -89,6 +92,7 @@ export default function AudienceDirectoryDrawer({
   const [people, setPeople] = useState<PolicyDirectoryPerson[]>([]);
   const [exclusions, setExclusions] = useState<PolicyDirectoryExclusion[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [peopleQuery, setPeopleQuery] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
@@ -97,7 +101,7 @@ export default function AudienceDirectoryDrawer({
   const [dialogError, setDialogError] = useState("");
   const [dialogSubmitting, setDialogSubmitting] = useState(false);
 
-  // Dialog field states (reset whenever a dialog opens)
+  // Sub-form field states (reset whenever a sub-form opens)
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
   const [pickedPersonIds, setPickedPersonIds] = useState<string[]>([]);
@@ -107,6 +111,7 @@ export default function AudienceDirectoryDrawer({
   const [personDepartment, setPersonDepartment] = useState("");
   const [personJoinedOn, setPersonJoinedOn] = useState<ISODateString | undefined>(undefined);
   const [personJoinedRejected, setPersonJoinedRejected] = useState(false);
+  const initialPersonJoinedOnRef = useRef<ISODateString | undefined>(undefined);
 
   const [leftOn, setLeftOn] = useState<ISODateString | undefined>(todayUtcIso());
   const [leftOnRejected, setLeftOnRejected] = useState(false);
@@ -117,6 +122,23 @@ export default function AudienceDirectoryDrawer({
   const [excludeReason, setExcludeReason] = useState("");
 
   const activeAbort = useRef<AbortController | null>(null);
+  const mutationAbortRef = useRef<AbortController | null>(null);
+  const syncRequestIdRef = useRef<string | undefined>(undefined);
+  const endExclusionRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const dialogRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const drawerOpenerRef = useRef<HTMLElement | null>(
+    isOpen && typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  const wasDrawerOpenRef = useRef(isOpen);
+  const subOpenerRef = useRef<HTMLElement | null>(null);
+  const hadDialogRef = useRef(false);
+  const newGroupBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addPersonBtnRef = useRef<HTMLButtonElement | null>(null);
+  const recordExclusionBtnRef = useRef<HTMLButtonElement | null>(null);
+  const groupAddBtnsRef = useRef(new Map<string, HTMLElement>());
+  const personMenuBtnsRef = useRef(new Map<string, HTMLElement>());
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onScopeErrorRef = useRef(onScopeError);
@@ -153,6 +175,7 @@ export default function AudienceDirectoryDrawer({
         setGroups(loadedGroups);
         setPeople(allPeople);
         setExclusions(loadedExclusions);
+        setHasLoaded(true);
         setLoading(false);
       },
       (failure: unknown) => {
@@ -168,15 +191,82 @@ export default function AudienceDirectoryDrawer({
     );
   }, [access, policyId]);
 
+  useLayoutEffect(() => {
+    if (isOpen && !wasDrawerOpenRef.current) {
+      drawerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    } else if (!isOpen && wasDrawerOpenRef.current) {
+      const opener = drawerOpenerRef.current;
+      drawerOpenerRef.current = null;
+      subOpenerRef.current = null;
+      if (opener && opener.isConnected) {
+        queueMicrotask(() => {
+          if (opener.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+            opener.focus();
+          }
+        });
+      }
+    }
+    wasDrawerOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    activeAbort.current?.abort();
+    mutationAbortRef.current?.abort();
+    mutationAbortRef.current = null;
+    const opener = drawerOpenerRef.current;
+    drawerOpenerRef.current = null;
+    if (wasDrawerOpenRef.current && opener && opener.isConnected) {
+      queueMicrotask(() => {
+        if (opener.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+          opener.focus();
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) {
+      activeAbort.current?.abort();
+      mutationAbortRef.current?.abort();
+      mutationAbortRef.current = null;
+      syncRequestIdRef.current = undefined;
+      endExclusionRequestRef.current = undefined;
+      dialogRequestRef.current = undefined;
+      setActionBusy(false);
+      setDialogSubmitting(false);
       setDialog(null);
       setDialogError("");
+      setHasLoaded(false);
       return undefined;
     }
+    setHasLoaded(false);
     loadAll();
     return () => activeAbort.current?.abort();
   }, [isOpen, loadAll]);
+
+  useEffect(() => {
+    const hadDialog = hadDialogRef.current;
+    hadDialogRef.current = dialog !== null;
+    if (!hadDialog || dialog !== null || !isOpen) return;
+    const target = subOpenerRef.current;
+    subOpenerRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      if (target && target.isConnected) {
+        target.focus();
+        return;
+      }
+      const fallback =
+        tab === "groups"
+          ? newGroupBtnRef.current
+          : tab === "people"
+            ? addPersonBtnRef.current
+            : recordExclusionBtnRef.current;
+      if (fallback && fallback.isConnected) {
+        fallback.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [dialog, isOpen, tab]);
 
   const activePeople = useMemo(() => people.filter((person) => person.active), [people]);
   const filteredPeople = useMemo(() => {
@@ -201,11 +291,14 @@ export default function AudienceDirectoryDrawer({
 
   function closeDialog() {
     if (dialogSubmitting) return;
+    dialogRequestRef.current = undefined;
     setDialog(null);
     setDialogError("");
   }
 
   function openNewGroup() {
+    subOpenerRef.current = newGroupBtnRef.current;
+    dialogRequestRef.current = undefined;
     setGroupName("");
     setGroupDescription("");
     setPickedPersonIds([]);
@@ -214,22 +307,30 @@ export default function AudienceDirectoryDrawer({
   }
 
   function openAddMembers(group: PolicyAudienceGroup) {
+    subOpenerRef.current = groupAddBtnsRef.current.get(group.id) ?? newGroupBtnRef.current;
+    dialogRequestRef.current = undefined;
     setPickedPersonIds([]);
     setDialogError("");
     setDialog({ kind: "add_members", group });
   }
 
   function openNewPerson() {
+    const initialJoined = todayUtcIso();
+    subOpenerRef.current = addPersonBtnRef.current;
+    dialogRequestRef.current = undefined;
+    initialPersonJoinedOnRef.current = initialJoined;
     setPersonName("");
     setPersonEmail("");
     setPersonDepartment("");
-    setPersonJoinedOn(todayUtcIso());
+    setPersonJoinedOn(initialJoined);
     setPersonJoinedRejected(false);
     setDialogError("");
     setDialog({ kind: "new_person" });
   }
 
   function openMarkLeft(person: PolicyDirectoryPerson) {
+    subOpenerRef.current = personMenuBtnsRef.current.get(person.id) ?? addPersonBtnRef.current;
+    dialogRequestRef.current = undefined;
     setLeftOn(todayUtcIso());
     setLeftOnRejected(false);
     setLeaveReason("");
@@ -238,6 +339,8 @@ export default function AudienceDirectoryDrawer({
   }
 
   function openNewExclusion() {
+    subOpenerRef.current = recordExclusionBtnRef.current;
+    dialogRequestRef.current = undefined;
     setExcludePersonId(null);
     setExcludeScope("policy");
     setExcludeReason("");
@@ -247,54 +350,72 @@ export default function AudienceDirectoryDrawer({
 
   async function handleSync() {
     if (actionBusy) return;
-    setActionBusy(true);
+    const requestId = (syncRequestIdRef.current ??= createRequestId());
     const controller = new AbortController();
+    mutationAbortRef.current = controller;
+    setActionBusy(true);
     try {
-      const result = await syncAudiencePeople(access, createRequestId(), withRequestTimeout(controller.signal));
+      const result = await syncAudiencePeople(access, requestId, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      syncRequestIdRef.current = undefined;
       toast.done(
         `Synced directory: ${result.addedCount} added, ${result.updatedCount} updated, ${result.joinersPropagatedCount} joiners propagated, ${result.leaversClosedCount} leavers closed.`,
       );
       loadAll();
       onChanged();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       toast.failed("Could not sync workspace members and HR directory.");
     } finally {
-      setActionBusy(false);
+      if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
+      if (!controller.signal.aborted) setActionBusy(false);
     }
   }
 
   async function handleRemoveGroupMember(group: PolicyAudienceGroup, personId: string, displayName: string) {
     if (actionBusy) return;
-    setActionBusy(true);
     const controller = new AbortController();
+    mutationAbortRef.current = controller;
+    setActionBusy(true);
     try {
       await removeAudienceGroupMember(access, group.id, personId, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
       toast.done(`Removed ${displayName} from ${group.name}.`);
       loadAll();
       onChanged();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       toast.failed(`Could not remove ${displayName} from ${group.name}.`);
     } finally {
-      setActionBusy(false);
+      if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
+      if (!controller.signal.aborted) setActionBusy(false);
     }
   }
 
   async function handleEndExclusion(exclusion: PolicyDirectoryExclusion) {
     if (actionBusy) return;
-    setActionBusy(true);
+    const key = exclusion.id;
+    if (endExclusionRequestRef.current?.key !== key) {
+      endExclusionRequestRef.current = { key, id: createRequestId() };
+    }
+    const { id: requestId } = endExclusionRequestRef.current;
     const controller = new AbortController();
+    mutationAbortRef.current = controller;
+    setActionBusy(true);
     try {
-      const result = await endDirectoryExclusion(access, exclusion.id, createRequestId(), withRequestTimeout(controller.signal));
+      const result = await endDirectoryExclusion(access, exclusion.id, requestId, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      endExclusionRequestRef.current = undefined;
       toast.done(
         result.affectedRecipientsCount > 0
           ? `Ended exclusion for ${exclusion.personDisplayName} and reopened ${result.affectedRecipientsCount} open ${result.affectedRecipientsCount === 1 ? "entry" : "entries"}.`
@@ -303,47 +424,58 @@ export default function AudienceDirectoryDrawer({
       loadAll();
       onChanged();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       toast.failed(`Could not end exclusion for ${exclusion.personDisplayName}.`);
     } finally {
-      setActionBusy(false);
+      if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
+      if (!controller.signal.aborted) setActionBusy(false);
     }
+  }
+
+  function dialogRequestId(payloadKey: string): string {
+    if (dialogRequestRef.current?.key !== payloadKey) {
+      dialogRequestRef.current = { key: payloadKey, id: createRequestId() };
+    }
+    return dialogRequestRef.current.id;
   }
 
   async function submitDialog() {
     if (!dialog || dialogSubmitting) return;
     if (dialog.kind === "new_person" && personJoinedRejected) return;
-    if (dialog.kind === "mark_left" && leftOnRejected) return;
+    if (dialog.kind === "mark_left" && (leftOnRejected || (leftOn && leftOn > todayUtcIso()))) return;
+    const controller = new AbortController();
+    mutationAbortRef.current = controller;
     setDialogSubmitting(true);
     setDialogError("");
-    const controller = new AbortController();
     try {
       if (dialog.kind === "new_group") {
         const trimmedName = groupName.trim();
         const trimmedDesc = groupDescription.trim();
-        await createAudienceGroup(
-          access,
-          {
-            name: trimmedName,
-            description: trimmedDesc || null,
-            personIds: pickedPersonIds,
-          },
-          createRequestId(),
-          withRequestTimeout(controller.signal),
-        );
+        const input = {
+          name: trimmedName,
+          description: trimmedDesc || null,
+          personIds: pickedPersonIds,
+        };
+        const requestId = dialogRequestId(JSON.stringify(["new_group", input]));
+        await createAudienceGroup(access, input, requestId, withRequestTimeout(controller.signal));
+        if (controller.signal.aborted) return;
         toast.done(`Created group ${trimmedName}.`);
       } else if (dialog.kind === "add_members") {
+        const input = { personIds: pickedPersonIds };
+        const requestId = dialogRequestId(JSON.stringify(["add_members", dialog.group.id, input]));
         const res = await addAudienceGroupMembers(
           access,
           dialog.group.id,
-          { personIds: pickedPersonIds },
-          createRequestId(),
+          input,
+          requestId,
           withRequestTimeout(controller.signal),
         );
+        if (controller.signal.aborted) return;
         toast.done(
           res.propagatedRoundsCount > 0
             ? `Added ${res.addedCount} ${res.addedCount === 1 ? "member" : "members"} to ${dialog.group.name} and propagated to ${res.propagatedRoundsCount} open ${res.propagatedRoundsCount === 1 ? "round" : "rounds"}.`
@@ -351,60 +483,61 @@ export default function AudienceDirectoryDrawer({
         );
       } else if (dialog.kind === "new_person") {
         const trimmedName = personName.trim();
-        await createAudiencePerson(
-          access,
-          {
-            displayName: trimmedName,
-            email: personEmail.trim() || null,
-            department: personDepartment.trim() || null,
-            joinedOn: personJoinedOn ?? null,
-          },
-          createRequestId(),
-          withRequestTimeout(controller.signal),
-        );
+        const input = {
+          displayName: trimmedName,
+          email: personEmail.trim() || null,
+          department: personDepartment.trim() || null,
+          joinedOn: personJoinedOn ?? null,
+        };
+        const requestId = dialogRequestId(JSON.stringify(["new_person", input]));
+        await createAudiencePerson(access, input, requestId, withRequestTimeout(controller.signal));
+        if (controller.signal.aborted) return;
         toast.done(`Added ${trimmedName} to the audience directory.`);
       } else if (dialog.kind === "mark_left") {
+        const input = {
+          leftOn: leftOn ?? null,
+          reason: leaveReason.trim() || null,
+        };
+        const requestId = dialogRequestId(JSON.stringify(["mark_left", dialog.person.id, input]));
         const res = await markAudiencePersonLeft(
           access,
           dialog.person.id,
-          {
-            leftOn: leftOn ?? null,
-            reason: leaveReason.trim() || null,
-          },
-          createRequestId(),
+          input,
+          requestId,
           withRequestTimeout(controller.signal),
         );
+        if (controller.signal.aborted) return;
         toast.done(
           res.closedRecipientsCount > 0
             ? `Marked ${dialog.person.displayName} as left and closed ${res.closedRecipientsCount} pending ${res.closedRecipientsCount === 1 ? "entry" : "entries"} as not required.`
             : `Marked ${dialog.person.displayName} as left.`,
         );
       } else if (dialog.kind === "new_exclusion" && excludePersonId) {
-        const res = await createDirectoryExclusion(
-          access,
-          {
-            personId: excludePersonId,
-            policyId: excludeScope === "policy" ? policyId : null,
-            reason: excludeReason.trim(),
-          },
-          createRequestId(),
-          withRequestTimeout(controller.signal),
-        );
+        const input = {
+          personId: excludePersonId,
+          policyId: excludeScope === "policy" ? policyId : null,
+          reason: excludeReason.trim(),
+        };
+        const requestId = dialogRequestId(JSON.stringify(["new_exclusion", input]));
+        const res = await createDirectoryExclusion(access, input, requestId, withRequestTimeout(controller.signal));
+        if (controller.signal.aborted) return;
         toast.done(
           res.affectedRecipientsCount > 0
             ? `Recorded exclusion and updated ${res.affectedRecipientsCount} open ${res.affectedRecipientsCount === 1 ? "entry" : "entries"}.`
             : "Recorded exclusion.",
         );
       }
+      dialogRequestRef.current = undefined;
       setDialogSubmitting(false);
       setDialog(null);
       loadAll();
       onChanged();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setDialogSubmitting(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -415,6 +548,8 @@ export default function AudienceDirectoryDrawer({
       } else {
         setDialogError("Could not save changes. Check the entered values and try again.");
       }
+    } finally {
+      if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
     }
   }
 
@@ -429,19 +564,19 @@ export default function AudienceDirectoryDrawer({
       }));
   }, [activePeople, dialog]);
 
+  const showInitialSkeleton = loading && !hasLoaded && !loadError;
+
   return (
     <>
-      <FormDrawer
+      <InfoDrawer
         title="Audience directory & exclusions"
         subtitle={`Workspace groups, people, and exclusions for ${policyTitle}`}
-        size="wide"
         isOpen={isOpen && dialog === null}
         onClose={onClose}
-        cancelLabel="Close"
-        isSubmitting={actionBusy}
-        isDirty={false}
+        isBusy={actionBusy}
+        wholeTimes
       >
-        <ContentStack>
+        <PeekBlock>
           <Text color="secondary">
             Manage reusable audience groups, directory staff, leavers, and documented exclusions. Adding someone to a
             targeted group adds them to open rounds with their own due date.
@@ -452,7 +587,9 @@ export default function AudienceDirectoryDrawer({
             <Tab value="people" label={`People (${people.length})`} />
             <Tab value="exclusions" label={`Exclusions (${exclusions.filter((e) => e.active).length})`} />
           </TabList>
+        </PeekBlock>
 
+        <PeekBlock>
           {loadError && (
             <Banner
               status="error"
@@ -462,12 +599,18 @@ export default function AudienceDirectoryDrawer({
             />
           )}
 
-          {loading && !loadError && <RegionSkeleton label="Loading audience directory" rows={3} />}
+          {showInitialSkeleton && <RegionSkeleton label="Loading audience directory" rows={3} />}
 
-          {!loading && !loadError && tab === "groups" && (
+          {!showInitialSkeleton && !loadError && tab === "groups" && (
             <ContentStack>
-              <Actions>
-                <Button label="New group" variant="secondary" isDisabled={actionBusy} onClick={openNewGroup} />
+              <Actions stretchBelow="narrow">
+                <Button
+                  ref={newGroupBtnRef}
+                  label="New group"
+                  variant="secondary"
+                  isDisabled={actionBusy}
+                  onClick={openNewGroup}
+                />
               </Actions>
               {groups.length === 0 ? (
                 <EmptyState
@@ -491,8 +634,12 @@ export default function AudienceDirectoryDrawer({
                             </Text>
                           </TightStack>
                           <Button
+                            ref={(element) => {
+                              if (element) groupAddBtnsRef.current.set(group.id, element);
+                              else groupAddBtnsRef.current.delete(group.id);
+                            }}
                             label="Add members"
-                            variant="secondary"
+                            variant="ghost"
                             isDisabled={actionBusy}
                             onClick={() => openAddMembers(group)}
                           />
@@ -523,10 +670,16 @@ export default function AudienceDirectoryDrawer({
             </ContentStack>
           )}
 
-          {!loading && !loadError && tab === "people" && (
+          {!showInitialSkeleton && !loadError && tab === "people" && (
             <ContentStack>
-              <Actions>
-                <Button label="Add person" variant="secondary" isDisabled={actionBusy} onClick={openNewPerson} />
+              <Actions stretchBelow="narrow">
+                <Button
+                  ref={addPersonBtnRef}
+                  label="Add person"
+                  variant="secondary"
+                  isDisabled={actionBusy}
+                  onClick={openNewPerson}
+                />
                 <Button
                   label="Sync members & HR"
                   variant="secondary"
@@ -567,11 +720,21 @@ export default function AudienceDirectoryDrawer({
                             secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
                           />
                           {person.active && (
-                            <Button
-                              label="Mark left"
-                              variant="ghost"
+                            <MoreMenu
+                              ref={(element) => {
+                                if (element) personMenuBtnsRef.current.set(person.id, element);
+                                else personMenuBtnsRef.current.delete(person.id);
+                              }}
+                              label={`Actions for ${person.displayName}`}
+                              alignment="end"
                               isDisabled={actionBusy}
-                              onClick={() => openMarkLeft(person)}
+                              items={[
+                                {
+                                  label: "Mark left",
+                                  variant: "destructive",
+                                  onClick: () => openMarkLeft(person),
+                                },
+                              ]}
                             />
                           )}
                         </InlineRow>
@@ -587,14 +750,15 @@ export default function AudienceDirectoryDrawer({
                                 size="supporting"
                               />,
                               person.memberRole ? `Role: ${person.memberRole}` : "Directory only",
-                              person.groups.length > 0
-                                ? `Groups: ${person.groups.map((g) => g.name).join(", ")}`
-                                : "No groups",
                               person.leftOn ? (
                                 <>
                                   Left <DateText value={person.leftOn} />
                                 </>
-                              ) : false,
+                              ) : person.groups.length > 0 ? (
+                                `Groups: ${person.groups.map((g) => g.name).join(", ")}`
+                              ) : (
+                                "No groups"
+                              ),
                             ]}
                           />
                           {person.activeWorkspaceExclusion && (
@@ -611,10 +775,16 @@ export default function AudienceDirectoryDrawer({
             </ContentStack>
           )}
 
-          {!loading && !loadError && tab === "exclusions" && (
+          {!showInitialSkeleton && !loadError && tab === "exclusions" && (
             <ContentStack>
-              <Actions>
-                <Button label="Record exclusion" variant="secondary" isDisabled={actionBusy} onClick={openNewExclusion} />
+              <Actions stretchBelow="narrow">
+                <Button
+                  ref={recordExclusionBtnRef}
+                  label="Record exclusion"
+                  variant="secondary"
+                  isDisabled={actionBusy}
+                  onClick={openNewExclusion}
+                />
               </Actions>
               {exclusions.length === 0 ? (
                 <EmptyState
@@ -637,7 +807,7 @@ export default function AudienceDirectoryDrawer({
                           {exclusion.active && (
                             <Button
                               label="End exclusion"
-                              variant="secondary"
+                              variant="ghost"
                               isDisabled={actionBusy}
                               onClick={() => void handleEndExclusion(exclusion)}
                             />
@@ -677,17 +847,18 @@ export default function AudienceDirectoryDrawer({
               )}
             </ContentStack>
           )}
-        </ContentStack>
-      </FormDrawer>
+        </PeekBlock>
+      </InfoDrawer>
 
       {dialog?.kind === "new_group" && (
-        <FormDialog
+        <FormDrawer
           title="New audience group"
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}
           submitLabel="Create group"
           isSubmitting={dialogSubmitting}
+          isDirty={Boolean(groupName.trim() || groupDescription.trim() || pickedPersonIds.length > 0)}
           disabledReason={!groupName.trim() ? "Enter a group name." : undefined}
           error={dialogError || undefined}
         >
@@ -701,7 +872,7 @@ export default function AudienceDirectoryDrawer({
           <TextInput
             label="Description"
             isOptional
-            placeholder="Optional description of who belongs in this group"
+            placeholder="Who belongs in this group"
             value={groupDescription}
             isDisabled={dialogSubmitting}
             onChange={setGroupDescription}
@@ -718,7 +889,7 @@ export default function AudienceDirectoryDrawer({
             hasClear
             isDisabled={dialogSubmitting}
           />
-        </FormDialog>
+        </FormDrawer>
       )}
 
       {dialog?.kind === "add_members" && (
@@ -752,13 +923,19 @@ export default function AudienceDirectoryDrawer({
       )}
 
       {dialog?.kind === "new_person" && (
-        <FormDialog
+        <FormDrawer
           title="Add directory person"
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}
           submitLabel="Add person"
           isSubmitting={dialogSubmitting}
+          isDirty={Boolean(
+            personName.trim() ||
+            personEmail.trim() ||
+            personDepartment.trim() ||
+            personJoinedOn !== initialPersonJoinedOnRef.current,
+          )}
           disabledReason={
             !personName.trim()
               ? "Enter the person's display name."
@@ -800,7 +977,7 @@ export default function AudienceDirectoryDrawer({
             onChange={setPersonJoinedOn}
             onEntryErrorChange={(entry) => setPersonJoinedRejected(entry !== null)}
           />
-        </FormDialog>
+        </FormDrawer>
       )}
 
       {dialog?.kind === "mark_left" && (
@@ -812,7 +989,13 @@ export default function AudienceDirectoryDrawer({
           submitLabel="Mark as left"
           submitVariant="destructive"
           isSubmitting={dialogSubmitting}
-          disabledReason={leftOnRejected ? "Enter a valid UTC leave date, or leave it empty." : undefined}
+          disabledReason={
+            leftOnRejected
+              ? "Enter a valid UTC leave date, or leave it empty."
+              : leftOn && leftOn > todayUtcIso()
+                ? "Leave date cannot be in the future (UTC)."
+                : undefined
+          }
           error={dialogError || undefined}
         >
           <Text color="secondary">
@@ -840,13 +1023,14 @@ export default function AudienceDirectoryDrawer({
       )}
 
       {dialog?.kind === "new_exclusion" && (
-        <FormDialog
+        <FormDrawer
           title="Record exclusion"
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}
           submitLabel="Record exclusion"
           isSubmitting={dialogSubmitting}
+          isDirty={Boolean(excludePersonId !== null || excludeScope !== "policy" || excludeReason.trim())}
           disabledReason={
             !excludePersonId
               ? "Select a person to exclude."
@@ -882,7 +1066,7 @@ export default function AudienceDirectoryDrawer({
             isDisabled={dialogSubmitting}
             onChange={setExcludeReason}
           />
-        </FormDialog>
+        </FormDrawer>
       )}
     </>
   );

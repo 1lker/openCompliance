@@ -1,10 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { SelectedPolicyRosterSummary } from "./assurance";
@@ -29,7 +27,7 @@ export default function PinnedPolicyRosters({
       title={`Policy acknowledgement rosters (${items.length})`}
       headingId="pinned-policy-rosters-heading"
       level={headingLevel}
-      description="Dated acknowledgement rosters frozen at selection with their digests."
+      description="Dated acknowledgement rosters frozen at selection."
     >
       <Rows aria-label="Pinned policy acknowledgement rosters">
         {items.map((roster) => {
@@ -39,22 +37,16 @@ export default function PinnedPolicyRosters({
             <ListItem
               key={roster.id}
               align="start"
-              label={`${roster.policyTitle}, version ${roster.revision}`}
+              label={roster.policyTitle}
               description={
                 <TightStack>
                   <InlineFacts
                     items={[
+                      `Version ${roster.revision}`,
                       <>As of <DateText value={roster.asOfOn} /></>,
-                      `Acknowledged ${roster.counts.acknowledged} of ${roster.counts.requiredTotal}`,
-                      roster.counts.overdue > 0 ? `${roster.counts.overdue} overdue` : undefined,
-                      roster.counts.excluded > 0 ? `${roster.counts.excluded} excluded` : undefined,
-                      roster.counts.notRequired > 0 ? `${roster.counts.notRequired} not required` : undefined,
+                      `${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`,
                     ]}
                   />
-                  <InlineRow>
-                    <Text type="supporting" color="secondary">Roster digest</Text>
-                    <Identifier value={roster.rosterDigest} label="acknowledgement roster digest" />
-                  </InlineRow>
                   {disposition && (
                     <DispositionText
                       disposition={disposition.disposition}

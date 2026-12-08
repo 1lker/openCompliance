@@ -159,6 +159,20 @@ export default function PolicyInspectDrawer({
     ? { kind: "policy_version", policyId: policy.policyId, revision: policy.revision }
     : undefined;
   const feedbackLabel = policy ? pinnedPolicyLabel(policy) : title;
+  const footer = canReview && feedbackTarget ? (
+    <Actions align="end" stretchBelow="narrow">
+      <Button
+        label="Open follow-up"
+        variant="secondary"
+        onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
+      />
+      <Button
+        label="Record disposition"
+        variant="primary"
+        onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
+      />
+    </Actions>
+  ) : undefined;
 
   return (
     <InfoDrawer
@@ -167,6 +181,7 @@ export default function PolicyInspectDrawer({
       isOpen={isOpen && Boolean(target)}
       onClose={onClose}
       wholeTimes
+      footer={footer}
     >
       {(!requestKey || load.status === "idle" || (load.status === "loading" && load.key === requestKey)) && (
         <PeekSkeleton label="Loading pinned policy version" />
@@ -216,8 +231,8 @@ export default function PolicyInspectDrawer({
                   {policy.supersededOn ? <DateText value={policy.supersededOn} /> : "Current"}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Digest">
-                <Identifier value={policy.revisionDigest} label="policy revision digest" />
+              <MetadataListItem label="Revision fingerprint">
+                <Identifier value={policy.revisionDigest} label="policy revision fingerprint" />
               </MetadataListItem>
               <MetadataListItem label="Approved by">
                 <TightStack>
@@ -247,23 +262,7 @@ export default function PolicyInspectDrawer({
             </Facts>
           </PeekBlock>
 
-          <PeekBlock
-            title="Reviewer feedback"
-            actions={canReview && feedbackTarget ? (
-              <Actions>
-                <Button
-                  label="Record disposition"
-                  variant="secondary"
-                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
-                />
-                <Button
-                  label="Open follow-up"
-                  variant="secondary"
-                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
-                />
-              </Actions>
-            ) : undefined}
-          >
+          <PeekBlock title="Reviewer feedback">
             <TightStack>
               {disposition ? (
                 <>

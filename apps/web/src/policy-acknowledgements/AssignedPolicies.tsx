@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -40,6 +40,9 @@ function AssignmentStatusMark({ assignment, size = "body" }: { assignment: Assig
   if (assignment.state === "overdue" && assignment.dueOn) {
     return <DueText date={assignment.dueOn} state="overdue" size={size} />;
   }
+  if (assignment.dueOn) {
+    return <DueText date={assignment.dueOn} state="due_soon" size={size} />;
+  }
   return <LifecycleText kind="policy_acknowledgement" state="pending" size={size} />;
 }
 
@@ -50,18 +53,12 @@ function AssignmentDetail({
   detail: AssignedPolicy;
   model: ReturnType<typeof useAssignedPolicies>;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const confirmHeading = useRef<HTMLHeadingElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const { assignment, policy } = detail;
   useRecordTitle(policy.title);
   useLayoutEffect(() => {
     heading.current?.focus();
   }, [policy.revisionDigest]);
-  useLayoutEffect(() => {
-    if (confirming) confirmHeading.current?.focus();
-  }, [confirming]);
   useLayoutEffect(() => {
     if (assignment.acknowledgedAt) heading.current?.focus();
   }, [assignment.acknowledgedAt]);
@@ -76,6 +73,8 @@ function AssignmentDetail({
     ) : (
       <LifecycleText kind="policy_acknowledgement" state="pending" />
     );
+
+  const statusIncludesDueDate = assignment.acknowledgedAt === null && Boolean(policy.dueOn);
 
   return (
     <ContentStack as="section" aria-labelledby="assigned-revision-heading">
@@ -102,13 +101,17 @@ function AssignmentDetail({
         items={[
           { label: "Status", value: dueOrStatus },
           { label: "Effective from", value: <DateText value={policy.effectiveFrom} /> },
+          ...(!statusIncludesDueDate
+            ? [
+                {
+                  label: "Due date",
+                  value: policy.dueOn ? <DateText value={policy.dueOn} /> : "No due date",
+                },
+              ]
+            : []),
           {
-            label: "Due date",
-            value: policy.dueOn ? <DateText value={policy.dueOn} /> : "No due date",
-          },
-          {
-            label: "Version digest",
-            value: <Identifier value={policy.revisionDigest} label="policy version digest" />,
+            label: "Revision fingerprint",
+            value: <Identifier value={policy.revisionDigest} label="revision fingerprint" />,
           },
         ]}
       />
@@ -119,46 +122,21 @@ function AssignmentDetail({
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 
-      {assignment.acknowledgedAt === null &&
-        (confirming ? (
-          <ContentStack as="section" aria-labelledby="confirm-policy-acknowledgement">
-            <Heading level={3} id="confirm-policy-acknowledgement" tabIndex={-1} ref={confirmHeading}>
-              Confirm acknowledgement
-            </Heading>
-            <Text color="secondary">
-              {policy.agreementStatement} Confirming records your acknowledgement of revision {policy.revision}.
-            </Text>
-            <Actions>
-              <Button
-                label="Confirm acknowledgement"
-                variant="primary"
-                isLoading={model.saving}
-                onClick={model.acknowledge}
-              />
-              <Button
-                label="Cancel"
-                variant="ghost"
-                isDisabled={model.saving}
-                onClick={() => {
-                  setConfirming(false);
-                  window.requestAnimationFrame(() => trigger.current?.focus());
-                }}
-              />
-            </Actions>
-          </ContentStack>
-        ) : (
-          <TightStack>
-            <Text color="secondary">{policy.agreementStatement}</Text>
-            <Actions>
-              <Button
-                label="Acknowledge revision"
-                ref={trigger}
-                variant="primary"
-                onClick={() => setConfirming(true)}
-              />
-            </Actions>
-          </TightStack>
-        ))}
+      {assignment.acknowledgedAt === null && (
+        <TightStack>
+          <Text color="secondary">
+            {policy.agreementStatement} Submitting records your acknowledgement of revision {policy.revision}.
+          </Text>
+          <Actions stretchBelow="narrow">
+            <Button
+              label="Acknowledge revision"
+              variant="primary"
+              isLoading={model.saving}
+              onClick={model.acknowledge}
+            />
+          </Actions>
+        </TightStack>
+      )}
     </ContentStack>
   );
 }
@@ -279,11 +257,7 @@ export default function AssignedPolicies({
                         item.roundNumber !== null ? `Round ${item.roundNumber}` : false,
                         <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
                         item.acknowledgedAt ? (
-                          <>
-                            Acknowledged <DateText value={item.acknowledgedAt} />
-                          </>
-                        ) : item.state !== "overdue" && item.dueOn ? (
-                          <DueText key="due" date={item.dueOn} state="due_soon" size="supporting" />
+                          <DateText key="acked" value={item.acknowledgedAt} />
                         ) : false,
                       ]}
                     />

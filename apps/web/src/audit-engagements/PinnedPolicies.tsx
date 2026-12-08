@@ -1,10 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
-import { Person } from "../ui/Person";
+import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { SelectedPolicy } from "./assurance";
@@ -59,23 +56,10 @@ export default function PinnedPolicies({
                         Version {policy.revision}, in force from <DateText value={policy.effectiveFrom} />
                         {policy.supersededOn ? <> – <DateText value={policy.supersededOn} /></> : null}
                       </>,
-                      policy.supersededOn === null ? "Current" : undefined,
-                      policy.frozen ? "Frozen" : undefined,
+                      policy.approval ? `Approved by ${policy.approval.reviewedBy.displayName}` : undefined,
+                      policy.frozen ? "Frozen" : (policy.supersededOn === null ? "Current" : undefined),
                     ]}
                   />
-                  {(policy.approval || policy.revisionDigest) && (
-                    <InlineRow>
-                      {policy.approval && (
-                        <>
-                          <Text type="supporting" color="secondary">Approved by</Text>
-                          <Person person={policy.approval.reviewedBy} size="supporting" inline />
-                        </>
-                      )}
-                      {policy.revisionDigest && (
-                        <Identifier value={policy.revisionDigest} label="policy revision digest" />
-                      )}
-                    </InlineRow>
-                  )}
                   {disposition && (
                     <DispositionText
                       disposition={disposition.disposition}
