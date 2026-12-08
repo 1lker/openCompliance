@@ -346,7 +346,7 @@ async fn store_connection(
         },
     )
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     health::record(
         tx,
         &member.workspace_id,
@@ -447,7 +447,7 @@ pub async fn start(
             let mut tx = write(&state, &headers, &member).await?;
             store::save_install_state(&mut tx, &session, &member, &digest, choice)
                 .await
-                .map_err(errors::database_input)?;
+                .map_err(errors::database_unavailable)?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             let url = client::authorize_url(
                 client_id,

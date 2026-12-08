@@ -2322,7 +2322,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 31a-e. aws, azure, entra, google-cloud, and slack: client-input schedule and install-state
+    // 31a-e. aws, azure, entra, google-cloud, and slack: client-input schedule and choice
     //        writes turn PostgreSQL CHECK violations into 400 invalid_request.
     let migrated_app = layer_migrated_connectors(app.clone(), workspace);
     assert_check_constraint_returns_400(
@@ -2379,23 +2379,6 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         )
         .await;
     }
-    assert_check_constraint_returns_400(
-        pool,
-        workspace,
-        &migrated_app,
-        operator,
-        ConstraintCase {
-            module: "slack_start",
-            table: "slack_install_states",
-            method: Method::POST,
-            path: "/api/connectors/slack/start",
-            body: json!({
-                "intervalHours": 24,
-                "maxOwnersAndAdmins": null
-            }),
-        },
-    )
-    .await;
     sqlx::query(
         "INSERT INTO slack_connections
              (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
@@ -3395,8 +3378,9 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         .await;
     }
 
-    // 19e-i. aws, azure, entra, google-cloud, and slack: internal run-claim and disconnect-health
-    //        writes stay 500 access_unavailable and emit tracing::error!.
+    // 19e-k. aws, azure, entra, google-cloud, and slack: internal run-claim, install-state,
+    //        store-connection, and disconnect-health writes stay 500 access_unavailable and
+    //        emit tracing::error!.
     let migrated_app = layer_migrated_connectors(app.clone(), workspace);
     assert_constraint_returns_500_and_logs(
         pool,
@@ -3443,6 +3427,62 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         )
         .await;
     }
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &migrated_app,
+        InternalConstraintCase {
+            label: "slack_save_install_state",
+            table: "slack_install_states",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/slack/start",
+            cookie: operator,
+            body: json!({
+                "intervalHours": 24,
+                "maxOwnersAndAdmins": null
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    let (token_file_slack, _) = start_mock_slack(vec![(
+        "auth.test",
+        json!({
+            "ok": true,
+            "team_id": "T0NORTHWIND",
+            "team": "Northwind"
+        }),
+    )])
+    .await;
+    let slack_token_file_config = crate::slack_connector::Config::fixture(
+        workspace.to_owned(),
+        crate::slack_connector::Install::TokenFile(
+            crate::slack_connector::client::UserToken::parse("xoxp-1111-2222-3333-northwind")
+                .unwrap(),
+        ),
+        token_file_slack,
+    );
+    let slack_token_file_app = app.clone().layer(Extension(slack_token_file_config));
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &slack_token_file_app,
+        InternalConstraintCase {
+            label: "slack_store_connection",
+            table: "slack_connections",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/slack/start",
+            cookie: operator,
+            body: json!({
+                "intervalHours": 24,
+                "maxOwnersAndAdmins": null
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
     sqlx::query(
         "INSERT INTO slack_connections
              (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
@@ -4468,4 +4508,55 @@ async fn slack_connector_real_router_error_paths() {
         .filter(|method| method.as_str() == "auth.revoke")
         .count();
     assert_eq!(revokes, 2);
+
+    // Real-router TokenFile /start when upstream Slack identity violates the slack_connections
+    // team_name length CHECK constraint: must return 500 access_unavailable and log
+    // tracing::error!, never silently map to 400 invalid_request.
+    let (token_file_slack, _) = start_mock_slack(vec![(
+        "auth.test",
+        json!({
+            "ok": true,
+            "team_id": "T0NORTHWIND",
+            "team": "A".repeat(300)
+        }),
+    )])
+    .await;
+    let token_file_config = crate::slack_connector::Config::fixture(
+        harness.workspace.clone(),
+        crate::slack_connector::Install::TokenFile(
+            crate::slack_connector::client::UserToken::parse("xoxp-1111-2222-3333-northwind")
+                .unwrap(),
+        ),
+        token_file_slack,
+    );
+    let token_file_app = harness.app.clone().layer(Extension(token_file_config));
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::ERROR)
+        .finish();
+    let (status, body) = send_json(
+        &token_file_app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &harness.operator,
+        json!({ "intervalHours": 24, "maxOwnersAndAdmins": null }),
+    )
+    .with_subscriber(subscriber)
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body, json!({ "error": "access_unavailable" }));
+    let logged = logs.text();
+    assert!(
+        logged.contains("ERROR") && logged.contains("access_unavailable"),
+        "TokenFile start DB constraint from Slack identity must log tracing::error!; got: {logged:?}"
+    );
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM slack_connections WHERE workspace_id = $1")
+            .bind(&harness.workspace)
+            .fetch_one(&harness.pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
 }
