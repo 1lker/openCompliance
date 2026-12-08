@@ -709,7 +709,7 @@ export const connections = {
     },
     connected: {
       access: operator, configured: true, encryptionConfigured: true,
-      requiredScopes: [{ scope: "read:pullrequest:bitbucket", reason: "Read merged pull requests, participants, and activity logs for change-approval checks." }],
+      requiredScopes: [{ scope: "read:pullrequest:bitbucket", reason: "Read merged pull requests, participants, and activity logs for change-approval checks (Atlassian's narrowest PR read scope also permits commenting on pull requests; Open Compliance issues GET requests only)." }],
       connection: {
         bbWorkspace: "northwind-eng", accountEmail: "compliance-bot@northwind.example", apiBaseUrl: "https://api.bitbucket.org",
         intervalHours: 24, scheduleEnabled: true, nextDueAt: "2026-12-08T09:00:00Z", connected: true,
@@ -791,7 +791,7 @@ export const connections = {
         scopes: [], permissions: ["read_api"], requirements: [],
         resourceScope: "Selected GitLab projects.",
         howToFix: "Configure a production-branch approval rule.",
-        version: "gitlab-approval-rule-on-production-branch@1", versions: [],
+        version: "gitlab-approval-rule-on-production-branch@2", versions: [],
       },
       controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
     },

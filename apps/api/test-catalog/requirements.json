@@ -9,7 +9,7 @@
         "file": "tests-azure-devops.json",
         "test": "ado-advsec-critical-high-within-sla"
       },
-      "review": "Evidences that GitHub Advanced Security Code Security is enabled and no active critical or high dependency or code alert on the default branch stays open longer than the operator's remediation days. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "review": "Evidences that GitHub Advanced Security Code Security is enabled (codeSecurityEnabled verifies feature enablement, not that CodeQL or dependency-scanning pipelines ran on the default branch) and no active critical or high dependency or code alert returned under criteria.onlyDefaultBranch=true (which falls back to the last run on any branch when no default-branch run exists) stays open longer than the operator's remediation days. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -505,7 +505,7 @@
         "file": "tests-azure-devops.json",
         "test": "ado-users-linked-to-current-people"
       },
-      "review": "Evidences that every active Azure DevOps user entitlement belongs to a current person on the HR roster or an operator-approved service identity. Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
+      "review": "Evidences that every active Azure DevOps user entitlement from /_apis/userentitlements belongs to a current person on the HR roster or an operator-approved non-human user account (does not enumerate Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked separately by ado-collection-admins-approved). Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5269,7 +5269,7 @@
         "file": "tests-bitbucket.json",
         "test": "bitbucket-members-2fa"
       },
-      "review": "Evidences that every Bitbucket Cloud workspace member has two-step verification enabled. Directly evidences multi-factor authentication on source-code accounts across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "review": "Evidences that every Bitbucket Cloud workspace member has Bitbucket Cloud two-step verification enabled (user.has_2fa_enabled reflects Bitbucket-level two-step verification configured under Personal Bitbucket settings, not Atlassian account two-step verification or Atlassian Guard SAML SSO MFA). Directly evidences multi-factor authentication on source-code accounts across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5494,7 +5494,7 @@
         "file": "tests-bitbucket.json",
         "test": "bitbucket-workspace-2fa-required"
       },
-      "review": "Evidences via current manual settings evidence (no Bitbucket Cloud API exposes workspace two-step verification enforcement) that the workspace requires two-step verification for all members. Directly evidences multi-factor authentication enforcement across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "review": "Evidences via current manual settings evidence (Workspace settings > Access Management > Access controls; no Bitbucket Cloud API exposes this setting) that the workspace enables Require two-step verification for private repositories and snippets (source code and Git data only; public content and metadata such as pull request titles, comments, and repository names are not restricted by Access controls). Directly evidences multi-factor authentication enforcement across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -9535,7 +9535,7 @@
         "file": "tests-gitlab.json",
         "test": "gitlab-approval-rule-on-production-branch"
       },
-      "review": "Evidences that a GitLab approval rule requires at least one approval before merging to the production branch (Premium/Ultimate; Free tier reports plan-limit insufficient evidence). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "review": "Evidences that a GitLab approval rule requires approvals within the operator's required_approvals range before merging to the production branch and that per-merge-request approval rule overrides are disabled (disable_overriding_approvers_per_merge_request = true; Premium/Ultimate; Free tier reports plan-limit insufficient evidence). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13521,7 +13521,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-antimalware-policy"
       },
-      "review": "Evidences that every managed Windows computer in Intune is compliant with the operator-selected anti-malware compliance policy. Because Microsoft Graph v1.0 reports per-device compliance status rather than raw Defender setting flags, it maps to endpoint malware policy deployment (CC6.8, A.8.1, A.8.7, 3.1.5.1) and leaves active-engine verification to microsoft-intune.defender-protection-state.",
+      "review": "Evidences that every managed Windows computer in Intune is compliant with operator-selected Windows 10/11 compliance policies (#microsoft.graph.windows10CompliancePolicy) that evaluate at least one active anti-malware or antivirus setting in deviceSettingStateSummaries (defenderEnabled, rtpEnabled, signatureOutOfDate, or antivirusRequired) and report fresh compliant deviceStatuses. Because Microsoft Graph v1.0 does not return the full policy boolean schema, it maps to endpoint malware policy deployment (CC6.8, A.8.1, A.8.7, 3.1.5.1) and leaves live active-engine verification to microsoft-intune.defender-protection-state@2.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13553,7 +13553,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-defender-protection-state"
       },
-      "review": "Evidences directly from windowsProtectionState that every managed Windows computer has Defender malware protection, real-time protection and tamper protection on with up-to-date signatures. For the EU and UK packs, verified active and updated endpoint anti-malware directly evidences NIS2 malicious-software controls (CIR-6.9.2), DORA endpoint system security (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials active anti-malware (CE-5.1, CE-5.2).",
+      "review": "Evidences directly from windowsProtectionState that every managed Windows computer has Defender malware protection, real-time protection and tamper protection on, current signatures, and a recognized windowsDefenderProductStatus with no critical failure flags (null or unrecognized productStatus fails closed to insufficient_evidence; quickScanOverdue is recorded for context only). For the EU and UK packs, verified active and updated endpoint anti-malware directly evidences NIS2 malicious-software controls (CIR-6.9.2), DORA endpoint system security (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials active anti-malware (CE-5.1, CE-5.2).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13609,7 +13609,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-disk-encryption"
       },
-      "review": "Evidences that every managed company device in Intune reports its disk encrypted (BitLocker or FileVault). For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "review": "Evidences that every in-scope managed device in Intune across the operator-selected platforms (windows, macos, ios, ipados, android, linux) reports managedDevice.isEncrypted = true within the operator's last-sync window (managedDevice.isEncrypted is a platform-reported boolean that does not distinguish the encryption mechanism such as BitLocker, FileVault, or third-party encryption, secondary fixed data drives, or recovery-key escrow). For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
