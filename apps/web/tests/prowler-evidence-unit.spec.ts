@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
-import { parsePinnedProwlerCheck } from "../src/audit-engagements/ProwlerEvidenceMetadata";
 import {
   PROWLER_MAX_REPORT_BYTES,
   PROWLER_VERIFICATION_FORMAT_V1,
@@ -24,6 +23,7 @@ import {
   mapProwlerAttachError,
   mergeProwlerEvidence,
   mergeProwlerFindings,
+  parsePinnedProwlerCheck,
   prowlerRetryKey,
   readProwlerFindingVerification,
   readProwlerReportFile,

@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import type { Check, WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf } from "../people/personRecord";
@@ -696,6 +696,94 @@ export function mergeProwlerFindings(
   for (const item of existing) byId.set(item.id, item);
   for (const item of incoming) byId.set(item.id, item);
   return [...byId.values()];
+}
+
+export type ParsedPinnedProwlerCheck = {
+  title: string;
+  status: Check["status"];
+  checkedAt: string;
+  scannerVersion?: string;
+  sourceDigest?: string;
+  findingIndex?: number;
+  findingUid?: string;
+  prowlerCheckId?: string;
+  accountId?: string;
+  region?: string;
+  service?: string;
+  resourceId: string;
+  rawStatusCode?: string;
+  scannerSuppressed: boolean;
+  suppressionNote?: string;
+};
+
+const PINNED_SOURCE_PATTERN = /^Prowler\s+([^\s]+)\s+JSON-OCSF\s+\((sha256:[a-f0-9]{64})\)$/;
+const PINNED_FINDING_DETAIL_PATTERN =
+  /^Finding #(\d+)\s+\(([^)]+)\):\s+check\s+([^\s]+)\s+on\s+(.+)\s+\(([^,]+),\s+([^)]+)\)\s+reported\s+(.+)$/;
+
+/** Extracts structured Prowler finding fields from a frozen IAN-82 check revision. */
+export function parsePinnedProwlerCheck(check: Check): ParsedPinnedProwlerCheck {
+  const parts = check.repository.split(" · ");
+  let accountId = parts.length >= 4 && AWS_ACCOUNT_ID_PATTERN.test(parts[0] ?? "") ? parts[0] : undefined;
+  let region = parts.length >= 4 ? parts[1] : undefined;
+  let service = parts.length >= 4 ? parts[2] : undefined;
+  let resourceId = parts.length >= 4 ? parts.slice(3).join(" · ") : check.repository;
+
+  let scannerVersion: string | undefined;
+  let sourceDigest: string | undefined;
+  let findingIndex: number | undefined;
+  let findingUid: string | undefined;
+  let prowlerCheckId: string | undefined;
+  let rawStatusCode: string | undefined;
+  let scannerSuppressed = false;
+  let suppressionNote: string | undefined;
+
+  for (const obs of check.observations) {
+    if (obs.label === "Prowler finding") {
+      const sourceMatch = PINNED_SOURCE_PATTERN.exec(obs.source);
+      if (sourceMatch) {
+        scannerVersion = sourceMatch[1];
+        sourceDigest = sourceMatch[2];
+      }
+      const detailMatch = PINNED_FINDING_DETAIL_PATTERN.exec(obs.detail);
+      if (detailMatch) {
+        findingIndex = Number(detailMatch[1]);
+        findingUid = detailMatch[2];
+        prowlerCheckId = detailMatch[3];
+        resourceId = detailMatch[4] ?? resourceId;
+        region = detailMatch[5] ?? region;
+        service = detailMatch[6] ?? service;
+        rawStatusCode = detailMatch[7];
+      }
+    } else if (obs.label === "Scanner suppression (muted)") {
+      scannerSuppressed = true;
+      suppressionNote = obs.detail;
+    }
+  }
+
+  if (!accountId && check.source?.targetName) {
+    const targetParts = check.source.targetName.split(" · ");
+    if (targetParts.length >= 4 && AWS_ACCOUNT_ID_PATTERN.test(targetParts[0] ?? "")) {
+      accountId = targetParts[0];
+    }
+  }
+
+  return {
+    title: check.title,
+    status: check.status,
+    checkedAt: check.checkedAt,
+    scannerVersion,
+    sourceDigest,
+    findingIndex,
+    findingUid,
+    prowlerCheckId,
+    accountId,
+    region,
+    service,
+    resourceId,
+    rawStatusCode,
+    scannerSuppressed,
+    suppressionNote,
+  };
 }
 
 function prowlerEvidencePath(controlId: string): string {
