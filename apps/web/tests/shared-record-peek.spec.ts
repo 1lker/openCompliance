@@ -860,8 +860,9 @@ test.describe("IAN-450 shared record peek contract", () => {
     await expect(control2Peek).toHaveCount(0);
 
     // Dismissing the listbox restores normal J stepping.
-    await page.keyboard.press("Escape");
+    await control1Peek.getByRole("heading", { level: 2, name: control1.title }).click();
     await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(control1Peek).toBeVisible();
     await page.keyboard.press("j");
     await expect(control2Peek).toBeVisible();
     expect(new URL(page.url()).searchParams.get("peek")).toBe("control:14");

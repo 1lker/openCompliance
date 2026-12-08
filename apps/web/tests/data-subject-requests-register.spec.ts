@@ -403,7 +403,9 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   await expect(secondPeek).toBeVisible();
 
   // Opening Log request hides DsrPeekDrawer so only one drawer is visible; cancelling restores the peek (348-14).
-  await page.getByRole("button", { name: "Log request", exact: true }).click();
+  const logRequestButton = page.getByRole("button", { name: "Log request", exact: true });
+  await logRequestButton.focus();
+  await page.keyboard.press("Enter");
   const createDrawer = page.getByRole("dialog", { name: "Log data subject request" });
   await expect(createDrawer).toBeVisible();
   await expect(secondPeek).toHaveCount(0);
