@@ -2694,8 +2694,8 @@ async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
 
     // 7. Historical @1 bundle (microsoft-entra-id-device-os-version-inventory@1) remains replayable.
     let mut v1_bundle = portable::export("northwind", &split[1]).unwrap();
-    v1_bundle.record["ruleId"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.id);
-    v1_bundle.record["ruleVersion"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.version);
+    v1_bundle.record["rule"]["id"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.id);
+    v1_bundle.record["rule"]["version"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.version);
     v1_bundle.record["outcome"] = json!("passed");
     v1_bundle.record["settings"] = json!([
         {

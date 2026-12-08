@@ -857,7 +857,7 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
         .iter()
         .map(|rule| rule.parameters.len())
         .sum();
-    assert_eq!(total_params, 11);
+    assert_eq!(total_params, 12);
     for rule in &essential_eight::PARAMETERS {
         for parameter in rule.parameters {
             assert!(
@@ -10024,7 +10024,7 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             rule.id
         );
 
-        // Tampered valid settings flipping verdict (setting unset on passing record) is refused.
+        // Tampered valid settings flipping verdict on passing record is refused.
         let mut flipped = portable::export("northwind", check).unwrap();
         let key = flipped.record["settings"][0]["key"]
             .as_str()
@@ -10034,11 +10034,34 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             .as_str()
             .unwrap()
             .to_owned();
-        flipped.record["settings"][0] = json!({
-            "key": key,
-            "label": label,
-            "state": "unset"
-        });
+        if rule.id == essential_eight::VM_OS_VERSION_AND_EOL.id {
+            flipped.record["settings"][0] = json!({
+                "key": key,
+                "label": label,
+                "state": "operator",
+                "value": { "kind": "names", "names": ["windows server:2025=2025-01-01"] }
+            });
+        } else if rule.id == essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id {
+            flipped.record["settings"][0] = json!({
+                "key": key,
+                "label": label,
+                "state": "operator",
+                "value": { "kind": "names", "names": ["aks:1.35=2025-01-01"] }
+            });
+        } else if rule.id == essential_eight::VM_OS_RELEASE_CURRENCY.id {
+            flipped.record["settings"][0] = json!({
+                "key": key,
+                "label": label,
+                "state": "operator",
+                "value": { "kind": "names", "names": ["windows server:2025=older"] }
+            });
+        } else {
+            flipped.record["settings"][0] = json!({
+                "key": key,
+                "label": label,
+                "state": "unset"
+            });
+        }
         readdress(&mut flipped, rule);
         assert!(
             flipped.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
@@ -10047,7 +10070,8 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
         );
     }
 
-    // 2. Unset InsufficientEvidence bundles for all 8 @2 rules replay cleanly.
+    // 2. Unset default bundles replay cleanly: catalog-backed lifecycle rules pass via the shipped
+    //    catalog, while org-specific threshold rules stay InsufficientEvidence.
     let unset_res = evaluate_all(
         &compliant_mock(now),
         &EssentialEightSettings::defaults(),
@@ -10060,12 +10084,17 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             .unwrap()
             .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap();
-        assert_eq!(
-            verified.outcome,
-            Outcome::InsufficientEvidence,
-            "{}",
-            rule.id
-        );
+        let expected = if matches!(
+            rule.id,
+            id if id == essential_eight::VM_OS_VERSION_AND_EOL.id
+                || id == essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id
+                || id == essential_eight::VM_OS_RELEASE_CURRENCY.id
+        ) {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+        assert_eq!(verified.outcome, expected, "{}", rule.id);
     }
 
     // 3. Empty subscription replays NotApplicable (or InsufficientEvidence for immutability/resilience).
@@ -10672,38 +10701,18 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     );
 
     // 4. Historical @2 bundles continue to replay via V2_RULES + HISTORICAL_JUDGES.
-    use sha2::{Digest as _, Sha256};
-    let make_v2_bundle = |rule: RuleIdentity, settings: Value, judged: Value| {
-        let mut record = json!({
-            "schemaVersion": 1,
-            "ruleId": rule.id,
-            "ruleVersion": rule.version,
-            "provider": "azure",
-            "target": { "id": SUBSCRIPTION, "name": "Northwind Production" },
-            "outcome": "passed",
-            "description": format!("{} for Northwind Production.", rule.title),
-            "collection": {
-                "requestedScope": [SUBSCRIPTION],
-                "asOf": "2026-12-06T12:00:00Z",
-                "collectorVersion": "azure-resource-manager-collector@1",
-                "startedAt": "2026-12-06T12:00:00Z",
-                "finishedAt": "2026-12-06T12:00:00Z",
-                "coverage": { "state": "complete", "reasons": [] }
-            },
-            "settings": settings,
-            "judged": judged,
-            "observations": []
-        });
-        record.sort_all_objects();
-        let digest = Sha256::digest(serde_json::to_vec(&record).unwrap());
-        portable::Bundle {
-            format: portable::FORMAT.to_owned(),
-            workspace_id: "northwind".to_owned(),
-            check_id: format!("{}-{digest:x}", rule.check_prefix),
-            record,
-        }
+    let make_v2_bundle = |base: &CheckResult, rule: RuleIdentity, settings: Value, judged: Value| {
+        let mut bundle = portable::export("northwind", base).unwrap();
+        bundle.record["rule"]["id"] = json!(rule.id);
+        bundle.record["rule"]["version"] = json!(rule.version);
+        bundle.record["outcome"] = json!("passed");
+        bundle.record["settings"] = settings;
+        bundle.record["judged"] = judged;
+        readdress_bundle(&mut bundle, rule);
+        bundle
     };
     let v2_vm_bundle = make_v2_bundle(
+        find_rule(&pro_res, essential_eight::VM_OS_VERSION_AND_EOL),
         essential_eight::VM_OS_VERSION_AND_EOL_V2,
         json!([{
             "key": "supported_vm_os_releases",
@@ -10729,6 +10738,7 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
         Outcome::Passed
     );
     let v2_rt_bundle = make_v2_bundle(
+        aks_lts_check,
         essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
         json!([{
             "key": "supported_online_runtimes",
