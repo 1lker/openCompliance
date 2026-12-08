@@ -655,6 +655,23 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("omits stepping controls when a deep-linked test is not on the visible catalog page", async ({ page }) => {
+  const awsSecond: Entry = {
+    ...awsRootMfa,
+    ruleId: "aws.s3-block-public",
+    title: "AWS S3 account block public access",
+    version: "aws.s3-block-public@1",
+  };
+  await mockCatalog(page, operator, [github, awsRootMfa, awsSecond]);
+
+  await page.goto("/tests?provider=aws&peek=test%3Agithub.change-approval");
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).locator("tbody tr")).toHaveCount(2);
+  await expect(peek.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
+});
+
 test("keeps the active tab in the URL across reload, shows a one-sentence header description with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
   const twoSentenceGithub: Entry = {
     ...github,

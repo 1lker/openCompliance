@@ -402,6 +402,15 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   await expect(page).toHaveURL(/peek=102/);
   await expect(secondPeek).toBeVisible();
 
+  // Opening Log request hides DsrPeekDrawer so only one drawer is visible; cancelling restores the peek (348-14).
+  await page.getByRole("button", { name: "Log request", exact: true }).click();
+  const createDrawer = page.getByRole("dialog", { name: "Log data subject request" });
+  await expect(createDrawer).toBeVisible();
+  await expect(secondPeek).toHaveCount(0);
+  await createDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(createDrawer).toHaveCount(0);
+  await expect(secondPeek).toBeVisible();
+
   // Escape closes the peek and removes peek from the URL while keeping the register mounted.
   await page.keyboard.press("Escape");
   await expect(secondPeek).toHaveCount(0);

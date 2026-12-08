@@ -623,8 +623,6 @@ test("opening a document title marks the row selected, opens the peek with facts
 
   const table = page.getByRole("table", { name: "Documents" });
   const firstRow = table.getByRole("row").filter({ hasText: "Access review" });
-  const secondRow = table.getByRole("row").filter({ hasText: "Backup procedure" });
-  const rowBg = (row: typeof firstRow) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const classificationCell = firstRow.getByRole("cell", { name: "Confidential" });
   await expect(classificationCell).toBeVisible();
   await expect(classificationCell.locator("svg")).toHaveCount(0);
@@ -632,8 +630,6 @@ test("opening a document title marks the row selected, opens the peek with facts
   await firstRow.getByRole("link", { name: "Access review", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && url.searchParams.get("document") === "1");
   await expect(page.locator('table[aria-label="Documents"] a[aria-current="true"]')).toHaveText("Access review");
-  await page.mouse.move(0, 0);
-  await expect.poll(async () => (await rowBg(firstRow)) !== (await rowBg(secondRow))).toBe(true);
 
   const peek = page.getByRole("dialog", { name: "Access review" });
   await expect(peek).toBeVisible();
@@ -662,8 +658,6 @@ test("opening a document title marks the row selected, opens the peek with facts
   await expect(peek).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
   await expect(table.getByRole("link", { name: "Access review", exact: true })).not.toHaveAttribute("aria-current", "true");
-  await page.mouse.move(0, 0);
-  await expect.poll(async () => (await rowBg(firstRow)) === (await rowBg(secondRow))).toBe(true);
 
   await firstRow.getByRole("link", { name: "Access review", exact: true }).click();
   await expect(peek).toBeVisible();

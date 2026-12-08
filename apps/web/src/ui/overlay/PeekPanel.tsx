@@ -290,7 +290,7 @@ export function PeekPanel({
     </HStack>
   ) : undefined;
   const header = stackHeaderControls ? (
-    <LayoutHeader hasDivider padding={4} paddingBlockStart={2}>
+    <LayoutHeader hasDivider className="oc-peek-header-compact">
       <VStack gap={2} className="oc-peek-header-stacked">
         <HStack gap={2} justify="between" vAlign="center">
           {showNav ? (
