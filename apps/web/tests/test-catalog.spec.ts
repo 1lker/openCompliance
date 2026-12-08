@@ -615,6 +615,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence header
     label: "Days to resolve",
     description: "How many days an issue may stay open.",
     kind: "days",
+    control: "days",
     nameHint: "",
     current: { state: "unset" },
     default: null,
