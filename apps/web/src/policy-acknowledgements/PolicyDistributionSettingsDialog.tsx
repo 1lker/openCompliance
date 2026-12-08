@@ -9,12 +9,14 @@ import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { getPolicyDistribution, updatePolicyDistributionSettings } from "./transport";
 
-function parseOptionalInt(raw: string, min: number, max: number): number | null | "invalid" {
+const INT32_UPPER_BOUND = 2_147_483_647;
+
+function parseOptionalInt(raw: string): number | null | "invalid" {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
   if (!/^\d+$/.test(trimmed)) return "invalid";
   const parsed = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) return "invalid";
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > INT32_UPPER_BOUND) return "invalid";
   return parsed;
 }
 
@@ -78,14 +80,14 @@ export default function PolicyDistributionSettingsDialog({
     return () => controller.abort();
   }, [access, isOpen, policyId]);
 
-  const dueDays = parseOptionalInt(dueDaysText, 1, 365);
-  const renewalMonths = parseOptionalInt(renewalText, 1, 60);
+  const dueDays = parseOptionalInt(dueDaysText);
+  const renewalMonths = parseOptionalInt(renewalText);
 
   let disabledReason: string | undefined;
   if (dueDays === "invalid") {
-    disabledReason = "Due window must be a whole number between 1 and 365 days, or empty.";
+    disabledReason = "Due window must be a whole number of at least 1 day, or empty.";
   } else if (renewalMonths === "invalid") {
-    disabledReason = "Renewal interval must be a whole number between 1 and 60 months, or empty.";
+    disabledReason = "Renewal interval must be a whole number of at least 1 month, or empty.";
   }
 
   async function handleSubmit() {
@@ -141,25 +143,25 @@ export default function PolicyDistributionSettingsDialog({
       <TextInput
         label="Due window (days)"
         isOptional
-        description="Calendar days after issue until acknowledgement is due (1 to 365)."
+        description="Calendar days after issue until acknowledgement is due (at least 1 day)."
         inputMode="numeric"
         placeholder="Leave empty to require a date on each round"
         value={dueDaysText}
         isDisabled={loading || submitting}
         onChange={setDueDaysText}
-        status={dueDays === "invalid" ? { type: "error", message: "Enter a whole number between 1 and 365." } : undefined}
+        status={dueDays === "invalid" ? { type: "error", message: "Enter a whole number of at least 1." } : undefined}
       />
       <TextInput
         label="Periodic renewal interval (months)"
         isOptional
-        description="Optional cadence (1 to 60 months) to open a renewal round on the same version."
+        description="Optional cadence in months to open a renewal round on the same version."
         inputMode="numeric"
         placeholder="Leave empty for no periodic renewal"
         value={renewalText}
         isDisabled={loading || submitting}
         onChange={setRenewalText}
         status={
-          renewalMonths === "invalid" ? { type: "error", message: "Enter a whole number between 1 and 60." } : undefined
+          renewalMonths === "invalid" ? { type: "error", message: "Enter a whole number of at least 1." } : undefined
         }
       />
     </FormDialog>

@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type {
+  PolicyDistributionOverview,
+  PolicyDistributionRoundDetail,
+} from "../src/policy-acknowledgements/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
@@ -345,7 +349,7 @@ test("operators assign the exact published revision and retain active and revoke
     issuedBy: person(operator.memberId, "Priya Shah"), closedAt: null,
     counts: { total: 1, requiredTotal: 1, acknowledged: 0, pending: 1, overdue: 0, excluded: 0, notRequired: 0 },
   };
-  const createdRoundDetail: components["schemas"]["PolicyDistributionRoundDetail"] = {
+  const createdRoundDetail: PolicyDistributionRoundDetail = {
     access: operator,
     policyId: first.policyId,
     policyTitle: draft.title,
@@ -364,6 +368,8 @@ test("operators assign the exact published revision and retain active and revoke
       detail: "Issued round 1 for revision 2", actorMemberId: operator.memberId,
       actor: person(operator.memberId, "Priya Shah"), recordedAt: "2026-12-03T02:00:00Z",
     }],
+    nextHistoryBefore: null,
+    snapshotHistoryTotal: 1,
   };
 
   let issued = false;
@@ -379,13 +385,14 @@ test("operators assign the exact published revision and retain active and revoke
   await page.route(`${policyPath}/revisions`, (route) => route.fulfill({ json: { access: operator, revisions: [draft, latest, first], nextBefore: null } }));
   await page.route(`${policyPath}/distribution`, (route) => {
     distributionReads += 1;
-    const overview: components["schemas"]["PolicyDistributionOverview"] = {
+    const overview: PolicyDistributionOverview = {
       access: operator,
       policyId: first.policyId,
       inForceRevision: latest.revision,
       settings: { dueDays: 14, renewalIntervalMonths: null, updatedAt: null, updatedByMemberId: null, updatedBy: null },
       audienceRules: { groups: [], people: [] },
       rounds: issued ? [createdRound] : [],
+      nextBefore: null,
       latestOpenRoundId: issued ? createdRound.id : null,
       latestOpenCounts: issued ? createdRound.counts : null,
       renewalDueOn: null,
@@ -407,8 +414,8 @@ test("operators assign the exact published revision and retain active and revoke
     expect(route.request().method()).toBe("GET");
     return route.fulfill({ json: { access: operator, assignments: [legacyRevoked], nextBefore: null } });
   });
-  await page.route("**/api/program/policy-audience/groups", (route) =>
-    route.fulfill({ json: { access: operator, groups: [] } }));
+  await page.route(/\/api\/program\/policy-audience\/groups(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, groups: [], nextBefore: null } }));
   await page.route("**/api/program/policy-audience/people*", (route) =>
     route.fulfill({ json: { access: operator, people: [directoryPerson], nextBefore: null } }));
 

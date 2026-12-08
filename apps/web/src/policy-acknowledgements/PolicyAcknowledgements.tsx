@@ -80,7 +80,19 @@ type LoadedRoundDetail = {
   key: RoundQueryKey;
   page: number;
   cursors: Array<string | null>;
+  historyPage: number;
+  historyCursors: Array<string | null>;
   detail: PolicyDistributionRoundDetail;
+};
+
+type LoadRoundOptions = {
+  before?: string | null;
+  page?: number;
+  cursors?: Array<string | null>;
+  historyBefore?: string | null;
+  historyPage?: number;
+  historyCursors?: Array<string | null>;
+  mode?: "initial" | "recipients_page" | "history_page";
 };
 
 function sameRoundQueryKey(left: RoundQueryKey, right: RoundQueryKey): boolean {
@@ -274,6 +286,8 @@ export default function PolicyAcknowledgements({
   const [loadedRound, setLoadedRound] = useState<LoadedRoundDetail | null>(null);
   const [roundStatus, setRoundStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pagingMore, setPagingMore] = useState(false);
+  const [historyPaging, setHistoryPaging] = useState(false);
+  const [loadingOlderRounds, setLoadingOlderRounds] = useState(false);
 
   const [legacyAssignments, setLegacyAssignments] = useState<Assignment[]>([]);
   const [legacyNextBefore, setLegacyNextBefore] = useState<string | null>(null);
@@ -305,6 +319,7 @@ export default function PolicyAcknowledgements({
   const [addError, setAddError] = useState("");
 
   const overviewAbort = useRef<AbortController | null>(null);
+  const olderRoundsAbort = useRef<AbortController | null>(null);
   const roundAbort = useRef<AbortController | null>(null);
   const addPeopleAbort = useRef<AbortController | null>(null);
   const remindAbort = useRef<AbortController | null>(null);
@@ -345,6 +360,7 @@ export default function PolicyAcknowledgements({
 
   useEffect(
     () => () => {
+      olderRoundsAbort.current?.abort();
       addPeopleAbort.current?.abort();
       remindAbort.current?.abort();
       exportAbort.current?.abort();
@@ -365,6 +381,8 @@ export default function PolicyAcknowledgements({
 
   const loadOverview = useCallback(() => {
     overviewAbort.current?.abort();
+    olderRoundsAbort.current?.abort();
+    setLoadingOlderRounds(false);
     const controller = new AbortController();
     overviewAbort.current = controller;
     setOverviewStatus("loading");
@@ -405,17 +423,60 @@ export default function PolicyAcknowledgements({
 
   useEffect(() => {
     loadOverview();
-    return () => overviewAbort.current?.abort();
+    return () => {
+      overviewAbort.current?.abort();
+      olderRoundsAbort.current?.abort();
+    };
   }, [loadOverview, refreshKey]);
 
+  async function loadOlderRounds() {
+    if (!overview?.nextBefore || loadingOlderRounds) return;
+    olderRoundsAbort.current?.abort();
+    const controller = new AbortController();
+    olderRoundsAbort.current = controller;
+    setLoadingOlderRounds(true);
+    try {
+      const data = await getPolicyDistribution(
+        access,
+        policy.id,
+        withRequestTimeout(controller.signal),
+        { before: overview.nextBefore },
+      );
+      if (controller.signal.aborted) return;
+      setOverview((prev) => {
+        if (!prev) return data;
+        const seen = new Set(prev.rounds.map((round) => round.id));
+        const appended = data.rounds.filter((round) => !seen.has(round.id));
+        return {
+          ...prev,
+          rounds: [...prev.rounds, ...appended],
+          nextBefore: data.nextBefore,
+        };
+      });
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (isScopeFailure(failure)) {
+        onScopeErrorRef.current(failure);
+        return;
+      }
+      toast.failed("Could not load older distribution rounds.");
+    } finally {
+      if (olderRoundsAbort.current === controller) olderRoundsAbort.current = null;
+      if (!controller.signal.aborted) setLoadingOlderRounds(false);
+    }
+  }
+
   const loadRound = useCallback(
-    (
-      roundId: string,
-      before: string | null = null,
-      targetPage = 1,
-      nextCursors: Array<string | null> = [null],
-      isPageChange = false,
-    ) => {
+    (roundId: string, options: LoadRoundOptions = {}) => {
+      const {
+        before = null,
+        page = 1,
+        cursors = [null],
+        historyBefore = null,
+        historyPage = 1,
+        historyCursors = [null],
+        mode = "initial",
+      } = options;
       const queryKey: RoundQueryKey = {
         roundId,
         statusFilter,
@@ -424,10 +485,15 @@ export default function PolicyAcknowledgements({
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
-      if (isPageChange) {
+      if (mode === "recipients_page") {
         setPagingMore(true);
+        setHistoryPaging(false);
+      } else if (mode === "history_page") {
+        setHistoryPaging(true);
+        setPagingMore(false);
       } else {
         setPagingMore(false);
+        setHistoryPaging(false);
         setRoundStatus("loading");
       }
 
@@ -439,6 +505,7 @@ export default function PolicyAcknowledgements({
           status: statusFilter === "all" ? undefined : statusFilter,
           q: trimmedSearch || undefined,
           before,
+          historyBefore,
         },
         withRequestTimeout(controller.signal),
       ).then(
@@ -446,21 +513,26 @@ export default function PolicyAcknowledgements({
           if (controller.signal.aborted) return;
           setLoadedRound({
             key: queryKey,
-            page: targetPage,
-            cursors: nextCursors.slice(0, targetPage),
+            page,
+            cursors: cursors.slice(0, page),
+            historyPage,
+            historyCursors: historyCursors.slice(0, historyPage),
             detail,
           });
           setRoundStatus("ready");
           setPagingMore(false);
+          setHistoryPaging(false);
         },
         (failure: unknown) => {
           if (controller.signal.aborted) return;
           setPagingMore(false);
+          setHistoryPaging(false);
           if (isScopeFailure(failure)) {
             onScopeErrorRef.current(failure);
             return;
           }
-          if (!isPageChange) setRoundStatus("error");
+          if (mode === "initial") setRoundStatus("error");
+          else if (mode === "history_page") toast.failed("Could not load snapshot history page.");
           else toast.failed("Could not load recipients page.");
         },
       );
@@ -479,6 +551,7 @@ export default function PolicyAcknowledgements({
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
+      setHistoryPaging(false);
       if (isPageChange) {
         setPagingMore(true);
       } else {
@@ -516,7 +589,7 @@ export default function PolicyAcknowledgements({
     if (selectedRoundId === LEGACY_ROUND_VALUE) {
       loadLegacy(null);
     } else {
-      loadRound(selectedRoundId, null);
+      loadRound(selectedRoundId);
     }
     return () => roundAbort.current?.abort();
   }, [loadLegacy, loadRound, overviewStatus, selectedRoundId]);
@@ -539,15 +612,29 @@ export default function PolicyAcknowledgements({
   );
   const recipientPage = isLoadedQueryCurrent && loadedRound ? loadedRound.page : 1;
   const recipientCursors = isLoadedQueryCurrent && loadedRound ? loadedRound.cursors : [null];
+  const historyPage = isLoadedQueryCurrent && loadedRound ? loadedRound.historyPage : 1;
+  const historyCursors = isLoadedQueryCurrent && loadedRound ? loadedRound.historyCursors : [null];
   const canPageRecipients = Boolean(
     isLoadedQueryCurrent &&
       roundStatus !== "loading" &&
-      !pagingMore,
+      !pagingMore &&
+      !historyPaging,
+  );
+  const canPageHistory = Boolean(
+    isLoadedQueryCurrent &&
+      roundStatus !== "loading" &&
+      !pagingMore &&
+      !historyPaging,
   );
   const showRecipientsPagination = Boolean(
     matchingRoundDetail &&
       loadedRound &&
-      (loadedRound.page > 1 || matchingRoundDetail.nextBefore !== null),
+      (recipientPage > 1 || matchingRoundDetail.nextBefore !== null),
+  );
+  const showHistoryPagination = Boolean(
+    matchingRoundDetail &&
+      loadedRound &&
+      (historyPage > 1 || matchingRoundDetail.nextHistoryBefore !== null),
   );
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
@@ -555,23 +642,83 @@ export default function PolicyAcknowledgements({
 
   function goToRecipientsPage(target: number) {
     if (!canPageRecipients || !matchingRoundDetail || target < 1 || target === recipientPage) return;
+    const currentHistoryBefore = historyCursors[historyPage - 1] ?? null;
     if (target === 1) {
-      loadRound(matchingRoundDetail.round.id, null, 1, [null], true);
+      loadRound(matchingRoundDetail.round.id, {
+        before: null,
+        page: 1,
+        cursors: [null],
+        historyBefore: currentHistoryBefore,
+        historyPage,
+        historyCursors,
+        mode: "recipients_page",
+      });
       return;
     }
     if (target <= recipientCursors.length) {
-      loadRound(
-        matchingRoundDetail.round.id,
-        recipientCursors[target - 1] ?? null,
-        target,
-        recipientCursors.slice(0, target),
-        true,
-      );
+      loadRound(matchingRoundDetail.round.id, {
+        before: recipientCursors[target - 1] ?? null,
+        page: target,
+        cursors: recipientCursors.slice(0, target),
+        historyBefore: currentHistoryBefore,
+        historyPage,
+        historyCursors,
+        mode: "recipients_page",
+      });
       return;
     }
     if (target === recipientPage + 1 && matchingRoundDetail.nextBefore) {
       const nextCursors = [...recipientCursors.slice(0, target - 1), matchingRoundDetail.nextBefore];
-      loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore, target, nextCursors, true);
+      loadRound(matchingRoundDetail.round.id, {
+        before: matchingRoundDetail.nextBefore,
+        page: target,
+        cursors: nextCursors,
+        historyBefore: currentHistoryBefore,
+        historyPage,
+        historyCursors,
+        mode: "recipients_page",
+      });
+    }
+  }
+
+  function goToHistoryPage(target: number) {
+    if (!canPageHistory || !matchingRoundDetail || target < 1 || target === historyPage) return;
+    const currentBefore = recipientCursors[recipientPage - 1] ?? null;
+    if (target === 1) {
+      loadRound(matchingRoundDetail.round.id, {
+        before: currentBefore,
+        page: recipientPage,
+        cursors: recipientCursors,
+        historyBefore: null,
+        historyPage: 1,
+        historyCursors: [null],
+        mode: "history_page",
+      });
+      return;
+    }
+    if (target <= historyCursors.length) {
+      loadRound(matchingRoundDetail.round.id, {
+        before: currentBefore,
+        page: recipientPage,
+        cursors: recipientCursors,
+        historyBefore: historyCursors[target - 1] ?? null,
+        historyPage: target,
+        historyCursors: historyCursors.slice(0, target),
+        mode: "history_page",
+      });
+      return;
+    }
+    if (target === historyPage + 1 && matchingRoundDetail.nextHistoryBefore) {
+      const nextCursors = [...historyCursors.slice(0, target - 1), matchingRoundDetail.nextHistoryBefore];
+      loadRound(matchingRoundDetail.round.id, {
+        before: currentBefore,
+        page: recipientPage,
+        cursors: recipientCursors,
+        historyBefore: matchingRoundDetail.nextHistoryBefore,
+        historyPage: target,
+        historyCursors: nextCursors,
+        mode: "history_page",
+      });
     }
   }
 
@@ -628,10 +775,12 @@ export default function PolicyAcknowledgements({
         key: { roundId: updated.round.id, statusFilter: "all", searchQuery: "" },
         page: 1,
         cursors: [null],
+        historyPage: 1,
+        historyCursors: [null],
         detail: updated,
       });
     } else {
-      loadRound(updated.round.id, null);
+      loadRound(updated.round.id);
     }
   }
 
@@ -690,7 +839,7 @@ export default function PolicyAcknowledgements({
           response.skippedClosedCount,
         ),
       );
-      loadRound(activeRound.id, null);
+      loadRound(activeRound.id);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
@@ -776,6 +925,8 @@ export default function PolicyAcknowledgements({
         key: { roundId: created.round.id, statusFilter: "all", searchQuery: "" },
         page: 1,
         cursors: [null],
+        historyPage: 1,
+        historyCursors: [null],
         detail: created,
       });
       loadOverview();
@@ -841,7 +992,7 @@ export default function PolicyAcknowledgements({
       setExcludeReason("");
       toast.done(`Excluded ${name} from this policy.`);
       loadOverview();
-      if (activeRound) loadRound(activeRound.id, null);
+      if (activeRound) loadRound(activeRound.id);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       setExcludeBusy(false);
@@ -1454,6 +1605,16 @@ export default function PolicyAcknowledgements({
                     ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
                     : undefined
               }
+              endContent={
+                overview.nextBefore !== null ? (
+                  <Button
+                    label="Load older rounds"
+                    variant="secondary"
+                    isLoading={loadingOlderRounds}
+                    onClick={() => void loadOlderRounds()}
+                  />
+                ) : undefined
+              }
             >
               {roundSelectorOptions.length > 0 && (
                 <Selector
@@ -1500,7 +1661,7 @@ export default function PolicyAcknowledgements({
                 role="alert"
                 title="Could not load recipients for this round."
                 endContent={
-                  <Button label="Retry" variant="secondary" onClick={() => loadRound(selectedRoundId, null)} />
+                  <Button label="Retry" variant="secondary" onClick={() => loadRound(selectedRoundId)} />
                 }
               />
             )}
@@ -1545,7 +1706,7 @@ export default function PolicyAcknowledgements({
                         <Pagination
                           variant="none"
                           label="Recipient pages"
-                          page={loadedRound?.page ?? 1}
+                          page={recipientPage}
                           hasMore={Boolean(matchingRoundDetail.nextBefore)}
                           isDisabled={!canPageRecipients}
                           onChange={goToRecipientsPage}
@@ -1595,9 +1756,16 @@ export default function PolicyAcknowledgements({
         )}
       </Region>
 
-      {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && matchingRoundDetail.snapshotHistory.length > 0 && (
+      {!isLegacyView &&
+        matchingRoundDetail &&
+        roundStatus !== "error" &&
+        (matchingRoundDetail.snapshotHistory.length > 0 || matchingRoundDetail.snapshotHistoryTotal > 0) && (
         <Region
-          title="Snapshot history"
+          title={
+            matchingRoundDetail.snapshotHistoryTotal > 0
+              ? `Snapshot history (${matchingRoundDetail.snapshotHistoryTotal})`
+              : "Snapshot history"
+          }
           headingId="policy-snapshot-history-heading"
           description="Immutable log of round issuance, joiners added, leavers closed, exclusions, reassignments, and reminders."
         >
@@ -1609,6 +1777,18 @@ export default function PolicyAcknowledgements({
             emptyState={false}
             columns={eventWideColumns}
             narrowColumns={eventNarrowColumns}
+            pagination={
+              showHistoryPagination ? (
+                <Pagination
+                  variant="none"
+                  label="Snapshot history pages"
+                  page={historyPage}
+                  hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
+                  isDisabled={!canPageHistory}
+                  onChange={goToHistoryPage}
+                />
+              ) : undefined
+            }
           />
         </Region>
       )}

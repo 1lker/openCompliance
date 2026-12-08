@@ -701,10 +701,11 @@ export function EngagementDetailSheet({
           heldPolicyVersions={pinnedPolicies
             .filter((policy) => policy.frozen)
             .map(({ policyId, revision }) => ({ policyId, revision }))}
-          heldPolicyRosters={pinnedPolicyRosters.map(({ policyId, revision, asOfOn }) => ({
+          heldPolicyRosters={pinnedPolicyRosters.map(({ policyId, revision, asOfOn, roundNumber }) => ({
             policyId,
             revision,
             asOfOn,
+            roundNumber,
           }))}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}

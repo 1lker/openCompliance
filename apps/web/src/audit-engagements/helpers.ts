@@ -111,7 +111,8 @@ export function isRecordPeriod(value: unknown): value is RecordPeriod {
   if (value.record.kind === "policy_roster"
     && (!isProgramRecordId(value.record.policyId)
       || !isRevisionNumber(value.record.revision)
-      || !isValidIsoDate(value.record.asOfOn))) {
+      || !isValidIsoDate(value.record.asOfOn)
+      || (value.record.roundId !== undefined && value.record.roundId !== null && !isProgramRecordId(value.record.roundId)))) {
     return false;
   }
   if (value.status === "unavailable") return value.governingDate === undefined;
@@ -139,7 +140,7 @@ export function periodKey(record: PeriodRecord): string {
     case "policy_version":
       return `policy_version:${record.policyId}:${record.revision}`;
     case "policy_roster":
-      return `policy_roster:${record.policyId}:${record.revision}:${record.asOfOn}`;
+      return `policy_roster:${record.policyId}:${record.revision}:${record.asOfOn}:${record.roundId ?? ""}`;
   }
 }
 
@@ -436,9 +437,9 @@ export function policyVersionSelectionKey({ policyId, revision }: Pick<PolicyVer
 }
 
 export function policyRosterSelectionKey(
-  { policyId, revision, asOfOn }: Pick<PolicyRosterSelection, "policyId" | "revision" | "asOfOn">,
+  { policyId, revision, asOfOn, roundId }: Pick<PolicyRosterSelection, "policyId" | "revision" | "asOfOn" | "roundId">,
 ): string {
-  return `policy_roster:${policyId}:${revision}:${asOfOn}`;
+  return `policy_roster:${policyId}:${revision}:${asOfOn}:${roundId ?? ""}`;
 }
 
 export function policyRosterTargetKey(policyRosterId: string): string {
@@ -472,13 +473,13 @@ export function canonicalizePolicyVersionSelections(
   );
 }
 
-/** Deduplicates and sorts dated policy roster selections canonically by `(policyId, revision, asOfOn)`. */
+/** Deduplicates and sorts dated policy roster selections canonically by `(policyId, revision, asOfOn, roundId)`. */
 export function canonicalizePolicyRosterSelections(
   selections: readonly PolicyRosterSelection[],
 ): PolicyRosterSelection[] {
   const unique = new Map<string, PolicyRosterSelection>();
   for (const { policyId, revision, asOfOn, roundId } of selections) {
-    unique.set(policyRosterSelectionKey({ policyId, revision, asOfOn }), {
+    unique.set(policyRosterSelectionKey({ policyId, revision, asOfOn, roundId }), {
       policyId,
       revision,
       asOfOn,
@@ -488,7 +489,8 @@ export function canonicalizePolicyRosterSelections(
   return [...unique.values()].sort((left, right) =>
     compareStrings(left.policyId, right.policyId)
     || (left.revision - right.revision)
-    || compareStrings(left.asOfOn, right.asOfOn),
+    || compareStrings(left.asOfOn, right.asOfOn)
+    || compareStrings(left.roundId ?? "", right.roundId ?? ""),
   );
 }
 export function parseEngagementParams(search: string): ParsedEngagementParams {

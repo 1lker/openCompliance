@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type {
+  PolicyDistributionOverview,
+  PolicyDistributionRoundDetail,
+} from "../src/policy-acknowledgements/transport";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -12,8 +16,8 @@ type AudienceGroup = Schemas["PolicyAudienceGroup"];
 type DirectoryPerson = Schemas["PolicyDirectoryPerson"];
 type RoundSummary = Schemas["PolicyDistributionRoundSummary"];
 type RoundRecipient = Schemas["PolicyDistributionRecipient"];
-type RoundDetail = Schemas["PolicyDistributionRoundDetail"];
-type DistributionOverview = Schemas["PolicyDistributionOverview"];
+type RoundDetail = PolicyDistributionRoundDetail;
+type DistributionOverview = PolicyDistributionOverview;
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -312,8 +316,8 @@ async function routePolicyBase(page: Page) {
       },
     }),
   );
-  await page.route("**/api/program/policy-audience/groups", (route) =>
-    route.fulfill({ json: { access: operator, groups: [engineeringGroup] } }),
+  await page.route(/\/api\/program\/policy-audience\/groups(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, groups: [engineeringGroup], nextBefore: null } }),
   );
   await page.route(/\/api\/program\/policy-audience\/people(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, people: directoryPeople, nextBefore: null } }),
@@ -353,6 +357,8 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
         recipients: round1Recipients,
         nextBefore: null,
         snapshotHistory: round1Events,
+        nextHistoryBefore: null,
+        snapshotHistoryTotal: round1Events.length,
       },
     ],
   ]);
@@ -374,6 +380,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
       },
       audienceRules: { groups: [], people: [] },
       rounds,
+      nextBefore: null,
       latestOpenRoundId: rounds[0]?.id ?? null,
       latestOpenCounts: rounds[0]?.counts ?? null,
       renewalDueOn: null,
@@ -438,6 +445,8 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
           recordedAt: "2026-12-03T10:00:00Z",
         },
       ],
+      nextHistoryBefore: null,
+      snapshotHistoryTotal: 1,
     };
     rounds = [round2Summary, round1Summary];
     roundDetails.set("802", detail);
@@ -547,6 +556,8 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
         recipients,
         nextBefore: null,
         snapshotHistory: events,
+        nextHistoryBefore: null,
+        snapshotHistoryTotal: events.length,
       };
     };
 
@@ -571,6 +582,7 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
           },
           audienceRules: { groups: [], people: [] },
           rounds: [summary],
+          nextBefore: null,
           latestOpenRoundId: summary.id,
           latestOpenCounts: summary.counts,
           renewalDueOn: null,
@@ -792,6 +804,8 @@ test(
       recipients,
       nextBefore: null,
       snapshotHistory: [],
+      nextHistoryBefore: null,
+      snapshotHistoryTotal: 0,
     };
 
     await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) =>
@@ -809,6 +823,7 @@ test(
           },
           audienceRules: { groups: [], people: [] },
           rounds: [summary],
+          nextBefore: null,
           latestOpenRoundId: summary.id,
           latestOpenCounts: summary.counts,
           renewalDueOn: null,
@@ -1039,6 +1054,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
         people: [],
       },
       rounds,
+      nextBefore: null,
       latestOpenRoundId: rounds[0]?.id ?? null,
       latestOpenCounts: rounds[0]?.counts ?? null,
       renewalDueOn: rounds[0]?.renewalDue ? "2026-12-01" : null,
@@ -1060,6 +1076,8 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
         recipients: round2Recipients,
         nextBefore: null,
         snapshotHistory: [],
+        nextHistoryBefore: null,
+        snapshotHistoryTotal: 0,
       };
       rounds = [round2Summary, round1Summary];
       roundDetails.set("802", detail);
@@ -1074,6 +1092,8 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
       recipients: round1Recipients,
       nextBefore: null,
       snapshotHistory: [],
+      nextHistoryBefore: null,
+      snapshotHistoryTotal: 0,
     };
     rounds = [round1Summary];
     roundDetails.set("801", detail);
@@ -1180,4 +1200,168 @@ test("missing deep-linked assignment handles unavailable ID cleanly without infi
   await expect(page).toHaveURL(/\/assigned-policies$/);
   await expect(page.getByText(POLICY_TITLE)).toBeVisible();
   expect(listRequests).toBeLessThanOrEqual(2);
+});
+
+test("pages snapshot history with historyBefore cursors, loads older rounds, and accepts due windows beyond 365 days", async ({
+  page,
+}) => {
+  await routePolicyBase(page);
+
+  const recipients = makeRound1Recipients();
+  const round2Summary = makeRoundSummary("802", 2, recipients, "reissue");
+  const round1Summary = makeRoundSummary("801", 1, recipients, "initial");
+  const page1Events: Schemas["PolicyDistributionEvent"][] = [
+    {
+      id: "703",
+      roundId: "802",
+      recipientId: null,
+      kind: "recipient_reminded",
+      detail: "Sent reminder to Elena Rostova",
+      actorMemberId: operator.memberId,
+      actor: person(operator.memberId, "Priya Shah"),
+      recordedAt: "2026-12-03T11:00:00Z",
+    },
+    {
+      id: "702",
+      roundId: "802",
+      recipientId: null,
+      kind: "joiner_added",
+      detail: "Added Samira Khan to round 2",
+      actorMemberId: operator.memberId,
+      actor: person(operator.memberId, "Priya Shah"),
+      recordedAt: "2026-12-02T10:00:00Z",
+    },
+  ];
+  const page2Events: Schemas["PolicyDistributionEvent"][] = [
+    {
+      id: "701",
+      roundId: "802",
+      recipientId: null,
+      kind: "round_issued",
+      detail: "Issued round 2 initial snapshot",
+      actorMemberId: operator.memberId,
+      actor: person(operator.memberId, "Priya Shah"),
+      recordedAt: "2026-12-01T09:00:00Z",
+    },
+  ];
+
+  const distributionCursors: Array<string | null> = [];
+  const historyCursors: Array<string | null> = [];
+  const settingsPayloads: Schemas["UpdatePolicyDistributionSettings"][] = [];
+
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    distributionCursors.push(before);
+    const overview: DistributionOverview = {
+      access: operator,
+      policyId: POLICY_ID,
+      inForceRevision: 2,
+      settings: {
+        dueDays: 14,
+        renewalIntervalMonths: 12,
+        updatedAt: null,
+        updatedByMemberId: null,
+        updatedBy: null,
+      },
+      audienceRules: { groups: [], people: [] },
+      rounds: before === "802" ? [round1Summary] : [round2Summary],
+      nextBefore: before === "802" ? null : "802",
+      latestOpenRoundId: round2Summary.id,
+      latestOpenCounts: round2Summary.counts,
+      renewalDueOn: null,
+      legacyAssignmentsCount: 0,
+      legacyAcknowledgedCount: 0,
+    };
+    return route.fulfill({ json: overview });
+  });
+
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/settings`, (route) => {
+    const body = route.request().postDataJSON() as Schemas["UpdatePolicyDistributionSettings"];
+    settingsPayloads.push(body);
+    const overview: DistributionOverview = {
+      access: operator,
+      policyId: POLICY_ID,
+      inForceRevision: 2,
+      settings: {
+        dueDays: body.dueDays ?? null,
+        renewalIntervalMonths: body.renewalIntervalMonths ?? null,
+        updatedAt: "2026-12-04T09:00:00Z",
+        updatedByMemberId: operator.memberId,
+        updatedBy: person(operator.memberId, "Priya Shah"),
+      },
+      audienceRules: { groups: [], people: [] },
+      rounds: [round2Summary],
+      nextBefore: "802",
+      latestOpenRoundId: round2Summary.id,
+      latestOpenCounts: round2Summary.counts,
+      renewalDueOn: null,
+      legacyAssignmentsCount: 0,
+      legacyAcknowledgedCount: 0,
+    };
+    return route.fulfill({ json: overview });
+  });
+
+  await page.route(
+    new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/802(?:\\?|$)`),
+    (route) => {
+      const historyBefore = new URL(route.request().url()).searchParams.get("historyBefore");
+      historyCursors.push(historyBefore);
+      const detail: RoundDetail = {
+        access: operator,
+        policyId: POLICY_ID,
+        policyTitle: POLICY_TITLE,
+        round: round2Summary,
+        counts: round2Summary.counts,
+        recipients,
+        nextBefore: null,
+        snapshotHistory: historyBefore === "702" ? page2Events : page1Events,
+        nextHistoryBefore: historyBefore === "702" ? null : "702",
+        snapshotHistoryTotal: 3,
+      };
+      return route.fulfill({ json: detail });
+    },
+  );
+
+  await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
+  const historyRegion = page.getByRole("region", { name: "Snapshot history (3)", exact: true });
+  await expect(historyRegion).toBeVisible();
+  const historyTable = historyRegion.getByRole("table", { name: "Audience snapshot history" });
+  await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
+  await expect(historyTable).not.toContainText("Issued round 2 initial snapshot");
+
+  const historyNav = historyRegion.getByRole("navigation", { name: "Snapshot history pages" });
+  await historyNav.getByRole("button", { name: "Go to next page" }).click();
+  await expect(historyTable).toContainText("Issued round 2 initial snapshot");
+  expect(historyCursors).toEqual([null, "702"]);
+
+  await historyNav.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
+  expect(historyCursors).toEqual([null, "702", null]);
+
+  // Load older rounds using the overview `nextBefore` cursor.
+  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const loadOlderRoundsButton = ackRegion.getByRole("button", { name: "Load older rounds", exact: true });
+  await expect(loadOlderRoundsButton).toBeVisible();
+  await loadOlderRoundsButton.click();
+  await expect(loadOlderRoundsButton).toHaveCount(0);
+  expect(distributionCursors).toEqual([null, "802"]);
+  await ackRegion.getByRole("combobox", { name: "Distribution round", exact: true }).click();
+  await expect(page.getByRole("option", { name: /Round 1/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Distribution settings accept due windows > 365 days and renewal intervals > 60 months.
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Distribution settings" }).click();
+  const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });
+  await expect(settingsDialog).toBeVisible();
+  await expect(settingsDialog.getByLabel("Due window (days)")).toHaveValue("14");
+  await settingsDialog.getByLabel("Due window (days)").fill("400");
+  await settingsDialog.getByLabel("Periodic renewal interval (months)").fill("72");
+  await settingsDialog.getByRole("button", { name: "Save settings", exact: true }).click();
+  await expect(settingsDialog).toHaveCount(0);
+  expect(settingsPayloads).toHaveLength(1);
+  expect(settingsPayloads[0]).toMatchObject({
+    dueDays: 400,
+    renewalIntervalMonths: 72,
+  });
 });

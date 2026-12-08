@@ -133,7 +133,13 @@ export type SelectedPolicyRosterPin = {
 };
 
 export type HeldPolicyVersion = { policyId: string; revision: number };
-export type HeldPolicyRoster = { policyId: string; revision: number; asOfOn: string };
+export type HeldPolicyRoster = {
+  policyId: string;
+  revision: number;
+  asOfOn: string;
+  roundId?: string | null;
+  roundNumber?: number | null;
+};
 
 /**
  * Selects frozen published policy versions (`policyVersionSelections`) and frozen dated
@@ -404,14 +410,35 @@ export default function PolicyRosterPicker({
   );
 
   const isRosterHeld = useCallback(
-    (policyId: string, revision: number, asOfOn: string) =>
-      heldRosters.some((item) => item.policyId === policyId && item.revision === revision && item.asOfOn === asOfOn),
+    (
+      policyId: string,
+      revision: number,
+      asOfOn: string,
+      roundId?: string | null,
+      roundNumber?: number | null,
+    ) =>
+      heldRosters.some((item) => {
+        if (item.policyId !== policyId || item.revision !== revision || item.asOfOn !== asOfOn) {
+          return false;
+        }
+        if (item.roundId !== undefined && roundId !== undefined) {
+          return (item.roundId ?? null) === (roundId ?? null);
+        }
+        if (item.roundNumber !== undefined && roundNumber !== undefined) {
+          return (item.roundNumber ?? null) === (roundNumber ?? null);
+        }
+        return true;
+      }),
     [heldRosters],
   );
 
   const isRosterSelected = useCallback(
-    (policyId: string, revision: number, asOfOn: string) =>
-      selectedRosters.some((item) => item.policyId === policyId && item.revision === revision && item.asOfOn === asOfOn),
+    (policyId: string, revision: number, asOfOn: string, roundId?: string | null) =>
+      selectedRosters.some(
+        (item) =>
+          policyRosterSelectionKey(item) ===
+          policyRosterSelectionKey({ policyId, revision, asOfOn, roundId }),
+      ),
     [selectedRosters],
   );
 
@@ -451,14 +478,36 @@ export default function PolicyRosterPicker({
     && !disabled
     && !atLimit
     && !rosterDateError
-    && !isRosterHeld(rosterPreview.policyId, rosterPreview.revision, rosterPreview.asOfOn)
-    && !isRosterSelected(rosterPreview.policyId, rosterPreview.revision, rosterPreview.asOfOn),
+    && !isRosterHeld(
+      rosterPreview.policyId,
+      rosterPreview.revision,
+      rosterPreview.asOfOn,
+      rosterPreview.roundId,
+      rosterPreview.roundNumber,
+    )
+    && !isRosterSelected(
+      rosterPreview.policyId,
+      rosterPreview.revision,
+      rosterPreview.asOfOn,
+      rosterPreview.roundId,
+    ),
   );
 
   const previewRosterButtonLabel = rosterPreview
-    ? (isRosterHeld(rosterPreview.policyId, rosterPreview.revision, rosterPreview.asOfOn)
+    ? (isRosterHeld(
+      rosterPreview.policyId,
+      rosterPreview.revision,
+      rosterPreview.asOfOn,
+      rosterPreview.roundId,
+      rosterPreview.roundNumber,
+    )
       ? "Already added"
-      : isRosterSelected(rosterPreview.policyId, rosterPreview.revision, rosterPreview.asOfOn)
+      : isRosterSelected(
+        rosterPreview.policyId,
+        rosterPreview.revision,
+        rosterPreview.asOfOn,
+        rosterPreview.roundId,
+      )
       ? "Selected"
       : "Add dated roster")
     : "Add dated roster";
@@ -781,6 +830,7 @@ export default function PolicyRosterPicker({
                     <InlineFacts
                       items={[
                         <>As of <DateText value={item.asOfOn} /></>,
+                        item.roundNumber !== null && item.roundNumber !== undefined ? `Round ${item.roundNumber}` : undefined,
                         `Acknowledged ${item.counts.acknowledged} of ${item.counts.requiredTotal}`,
                         item.counts.overdue > 0 ? `${item.counts.overdue} overdue` : undefined,
                         item.counts.excluded > 0 ? `${item.counts.excluded} excluded` : undefined,

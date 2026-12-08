@@ -40,8 +40,14 @@ export type AssignedPolicy = Omit<Schemas["PolicyAcknowledgementDetail"], "assig
 export type PolicyAudienceGroup = Schemas["PolicyAudienceGroup"];
 export type PolicyAudienceGroupMember = Schemas["PolicyAudienceGroupMember"];
 export type PolicyAudienceGroupRef = Schemas["PolicyAudienceGroupRef"];
+export type PolicyAudienceGroupsPage = Schemas["PolicyAudienceGroupsResponse"] & {
+  nextBefore: string | null;
+};
 export type PolicyDirectoryExclusion = Schemas["PolicyDirectoryExclusion"];
 export type PolicyDirectoryExclusionSummary = Schemas["PolicyDirectoryExclusionSummary"];
+export type PolicyDirectoryExclusionsPage = Schemas["PolicyDirectoryExclusionsResponse"] & {
+  nextBefore: string | null;
+};
 export type PolicyDirectoryPerson = Schemas["PolicyDirectoryPerson"];
 export type PolicyDirectoryPeoplePage = Schemas["PolicyDirectoryPeoplePage"];
 export type PolicyDirectorySyncResponse = Schemas["PolicyDirectorySyncResponse"];
@@ -54,12 +60,17 @@ export type PolicyDistributionSettings = Schemas["PolicyDistributionSettings"];
 export type PolicyDistributionTrigger = Schemas["PolicyDistributionTrigger"];
 export type PolicyDistributionManualTrigger = Schemas["PolicyDistributionManualTrigger"];
 export type PolicyDistributionRoundSummary = Schemas["PolicyDistributionRoundSummary"];
-export type PolicyDistributionOverview = Schemas["PolicyDistributionOverview"];
+export type PolicyDistributionOverview = Schemas["PolicyDistributionOverview"] & {
+  nextBefore: string | null;
+};
 export type PolicyDistributionRecipient = Schemas["PolicyDistributionRecipient"];
 export type PolicyRecipientAddedReason = Schemas["PolicyRecipientAddedReason"];
 export type PolicyDistributionEvent = Schemas["PolicyDistributionEvent"];
 export type PolicyDistributionEventKind = Schemas["PolicyDistributionEventKind"];
-export type PolicyDistributionRoundDetail = Schemas["PolicyDistributionRoundDetail"];
+export type PolicyDistributionRoundDetail = Schemas["PolicyDistributionRoundDetail"] & {
+  nextHistoryBefore: string | null;
+  snapshotHistoryTotal: number;
+};
 export type RemindPolicyRoundResponse = Schemas["RemindPolicyRoundResponse"];
 
 export type CreateDistributionRoundInput = Omit<Schemas["CreatePolicyDistributionRound"], "workspaceId" | "memberId" | "requestId">;
@@ -72,9 +83,6 @@ export type CreateAudiencePersonInput = Omit<Schemas["CreatePolicyDirectoryPerso
 export type MarkPersonLeftInput = Omit<Schemas["MarkPolicyPersonLeft"], "workspaceId" | "memberId" | "requestId">;
 export type CreateDirectoryExclusionInput = Omit<Schemas["CreatePolicyDirectoryExclusion"], "workspaceId" | "memberId" | "requestId">;
 
-const assignedPath = "/api/policy-acknowledgements";
-const audienceBase = "/api/program/policy-audience";
-const policiesBase = "/api/program/policies";
 const DEFAULT_AGREEMENT_STATEMENT = "I have read and understood this policy.";
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
@@ -193,7 +201,7 @@ function decodeAssignment(value: unknown): Assignment {
 }
 
 function assignPath(revision: PolicyRevision) {
-  return `${policiesBase}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/acknowledgements`;
+  return `/api/program/policies/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/acknowledgements`;
 }
 
 function assignmentMatchesRevision(assignment: Assignment, revision: PolicyRevision) {
@@ -272,7 +280,7 @@ function participantRequest(path: string, access: WorkspaceAccess, options: Requ
 
 export function listAssignedPolicies(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
   return listProgramRecords(
-    assignedPath,
+    "/api/policy-acknowledgements",
     "assignments",
     (value) => {
       const assignment = decodeAssignment(value);
@@ -300,7 +308,7 @@ export async function readAssignedPolicy(
   expected: Assignment,
   signal: AbortSignal,
 ): Promise<AssignedPolicy> {
-  const { payload, status } = await participantRequest(`${assignedPath}/${encodeURIComponent(expected.id)}`, access, { signal });
+  const { payload, status } = await participantRequest(`/api/policy-acknowledgements/${encodeURIComponent(expected.id)}`, access, { signal });
   const assignment = decodeAssignment(payload.assignment);
   const rawPolicy = record(payload.policy);
   const {
@@ -363,7 +371,7 @@ export async function acknowledgePolicy(
     revisionDigest: selected.policy.revisionDigest,
   };
   const { payload, status } = await participantRequest(
-    `${assignedPath}/${encodeURIComponent(selected.assignment.id)}/acknowledge`,
+    `/api/policy-acknowledgements/${encodeURIComponent(selected.assignment.id)}/acknowledge`,
     access,
     {
       method: "POST",
@@ -574,7 +582,7 @@ export async function listAudiencePeople(
   if (options.q?.trim()) params.set("q", options.q.trim());
   if (options.before) params.set("before", options.before);
   const suffix = params.toString() ? `?${params}` : "";
-  const { payload, status } = await requestControlResponse(`${audienceBase}/people${suffix}`, access, { signal });
+  const { payload, status } = await requestControlResponse(`/api/program/policy-audience/people${suffix}`, access, { signal });
   if (
     status !== 200 ||
     !Array.isArray(payload.people) ||
@@ -617,7 +625,7 @@ export async function createAudiencePerson(
     requestId,
     ...input,
   };
-  const { payload, status } = await requestControlResponse(`${audienceBase}/people`, access, {
+  const { payload, status } = await requestControlResponse("/api/program/policy-audience/people", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -637,7 +645,7 @@ export async function syncAudiencePeople(
     memberId: access.memberId,
     requestId,
   };
-  const { payload, status } = await requestControlResponse(`${audienceBase}/people/sync`, access, {
+  const { payload, status } = await requestControlResponse("/api/program/policy-audience/people/sync", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -677,7 +685,7 @@ export async function markAudiencePersonLeft(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${audienceBase}/people/${encodeURIComponent(personId)}/leave`,
+    `/api/program/policy-audience/people/${encodeURIComponent(personId)}/leave`,
     access,
     {
       method: "POST",
@@ -694,13 +702,50 @@ export async function markAudiencePersonLeft(
   };
 }
 
-export async function listAudienceGroups(
+export async function listAudienceGroupsPage(
+  access: WorkspaceAccess,
+  options: { before?: string | null },
+  signal: AbortSignal,
+): Promise<PolicyAudienceGroupsPage> {
+  const params = new URLSearchParams();
+  if (options.before) params.set("before", options.before);
+  const suffix = params.toString() ? `?${params}` : "";
+  const { payload, status } = await requestControlResponse(`/api/program/policy-audience/groups${suffix}`, access, { signal });
+  if (
+    status !== 200 ||
+    !Array.isArray(payload.groups) ||
+    (payload.nextBefore !== null && !isProgramRecordId(payload.nextBefore))
+  ) {
+    throw new ControlScopeError();
+  }
+  return {
+    access,
+    groups: payload.groups.map(decodeAudienceGroup),
+    nextBefore: payload.nextBefore,
+  };
+}
+
+export async function listAllAudienceGroups(
   access: WorkspaceAccess,
   signal: AbortSignal,
 ): Promise<PolicyAudienceGroup[]> {
-  const { payload, status } = await requestControlResponse(`${audienceBase}/groups`, access, { signal });
-  if (status !== 200 || !Array.isArray(payload.groups)) throw new ControlScopeError();
-  return payload.groups.map(decodeAudienceGroup);
+  const collected: PolicyAudienceGroup[] = [];
+  let before: string | null = null;
+  let pages = 0;
+  do {
+    const page = await listAudienceGroupsPage(access, { before }, signal);
+    collected.push(...page.groups);
+    before = page.nextBefore;
+    pages += 1;
+  } while (before !== null && pages < 20);
+  return collected;
+}
+
+export function listAudienceGroups(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<PolicyAudienceGroup[]> {
+  return listAllAudienceGroups(access, signal);
 }
 
 export async function createAudienceGroup(
@@ -715,7 +760,7 @@ export async function createAudienceGroup(
     requestId,
     ...input,
   };
-  const { payload, status } = await requestControlResponse(`${audienceBase}/groups`, access, {
+  const { payload, status } = await requestControlResponse("/api/program/policy-audience/groups", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -739,7 +784,7 @@ export async function addAudienceGroupMembers(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${audienceBase}/groups/${encodeURIComponent(groupId)}/members`,
+    `/api/program/policy-audience/groups/${encodeURIComponent(groupId)}/members`,
     access,
     {
       method: "POST",
@@ -770,7 +815,7 @@ export async function removeAudienceGroupMember(
   signal: AbortSignal,
 ): Promise<PolicyAudienceGroup> {
   const { payload, status } = await requestControlResponse(
-    `${audienceBase}/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(personId)}`,
+    `/api/program/policy-audience/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(personId)}`,
     access,
     { method: "DELETE", signal },
   );
@@ -778,18 +823,54 @@ export async function removeAudienceGroupMember(
   return decodeAudienceGroup(payload.group);
 }
 
-export async function listDirectoryExclusions(
+export async function listDirectoryExclusionsPage(
+  access: WorkspaceAccess,
+  options: { policyId?: string; activeOnly?: boolean; before?: string | null },
+  signal: AbortSignal,
+): Promise<PolicyDirectoryExclusionsPage> {
+  const params = new URLSearchParams();
+  if (options.policyId) params.set("policyId", options.policyId);
+  if (options.activeOnly !== undefined) params.set("activeOnly", String(options.activeOnly));
+  if (options.before) params.set("before", options.before);
+  const suffix = params.toString() ? `?${params}` : "";
+  const { payload, status } = await requestControlResponse(`/api/program/policy-audience/exclusions${suffix}`, access, { signal });
+  if (
+    status !== 200 ||
+    !Array.isArray(payload.exclusions) ||
+    (payload.nextBefore !== null && !isProgramRecordId(payload.nextBefore))
+  ) {
+    throw new ControlScopeError();
+  }
+  return {
+    access,
+    exclusions: payload.exclusions.map(decodeDirectoryExclusion),
+    nextBefore: payload.nextBefore,
+  };
+}
+
+export async function listAllDirectoryExclusions(
   access: WorkspaceAccess,
   options: { policyId?: string; activeOnly?: boolean },
   signal: AbortSignal,
 ): Promise<PolicyDirectoryExclusion[]> {
-  const params = new URLSearchParams();
-  if (options.policyId) params.set("policyId", options.policyId);
-  if (options.activeOnly !== undefined) params.set("activeOnly", String(options.activeOnly));
-  const suffix = params.toString() ? `?${params}` : "";
-  const { payload, status } = await requestControlResponse(`${audienceBase}/exclusions${suffix}`, access, { signal });
-  if (status !== 200 || !Array.isArray(payload.exclusions)) throw new ControlScopeError();
-  return payload.exclusions.map(decodeDirectoryExclusion);
+  const collected: PolicyDirectoryExclusion[] = [];
+  let before: string | null = null;
+  let pages = 0;
+  do {
+    const page = await listDirectoryExclusionsPage(access, { ...options, before }, signal);
+    collected.push(...page.exclusions);
+    before = page.nextBefore;
+    pages += 1;
+  } while (before !== null && pages < 20);
+  return collected;
+}
+
+export function listDirectoryExclusions(
+  access: WorkspaceAccess,
+  options: { policyId?: string; activeOnly?: boolean },
+  signal: AbortSignal,
+): Promise<PolicyDirectoryExclusion[]> {
+  return listAllDirectoryExclusions(access, options, signal);
 }
 
 export async function createDirectoryExclusion(
@@ -804,7 +885,7 @@ export async function createDirectoryExclusion(
     requestId,
     ...input,
   };
-  const { payload, status } = await requestControlResponse(`${audienceBase}/exclusions`, access, {
+  const { payload, status } = await requestControlResponse("/api/program/policy-audience/exclusions", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -832,7 +913,7 @@ export async function endDirectoryExclusion(
     requestId,
   };
   const { payload, status } = await requestControlResponse(
-    `${audienceBase}/exclusions/${encodeURIComponent(exclusionId)}/end`,
+    `/api/program/policy-audience/exclusions/${encodeURIComponent(exclusionId)}/end`,
     access,
     {
       method: "POST",
@@ -1069,6 +1150,7 @@ function decodeDistributionOverview(payload: Record<string, unknown>, access: Wo
   if (
     payload.policyId !== policyId ||
     !isNullableInt(payload.inForceRevision) ||
+    (payload.nextBefore !== null && !isProgramRecordId(payload.nextBefore)) ||
     (payload.latestOpenRoundId !== null && !isProgramRecordId(payload.latestOpenRoundId)) ||
     !isNullableDate(payload.renewalDueOn) ||
     !isNonNegativeSafeInteger(payload.legacyAssignmentsCount) ||
@@ -1086,6 +1168,7 @@ function decodeDistributionOverview(payload: Record<string, unknown>, access: Wo
     settings: decodeDistributionSettings(payload.settings),
     audienceRules: decodeAudienceRules(payload.audienceRules),
     rounds: payload.rounds.map(decodeRoundSummary),
+    nextBefore: payload.nextBefore,
     latestOpenRoundId: payload.latestOpenRoundId,
     latestOpenCounts,
     renewalDueOn: payload.renewalDueOn,
@@ -1101,7 +1184,9 @@ function decodeRoundDetail(payload: Record<string, unknown>, access: WorkspaceAc
     !payload.policyTitle.trim() ||
     !Array.isArray(payload.recipients) ||
     !Array.isArray(payload.snapshotHistory) ||
-    (payload.nextBefore !== null && !isProgramRecordId(payload.nextBefore))
+    (payload.nextBefore !== null && !isProgramRecordId(payload.nextBefore)) ||
+    (payload.nextHistoryBefore !== null && !isProgramRecordId(payload.nextHistoryBefore)) ||
+    !isNonNegativeSafeInteger(payload.snapshotHistoryTotal)
   ) {
     throw new ControlScopeError();
   }
@@ -1114,6 +1199,8 @@ function decodeRoundDetail(payload: Record<string, unknown>, access: WorkspaceAc
     recipients: payload.recipients.map(decodeDistributionRecipient),
     nextBefore: payload.nextBefore,
     snapshotHistory: payload.snapshotHistory.map(decodeDistributionEvent),
+    nextHistoryBefore: payload.nextHistoryBefore,
+    snapshotHistoryTotal: payload.snapshotHistoryTotal,
   };
 }
 
@@ -1121,9 +1208,13 @@ export async function getPolicyDistribution(
   access: WorkspaceAccess,
   policyId: string,
   signal: AbortSignal,
+  options?: { before?: string | null },
 ): Promise<PolicyDistributionOverview> {
+  const params = new URLSearchParams();
+  if (options?.before) params.set("before", options.before);
+  const suffix = params.toString() ? `?${params}` : "";
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution${suffix}`,
     access,
     { signal },
   );
@@ -1145,7 +1236,7 @@ export async function updatePolicyDistributionSettings(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/settings`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/settings`,
     access,
     {
       method: "PUT",
@@ -1172,7 +1263,7 @@ export async function createPolicyDistributionRound(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds`,
     access,
     {
       method: "POST",
@@ -1189,16 +1280,17 @@ export async function getPolicyDistributionRound(
   access: WorkspaceAccess,
   policyId: string,
   roundId: string,
-  options: { status?: PolicyRecipientState; q?: string; before?: string | null },
+  options: { status?: PolicyRecipientState; q?: string; before?: string | null; historyBefore?: string | null },
   signal: AbortSignal,
 ): Promise<PolicyDistributionRoundDetail> {
   const params = new URLSearchParams();
   if (options.status) params.set("status", options.status);
   if (options.q?.trim()) params.set("q", options.q.trim());
   if (options.before) params.set("before", options.before);
+  if (options.historyBefore) params.set("historyBefore", options.historyBefore);
   const suffix = params.toString() ? `?${params}` : "";
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}${suffix}`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}${suffix}`,
     access,
     { signal },
   );
@@ -1221,7 +1313,7 @@ export async function addPolicyRoundRecipients(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/recipients`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/recipients`,
     access,
     {
       method: "POST",
@@ -1250,7 +1342,7 @@ export async function reassignPolicyRecipient(
     ...input,
   };
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/recipients/${encodeURIComponent(recipientId)}/reassign`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/recipients/${encodeURIComponent(recipientId)}/reassign`,
     access,
     {
       method: "POST",
@@ -1278,7 +1370,7 @@ export async function remindPolicyRound(
     ...(recipientIds && recipientIds.length > 0 ? { recipientIds } : {}),
   };
   const { payload, status } = await requestControlResponse(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/remind`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/remind`,
     access,
     {
       method: "POST",
@@ -1315,7 +1407,7 @@ export async function exportPolicyDistributionRound(
   if (access.role !== "operator") throw new ControlScopeError();
   const params = new URLSearchParams({ format });
   const response = await fetch(
-    `${policiesBase}/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/export?${params}`,
+    `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/export?${params}`,
     { method: "GET", cache: "no-store", signal },
   );
   if (!response.ok) {

@@ -18,7 +18,7 @@ import {
   createPolicyDistributionRound,
   getPolicyDistribution,
   listAllActiveAudiencePeople,
-  listAudienceGroups,
+  listAllAudienceGroups,
   type PolicyAudienceGroup,
   type PolicyDirectoryPerson,
   type PolicyDistributionOverview,
@@ -26,12 +26,14 @@ import {
 
 type DueMode = "days" | "date";
 
-function parsePositiveInteger(raw: string, min: number, max: number): number | null | "invalid" {
+const INT32_UPPER_BOUND = 2_147_483_647;
+
+function parsePositiveInteger(raw: string): number | null | "invalid" {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
   if (!/^\d+$/.test(trimmed)) return "invalid";
   const value = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(value) || value < min || value > max) return "invalid";
+  if (!Number.isSafeInteger(value) || value < 1 || value > INT32_UPPER_BOUND) return "invalid";
   return value;
 }
 
@@ -89,7 +91,7 @@ export default function PolicyAssignDrawer({
     requestRef.current = undefined;
 
     void Promise.all([
-      listAudienceGroups(access, withRequestTimeout(controller.signal)),
+      listAllAudienceGroups(access, withRequestTimeout(controller.signal)),
       listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)),
       getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)),
     ]).then(
@@ -125,8 +127,8 @@ export default function PolicyAssignDrawer({
     return () => controller.abort();
   }, [access, isOpen, policy.id]);
 
-  const parsedDueDays = parsePositiveInteger(dueDaysText, 1, 365);
-  const parsedRenewal = parsePositiveInteger(renewalText, 1, 60);
+  const parsedDueDays = parsePositiveInteger(dueDaysText);
+  const parsedRenewal = parsePositiveInteger(renewalText);
   const hasAudience = selectedGroupIds.length > 0 || selectedPersonIds.length > 0;
 
   let disabledReason: string | undefined;
@@ -136,13 +138,13 @@ export default function PolicyAssignDrawer({
     disabledReason = "Select at least one group or person.";
   } else if (dueMode === "days") {
     if (parsedDueDays === null || parsedDueDays === "invalid") {
-      disabledReason = "Enter a due window between 1 and 365 days.";
+      disabledReason = "Enter a due window of at least 1 day.";
     }
   } else if (dueDateRejected || !dueOn) {
     disabledReason = "Choose a valid UTC due date.";
   }
   if (!disabledReason && parsedRenewal === "invalid") {
-    disabledReason = "Enter a renewal interval between 1 and 60 months, or leave it empty.";
+    disabledReason = "Enter a renewal interval of at least 1 month, or leave it empty.";
   }
 
   async function handleSubmit() {
@@ -261,7 +263,7 @@ export default function PolicyAssignDrawer({
       {dueMode === "days" ? (
         <TextInput
           label="Due window (days)"
-          description="Calendar days after issue until acknowledgement is due (1 to 365)."
+          description="Calendar days after issue until acknowledgement is due (at least 1 day)."
           inputMode="numeric"
           placeholder="For example 14"
           value={dueDaysText}
@@ -272,7 +274,7 @@ export default function PolicyAssignDrawer({
           }}
           status={
             parsedDueDays === "invalid"
-              ? { type: "error", message: "Enter a whole number between 1 and 365." }
+              ? { type: "error", message: "Enter a whole number of at least 1." }
               : undefined
           }
         />
@@ -294,7 +296,7 @@ export default function PolicyAssignDrawer({
       <TextInput
         label="Periodic renewal interval (months)"
         isOptional
-        description="Optional cadence (1 to 60 months) to open a renewal round on the same version."
+        description="Optional cadence in months to open a renewal round on the same version."
         inputMode="numeric"
         placeholder="Leave empty for no periodic renewal"
         value={renewalText}
@@ -305,7 +307,7 @@ export default function PolicyAssignDrawer({
         }}
         status={
           parsedRenewal === "invalid"
-            ? { type: "error", message: "Enter a whole number between 1 and 60, or leave empty." }
+            ? { type: "error", message: "Enter a whole number of at least 1, or leave empty." }
             : undefined
         }
       />

@@ -45,9 +45,9 @@ import {
   createAudiencePerson,
   createDirectoryExclusion,
   endDirectoryExclusion,
-  listAudienceGroups,
+  listAllAudienceGroups,
+  listAllDirectoryExclusions,
   listAudiencePeople,
-  listDirectoryExclusions,
   markAudiencePersonLeft,
   removeAudienceGroupMember,
   syncAudiencePeople,
@@ -154,8 +154,8 @@ export default function AudienceDirectoryDrawer({
     async function readDirectory() {
       const sig = withRequestTimeout(controller.signal);
       const [loadedGroups, loadedExclusions] = await Promise.all([
-        listAudienceGroups(access, sig),
-        listDirectoryExclusions(access, { policyId }, sig),
+        listAllAudienceGroups(access, sig),
+        listAllDirectoryExclusions(access, { policyId }, sig),
       ]);
       const allPeople: PolicyDirectoryPerson[] = [];
       let before: string | null = null;
