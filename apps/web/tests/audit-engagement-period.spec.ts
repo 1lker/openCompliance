@@ -229,8 +229,15 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(checkTableRow).not.toContainText("Not available");
   await expect(page.locator("[data-refused-row]")).toHaveCount(3);
 
-  // Selecting the in-period check from the table alongside its refused exact-ID digest still keeps its table row unrefused.
+  // Selecting the in-period check from the table (current digest) alongside its refused exact-ID digest
+  // still keeps its table row unrefused.
   await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
+  await expect(trayCount(drawer)).toHaveText("2 of 50 selected");
+  await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
+  await expect(trayCount(drawer)).toHaveText("3 of 50 selected");
+  await checkInput.fill(inPeriodCheck.id);
+  await fingerprintInput.fill(digestForged);
+  await addExact.click();
   await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
