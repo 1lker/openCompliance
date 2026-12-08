@@ -132,18 +132,33 @@ async function mockBase(page: Page) {
 }
 
 test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record loads so users can return to Policies", async ({ page }) => {
+  const unexpectedApiUrls: string[] = [];
+  await page.route("**/api/**", (route) => {
+    unexpectedApiUrls.push(route.request().url());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
   await mockBase(page);
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, policies: [policySummary], nextBefore: null } }),
   );
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, required: [], nextAfter: null } }),
+    route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } }),
   );
-  await page.route(/\/api\/program\/policy-templates(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, templates: [] } }),
+  await page.route(/\/api\/program\/policies\/templates(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }),
   );
-  await page.route(/\/api\/program\/starter-controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, frameworks: [], entries: [] } }),
+  await page.route(/\/api\/starter-controls(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }),
   );
 
   let releaseDetail!: () => void;
@@ -173,6 +188,8 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
 
     await backLink.click();
     await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(unexpectedApiUrls).toEqual([]);
   } finally {
     releaseDetail();
   }

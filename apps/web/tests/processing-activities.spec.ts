@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
 import type {
   DpiaRecord,
   DpiaScreening,
@@ -7,6 +8,7 @@ import type {
   ProcessingActivityExportSummary,
   ProcessingActivitySummary,
 } from "../src/processing-activities/types";
+import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
 
 const operator: WorkspaceAccess = {
@@ -850,7 +852,7 @@ test("pages the Activity tab across multiple server pages without silently trunc
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
 });
 
-test("linked vendor and system links on a processing activity record focus without overflow clipping", { tag: "@matrix" }, async ({ page }) => {
+test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: "@matrix" }, async ({ page, browserName }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/processing-activities/102", (route) =>
     route.fulfill({
@@ -867,30 +869,161 @@ test("linked vendor and system links on a processing activity record focus witho
     route.fulfill({ json: { access: operator, records: [sampleDpia], nextBefore: null } }),
   );
 
-  await page.goto("/processing-activities/102");
-  const linkedRegion = page.getByRole("region", { name: "Linked records" });
-  await expect(linkedRegion).toBeVisible();
+  const linkedVendor: components["schemas"]["Vendor"] = {
+    id: "12",
+    name: "Stripe Payments",
+    service: "Card payment processing",
+    ownerMemberId: priya.id,
+    owner: priya,
+    status: "in_use",
+    dataShared: "personal",
+    processingRole: "processor",
+    country: "Ireland",
+    contractReference: null,
+    contractSignedOn: null,
+    dpaReference: "DPA-2026-12",
+    dpaSignedOn: "2026-04-01",
+    dpaExemptionReason: null,
+    tier: "high",
+    tierAnswers: {},
+    tierAssessedOn: "2026-04-01",
+    lastReviewedOn: "2026-10-01",
+    nextReviewOn: "2027-10-01",
+    reviewState: "upcoming",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    approvedOn: "2026-04-02",
+    approvedByMemberId: priya.id,
+    approvedBy: priya,
+    approvalConditions: null,
+    endedOn: null,
+    dataDisposition: null,
+    dispositionConfirmation: null,
+    legalEntity: "Stripe Payments Europe, Limited",
+    website: null,
+    trustPageUrl: null,
+    securityPageUrl: null,
+    dpaUrl: null,
+    subprocessorsUrl: null,
+    catalogVendorId: null,
+    change: "in_use",
+    revision: 2,
+    createdAt: "2026-04-01T09:00:00Z",
+    createdByMemberId: priya.id,
+    revisedAt: "2026-10-01T10:00:00Z",
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+  };
+  const linkedVendorDetail: components["schemas"]["VendorDetail"] = {
+    access: operator,
+    tiering: {
+      formatVersion: 1,
+      note: "Proposed defaults.",
+      dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+      questions: [],
+      tiers: [{ id: "high", reviewInterval: "yearly", reviewMustExamineOneOf: ["report", "certificate"], source: "GDPR Art. 28(3)(h)" }],
+    },
+    vendor: linkedVendor,
+    reviews: [],
+    revisions: [linkedVendor],
+    revisionsNextBefore: null,
+  };
+  await page.route(/\/api\/vendors\/12(?:\?|$)/, (route) => route.fulfill({ json: linkedVendorDetail }));
 
-  for (const name of ["Stripe Payments", "Billing ledger"]) {
-    const link = linkedRegion.getByRole("link", { name, exact: true });
-    await expect(link).toBeVisible();
-    await link.focus();
-    await expect(link).toBeFocused();
+  const linkedSystem: ScopeRegisterEntry = {
+    id: "9",
+    kind: "system",
+    name: "Billing ledger",
+    description: "Processes customer invoices and payment ledger entries.",
+    createdAt: "2026-01-10T09:00:00Z",
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    revision: 1,
+    revisedAt: "2026-01-10T09:00:00Z",
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+    status: "active",
+    latestPeriodId: "11",
+    inScopeFrom: "2026-01-10",
+    retiredOn: null,
+    linkedControls: 1,
+    linkedRisks: 0,
+  };
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [linkedSystem], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/scope\/9(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        entry: linkedSystem,
+        periods: [{
+          id: "11",
+          inScopeFrom: linkedSystem.inScopeFrom,
+          enteredAt: linkedSystem.createdAt,
+          enteredByMemberId: priya.id,
+          enteredBy: priya,
+          entryReason: null,
+          retiredOn: null,
+          retiredAt: null,
+          retiredByMemberId: null,
+          retiredBy: null,
+          retirementReason: null,
+        }],
+      },
+    }),
+  );
+  await page.route(/\/api\/program\/scope\/9\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [{
+          revision: 1,
+          name: linkedSystem.name,
+          description: linkedSystem.description,
+          revisedAt: linkedSystem.revisedAt,
+          revisedByMemberId: priya.id,
+          revisedBy: priya,
+        }],
+        nextBefore: null,
+      },
+    }),
+  );
 
-    const clippingAncestors = await link.evaluate((el) => {
-      const clipped: string[] = [];
-      let current = el.parentElement;
-      while (current && current.tagName !== "LI" && current.tagName !== "DD") {
-        const style = getComputedStyle(current);
-        if (style.overflowX === "hidden" || style.overflowY === "hidden" || style.overflow === "hidden") {
-          clipped.push(`${current.tagName.toLowerCase()}:${style.overflow}`);
-        }
-        current = current.parentElement;
-      }
-      return { clipped, insideSpan: el.closest("span") !== null };
-    });
-
-    expect(clippingAncestors.clipped).toEqual([]);
-    expect(clippingAncestors.insideSpan).toBe(false);
+  // macOS WebKit uses Option+Tab to navigate links and buttons.
+  const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  async function tabTo(target: Locator, maxSteps = 12) {
+    for (let step = 0; step < maxSteps; step += 1) {
+      await page.keyboard.press(focusNext);
+      if (await target.evaluate((el) => document.activeElement === el)) return;
+    }
   }
+
+  await page.goto("/processing-activities/102");
+  const recordHeading = page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true });
+  await expect(recordHeading).toBeFocused();
+  const linkedRegion = page.getByRole("region", { name: "Linked records" });
+  const vendorLink = linkedRegion.getByRole("link", { name: "Stripe Payments", exact: true });
+  const systemLink = linkedRegion.getByRole("link", { name: "Billing ledger", exact: true });
+  await expect(vendorLink).toBeVisible();
+  await expect(systemLink).toBeVisible();
+
+  await tabTo(vendorLink);
+  await expect(vendorLink).toBeFocused();
+  await tabTo(systemLink);
+  await expect(systemLink).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/program-scope\?entry=9$/);
+  await expect(page.getByRole("dialog", { name: "Billing ledger", exact: true })).toBeVisible();
+
+  await page.goto("/processing-activities/102");
+  await expect(recordHeading).toBeFocused();
+  await tabTo(vendorLink);
+  await expect(vendorLink).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/vendors\?vendor=12$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Stripe Payments", exact: true })).toBeVisible();
 });
