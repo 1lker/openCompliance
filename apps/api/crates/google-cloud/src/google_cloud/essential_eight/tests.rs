@@ -5617,7 +5617,7 @@ async fn ian_442_online_runtimes_catalog_disambiguation_gke_and_no_published_end
 }
 
 #[tokio::test]
-async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
+async fn ian_441_all_eleven_judges_verify_unread_and_refuse_tampering() {
     let settings = full_parameters();
     let results = run_with(&e8_compliant(), project(), &settings).await;
 
@@ -5651,7 +5651,7 @@ async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
         );
     }
 
-    // 2. All unread_with_settings records for the 10 @2 rules replay cleanly via verify_judged
+    // 2. All unread_with_settings records for the 11 judged rules replay cleanly via verify_judged
     let unread = rules::unread_with_settings(
         &project(),
         SourceError::Unauthenticated,

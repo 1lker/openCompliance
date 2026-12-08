@@ -1243,8 +1243,8 @@ fn evaluate_gws_device_and_chrome_catalog_and_overrides() {
     let empty = BTreeMap::new();
     let run_date = date(2026, 12, 8);
 
-    // ChromeOS M158 (current even-milestone Stable through M160 on 2027-01-06) and M150 (LTS
-    // through 2027-03-23) are supported; M159 (odd Beta-only) has no published Stable EOS date;
+    // ChromeOS M158 (current even-milestone Stable through M160 on 2027-01-06), M159 (active odd
+    // Beta-only through latest_beta 2026-12-10), and M150 (LTS through 2027-03-23) are supported;
     // M157 (expired Beta) and M144 (past LTS) are unsupported.
     assert_eq!(
         catalog
@@ -1256,7 +1256,13 @@ fn evaluate_gws_device_and_chrome_catalog_and_overrides() {
         catalog
             .evaluate_gws_device("chromeos", "159.0.8154.54", run_date, &empty)
             .status,
-        SupportStatus::NoPublishedEndDate
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "159.0.8154.54", date(2026, 12, 11), &empty)
+            .status,
+        SupportStatus::Unsupported
     );
     assert_eq!(
         catalog
@@ -2271,7 +2277,30 @@ fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
         SupportStatus::Unsupported
     );
 
-    // Beta-only M159 and unreleased M160 are not marked Latest.
+    // Beta-only M159 uses ChromiumDash latest_beta (2026-12-10) consistently with odd Beta-only
+    // milestones 153/155/157, and neither M159 nor unreleased M160 is marked Latest.
+    assert_eq!(
+        catalog
+            .evaluate_gws_device(
+                "chromeos",
+                "159.0.8154.54",
+                date(2026, 12, 10),
+                &empty_dates
+            )
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device(
+                "chromeos",
+                "159.0.8154.54",
+                date(2026, 12, 11),
+                &empty_dates
+            )
+            .status,
+        SupportStatus::Unsupported
+    );
     let m159_curr = catalog.evaluate_gws_device_currency("chromeos", "159.0.8154.54", &empty_curr);
     assert_eq!(m159_curr.status, CurrencyStatus::NoPublishedCurrencyRule);
     let m160_curr = catalog.evaluate_gws_device_currency("chromeos", "160.0.8171.0", &empty_curr);

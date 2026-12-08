@@ -1,9 +1,10 @@
-//! Per-workspace test settings, provider-bound validators, and offline replay judges for the nine
-//! parameterized AWS Essential Eight rules (`@2`).
+//! Per-workspace test settings, provider-bound validators, and offline replay judges for the ten
+//! parameterized AWS Essential Eight rules (nine `@2` rules plus `aws-ssm-os-release-currency@1`).
 //!
 //! Every parameter has `default: None` so unset settings evaluate as `insufficient_evidence`
 //! naming the parameter and this test's Settings page (except `support_date_overrides` on
-//! `aws-ssm-os-version-and-eol`, which reads the shipped lifecycle catalog by default).
+//! `aws-ssm-os-version-and-eol` and `release_currency_overrides` on `aws-ssm-os-release-currency`,
+//! which read the shipped lifecycle catalog by default).
 
 use std::{
     cmp::Ordering,
@@ -719,7 +720,8 @@ impl EssentialEightSettings {
         })
     }
 
-    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the nine judged `@2` rules.
+    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the ten judged AWS
+    /// Essential Eight rules.
     pub(crate) fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
         match rule_id {
             id if id == BACKUP_VAULT_ACCESS_CONTROLS.id => Some(&self.backup_vault_access),

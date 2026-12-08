@@ -11252,7 +11252,7 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
         json!(vm_list),
     );
 
-    // Also 220 passing Linux App Services returned BEFORE 1 failing EOL App Service (node|20-lts).
+    // Also 220 passing Linux App Services returned BEFORE 1 failing EOL App Service (DOTNET-ISOLATED|8.0).
     let mut sites = Vec::new();
     for idx in 0..220 {
         let id = format!(
