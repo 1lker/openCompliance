@@ -915,26 +915,10 @@ test("legacy member-prefixed roster row renders cleanly in PolicyRosterDrawer wi
       json: {
         access: operator,
         policyId: POLICY_ID,
-        title: POLICY_TITLE,
-        versions: [
-          {
-            revision: 1,
-            title: POLICY_TITLE,
-            changeClass: "initial",
-            changeReason: null,
-            effectiveFrom: "2026-01-01",
-            supersededOn: "2026-06-01",
-            nextReviewOn: "2027-01-01",
-            publishedAt: "2026-01-01T09:00:00Z",
-            revisionDigest: digestV1,
-            approval: approvalV1,
-            roundCount: 0,
-            latestRoundNumber: null,
-            latestRoundCounts: null,
-            legacyAssignmentsCount: 1,
-          } satisfies PolicyTimelineVersion,
-        ],
-      },
+        query: { asOf: null, from: null, to: null },
+        inForceRevisions: [1],
+        versions: [timelineV1],
+      } satisfies Schemas["PolicyTimelineResponse"],
     }),
   );
   await page.route(
@@ -942,15 +926,9 @@ test("legacy member-prefixed roster row renders cleanly in PolicyRosterDrawer wi
     (route) =>
       route.fulfill({
         json: {
-          access: operator,
-          policyId: POLICY_ID,
-          policyTitle: POLICY_TITLE,
-          revision: 1,
+          ...makeRosterResponse(1, "2026-03-15", operator),
           roundId: null,
           roundNumber: null,
-          asOfOn: "2026-03-15",
-          revisionDigest: digestV1,
-          rosterDigest: rosterDigestV1,
           counts: {
             total: 1,
             requiredTotal: 1,
@@ -981,7 +959,7 @@ test("legacy member-prefixed roster row renders cleanly in PolicyRosterDrawer wi
   );
 
   await page.goto(`/policies?policy=${POLICY_ID}&tab=timeline`);
-  await expect(page.getByRole("heading", { name: "Version timeline", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policy timeline", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "View roster", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Acknowledgement roster · Revision 1" });

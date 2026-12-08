@@ -1149,7 +1149,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   };
   const round2Recipients: RoundRecipient[] = [
     {
-      ...round1Recipients[0],
+      ...round1Recipients[0]!,
       id: "951",
       state: "pending",
       acknowledgedAt: null,
@@ -1200,10 +1200,9 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
       audienceRules: {
         groups: [
           {
-            groupId: engineeringGroup.id,
-            groupName: engineeringGroup.name,
+            id: engineeringGroup.id,
+            name: engineeringGroup.name,
             memberCount: engineeringGroup.memberCount,
-            addedAt: "2026-11-01T09:00:00Z",
           },
         ],
         people: [],
