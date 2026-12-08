@@ -6,8 +6,7 @@ use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 
 use super::{
     AccessListEntry, ActivityEvent, CustomDbRole, EvalCtx, Facts, LeaverStanding, OrgUser,
-    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr,
-    parse_mongo_version, slug,
+    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr, slug,
 };
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
@@ -364,8 +363,66 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
         }
     }
 
+    if let Some(error) = ctx.inputs.groups_error {
+        facts.push(
+            "group-owners-context-groups-unreadable",
+            "Project GROUP_OWNER context unavailable",
+            format!(
+                "Informational per-project GROUP_OWNER context could not list projects ({}); ORG_OWNER enforcement coverage is unaffected.",
+                error_detail(
+                    error,
+                    catalog::ORG_MEMBER,
+                    "GET /api/atlas/v2/orgs/{orgId}/groups",
+                )
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let known_group_ids: BTreeSet<&str> = ctx
+        .inputs
+        .groups
+        .iter()
+        .map(|group| group.id.as_str())
+        .collect();
+
     for group in &ctx.inputs.groups {
-        let group_owners: Vec<&str> = group
+        if let Some(error) = group.users_error {
+            facts.push(
+                format!("group-owners-users-unreadable-{}", slug(&group.id)),
+                "Project GROUP_OWNER human user context unavailable",
+                format!(
+                    "Informational GROUP_OWNER human user context for project {} ({}) could not be read ({}); ORG_OWNER enforcement coverage is unaffected.",
+                    group.name,
+                    group.id,
+                    error_detail(
+                        error,
+                        catalog::GROUP_READ_ONLY,
+                        &format!("GET /api/atlas/v2/groups/{}/users", group.id),
+                    )
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(error) = group.service_accounts_error {
+            facts.push(
+                format!("group-owners-sa-unreadable-{}", slug(&group.id)),
+                "Project GROUP_OWNER Service Account context unavailable",
+                format!(
+                    "Informational GROUP_OWNER Service Account context for project {} ({}) could not be read ({}); ORG_OWNER enforcement coverage is unaffected.",
+                    group.name,
+                    group.id,
+                    error_detail(
+                        error,
+                        catalog::GROUP_READ_ONLY,
+                        &format!("GET /api/atlas/v2/groups/{}/serviceAccounts", group.id),
+                    )
+                ),
+                catalog::SOURCE,
+            );
+        }
+
+        let mut group_owner_users: Vec<&str> = group
             .users
             .iter()
             .filter(|user| {
@@ -375,19 +432,97 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             })
             .map(|user| user.username.as_str())
             .collect();
-        if !group_owners.is_empty() {
+        group_owner_users.sort_unstable();
+        group_owner_users.dedup();
+
+        let mut group_owner_sas: Vec<String> = group
+            .service_accounts
+            .iter()
+            .filter(|account| {
+                account
+                    .atlas_roles
+                    .iter()
+                    .any(|assigned| assigned.eq_ignore_ascii_case("GROUP_OWNER"))
+            })
+            .map(|account| format!("{} ({})", account.name, account.client_id))
+            .collect();
+        group_owner_sas.sort();
+        group_owner_sas.dedup();
+
+        let mut group_owner_api_keys: Vec<String> = ctx
+            .inputs
+            .org_api_keys
+            .iter()
+            .filter(|key| {
+                key.atlas_roles.iter().any(|assignment| {
+                    assignment.role_name.eq_ignore_ascii_case("GROUP_OWNER")
+                        && assignment.group_id.as_deref() == Some(group.id.as_str())
+                })
+            })
+            .map(|key| format!("{} ({})", key.id, key.desc.as_deref().unwrap_or("unnamed")))
+            .collect();
+        group_owner_api_keys.sort();
+        group_owner_api_keys.dedup();
+
+        if !group_owner_users.is_empty()
+            || !group_owner_sas.is_empty()
+            || !group_owner_api_keys.is_empty()
+        {
+            let mut parts = Vec::new();
+            if !group_owner_users.is_empty() {
+                parts.push(format!("users: {}", group_owner_users.join(", ")));
+            }
+            if !group_owner_sas.is_empty() {
+                parts.push(format!("serviceAccounts: {}", group_owner_sas.join(", ")));
+            }
+            if !group_owner_api_keys.is_empty() {
+                parts.push(format!("apiKeys: {}", group_owner_api_keys.join(", ")));
+            }
             facts.push(
                 format!("group-owners-{}", slug(&group.id)),
-                "Project GROUP_OWNER principals",
+                "Project GROUP_OWNER principals (informational)",
                 format!(
-                    "Project {} ({}) GROUP_OWNER users: {}.",
+                    "Project {} ({}) GROUP_OWNER principals — {} (informational context only; bounds and approval lists enforce ORG_OWNER).",
                     group.name,
                     group.id,
-                    group_owners.join(", ")
+                    parts.join("; ")
                 ),
-                "GET /api/atlas/v2/groups/{groupId}/users",
+                catalog::SOURCE,
             );
         }
+    }
+
+    let mut unlisted_group_api_keys: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for key in &ctx.inputs.org_api_keys {
+        for assignment in &key.atlas_roles {
+            if assignment.role_name.eq_ignore_ascii_case("GROUP_OWNER")
+                && let Some(group_id) = assignment.group_id.as_deref()
+                && !group_id.trim().is_empty()
+                && !known_group_ids.contains(group_id)
+            {
+                unlisted_group_api_keys
+                    .entry(group_id)
+                    .or_default()
+                    .push(format!(
+                        "{} ({})",
+                        key.id,
+                        key.desc.as_deref().unwrap_or("unnamed")
+                    ));
+            }
+        }
+    }
+    for (group_id, mut keys) in unlisted_group_api_keys {
+        keys.sort();
+        keys.dedup();
+        facts.push(
+            format!("group-owners-{}", slug(group_id)),
+            "Project GROUP_OWNER principals (informational)",
+            format!(
+                "Project {group_id} GROUP_OWNER principals — apiKeys: {} (informational context only; bounds and approval lists enforce ORG_OWNER).",
+                keys.join(", ")
+            ),
+            "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+        );
     }
 
     let owner_count = u32::try_from(active_human_owners.len()).unwrap_or(u32::MAX);
@@ -1891,14 +2026,11 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
     let mut coverage = Coverage::complete();
     let scope = project_scope(ctx);
 
-    let observed_any = ctx.inputs.groups.iter().any(|group| {
-        group.clusters_error.is_none()
-            || !group.clusters.is_empty()
-            || group.flex_clusters_error.is_none()
-            || !group.flex_clusters.is_empty()
-            || group.database_users_error.is_none()
-            || !group.database_users.is_empty()
-    });
+    let observed_any = ctx
+        .inputs
+        .groups
+        .iter()
+        .any(|group| group.database_users_error.is_none() || !group.database_users.is_empty());
 
     if let Some(error) = ctx.inputs.groups_error {
         coverage = coverage.and(observed_any, coverage_reason(error));
@@ -1926,36 +2058,13 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
 
     let mut violations = 0usize;
     let mut undecided = 0usize;
-    let mut eligible_projects = 0usize;
-    let mut ineligible_projects = 0usize;
+    let mut evaluated_projects = 0usize;
 
+    // Passwordless `$external` database authentication via X.509 Certificates or AWS IAM is
+    // supported across Free (`M0`), Flex, and `M10+` clusters alike (Workforce/Workload OIDC
+    // additionally requires `M10+` on MongoDB 7.0.11+, and LDAP requires `M10+` and is deprecated
+    // starting in MongoDB 8.0). Evaluate every readable project regardless of cluster tier.
     for group in &ctx.inputs.groups {
-        if let Some(error) = group.clusters_error {
-            coverage = coverage.and(observed_any, coverage_reason(error));
-            facts.push_gap(
-                format!("gap-clusters-{}", slug(&group.id)),
-                "Project clusters unreadable",
-                error_detail(
-                    error,
-                    catalog::GROUP_READ_ONLY,
-                    &format!("GET /api/atlas/v2/groups/{}/clusters", group.id),
-                ),
-                catalog::SOURCE,
-            );
-        }
-        if let Some(error) = group.flex_clusters_error {
-            coverage = coverage.and(observed_any, coverage_reason(error));
-            facts.push_gap(
-                format!("gap-flex-{}", slug(&group.id)),
-                "Project Flex clusters unreadable",
-                error_detail(
-                    error,
-                    catalog::GROUP_READ_ONLY,
-                    &format!("GET /api/atlas/v2/groups/{}/flexClusters", group.id),
-                ),
-                catalog::SOURCE,
-            );
-        }
         if let Some(error) = group.database_users_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
             facts.push_gap(
@@ -1968,6 +2077,8 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                 ),
                 catalog::SOURCE,
             );
+        } else {
+            evaluated_projects = evaluated_projects.saturating_add(1);
         }
 
         // Check managed X.509 certificates regardless of cluster tier.
@@ -2051,51 +2162,6 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
             }
         }
 
-        // OIDC / LDAP passwordless database authentication requires M10+ clusters on MongoDB 7.0.11+.
-        let has_unknown_tier = group
-            .clusters
-            .iter()
-            .any(|cluster| !cluster.paused && cluster.is_unknown_tier());
-        let has_eligible_cluster = group.clusters.iter().any(|cluster| {
-            !cluster.paused
-                && cluster.is_dedicated()
-                && (cluster.is_infinite()
-                    || cluster
-                        .mongo_db_version
-                        .as_deref()
-                        .and_then(parse_mongo_version)
-                        .is_some_and(|version| version >= (7, 0, 11)))
-        });
-
-        if !has_eligible_cluster {
-            if has_unknown_tier {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push_gap(
-                    format!("unknown-tier-{}", slug(&group.id)),
-                    "Cluster tier unknown",
-                    format!(
-                        "Project {} ({}) contains a cluster with an unrecognized or omitted instance tier.",
-                        group.name, group.id
-                    ),
-                    "GET /api/atlas/v2/groups/{groupId}/clusters",
-                );
-            } else if group.clusters_error.is_none() {
-                ineligible_projects = ineligible_projects.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::OutOfLicence);
-                facts.push_gap(
-                    format!("tier-ineligible-{}", slug(&group.id)),
-                    "Cluster tier does not support OIDC/LDAP database auth",
-                    format!(
-                        "Project {} ({}) has no non-paused M10+ dedicated cluster running MongoDB 7.0.11+; passwordless enforcement is out of licence on Free/Flex or older versions.",
-                        group.name, group.id
-                    ),
-                    "GET /api/atlas/v2/groups/{groupId}/clusters",
-                );
-            }
-            continue;
-        }
-
-        eligible_projects = eligible_projects.saturating_add(1);
         for user in &group.database_users {
             let pair_key = format!("{}:{}", group.id, user.username);
             if approved_scram.contains(pair_key.as_str())
@@ -2109,7 +2175,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                     format!("scram-user-{}-{}", slug(&group.id), slug(&user.username)),
                     "Unapproved static SCRAM database user",
                     format!(
-                        "Database user {} in eligible project {} ({}) uses static SCRAM password auth (databaseName=admin).",
+                        "Database user {} in project {} ({}) uses static SCRAM password auth (databaseName=admin); migrate to passwordless $external auth (X.509 or AWS IAM on any tier, or OIDC on M10+ MongoDB 7.0.11+).",
                         user.username, group.name, group.id
                     ),
                     "GET /api/atlas/v2/groups/{groupId}/databaseUsers",
@@ -2122,14 +2188,16 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         "summary",
         "Database user authentication method summary",
         format!(
-            "Checked {eligible_projects} eligible M10+ (7.0.11+) project(s) and {ineligible_projects} ineligible Free/Flex/older project(s): {violations} violation(s), {undecided} undecided."
+            "Checked {evaluated_projects} project(s) across all cluster tiers: {violations} violation(s), {undecided} undecided."
         ),
         catalog::SOURCE,
     );
 
     let outcome = if violations > 0 {
         Outcome::Failed
-    } else if undecided > 0 || eligible_projects == 0 || coverage.state() != CoverageState::Complete
+    } else if undecided > 0
+        || evaluated_projects == 0
+        || coverage.state() != CoverageState::Complete
     {
         Outcome::InsufficientEvidence
     } else {
@@ -2137,12 +2205,12 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
     };
     let description = match outcome {
         Outcome::Passed => format!(
-            "All database users across {eligible_projects} eligible project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid."
+            "All database users across {evaluated_projects} project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid."
         ),
         Outcome::Failed => format!(
             "Database user authentication check found {violations} violation(s) (static SCRAM or expiring X.509 certificates)."
         ),
-        _ => "Database user authentication could not be fully judged (Free/Flex/pre-7.0.11 tier gate, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
+        _ => "Database user authentication could not be fully judged (no readable projects, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
     };
     ctx.finish(
         catalog::DATABASE_USERS_AUTH_METHOD,

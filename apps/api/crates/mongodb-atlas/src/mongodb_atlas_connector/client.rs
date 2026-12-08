@@ -135,6 +135,12 @@ pub(crate) struct Listing<T> {
     pub(crate) error: Option<SourceError>,
 }
 
+#[derive(Clone, Copy)]
+struct PagedOptions {
+    include_count: bool,
+    allow_first_page_not_found: bool,
+}
+
 /// MongoDB Atlas Administration API v2 client.
 #[derive(Clone)]
 pub(crate) struct MongodbAtlas {
@@ -311,6 +317,19 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
+        self.get_bytes_inner(token, url, accept, deadline, false)
+            .await
+            .map(|bytes| bytes.unwrap_or_default())
+    }
+
+    async fn get_bytes_inner(
+        &self,
+        token: &BearerToken,
+        url: Url,
+        accept: &'static str,
+        deadline: Instant,
+        allow_not_found: bool,
+    ) -> Result<Option<Vec<u8>>, SourceError> {
         let auth = token.header_value()?;
         let mut attempts = 0usize;
         let mut saw_rate_limit = false;
@@ -351,7 +370,10 @@ impl MongodbAtlas {
                 .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
             if status.is_success() {
-                return Ok(body.to_vec());
+                return Ok(Some(body.to_vec()));
+            }
+            if allow_not_found && status == StatusCode::NOT_FOUND {
+                return Ok(None);
             }
             return Err(classify_http_error(status, &body));
         }
@@ -370,6 +392,29 @@ impl MongodbAtlas {
         serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
     }
 
+    /// Reads a JSON resource where HTTP 404 is an expected empty state (for example Atlas Infinite
+    /// backup schedule/snapshots when Additional Backup Retention `backupEnabled` is `false`),
+    /// while still propagating HTTP 401/403/429/5xx and invalid responses.
+    async fn get_json_optional<T: DeserializeOwned>(
+        &self,
+        token: &BearerToken,
+        segments: &[&str],
+        query: &[(&str, String)],
+        accept: &'static str,
+        deadline: Instant,
+    ) -> Result<Option<T>, SourceError> {
+        let url = self.build_url(segments, query)?;
+        let Some(bytes) = self
+            .get_bytes_inner(token, url, accept, deadline, true)
+            .await?
+        else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| SourceError::InvalidResponse)
+    }
+
     /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that
     /// declares `includeCount` in <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>.
     async fn get_paged<T: DeserializeOwned>(
@@ -380,8 +425,18 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Listing<T> {
-        self.get_paged_inner(token, segments, base_query, accept, deadline, true)
-            .await
+        self.get_paged_inner(
+            token,
+            segments,
+            base_query,
+            accept,
+            deadline,
+            PagedOptions {
+                include_count: true,
+                allow_first_page_not_found: false,
+            },
+        )
+        .await
     }
 
     /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that does
@@ -397,8 +452,18 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Listing<T> {
-        self.get_paged_inner(token, segments, base_query, accept, deadline, false)
-            .await
+        self.get_paged_inner(
+            token,
+            segments,
+            base_query,
+            accept,
+            deadline,
+            PagedOptions {
+                include_count: false,
+                allow_first_page_not_found: false,
+            },
+        )
+        .await
     }
 
     async fn get_paged_inner<T: DeserializeOwned>(
@@ -408,14 +473,14 @@ impl MongodbAtlas {
         base_query: &[(&str, String)],
         accept: &'static str,
         deadline: Instant,
-        include_count: bool,
+        options: PagedOptions,
     ) -> Listing<T> {
         let mut items = Vec::new();
         for page_num in 1..=MAX_PAGES {
             let mut query = base_query.to_vec();
             query.push(("pageNum", page_num.to_string()));
             query.push(("itemsPerPage", ITEMS_PER_PAGE.to_string()));
-            if include_count {
+            if options.include_count {
                 query.push(("includeCount", "true".to_owned()));
             }
 
@@ -428,8 +493,13 @@ impl MongodbAtlas {
                     };
                 }
             };
-            let bytes = match self.get_bytes(token, url, accept, deadline).await {
-                Ok(bytes) => bytes,
+            let allow_not_found = options.allow_first_page_not_found && page_num == 1;
+            let bytes = match self
+                .get_bytes_inner(token, url, accept, deadline, allow_not_found)
+                .await
+            {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => return Listing { items, error: None },
                 Err(error) => {
                     // Preserve authentication, permission, and rate-limit failures on page 2+
                     // so revoked credentials or missing scopes are never hidden as pagination gaps.
@@ -471,11 +541,11 @@ impl MongodbAtlas {
                 .any(|link| link.rel.eq_ignore_ascii_case("next"));
             items.extend(page.results);
 
-            let total_short = include_count
+            let total_short = options.include_count
                 && page
                     .total_count
                     .is_some_and(|total| (items.len() as u64) < total);
-            let total_satisfied = include_count
+            let total_satisfied = options.include_count
                 && page
                     .total_count
                     .is_some_and(|total| (items.len() as u64) >= total);
@@ -974,45 +1044,62 @@ impl MongodbAtlas {
         group.clusters_error = clusters.error;
         for wire_cluster in clusters.items {
             let mut cluster = wire_cluster.into_model();
-            // Fetch Cloud Backup snapshots whenever backups are enabled on any non-paused cluster,
-            // including M0 Free clusters with the paid backup add-on.
-            if !cluster.paused && cluster.backup_enabled == Some(true) {
+            let infinite_without_additional_retention =
+                cluster.is_infinite() && cluster.backup_enabled == Some(false);
+            // Fetch Cloud Backup snapshots whenever backups are enabled on any non-paused cluster
+            // (including M0 Free clusters with the paid backup add-on), and on Atlas Infinite
+            // clusters where continuous cloud backups always run even when `backupEnabled`
+            // (Additional Backup Retention) is false.
+            if !cluster.paused && (cluster.backup_enabled == Some(true) || cluster.is_infinite()) {
                 if cluster.is_sharded() {
                     // `listGroupClusterBackupSnapshotShardedClusters` takes no pagination query
                     // parameters per https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json.
-                    match self
-                        .get_json::<PagedResponse<WireBackupSnapshot>>(
+                    let segments = [
+                        "api",
+                        "atlas",
+                        "v2",
+                        "groups",
+                        group_id.as_str(),
+                        "clusters",
+                        cluster.name.as_str(),
+                        "backup",
+                        "snapshots",
+                        "shardedClusters",
+                    ];
+                    let res = if infinite_without_additional_retention {
+                        self.get_json_optional::<PagedResponse<WireBackupSnapshot>>(
                             token,
-                            &[
-                                "api",
-                                "atlas",
-                                "v2",
-                                "groups",
-                                &group_id,
-                                "clusters",
-                                &cluster.name,
-                                "backup",
-                                "snapshots",
-                                "shardedClusters",
-                            ],
+                            &segments,
                             &[],
                             ACCEPT_2023_01_01,
                             deadline,
                         )
                         .await
-                    {
-                        Ok(page) => {
+                    } else {
+                        self.get_json::<PagedResponse<WireBackupSnapshot>>(
+                            token,
+                            &segments,
+                            &[],
+                            ACCEPT_2023_01_01,
+                            deadline,
+                        )
+                        .await
+                        .map(Some)
+                    };
+                    match res {
+                        Ok(Some(page)) => {
                             cluster.backup_snapshots = page
                                 .results
                                 .into_iter()
                                 .map(WireBackupSnapshot::into_model)
                                 .collect();
                         }
+                        Ok(None) => {}
                         Err(error) => cluster.backup_snapshots_error = Some(error),
                     }
                 } else {
                     let snaps = self
-                        .get_paged::<WireBackupSnapshot>(
+                        .get_paged_inner::<WireBackupSnapshot>(
                             token,
                             &[
                                 "api",
@@ -1028,6 +1115,10 @@ impl MongodbAtlas {
                             &[],
                             ACCEPT_2023_01_01,
                             deadline,
+                            PagedOptions {
+                                include_count: true,
+                                allow_first_page_not_found: infinite_without_additional_retention,
+                            },
                         )
                         .await;
                     cluster.backup_snapshots = snaps
@@ -1063,28 +1154,41 @@ impl MongodbAtlas {
                     Err(error) => cluster.process_args_error = Some(error),
                 }
 
-                if cluster.backup_enabled == Some(true) {
-                    match self
-                        .get_json::<WireBackupSchedule>(
+                if cluster.backup_enabled == Some(true) || cluster.is_infinite() {
+                    let segments = [
+                        "api",
+                        "atlas",
+                        "v2",
+                        "groups",
+                        group_id.as_str(),
+                        "clusters",
+                        cluster.name.as_str(),
+                        "backup",
+                        "schedule",
+                    ];
+                    let res = if infinite_without_additional_retention {
+                        self.get_json_optional::<WireBackupSchedule>(
                             token,
-                            &[
-                                "api",
-                                "atlas",
-                                "v2",
-                                "groups",
-                                &group_id,
-                                "clusters",
-                                &cluster.name,
-                                "backup",
-                                "schedule",
-                            ],
+                            &segments,
                             &[],
                             ACCEPT_2024_08_05,
                             deadline,
                         )
                         .await
-                    {
-                        Ok(schedule) => cluster.backup_schedule = Some(schedule.into_model()),
+                    } else {
+                        self.get_json::<WireBackupSchedule>(
+                            token,
+                            &segments,
+                            &[],
+                            ACCEPT_2024_08_05,
+                            deadline,
+                        )
+                        .await
+                        .map(Some)
+                    };
+                    match res {
+                        Ok(Some(schedule)) => cluster.backup_schedule = Some(schedule.into_model()),
+                        Ok(None) => {}
                         Err(error) => cluster.backup_schedule_error = Some(error),
                     }
                 }
@@ -2111,6 +2215,8 @@ struct WireRegionConfig {
     #[serde(default)]
     backing_provider_name: Option<String>,
     #[serde(default)]
+    region_name: Option<String>,
+    #[serde(default)]
     electable_specs: Option<WireElectableSpecs>,
 }
 
@@ -2186,6 +2292,7 @@ impl WireCluster {
         let mut tier = String::new();
         let mut provider_names = BTreeSet::new();
         let mut cloud_providers = BTreeSet::new();
+        let mut region_names = BTreeSet::new();
         let specs = if self.replication_specs.is_empty() {
             &self.effective_replication_specs
         } else {
@@ -2206,6 +2313,12 @@ impl WireCluster {
                     let upper = backing.trim().to_ascii_uppercase();
                     if matches!(upper.as_str(), "AWS" | "AZURE" | "GCP") {
                         cloud_providers.insert(upper);
+                    }
+                }
+                if let Some(region_name) = region.region_name.as_deref() {
+                    let upper = region_name.trim().to_ascii_uppercase();
+                    if !upper.is_empty() {
+                        region_names.insert(upper);
                     }
                 }
                 if tier.is_empty()
@@ -2232,6 +2345,7 @@ impl WireCluster {
             tier,
             provider_names: provider_names.into_iter().collect(),
             cloud_providers: cloud_providers.into_iter().collect(),
+            region_names: region_names.into_iter().collect(),
             backup_enabled: self.backup_enabled,
             pit_enabled: self.pit_enabled,
             encryption_at_rest_provider: self.encryption_at_rest_provider,
@@ -2601,6 +2715,8 @@ struct WirePrivateEndpointService {
     #[serde(default)]
     service_attachment_names: Vec<String>,
     #[serde(default)]
+    endpoint_group_names: Vec<String>,
+    #[serde(default)]
     port_mapping_enabled: Option<bool>,
 }
 
@@ -2617,6 +2733,7 @@ impl WirePrivateEndpointService {
             interface_endpoints: self.interface_endpoints,
             private_endpoints: self.private_endpoints,
             service_attachment_names: self.service_attachment_names,
+            endpoint_group_names: self.endpoint_group_names,
             port_mapping_enabled: self.port_mapping_enabled,
         }
     }

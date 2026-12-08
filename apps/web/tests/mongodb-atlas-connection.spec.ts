@@ -209,6 +209,29 @@ test("shows MongoDB Atlas connection state, facts, test results, and read-only a
   await expectAccessible(page);
 });
 
+test("rule titles scope ORG_OWNER enforcement, Atlas-managed MFA, Atlas UI Public Preview timeouts, and tier-wide database auth accurately", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+
+  await page.goto("/mongodb-atlas");
+
+  const ownersRow = testRow(page, "mongodb-atlas-org-owners-bounded");
+  await expect(ownersRow).toContainText(/Organization Owner/i);
+  await expect(ownersRow).not.toContainText(/Project Owner/i);
+
+  const mfaRow = testRow(page, "mongodb-atlas-org-mfa-required");
+  await expect(mfaRow).toContainText(/Atlas-managed/i);
+  await expect(mfaRow).not.toContainText(/for all users/i);
+
+  const sessionRow = testRow(page, "mongodb-atlas-org-session-timeouts-and-support-access");
+  await expect(sessionRow).toContainText(/Atlas UI/i);
+  await expect(sessionRow).toContainText(/Public Preview/i);
+
+  const dbAuthRow = testRow(page, "mongodb-atlas-database-users-auth-method");
+  await expect(dbAuthRow).toContainText(/static SCRAM/i);
+  await expect(dbAuthRow).not.toContainText(/where supported/i);
+});
+
 test("legacy ?view=mongodb-atlas route navigates to the MongoDB Atlas screen", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));

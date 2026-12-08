@@ -908,14 +908,14 @@ async fn rule_08_service_account_secret_hygiene_pass_fail_and_insufficient() {
 }
 
 #[tokio::test]
-async fn rule_09_database_users_auth_method_pass_fail_and_m0_tier_gate() {
+async fn rule_09_database_users_auth_method_enforces_all_tiers_including_m0_and_flex() {
     let base = baseline_inputs().await;
     assert_eq!(
         eval_single(&base, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
         Outcome::Passed
     );
 
-    // Fail: static SCRAM user on eligible M10+ (8.0.4) project
+    // Fail: static SCRAM user on dedicated M10+ (8.0.4) project
     let mut fail = base.clone();
     fail.groups[0].database_users.push(rules::DatabaseUser {
         username: "static-user".to_owned(),
@@ -931,13 +931,81 @@ async fn rule_09_database_users_auth_method_pass_fail_and_m0_tier_gate() {
         Outcome::Failed
     );
 
-    // InsufficientEvidence (OutOfLicence): Free M0 cluster only -> NEVER fail SCRAM!
-    let mut free_only = fail;
-    free_only.groups[0].clusters[0].tier = "M0".to_owned();
-    free_only.groups[0].clusters[0].provider_names = vec!["TENANT".to_owned()];
-    let res = eval_single(&free_only, rules::DATABASE_USERS_AUTH_METHOD.id);
+    // F-55: Free (M0) project with passwordless $external auth (X.509 or AWS IAM) passes!
+    let mut m0_x509 = base.clone();
+    m0_x509.groups[0].clusters[0].tier = "M0".to_owned();
+    m0_x509.groups[0].clusters[0].provider_names = vec!["TENANT".to_owned()];
+    assert_eq!(
+        eval_single(&m0_x509, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Passed
+    );
+
+    let mut m0_iam = m0_x509.clone();
+    m0_iam.groups[0].database_users = vec![rules::DatabaseUser {
+        username: "arn:aws:iam::111122223333:role/atlas-reader".to_owned(),
+        database_name: "$external".to_owned(),
+        x509_type: "NONE".to_owned(),
+        aws_iam_type: "ROLE".to_owned(),
+        ldap_auth_type: "NONE".to_owned(),
+        oidc_auth_type: "NONE".to_owned(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        eval_single(&m0_iam, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Passed
+    );
+
+    // F-55: Free (M0) project with unapproved static SCRAM user FAILS (no erroneous M10+ gate!).
+    let mut m0_scram = fail.clone();
+    m0_scram.groups[0].clusters[0].tier = "M0".to_owned();
+    m0_scram.groups[0].clusters[0].provider_names = vec!["TENANT".to_owned()];
+    assert_eq!(
+        eval_single(&m0_scram, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Failed
+    );
+
+    // F-55: Flex-only project passes with AWS IAM $external and fails on unapproved static SCRAM!
+    let mut flex_iam = m0_iam;
+    flex_iam.groups[0].clusters.clear();
+    flex_iam.groups[0].flex_clusters.push(rules::FlexCluster {
+        id: "flx-auth-1".to_owned(),
+        name: FLEX_NAME.to_owned(),
+        ..Default::default()
+    });
+    assert_eq!(
+        eval_single(&flex_iam, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Passed
+    );
+
+    let mut flex_scram = flex_iam.clone();
+    flex_scram.groups[0].database_users.push(rules::DatabaseUser {
+        username: "flex-static".to_owned(),
+        database_name: "admin".to_owned(),
+        x509_type: "NONE".to_owned(),
+        aws_iam_type: "NONE".to_owned(),
+        ldap_auth_type: "NONE".to_owned(),
+        oidc_auth_type: "NONE".to_owned(),
+        ..Default::default()
+    });
+    assert_eq!(
+        eval_single(&flex_scram, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Approved static SCRAM user passes on Flex too.
+    flex_scram.parameters.approved_scram_db_users = Some(vec!["flex-static".to_owned()]);
+    assert_eq!(
+        eval_single(&flex_scram, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Passed
+    );
+
+    // InsufficientEvidence: unreadable databaseUsers returns MissingPermission.
+    let mut denied = base;
+    denied.groups[0].database_users.clear();
+    denied.groups[0].database_users_error = Some(SourceError::PermissionDenied);
+    let res = eval_single(&denied, rules::DATABASE_USERS_AUTH_METHOD.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(has_reason(&res, CoverageReason::OutOfLicence));
+    assert!(has_reason(&res, CoverageReason::MissingPermission));
 }
 
 #[tokio::test]
@@ -1700,7 +1768,9 @@ async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(&res, CoverageReason::SourceUnavailable));
 
-    // Rule 23 (319-12): javascriptEnabled=None -> InsufficientEvidence (MongoDB default is true).
+    // Rule 23 (319-12, F-56): javascriptEnabled=None -> InsufficientEvidence (Atlas 8.0+ defaults
+    // disabled while pre-8.0 Atlas and self-managed mongod default enabled, and OpenAPI v2 omits a
+    // schema default -> fail-closed 3VL).
     let mut r23_none = base.clone();
     r23_none.groups[0].clusters[0]
         .process_args
@@ -1710,6 +1780,11 @@ async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
     let res = eval_single(&r23_none, rules::CLUSTER_HARDENING_PROCESS_ARGS.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+    let js_text = observation_text(&res);
+    assert!(
+        js_text.contains("8.0") && !js_text.contains("MongoDB defaults security.javascriptEnabled to true"),
+        "expected accurate Atlas 8.0+ vs pre-8.0 default note: {js_text}"
+    );
 
     // Rule 25 (319-12): every one of the 5 GenAI / Data Explorer flags being None -> InsufficientEvidence.
     type GroupSettingsMut = Box<dyn Fn(&mut rules::GroupSettings)>;
@@ -2386,12 +2461,17 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
         "Retry-After: 0 must not busy-spin without backoff floor"
     );
 
-    // 319-51: Unknown/empty cluster tier -> InsufficientEvidence(SourceUnavailable), not OutOfLicence/Failed.
+    // 319-51: Unknown/empty cluster tier -> InsufficientEvidence(SourceUnavailable) on
+    // tier-gated rules, not OutOfLicence/Failed. Rule 9 (F-55) applies across all tiers and
+    // therefore passes regardless of omitted cluster tier.
     let mut unknown = baseline_inputs().await;
     unknown.groups[0].clusters[0].tier = String::new();
     unknown.groups[0].clusters[0].provider_names.clear();
+    assert_eq!(
+        eval_single(&unknown, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
+        Outcome::Passed
+    );
     for rule_id in [
-        rules::DATABASE_USERS_AUTH_METHOD.id,
         rules::TLS_MIN_VERSION_AND_CIPHERS.id,
         rules::CLOUD_BACKUPS_ENABLED.id,
         rules::PRIVATE_CONNECTIVITY.id,
@@ -2573,7 +2653,8 @@ async fn clusters_error_prevents_spurious_out_of_licence_in_rules_9_16_and_20() 
 
     // 2. End-to-end collection where `/clusters` returns HTTP 403 while `/alertConfigs`,
     // `/alerts`, `/databaseUsers`, and `/flexClusters` return HTTP 200:
-    // Rules 9, 16, and 20 must report MissingPermission without spurious OutOfLicence.
+    // Rules 16 and 20 must report MissingPermission without spurious OutOfLicence, while
+    // Rule 9 (F-55) evaluates `/databaseUsers` across all tiers without depending on `/clusters`.
     let fake = FakeMongodbAtlas::start().await;
     fake.set(
         &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
@@ -2581,8 +2662,14 @@ async fn clusters_error_prevents_spurious_out_of_licence_in_rules_9_16_and_20() 
     );
     let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
 
+    let r9_passed = find_result(&collected.results, rules::DATABASE_USERS_AUTH_METHOD.id);
+    assert_eq!(r9_passed.outcome(), Outcome::Passed);
+    assert_eq!(
+        r9_passed.collection().coverage.state(),
+        CoverageState::Complete
+    );
+
     for rule_id in [
-        rules::DATABASE_USERS_AUTH_METHOD.id,
         rules::PRIVATE_CONNECTIVITY.id,
         rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
     ] {
@@ -2730,5 +2817,514 @@ async fn rule_13_custom_cipher_mode_with_empty_arrays_is_insufficient_evidence()
     assert_eq!(
         find_result(&unapproved.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id).outcome(),
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn f17_gcp_private_endpoint_requires_endpoint_group_names_not_service_attachments() {
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-gcp-01",
+            "name": CLUSTER_NAME,
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": true,
+            "pitEnabled": true,
+            "encryptionAtRestProvider": "GCP",
+            "effectiveDatabaseEdition": "CORE",
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "versionReleaseSystem": "LTS",
+            "terminationProtectionEnabled": true,
+            "redactClientLogData": true,
+            "replicationSpecs": [{
+                "regionConfigs": [{
+                    "providerName": "GCP",
+                    "regionName": "US_CENTRAL1",
+                    "electableSpecs": { "instanceSize": "M30" }
+                }]
+            }]
+        })]),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/peers?providerName=GCP"),
+        paged(vec![]),
+    );
+
+    // 1. GCP AVAILABLE endpoint service with Atlas-side serviceAttachmentNames but empty
+    // endpointGroupNames (no attached customer VPC endpoint) -> MUST fail!
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/privateEndpoint/GCP/endpointService"),
+        json!([{
+            "id": "pe-gcp-001",
+            "cloudProvider": "GCP",
+            "regionName": "US_CENTRAL1",
+            "status": "AVAILABLE",
+            "serviceAttachmentNames": [
+                "projects/atlas-proj/regions/us-central1/serviceAttachments/sa-0"
+            ],
+            "endpointGroupNames": [],
+            "portMappingEnabled": true
+        }]),
+    );
+    let unattached = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    let ep = &unattached.receipt.inputs.groups[0].private_endpoints[0];
+    assert_eq!(ep.service_attachment_names.len(), 1);
+    assert!(ep.endpoint_group_names.is_empty());
+    assert_eq!(
+        find_result(&unattached.results, rules::PRIVATE_CONNECTIVITY.id).outcome(),
+        Outcome::Failed
+    );
+
+    // 2. Same GCP endpoint service once a customer network endpoint group attaches -> Passed!
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/privateEndpoint/GCP/endpointService"),
+        json!([{
+            "id": "pe-gcp-001",
+            "cloudProvider": "GCP",
+            "regionName": "US_CENTRAL1",
+            "status": "AVAILABLE",
+            "serviceAttachmentNames": [
+                "projects/atlas-proj/regions/us-central1/serviceAttachments/sa-0"
+            ],
+            "endpointGroupNames": ["customer-psc-group-1"],
+            "portMappingEnabled": true
+        }]),
+    );
+    let attached = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        attached.receipt.inputs.groups[0].private_endpoints[0].endpoint_group_names,
+        vec!["customer-psc-group-1".to_owned()]
+    );
+    let attached_res = find_result(&attached.results, rules::PRIVATE_CONNECTIVITY.id);
+    assert_eq!(attached_res.outcome(), Outcome::Passed);
+    assert_eq!(
+        attached_res.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert_eq!(attached.receipt.replay(), attached.receipt);
+
+    // 3. Backwards-compatible JSONB deserialization when pre-fix receipt omits endpointGroupNames.
+    let legacy_ep: rules::PrivateEndpointService = serde_json::from_value(json!({
+        "id": "pe-gcp-legacy",
+        "cloudProvider": "GCP",
+        "status": "AVAILABLE",
+        "serviceAttachmentNames": ["projects/p/regions/us-central1/serviceAttachments/sa-0"]
+    }))
+    .unwrap();
+    assert!(legacy_ep.endpoint_group_names.is_empty());
+    let mut legacy_inputs = baseline_inputs().await;
+    legacy_inputs.groups[0].private_endpoints = vec![legacy_ep];
+    legacy_inputs.groups[0].network_peers.clear();
+    assert_eq!(
+        eval_single(&legacy_inputs, rules::PRIVATE_CONNECTIVITY.id).outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn f18_atlas_infinite_backup_enabled_false_preserves_24h_continuous_backups_and_health() {
+    let fake = FakeMongodbAtlas::start().await;
+    let infinite_cluster = json!({
+        "id": "cls-inf-01",
+        "name": CLUSTER_NAME,
+        "clusterType": "REPLICASET",
+        "paused": false,
+        "backupEnabled": false,
+        "encryptionAtRestProvider": "AWS",
+        "effectiveDatabaseEdition": "INFINITE",
+        "mongoDBMajorVersion": "8.0",
+        "mongoDBVersion": "8.0.4",
+        "versionReleaseSystem": "CONTINUOUS",
+        "terminationProtectionEnabled": true,
+        "redactClientLogData": true,
+        "replicationSpecs": [{
+            "regionConfigs": [{
+                "providerName": "AWS",
+                "regionName": "US_EAST_1",
+                "electableSpecs": { "instanceSize": "INFINITE" }
+            }]
+        }]
+    });
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![infinite_cluster]),
+    );
+
+    // 1. HTTP 404 on /backup/snapshots and /backup/schedule for Atlas Infinite with
+    // backupEnabled: false -> clean empty state, HealthState::Verified, complete = true,
+    // Rule 14 passes, and Rule 18 passes when targets <= 1 day (the included 24h window).
+    let snaps_path =
+        format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/snapshots");
+    let sched_path =
+        format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/schedule");
+    fake.set(
+        &snaps_path,
+        vec![Page::status(
+            StatusCode::NOT_FOUND,
+            json!({ "error": 404, "reason": "Not Found" }),
+        )],
+    );
+    fake.set(
+        &sched_path,
+        vec![Page::status(
+            StatusCode::NOT_FOUND,
+            json!({ "error": 404, "reason": "Not Found" }),
+        )],
+    );
+
+    let mut params_1d = compliant_parameters();
+    params_1d.min_restore_window_days = Some(1);
+    params_1d.min_snapshot_retention_days = Some(1);
+    params_1d.require_cross_region_copy = Some(false);
+
+    let collected = collect_with(&fake, params_1d.clone(), Some(compliant_hr_roster())).await;
+    assert!(fake.hits(&snaps_path) >= 1, "expected snapshot fetch on Infinite");
+    assert!(fake.hits(&sched_path) >= 1, "expected schedule fetch on Infinite");
+    assert_eq!(collected.failure, None);
+    assert!(
+        collected.complete,
+        "Infinite backupEnabled=false 404 must preserve complete=true"
+    );
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(
+        collected.receipt.inputs.groups[0].clusters[0].backup_snapshots_error,
+        None
+    );
+    assert_eq!(
+        collected.receipt.inputs.groups[0].clusters[0].backup_schedule_error,
+        None
+    );
+
+    let r14 = find_result(&collected.results, rules::CLOUD_BACKUPS_ENABLED.id);
+    assert_eq!(r14.outcome(), Outcome::Passed);
+    assert_eq!(r14.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        observation_text(r14).contains("Additional Backup Retention"),
+        "expected Additional Backup Retention observation: {}",
+        observation_text(r14)
+    );
+
+    let r18 = find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(r18.outcome(), Outcome::Passed);
+    assert_eq!(r18.collection().coverage.state(), CoverageState::Complete);
+
+    // 2. Same Infinite backupEnabled=false cluster fails Rule 18 when restore or retention
+    // target exceeds the included 24-hour (1-day) window.
+    let mut params_7d = params_1d.clone();
+    params_7d.min_restore_window_days = Some(7);
+    let mut inputs_7d = collected.receipt.inputs.clone();
+    inputs_7d.parameters = params_7d;
+    let r18_fail_restore = eval_single(&inputs_7d, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(r18_fail_restore.outcome(), Outcome::Failed);
+    assert!(
+        observation_text(&r18_fail_restore).contains("Additional Backup Retention"),
+        "{}",
+        observation_text(&r18_fail_restore)
+    );
+
+    let mut inputs_ret_fail = collected.receipt.inputs.clone();
+    inputs_ret_fail.parameters.min_restore_window_days = Some(1);
+    inputs_ret_fail.parameters.min_snapshot_retention_days = Some(7);
+    let r18_fail_ret = eval_single(&inputs_ret_fail, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(r18_fail_ret.outcome(), Outcome::Failed);
+    assert!(
+        observation_text(&r18_fail_ret).contains("Additional Backup Retention"),
+        "{}",
+        observation_text(&r18_fail_ret)
+    );
+
+    // 3. When snapshots ARE returned on Atlas Infinite, snapshot freshness/failure is evaluated.
+    let mut inputs_failed_snap = collected.receipt.inputs.clone();
+    inputs_failed_snap.groups[0].clusters[0].backup_snapshots = vec![rules::BackupSnapshot {
+        id: "inf-snap-fail".to_owned(),
+        status: "failed".to_owned(),
+        created_at: Some(inputs_failed_snap.observed_at - Duration::hours(1)),
+        ..Default::default()
+    }];
+    assert_eq!(
+        eval_single(&inputs_failed_snap, rules::CLOUD_BACKUPS_ENABLED.id).outcome(),
+        Outcome::Failed
+    );
+
+    // 4. Real HTTP 500 on /backup/schedule STILL propagates as Unavailable and degrades health!
+    fake.set(
+        &sched_path,
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": 500 }),
+        )],
+    );
+    let sched_500 = collect_with(&fake, params_1d.clone(), Some(compliant_hr_roster())).await;
+    assert!(!sched_500.complete);
+    assert_eq!(sched_500.health.state, HealthState::Degraded);
+    assert_eq!(
+        sched_500.receipt.inputs.groups[0].clusters[0].backup_schedule_error,
+        Some(SourceError::Unavailable)
+    );
+    let r18_500 = find_result(&sched_500.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(r18_500.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(r18_500, CoverageReason::SourceUnavailable));
+
+    // 5. Real HTTP 403 on /backup/snapshots STILL propagates as PermissionDenied and degrades health!
+    fake.set(
+        &sched_path,
+        vec![Page::status(StatusCode::NOT_FOUND, json!({ "error": 404 }))],
+    );
+    fake.set(&snaps_path, vec![Page::forbidden("missing backup read")]);
+    let snap_403 = collect_with(&fake, params_1d, Some(compliant_hr_roster())).await;
+    assert!(!snap_403.complete);
+    assert_eq!(snap_403.health.state, HealthState::Degraded);
+    assert_eq!(
+        snap_403.receipt.inputs.groups[0].clusters[0].backup_snapshots_error,
+        Some(SourceError::PermissionDenied)
+    );
+    let r14_403 = find_result(&snap_403.results, rules::CLOUD_BACKUPS_ENABLED.id);
+    assert_eq!(r14_403.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(r14_403, CoverageReason::MissingPermission));
+}
+
+#[tokio::test]
+async fn f19_org_owners_records_programmatic_group_owners_and_project_errors_without_altering_org_coverage()
+ {
+    // Catalog title narrows claim strictly to Organization Owner enforcement.
+    assert!(
+        !rules::ORG_OWNERS_BOUNDED.title.contains("Project Owner"),
+        "rule title must not claim Project Owner enforcement: {}",
+        rules::ORG_OWNERS_BOUNDED.title
+    );
+
+    let mut inputs = baseline_inputs().await;
+    inputs.groups[0].service_accounts.push(rules::ServiceAccount {
+        client_id: "mdb_sa_proj_owner_01".to_owned(),
+        name: "proj-deployer".to_owned(),
+        atlas_roles: vec!["GROUP_OWNER".to_owned()],
+        ..Default::default()
+    });
+    inputs.org_api_keys.push(rules::ApiKey {
+        id: "apikey-proj-owner-01".to_owned(),
+        public_key: "pub-proj-owner".to_owned(),
+        desc: Some("ci-project-owner".to_owned()),
+        atlas_roles: vec![rules::RoleAssignment {
+            org_id: None,
+            group_id: Some(GROUP_ID.to_owned()),
+            role_name: "GROUP_OWNER".to_owned(),
+        }],
+        ..Default::default()
+    });
+
+    let res = eval_single(&inputs, rules::ORG_OWNERS_BOUNDED.id);
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+    let text = observation_text(&res);
+    assert!(
+        text.contains("mdb_sa_proj_owner_01"),
+        "expected project SA GROUP_OWNER in informational context: {text}"
+    );
+    assert!(
+        text.contains("apikey-proj-owner-01"),
+        "expected API key GROUP_OWNER in informational context: {text}"
+    );
+
+    // Project read errors (groups_error, group.users_error, group.service_accounts_error) record
+    // informational observations WITHOUT altering ORG_OWNER Complete coverage.
+    let mut err_inputs = inputs.clone();
+    err_inputs.groups[0].users_error = Some(SourceError::PermissionDenied);
+    err_inputs.groups[0].service_accounts_error = Some(SourceError::Unavailable);
+    let res_group_errs = eval_single(&err_inputs, rules::ORG_OWNERS_BOUNDED.id);
+    assert_eq!(res_group_errs.outcome(), Outcome::Passed);
+    assert_eq!(
+        res_group_errs.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let group_err_text = observation_text(&res_group_errs);
+    assert!(
+        group_err_text.contains("human user context")
+            && group_err_text.contains("Service Account context"),
+        "expected informational project read error observations: {group_err_text}"
+    );
+
+    let mut groups_err_inputs = inputs;
+    groups_err_inputs.groups.clear();
+    groups_err_inputs.groups_error = Some(SourceError::PermissionDenied);
+    let res_groups_err = eval_single(&groups_err_inputs, rules::ORG_OWNERS_BOUNDED.id);
+    assert_eq!(res_groups_err.outcome(), Outcome::Passed);
+    assert_eq!(
+        res_groups_err.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let groups_err_text = observation_text(&res_groups_err);
+    assert!(
+        groups_err_text.contains("could not list projects"),
+        "expected informational groups_error observation: {groups_err_text}"
+    );
+    assert!(
+        groups_err_text.contains("apikey-proj-owner-01"),
+        "expected unlisted-group API key GROUP_OWNER observation: {groups_err_text}"
+    );
+}
+
+#[tokio::test]
+async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_out_of_licence() {
+    // 1. Wire deserialization collects sorted unique non-empty region_names from replicationSpecs.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-multi-01",
+            "name": CLUSTER_NAME,
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": true,
+            "pitEnabled": true,
+            "encryptionAtRestProvider": "AWS",
+            "effectiveDatabaseEdition": "CORE",
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "versionReleaseSystem": "LTS",
+            "terminationProtectionEnabled": true,
+            "redactClientLogData": true,
+            "replicationSpecs": [{
+                "regionConfigs": [
+                    {
+                        "providerName": "AWS",
+                        "regionName": "US_EAST_1",
+                        "electableSpecs": { "instanceSize": "M30" }
+                    },
+                    {
+                        "providerName": "AWS",
+                        "regionName": "eu_west_1",
+                        "electableSpecs": { "instanceSize": "M30" }
+                    },
+                    {
+                        "providerName": "AWS",
+                        "regionName": "US_EAST_1",
+                        "electableSpecs": { "instanceSize": "M30" }
+                    }
+                ]
+            }]
+        })]),
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        collected.receipt.inputs.groups[0].clusters[0].region_names,
+        vec!["EU_WEST_1".to_owned(), "US_EAST_1".to_owned()]
+    );
+    assert_eq!(
+        find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Passed
+    );
+
+    let base = baseline_inputs().await;
+    assert_eq!(
+        base.groups[0].clusters[0].region_names,
+        vec!["US_EAST_1".to_owned()]
+    );
+
+    // 2. Same-region copySettings ONLY -> Failed (even when shouldCopyOplogs == true)!
+    let mut same_region = base.clone();
+    same_region.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "us_east_1".to_owned(),
+        should_copy_oplogs: Some(true),
+    }];
+    assert_eq!(
+        eval_single(&same_region, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Failed
+    );
+
+    // 3. Off-region copySettings with shouldCopyOplogs == Some(false) -> Failed!
+    let mut oplogs_false = base.clone();
+    oplogs_false.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "US_WEST_2".to_owned(),
+        should_copy_oplogs: Some(false),
+    }];
+    assert_eq!(
+        eval_single(&oplogs_false, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Failed
+    );
+
+    // 4. Off-region copySettings with shouldCopyOplogs == None -> InsufficientEvidence(SourceUnavailable).
+    let mut oplogs_none = base.clone();
+    oplogs_none.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "US_WEST_2".to_owned(),
+        should_copy_oplogs: None,
+    }];
+    let res_none = eval_single(&oplogs_none, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res_none.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res_none, CoverageReason::SourceUnavailable));
+
+    // 5. Missing/empty cluster region_names -> fail closed with SourceUnavailable.
+    let mut missing_regions = base.clone();
+    missing_regions.groups[0].clusters[0].region_names.clear();
+    let res_no_regions = eval_single(&missing_regions, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res_no_regions.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(
+        &res_no_regions,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // 6. Atlas Infinite with requireCrossRegionCopy == true -> OutOfLicence (NEVER Failed),
+    // both with Additional Backup Retention enabled and with backupEnabled == false!
+    let mut infinite = base.clone();
+    infinite.groups[0].clusters[0].effective_database_edition = Some("INFINITE".to_owned());
+    infinite.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings
+        .clear();
+    let res_inf = eval_single(&infinite, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res_inf.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res_inf, CoverageReason::OutOfLicence));
+
+    let mut infinite_24h = infinite;
+    infinite_24h.groups[0].clusters[0].backup_enabled = Some(false);
+    infinite_24h.groups[0].clusters[0].backup_schedule = None;
+    infinite_24h.parameters.min_restore_window_days = Some(1);
+    infinite_24h.parameters.min_snapshot_retention_days = Some(1);
+    let res_inf_24h = eval_single(&infinite_24h, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res_inf_24h.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res_inf_24h, CoverageReason::OutOfLicence));
+
+    // 7. Off-region copySettings (case-insensitive) with shouldCopyOplogs == Some(true) -> Passed!
+    let mut mixed_pass = base;
+    mixed_pass.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![
+        rules::BackupCopySetting {
+            cloud_provider: "AWS".to_owned(),
+            region_name: "US_EAST_1".to_owned(),
+            should_copy_oplogs: Some(false),
+        },
+        rules::BackupCopySetting {
+            cloud_provider: "AWS".to_owned(),
+            region_name: "us_west_2".to_owned(),
+            should_copy_oplogs: Some(true),
+        },
+    ];
+    let res_pass = eval_single(&mixed_pass, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res_pass.outcome(), Outcome::Passed);
+    assert_eq!(
+        res_pass.collection().coverage.state(),
+        CoverageState::Complete
     );
 }

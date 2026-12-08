@@ -6,11 +6,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Days, Duration, Utc};
 
 use super::{
-    BackupPolicyItem, BackupSnapshot, EvalCtx, RestoreJob, RestoreScopeLevel, SourceError,
-    access_rules::project_scope, catalog, cidr_prefix_length, coverage_reason, error_detail,
-    major_minor_version, slug,
+    BackupCopySetting, BackupPolicyItem, BackupSnapshot, EvalCtx, RestoreJob, RestoreScopeLevel,
+    SourceError, access_rules::project_scope, catalog, cidr_prefix_length, coverage_reason,
+    error_detail, major_minor_version, slug,
 };
 use crate::connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome};
+
+/// Documented Atlas Infinite included continuous cloud backup / PITR window in days (24 hours)
+/// when `backupEnabled` (Additional Backup Retention) is `false`:
+/// <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>
+/// (`ClusterDescription20240805.backupEnabled`).
+const ATLAS_INFINITE_INCLUDED_WINDOW_DAYS: u32 = 1;
 
 /// Rule 12: `mongodb-atlas-ip-access-list-no-wildcard`.
 pub(super) fn eval_ip_access_list_no_wildcard(ctx: &EvalCtx<'_>) -> CheckResult {
@@ -254,8 +260,9 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             evaluated = evaluated.saturating_add(1);
             // Atlas OpenAPI v2 `ClusterDescriptionProcessArgs20240805.minimumEnabledTlsProtocol`
             // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): optional enum
-            // `TLS1_0`..`TLS1_3`. Absent or unrecognized/future versions emit `SourceUnavailable`
-            // rather than falsely failing or passing.
+            // `["TLS1_2", "TLS1_3"]` (`TLS1_0`/`TLS1_1` remain recognized defensively in
+            // `tls_rank` for legacy or unexpected payloads). Absent or unrecognized/future
+            // versions emit `SourceUnavailable` rather than falsely failing or passing.
             let actual_tls = args
                 .minimum_enabled_tls_protocol
                 .as_deref()
@@ -574,6 +581,87 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
                 continue;
             }
             evaluated = evaluated.saturating_add(1);
+            if cluster.is_infinite() {
+                // Atlas OpenAPI v2 `ClusterDescription20240805.backupEnabled` / `pitEnabled`:
+                // continuous cloud backups always run on Atlas Infinite clusters (included 24-hour
+                // window), and `backupEnabled: false` disables only Additional Backup Retention.
+                if cluster.backup_enabled == Some(false) {
+                    facts.push(
+                        format!(
+                            "infinite-additional-retention-off-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Atlas Infinite Additional Backup Retention disabled",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} has backupEnabled = false, which disables only Additional Backup Retention while always-on 24-hour continuous cloud backups remain active.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+                if let Some(error) = cluster.backup_snapshots_error {
+                    coverage = coverage.and(true, coverage_reason(error));
+                    facts.push_gap(
+                        format!("gap-snapshots-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        "Cluster snapshots unreadable",
+                        error_detail(
+                            error,
+                            catalog::GROUP_READ_ONLY,
+                            &format!(
+                                "GET /api/atlas/v2/groups/{}/clusters/{}/backup/snapshots",
+                                group.id, cluster.name
+                            ),
+                        ),
+                        catalog::SOURCE,
+                    );
+                    continue;
+                }
+                if !cluster.backup_snapshots.is_empty() {
+                    evaluate_snapshot_freshness(
+                        &mut facts,
+                        &mut violations,
+                        &group.id,
+                        &group.name,
+                        &cluster.name,
+                        &cluster.backup_snapshots,
+                        now,
+                        max_age,
+                        max_age_hours,
+                        false,
+                    );
+                } else if cluster.pit_enabled == Some(false) {
+                    violations = violations.saturating_add(1);
+                    facts.push_failure(
+                        format!(
+                            "infinite-backup-off-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Atlas Infinite continuous backups disabled",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} returned no snapshots and reported pitEnabled = false.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                } else {
+                    facts.push(
+                        format!(
+                            "infinite-backup-ok-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Atlas Infinite continuous backups active",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} runs always-on continuous cloud backups (included 24-hour window).",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+                continue;
+            }
             match cluster.backup_enabled {
                 Some(true) => {}
                 Some(false) => {
@@ -1088,11 +1176,14 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>) -> CheckResult {
             );
         }
 
+        // Atlas OpenAPI v2 `GCPEndpointService`: `serviceAttachmentNames` are Atlas-provisioned
+        // service attachment URLs created before any customer VPC endpoint attaches, whereas
+        // `endpointGroupNames` lists the customer's connected Google Cloud network endpoint groups.
         let has_available_pe = group.private_endpoints.iter().any(|endpoint| {
             endpoint.status.eq_ignore_ascii_case("AVAILABLE")
                 && (!endpoint.interface_endpoints.is_empty()
                     || !endpoint.private_endpoints.is_empty()
-                    || !endpoint.service_attachment_names.is_empty())
+                    || !endpoint.endpoint_group_names.is_empty())
         });
         let has_available_peer = group.network_peers.iter().any(|peer| {
             peer.status_name
@@ -1126,7 +1217,7 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>) -> CheckResult {
                 format!("no-private-net-{}", slug(&group.id)),
                 "Project lacks private connectivity",
                 format!(
-                    "Project {} ({}) hosts {dedicated_count} dedicated cluster(s) with zero AVAILABLE Private Endpoint Services and zero AVAILABLE Network Peering connections.",
+                    "Project {} ({}) hosts {dedicated_count} dedicated cluster(s) with zero AVAILABLE Private Endpoint Services with attached customer endpoints (interfaceEndpoints, privateEndpoints, or GCP endpointGroupNames) and zero AVAILABLE Network Peering connections.",
                     group.name, group.id
                 ),
                 catalog::SOURCE,
@@ -1546,6 +1637,221 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
             }
 
             evaluated = evaluated.saturating_add(1);
+            if cluster.is_infinite() {
+                // Atlas OpenAPI v2 `ClusterDescription20240805.backupEnabled` & `pitEnabled`:
+                // Atlas Infinite continuous PITR always runs with an included 24-hour (1-day)
+                // window; `backupEnabled = false` disables Additional Backup Retention only.
+                if cluster.pit_enabled == Some(false) {
+                    violations = violations.saturating_add(1);
+                    facts.push_failure(
+                        format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        "Continuous Cloud Backups (PITR) disabled",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} reported pitEnabled = false.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+
+                if let Some(error) = cluster.backup_schedule_error {
+                    coverage = coverage.and(true, coverage_reason(error));
+                    facts.push_gap(
+                        format!("gap-schedule-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        "Backup schedule unreadable",
+                        error_detail(
+                            error,
+                            catalog::GROUP_READ_ONLY,
+                            &format!(
+                                "GET /api/atlas/v2/groups/{}/clusters/{}/backup/schedule",
+                                group.id, cluster.name
+                            ),
+                        ),
+                        catalog::SOURCE,
+                    );
+                } else if let Some(schedule) = &cluster.backup_schedule {
+                    match schedule.restore_window_days {
+                        Some(restore_window) if restore_window < min_restore_days => {
+                            violations = violations.saturating_add(1);
+                            facts.push_failure(
+                                format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
+                                "PITR restore window below target",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} has restoreWindowDays={restore_window} (< {min_restore_days}).",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                            );
+                        }
+                        Some(_) => {}
+                        None if cluster.backup_enabled == Some(false) => {
+                            if ATLAS_INFINITE_INCLUDED_WINDOW_DAYS < min_restore_days {
+                                violations = violations.saturating_add(1);
+                                facts.push_failure(
+                                    format!(
+                                        "restore-win-{}-{}",
+                                        slug(&group.id),
+                                        slug(&cluster.name)
+                                    ),
+                                    "PITR restore window below target",
+                                    format!(
+                                        "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({ATLAS_INFINITE_INCLUDED_WINDOW_DAYS}d) continuous PITR window (< {min_restore_days}d target).",
+                                        cluster.name, group.name
+                                    ),
+                                    "GET /api/atlas/v2/groups/{groupId}/clusters",
+                                );
+                            }
+                        }
+                        None => {
+                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            facts.push_gap(
+                                format!(
+                                    "restore-win-missing-{}-{}",
+                                    slug(&group.id),
+                                    slug(&cluster.name)
+                                ),
+                                "Backup schedule restoreWindowDays omitted",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} omitted restoreWindowDays from its backup schedule.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                            );
+                        }
+                    }
+
+                    let mut max_retention: u64 = 0;
+                    let mut has_unknown_unit = false;
+                    for item in schedule
+                        .policies
+                        .iter()
+                        .flat_map(|policy| policy.policy_items.iter())
+                    {
+                        match retention_days(item) {
+                            Some(days) => max_retention = max_retention.max(days),
+                            None => has_unknown_unit = true,
+                        }
+                    }
+                    let effective_retention =
+                        if cluster.backup_enabled == Some(false) && !has_unknown_unit {
+                            max_retention.max(u64::from(ATLAS_INFINITE_INCLUDED_WINDOW_DAYS))
+                        } else {
+                            max_retention
+                        };
+                    if effective_retention < u64::from(min_retention_days) {
+                        if has_unknown_unit {
+                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            facts.push_gap(
+                                format!(
+                                    "retention-unit-{}-{}",
+                                    slug(&group.id),
+                                    slug(&cluster.name)
+                                ),
+                                "Unrecognized backup retention unit",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} backup schedule contained an unrecognized retentionUnit.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                            );
+                        } else {
+                            violations = violations.saturating_add(1);
+                            let detail = if cluster.backup_enabled == Some(false) {
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only {effective_retention}d of retention (< {min_retention_days}d target). Enable Additional Backup Retention to extend snapshot retention.",
+                                    cluster.name, group.name
+                                )
+                            } else {
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} max scheduled retention is {effective_retention}d (< {min_retention_days}d).",
+                                    cluster.name, group.name
+                                )
+                            };
+                            facts.push_failure(
+                                format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
+                                "Snapshot retention below target",
+                                detail,
+                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                            );
+                        }
+                    }
+                } else if cluster.backup_enabled == Some(false) {
+                    let included = ATLAS_INFINITE_INCLUDED_WINDOW_DAYS;
+                    if included < min_restore_days {
+                        violations = violations.saturating_add(1);
+                        facts.push_failure(
+                            format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
+                            "PITR restore window below target",
+                            format!(
+                                "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) continuous PITR window (< {min_restore_days}d target). Enable Additional Backup Retention to extend restoreWindowDays.",
+                                cluster.name, group.name
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters",
+                        );
+                    }
+                    if included < min_retention_days {
+                        violations = violations.saturating_add(1);
+                        facts.push_failure(
+                            format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
+                            "Snapshot retention below target",
+                            format!(
+                                "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) Atlas-managed retention window (< {min_retention_days}d target). Enable Additional Backup Retention to extend snapshot retention.",
+                                cluster.name, group.name
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters",
+                        );
+                    }
+                    if included >= min_restore_days && included >= min_retention_days {
+                        facts.push(
+                            format!(
+                                "infinite-pitr-included-{}-{}",
+                                slug(&group.id),
+                                slug(&cluster.name)
+                            ),
+                            "Atlas Infinite included 24-hour PITR window meets target",
+                            format!(
+                                "Atlas Infinite cluster {} in project {} runs always-on continuous PITR with the included 24-hour ({included}d) window (backupEnabled = false disables Additional Backup Retention only), meeting restoreWindowDays ({min_restore_days}d) and retention ({min_retention_days}d) targets.",
+                                cluster.name, group.name
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters",
+                        );
+                    }
+                } else {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_gap(
+                        format!(
+                            "missing-schedule-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Backup schedule missing",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} did not return a backup schedule.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                    );
+                }
+
+                if require_cross_region {
+                    coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                    facts.push_gap(
+                        format!(
+                            "infinite-copy-region-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Cross-region snapshot copy unsupported on Atlas Infinite",
+                        format!(
+                            "Atlas Infinite cluster {} in project {} does not support copying snapshots to additional regions during public preview.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+                continue;
+            }
+
             match cluster.backup_enabled {
                 Some(true) => {}
                 Some(false) => {
@@ -1579,33 +1885,31 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                     continue;
                 }
             }
-            if !cluster.is_infinite() {
-                match cluster.pit_enabled {
-                    Some(true) => {}
-                    Some(false) => {
-                        violations = violations.saturating_add(1);
-                        facts.push_failure(
-                            format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
-                            "Continuous Cloud Backups (PITR) disabled",
-                            format!(
-                                "Dedicated cluster {} in project {} has pitEnabled = false.",
-                                cluster.name, group.name
-                            ),
-                            "GET /api/atlas/v2/groups/{groupId}/clusters",
-                        );
-                    }
-                    None => {
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                        facts.push_gap(
-                            format!("pitr-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
-                            "Cluster pitEnabled omitted",
-                            format!(
-                                "Dedicated cluster {} in project {} omitted pitEnabled.",
-                                cluster.name, group.name
-                            ),
-                            "GET /api/atlas/v2/groups/{groupId}/clusters",
-                        );
-                    }
+            match cluster.pit_enabled {
+                Some(true) => {}
+                Some(false) => {
+                    violations = violations.saturating_add(1);
+                    facts.push_failure(
+                        format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        "Continuous Cloud Backups (PITR) disabled",
+                        format!(
+                            "Dedicated cluster {} in project {} has pitEnabled = false.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+                None => {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_gap(
+                        format!("pitr-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        "Cluster pitEnabled omitted",
+                        format!(
+                            "Dedicated cluster {} in project {} omitted pitEnabled.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
                 }
             }
             if let Some(error) = cluster.backup_schedule_error {
@@ -1709,17 +2013,107 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                 }
             }
 
-            if require_cross_region && schedule.copy_settings.is_empty() {
-                violations = violations.saturating_add(1);
-                facts.push_failure(
-                    format!("copy-region-{}-{}", slug(&group.id), slug(&cluster.name)),
-                    "Missing cross-region snapshot copy",
-                    format!(
-                        "Cluster {} in project {} has no copySettings entries while requireCrossRegionCopy is true.",
-                        cluster.name, group.name
-                    ),
-                    "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
-                );
+            if require_cross_region {
+                let cluster_regions: BTreeSet<String> = cluster
+                    .region_names
+                    .iter()
+                    .map(|region| region.trim().to_ascii_uppercase())
+                    .filter(|region| !region.is_empty())
+                    .collect();
+                if cluster_regions.is_empty() {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_gap(
+                        format!(
+                            "copy-region-unknown-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
+                        "Cluster regions unavailable for cross-region copy check",
+                        format!(
+                            "Cluster {} in project {} omitted replicationSpecs regionName values; cannot verify off-region copySettings targets.",
+                            cluster.name, group.name
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                } else {
+                    let off_region_copies: Vec<&BackupCopySetting> = schedule
+                        .copy_settings
+                        .iter()
+                        .filter(|copy| {
+                            let target = copy.region_name.trim().to_ascii_uppercase();
+                            !target.is_empty() && !cluster_regions.contains(&target)
+                        })
+                        .collect();
+                    if off_region_copies.is_empty() {
+                        let region_list: Vec<&str> =
+                            cluster_regions.iter().map(String::as_str).collect();
+                        violations = violations.saturating_add(1);
+                        facts.push_failure(
+                            format!("copy-region-{}-{}", slug(&group.id), slug(&cluster.name)),
+                            "Missing off-region snapshot copy",
+                            format!(
+                                "Cluster {} in project {} (region(s): {}) has no copySettings entry targeting a different region while requireCrossRegionCopy is true.",
+                                cluster.name,
+                                group.name,
+                                region_list.join(", ")
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                        );
+                    } else if off_region_copies
+                        .iter()
+                        .any(|copy| copy.should_copy_oplogs == Some(true))
+                    {
+                        let targets: Vec<&str> = off_region_copies
+                            .iter()
+                            .filter(|copy| copy.should_copy_oplogs == Some(true))
+                            .map(|copy| copy.region_name.trim())
+                            .collect();
+                        facts.push(
+                            format!("copy-region-ok-{}-{}", slug(&group.id), slug(&cluster.name)),
+                            "Cross-region snapshot and oplog copy enabled",
+                            format!(
+                                "Cluster {} in project {} copies snapshots and PITR oplogs to off-region target(s): {}.",
+                                cluster.name,
+                                group.name,
+                                targets.join(", ")
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                        );
+                    } else if off_region_copies
+                        .iter()
+                        .any(|copy| copy.should_copy_oplogs.is_none())
+                    {
+                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        facts.push_gap(
+                            format!(
+                                "copy-oplogs-missing-{}-{}",
+                                slug(&group.id),
+                                slug(&cluster.name)
+                            ),
+                            "Off-region copySettings omitted shouldCopyOplogs",
+                            format!(
+                                "Cluster {} in project {} has off-region copySettings entry/entries with omitted shouldCopyOplogs; cannot verify PITR oplog replication.",
+                                cluster.name, group.name
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                        );
+                    } else {
+                        violations = violations.saturating_add(1);
+                        facts.push_failure(
+                            format!(
+                                "copy-oplogs-off-{}-{}",
+                                slug(&group.id),
+                                slug(&cluster.name)
+                            ),
+                            "Off-region PITR oplog copy disabled",
+                            format!(
+                                "Cluster {} in project {} has off-region copySettings entries, but all set shouldCopyOplogs = false while requireCrossRegionCopy is true.",
+                                cluster.name, group.name
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                        );
+                    }
+                }
             }
         }
     }
@@ -1738,7 +2132,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Failed => format!(
             "Backup PITR and retention check found {violations} violation(s) across {evaluated} dedicated cluster(s)."
         ),
-        _ => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, paused, omitted field, or read error).".to_owned(),
+        _ => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, Atlas Infinite cross-region preview limitation, paused, omitted field, or read error).".to_owned(),
     };
     ctx.finish(
         catalog::BACKUP_PITR_AND_RETENTION,
@@ -2729,12 +3123,14 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                 continue;
             };
 
-            // MongoDB Server `security.javascriptEnabled` defaults to `true`:
-            // <https://www.mongodb.com/docs/manual/reference/configuration-options/#mongodb-setting-security.javascriptEnabled>
-            // and Atlas OpenAPI v2 `ClusterDescriptionProcessArgs20240805.javascriptEnabled`
-            // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>) is optional.
-            // Fail-closed 3VL: pass only on explicit `Some(false)`, fail on `Some(true)`, and
-            // emit `SourceUnavailable` when omitted.
+            // On MongoDB Atlas, Allow Server-Side JavaScript (`processArgs.javascriptEnabled`) is
+            // disabled by default on MongoDB 8.0+ clusters
+            // (<https://www.mongodb.com/docs/atlas/cluster-additional-settings/>), whereas pre-8.0
+            // Atlas clusters and self-managed `mongod` (`security.javascriptEnabled`) default to
+            // enabled, and Atlas OpenAPI v2 `ClusterDescriptionProcessArgs20240805.javascriptEnabled`
+            // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>) declares no schema
+            // default. Fail-closed 3VL: pass only on explicit `Some(false)`, fail on `Some(true)`,
+            // and emit `SourceUnavailable` when omitted on the wire.
             match args.javascript_enabled {
                 Some(false) => {
                     facts.push(
@@ -2765,7 +3161,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                         format!("js-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Server-side JavaScript setting omitted",
                         format!(
-                            "Cluster {} in project {} omitted processArgs.javascriptEnabled (MongoDB defaults security.javascriptEnabled to true).",
+                            "Cluster {} in project {} omitted processArgs.javascriptEnabled (Atlas 8.0+ defaults disabled while pre-8.0 Atlas and self-managed mongod default enabled, and OpenAPI v2 declares no schema default; failing closed).",
                             cluster.name, group.name
                         ),
                         "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/processArgs",
@@ -3111,9 +3507,11 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
     let mut checked = 0usize;
 
     // Atlas OpenAPI v2 `GroupSettings`
-    // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): none of the GenAI or Data
-    // Explorer flags guarantee a `false` default when omitted. Enforce fail-closed 3VL: pass only
-    // on explicit `Some(false)`, fail on `Some(true)`, and emit `SourceUnavailable` on `None`.
+    // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>):
+    // `isDataExplorerGenAISampleDocumentPassingEnabled` declares `"default": false` in the schema,
+    // while the other GenAI and Data Explorer flags omit a schema default. Enforce fail-closed 3VL
+    // across all five flags: pass only on explicit `Some(false)`, fail on `Some(true)`, and emit
+    // `SourceUnavailable` when omitted on the wire to avoid assuming an unreturned flag.
     for group in &ctx.inputs.groups {
         if let Some(error) = group.settings_error {
             coverage = coverage.and(observed_any, coverage_reason(error));

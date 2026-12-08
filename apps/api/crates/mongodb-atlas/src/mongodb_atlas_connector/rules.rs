@@ -868,6 +868,9 @@ pub struct Cluster {
     /// Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`).
     #[serde(default)]
     pub cloud_providers: Vec<String>,
+    /// Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`).
+    #[serde(default)]
+    pub region_names: Vec<String>,
     #[serde(default)]
     pub backup_enabled: Option<bool>,
     #[serde(default)]
@@ -1098,6 +1101,8 @@ pub struct PrivateEndpointService {
     pub private_endpoints: Vec<String>,
     #[serde(default)]
     pub service_attachment_names: Vec<String>,
+    #[serde(default)]
+    pub endpoint_group_names: Vec<String>,
     #[serde(default)]
     pub port_mapping_enabled: Option<bool>,
 }
