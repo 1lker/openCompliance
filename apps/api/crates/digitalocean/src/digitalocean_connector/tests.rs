@@ -915,6 +915,36 @@ fn rule_18_database_logsink_and_audit_logging() {
     );
     assert_replayable(&res);
 
+    // Fail: combined pgaudit=false + zero Logsinks still counts as failing_count == 1
+    // and names both reasons in one observation without OutOfLicence.
+    let mut combined = passing_inputs(now);
+    combined.databases[0].logsinks = Some(vec![]);
+    combined.databases[0].pgaudit_enabled = Some(false);
+    let receipt = Receipt::new(combined.clone());
+    let assessment = receipt
+        .assessments
+        .iter()
+        .find(|a| a.rule_id == DATABASE_LOGSINK_AND_AUDIT_LOGGING.id)
+        .expect("logsink assessment");
+    assert_eq!(assessment.outcome, RuleOutcome::Failed);
+    assert_eq!(assessment.failing_count, 1);
+    assert!(
+        !assessment
+            .coverage_reasons
+            .contains(&CoverageReason::OutOfLicence)
+    );
+    let combined_res = eval(DATABASE_LOGSINK_AND_AUDIT_LOGGING, &combined);
+    assert_eq!(combined_res.outcome(), Outcome::Failed);
+    let logsink_obs: Vec<&Observation> = combined_res
+        .observations()
+        .iter()
+        .filter(|o| o.key == "db-logsink-db-prod-1")
+        .collect();
+    assert_eq!(logsink_obs.len(), 1);
+    assert!(logsink_obs[0].detail.contains("zero Logsinks configured"));
+    assert!(logsink_obs[0].detail.contains("audit logging disabled"));
+    assert_replayable(&combined_res);
+
     // InsufficientEvidence: missing scope
     let mut missing = passing_inputs(now);
     missing.databases.clear();
@@ -1013,17 +1043,25 @@ fn rule_21_doks_network_isolation_and_cpf_plan_gate() {
     assert_replayable(&fail);
 
     // Fail: Control Plane Firewall (free GA) absent or disabled
-    let mut no_cpf = passing_inputs(now);
-    no_cpf.doks_clusters[0].control_plane_firewall = None;
-    let res = eval(DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, &no_cpf);
-    assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(
-        !res.collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::OutOfLicence)
-    );
-    assert_replayable(&res);
+    for cpf in [
+        None,
+        Some(DoksControlPlaneFirewall {
+            enabled: false,
+            allowed_addresses: vec![],
+        }),
+    ] {
+        let mut no_cpf = passing_inputs(now);
+        no_cpf.doks_clusters[0].control_plane_firewall = cpf;
+        let res = eval(DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, &no_cpf);
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert!(
+            !res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence)
+        );
+        assert_replayable(&res);
+    }
 
     // InsufficientEvidence (OutOfLicence): isolated workers (paid NAT Gateway) false — NEVER Fail!
     let mut no_iso = passing_inputs(now);
@@ -1066,18 +1104,28 @@ fn rule_22_doks_sso_enforced() {
     assert_eq!(fail.outcome(), Outcome::Failed);
     assert_replayable(&fail);
 
-    // Fail: DOKS OIDC SSO (free GA) not enabled
-    let mut disabled = passing_inputs(now);
-    disabled.doks_clusters[0].sso = None;
-    let res = eval(DOKS_SSO_ENFORCED, &disabled);
-    assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(
-        !res.collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::OutOfLicence)
-    );
-    assert_replayable(&res);
+    // Fail: DOKS OIDC SSO (free GA) absent or disabled
+    for sso in [
+        None,
+        Some(DoksSso {
+            enabled: false,
+            required: false,
+            issuer_url: String::new(),
+            client_id: String::new(),
+        }),
+    ] {
+        let mut disabled = passing_inputs(now);
+        disabled.doks_clusters[0].sso = sso;
+        let res = eval(DOKS_SSO_ENFORCED, &disabled);
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert!(
+            !res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence)
+        );
+        assert_replayable(&res);
+    }
 
     // InsufficientEvidence: missing scope
     let mut missing = passing_inputs(now);
@@ -3116,8 +3164,10 @@ async fn cspm_in_progress_missing_timestamp_newest_completed_scan_and_settings_h
 async fn f11_valkey_and_redis_rdb_pass_without_calling_backups_endpoint() {
     let now = Utc::now();
 
-    // (a) Unit tests: valkey & redis with persistence="rdb" and backups=None PASS with
-    //     in-cluster RDB observation; "off" FAILS; unrecognized/None & kafka -> InsufficientEvidence.
+    // (a) Unit tests: valkey & redis with persistence="rdb" and backups=None NEVER pass alone
+    //     (InsufficientEvidence when zero off-cluster backup-capable clusters exist), PASS in a
+    //     mixed workspace alongside PG with a recent off-cluster backup, FAIL on "off", and
+    //     return InsufficientEvidence for unrecognized/None & kafka.
     type PersistenceCase = (&'static str, fn(&mut DatabaseCluster, Option<&str>));
     let persistence_cases: &[PersistenceCase] = &[
         ("valkey", |db, val| {
@@ -3130,32 +3180,73 @@ async fn f11_valkey_and_redis_rdb_pass_without_calling_backups_endpoint() {
         }),
     ];
     for &(engine, set_persistence) in persistence_cases {
-        let mut rdb_inputs = passing_inputs(now);
-        rdb_inputs.databases[0].engine = engine.to_owned();
-        rdb_inputs.databases[0].backups = None;
-        rdb_inputs.databases[0].backups_error = None;
-        set_persistence(&mut rdb_inputs.databases[0], Some("rdb"));
-        let res = eval(DATABASE_BACKUPS_PRESENT, &rdb_inputs);
-        assert_eq!(res.outcome(), Outcome::Passed, "{engine} rdb should pass");
-        assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
-        let bak_obs = res
+        let mut cache_only_inputs = passing_inputs(now);
+        cache_only_inputs.databases[0].engine = engine.to_owned();
+        cache_only_inputs.databases[0].backups = None;
+        cache_only_inputs.databases[0].backups_error = None;
+        set_persistence(&mut cache_only_inputs.databases[0], Some("rdb"));
+        let cache_only_res = eval(DATABASE_BACKUPS_PRESENT, &cache_only_inputs);
+        assert_eq!(
+            cache_only_res.outcome(),
+            Outcome::InsufficientEvidence,
+            "{engine}-only rdb must NOT pass off-cluster backup rule alone"
+        );
+        assert_eq!(
+            cache_only_res.collection().coverage.state(),
+            CoverageState::Complete
+        );
+        let bak_obs = cache_only_res
             .observations()
             .iter()
             .find(|o| o.key == "db-bak-db-prod-1")
             .expect("expected db-bak-db-prod-1 observation");
         assert!(bak_obs.detail.contains("in-cluster RDB"));
         assert!(bak_obs.detail.contains("/backups"));
-        assert_replayable(&res);
+        assert!(
+            cache_only_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "db-bak-no-off-cluster")
+        );
+        assert_replayable(&cache_only_res);
 
-        let mut off_inputs = rdb_inputs.clone();
+        // Mixed workspace: PG with recent off-cluster backup + Valkey/Redis rdb PASSES.
+        let mut mixed_inputs = passing_inputs(now);
+        let mut cache_cluster = cache_only_inputs.databases[0].clone();
+        cache_cluster.id = format!("db-{engine}-1");
+        cache_cluster.name = format!("cache-{engine}");
+        mixed_inputs.databases.push(cache_cluster);
+        let mixed_res = eval(DATABASE_BACKUPS_PRESENT, &mixed_inputs);
+        assert_eq!(
+            mixed_res.outcome(),
+            Outcome::Passed,
+            "mixed PG + {engine} rdb workspace should pass"
+        );
+        assert_eq!(
+            mixed_res.collection().coverage.state(),
+            CoverageState::Complete
+        );
+        assert_replayable(&mixed_res);
+
+        let mut off_inputs = cache_only_inputs.clone();
         set_persistence(&mut off_inputs.databases[0], Some("off"));
         let off_res = eval(DATABASE_BACKUPS_PRESENT, &off_inputs);
         assert_eq!(off_res.outcome(), Outcome::Failed, "{engine} off must fail");
         assert_replayable(&off_res);
 
+        let mut mixed_off = mixed_inputs.clone();
+        set_persistence(&mut mixed_off.databases[1], Some("off"));
+        let mixed_off_res = eval(DATABASE_BACKUPS_PRESENT, &mixed_off);
+        assert_eq!(
+            mixed_off_res.outcome(),
+            Outcome::Failed,
+            "mixed PG + {engine} off must fail"
+        );
+        assert_replayable(&mixed_off_res);
+
         for unknown_val in [None, Some("aof")] {
-            let mut unk_inputs = rdb_inputs.clone();
-            set_persistence(&mut unk_inputs.databases[0], unknown_val);
+            let mut unk_inputs = mixed_inputs.clone();
+            set_persistence(&mut unk_inputs.databases[1], unknown_val);
             let unk_res = eval(DATABASE_BACKUPS_PRESENT, &unk_inputs);
             assert_eq!(
                 unk_res.outcome(),
@@ -3276,11 +3367,22 @@ async fn f11_valkey_and_redis_rdb_pass_without_calling_backups_endpoint() {
         assert_eq!(db.backups_error, None);
     }
 
-    // With only the valkey + redis clusters, rule passes end-to-end without /backups.
+    // With only the valkey + redis clusters (zero off-cluster backup-capable clusters), rule
+    // evaluates to InsufficientEvidence; pairing with a backed-up PG cluster passes end-to-end
+    // without calling /backups on Valkey or Redis.
     let mut cache_only = collected;
     cache_only.databases.retain(|db| db.engine != "kafka");
     assert_eq!(
         eval(DATABASE_BACKUPS_PRESENT, &cache_only).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut mixed_e2e = cache_only;
+    mixed_e2e
+        .databases
+        .push(passing_inputs(now).databases[0].clone());
+    assert_eq!(
+        eval(DATABASE_BACKUPS_PRESENT, &mixed_e2e).outcome(),
         Outcome::Passed
     );
 }
@@ -3336,8 +3438,8 @@ fn f12_database_supported_version_prefers_eol_over_eoa_options_list() {
 fn f13_monitoring_and_insights_alerts_isolate_droplet_and_database_types_and_require_agent() {
     let now = Utc::now();
 
-    // (a) Classic `v1/dbaas/*` or `v1/insights/lbaas/*` policy with shared "prod" tag or unscoped
-    //     must NOT cover Droplets.
+    // (a) Classic `v1/dbaas/*`, `v1/insights/lbaas/*`, or Autoscale Pool `v1/droplet/autoscale_alerts/*`
+    //     policy with shared "prod" tag or unscoped must NOT cover standalone Droplets.
     for (alert_type, tags) in [
         ("v1/dbaas/alerts/cpu_alerts", vec!["prod".to_owned()]),
         ("v1/dbaas/alerts/cpu_alerts", vec![]),
@@ -3346,6 +3448,8 @@ fn f13_monitoring_and_insights_alerts_isolate_droplet_and_database_types_and_req
             vec!["prod".to_owned()],
         ),
         ("v1/insights/lbaas/avg_cpu_utilization_percent", vec![]),
+        ("v1/droplet/autoscale_alerts/scale_up", vec!["prod".to_owned()]),
+        ("v1/droplet/autoscale_alerts/scale_up", vec![]),
     ] {
         let mut inputs = passing_inputs(now);
         inputs.parameters.required_alert_types = None;
@@ -3705,13 +3809,25 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
         0
     );
 
-    // (c) Findings with empty `rule_uuid` are NOT collapsed and produce unique observation keys.
+    // (c) Findings with empty/whitespace-only `rule_uuid` are NOT collapsed and produce unique
+    //     indexed observation keys, while padded `scan.id` and `rule_uuid` are trimmed before URL
+    //     interpolation and observation keying.
     let fake_empty = FakeDigitalocean::start().await;
+    fake_empty.set(
+        "/v2/security/scans/latest",
+        vec![Page::ok(json!({
+            "scan": {
+                "id": " scan-100 ",
+                "status": "COMPLETED",
+                "created_at": recent
+            }
+        }))],
+    );
     fake_empty.set(
         "/v2/security/scans/latest?severity=CRITICAL&per_page=200&page=1",
         vec![Page::ok(json!({
             "scan": {
-                "id": "scan-100",
+                "id": " scan-100 ",
                 "status": "COMPLETED",
                 "created_at": recent,
                 "findings": [
@@ -3723,10 +3839,17 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
                         "found_at": recent
                     },
                     {
-                        "rule_uuid": "",
-                        "name": "Finding without UUID B",
+                        "rule_uuid": "   ",
+                        "name": "Finding with whitespace UUID B",
                         "severity": "CRITICAL",
                         "affected_resources_count": 2,
+                        "found_at": recent
+                    },
+                    {
+                        "rule_uuid": " rule-padded ",
+                        "name": "Finding with padded UUID",
+                        "severity": "CRITICAL",
+                        "affected_resources_count": 1,
                         "found_at": recent
                     }
                 ]
@@ -3736,7 +3859,13 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
     fake_empty.set(
         "/v2/security/scans/latest?severity=HIGH&per_page=200&page=1",
         vec![Page::ok(json!({
-            "scan": { "id": "scan-100", "status": "COMPLETED", "created_at": recent, "findings": [] }
+            "scan": { "id": " scan-100 ", "status": "COMPLETED", "created_at": recent, "findings": [] }
+        }))],
+    );
+    fake_empty.set(
+        "/v2/security/scans/scan-100/findings/rule-padded/affected_resources?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "affected_resources": [{ "urn": "do:droplet:201" }]
         }))],
     );
     let client_empty = DigitaloceanClient::new(fake_empty.origin.clone()).unwrap();
@@ -3750,7 +3879,20 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
         )
         .await;
     assert_eq!(empty_key_inputs.cspm_findings_error, None);
-    assert_eq!(empty_key_inputs.cspm_critical_high_findings.len(), 2);
+    assert_eq!(
+        empty_key_inputs
+            .cspm_latest_scan
+            .as_ref()
+            .map(|s| s.id.as_str()),
+        Some("scan-100")
+    );
+    assert_eq!(
+        fake_empty.hits(
+            "/v2/security/scans/scan-100/findings/rule-padded/affected_resources?per_page=200&page=1"
+        ),
+        1
+    );
+    assert_eq!(empty_key_inputs.cspm_critical_high_findings.len(), 3);
     let empty_eval = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &empty_key_inputs);
     assert_eq!(empty_eval.outcome(), Outcome::Failed);
     assert!(
@@ -3765,23 +3907,110 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
             .iter()
             .any(|o| o.key == "cspm-finding-1")
     );
+    assert!(
+        empty_eval
+            .observations()
+            .iter()
+            .any(|o| o.key == "cspm-finding-rule-padded")
+    );
     assert_replayable(&empty_eval);
 
-    // (d) Evaluator no longer skips findings even if a legacy receipt had `suppressed: true`.
+    // Whitespace-only `scan.id` skips affected_resources calls cleanly (never requests `%20` segments).
+    let fake_blank_scan = FakeDigitalocean::start().await;
+    fake_blank_scan.set(
+        "/v2/security/scans/latest",
+        vec![Page::ok(json!({
+            "scan": { "id": "   ", "status": "COMPLETED", "created_at": recent }
+        }))],
+    );
+    fake_blank_scan.set(
+        "/v2/security/scans/latest?severity=CRITICAL&per_page=200&page=1",
+        vec![Page::ok(json!({
+            "scan": {
+                "id": "   ",
+                "status": "COMPLETED",
+                "created_at": recent,
+                "findings": [{
+                    "rule_uuid": "rule-ws-scan",
+                    "name": "Finding under blank scan ID",
+                    "severity": "CRITICAL",
+                    "affected_resources_count": 1,
+                    "found_at": recent
+                }]
+            }
+        }))],
+    );
+    fake_blank_scan.set(
+        "/v2/security/scans/latest?severity=HIGH&per_page=200&page=1",
+        vec![Page::ok(json!({
+            "scan": { "id": "   ", "status": "COMPLETED", "created_at": recent, "findings": [] }
+        }))],
+    );
+    let client_blank = DigitaloceanClient::new(fake_blank_scan.origin.clone()).unwrap();
+    let blank_scan_inputs = client_blank
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(blank_scan_inputs.cspm_findings_error, None);
+    assert_eq!(
+        blank_scan_inputs
+            .cspm_latest_scan
+            .as_ref()
+            .map(|s| s.id.as_str()),
+        Some("")
+    );
+    assert_eq!(
+        fake_blank_scan.hits(
+            "/v2/security/scans/%20%20%20/findings/rule-ws-scan/affected_resources?per_page=200&page=1"
+        ),
+        0
+    );
+
+    // (d) Evaluator trims deserialized padded `finding.uuid` and no longer skips findings even if
+    //     a legacy receipt had `suppressed: true`.
     let mut legacy = passing_inputs(now);
-    legacy.cspm_critical_high_findings = vec![CspmFinding {
-        uuid: "rule-legacy".to_owned(),
-        rule_uuid: "rule-legacy".to_owned(),
-        name: "Legacy critical finding".to_owned(),
-        severity: "CRITICAL".to_owned(),
-        affected_resources_count: 1,
-        found_at: Some(now - Duration::days(2)),
-        suppressed: true,
-        affected_resource_urns: vec!["do:droplet:201".to_owned()],
-    }];
+    legacy.cspm_critical_high_findings = vec![
+        CspmFinding {
+            uuid: " rule-legacy ".to_owned(),
+            rule_uuid: "rule-legacy".to_owned(),
+            name: "Legacy critical finding".to_owned(),
+            severity: "CRITICAL".to_owned(),
+            affected_resources_count: 1,
+            found_at: Some(now - Duration::days(2)),
+            suppressed: true,
+            affected_resource_urns: vec!["do:droplet:201".to_owned()],
+        },
+        CspmFinding {
+            uuid: "   ".to_owned(),
+            rule_uuid: String::new(),
+            name: "Whitespace UUID finding".to_owned(),
+            severity: "HIGH".to_owned(),
+            affected_resources_count: 1,
+            found_at: Some(now - Duration::days(2)),
+            suppressed: false,
+            affected_resource_urns: vec![],
+        },
+    ];
     let legacy_res = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &legacy);
     assert_eq!(legacy_res.outcome(), Outcome::Failed);
     assert!(!legacy_res.description().contains("unsuppressed"));
+    assert!(
+        legacy_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "cspm-finding-rule-legacy")
+    );
+    assert!(
+        legacy_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "cspm-finding-1")
+    );
     assert_replayable(&legacy_res);
 }
 
@@ -3961,98 +4190,6 @@ fn f16_doks_supported_version_matches_major_minor_release() {
     let insuff_res = eval(DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, &empty_opts);
     assert_eq!(insuff_res.outcome(), Outcome::InsufficientEvidence);
     assert_replayable(&insuff_res);
-}
-
-#[test]
-fn f46_f47_doks_cpf_doks_sso_and_db_logsink_fail_when_unconfigured() {
-    let now = Utc::now();
-
-    // (a) F-46: DOKS CPF None or enabled=false -> Failed; isolated_workers=false -> OutOfLicence
-    for cpf in [
-        None,
-        Some(DoksControlPlaneFirewall {
-            enabled: false,
-            allowed_addresses: vec![],
-        }),
-    ] {
-        let mut inputs = passing_inputs(now);
-        inputs.doks_clusters[0].control_plane_firewall = cpf;
-        let res = eval(DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, &inputs);
-        assert_eq!(res.outcome(), Outcome::Failed);
-        assert!(
-            !res.collection()
-                .coverage
-                .reasons()
-                .contains(&CoverageReason::OutOfLicence)
-        );
-        assert_replayable(&res);
-    }
-
-    let mut no_iso = passing_inputs(now);
-    no_iso.parameters.require_isolated_workers = Some(true);
-    no_iso.doks_clusters[0].isolated_workers = false;
-    let iso_res = eval(DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, &no_iso);
-    assert_eq!(iso_res.outcome(), Outcome::InsufficientEvidence);
-    assert!(
-        iso_res
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::OutOfLicence)
-    );
-
-    // (b) F-47: DOKS SSO None or enabled=false -> Failed (free GA)
-    for sso in [
-        None,
-        Some(DoksSso {
-            enabled: false,
-            required: false,
-            issuer_url: String::new(),
-            client_id: String::new(),
-        }),
-    ] {
-        let mut inputs = passing_inputs(now);
-        inputs.doks_clusters[0].sso = sso;
-        let res = eval(DOKS_SSO_ENFORCED, &inputs);
-        assert_eq!(res.outcome(), Outcome::Failed);
-        assert!(
-            !res.collection()
-                .coverage
-                .reasons()
-                .contains(&CoverageReason::OutOfLicence)
-        );
-        assert_replayable(&res);
-    }
-
-    // (c) F-47: DB logsinks empty -> Failed with failing_count == 1 even when pgaudit is also false
-    let mut no_sinks = passing_inputs(now);
-    no_sinks.databases[0].logsinks = Some(vec![]);
-    no_sinks.databases[0].pgaudit_enabled = Some(false);
-    let receipt = Receipt::new(no_sinks.clone());
-    let assessment = receipt
-        .assessments
-        .iter()
-        .find(|a| a.rule_id == DATABASE_LOGSINK_AND_AUDIT_LOGGING.id)
-        .expect("logsink assessment");
-    assert_eq!(assessment.outcome, RuleOutcome::Failed);
-    assert_eq!(assessment.failing_count, 1);
-    assert!(
-        !assessment
-            .coverage_reasons
-            .contains(&CoverageReason::OutOfLicence)
-    );
-
-    let res = eval(DATABASE_LOGSINK_AND_AUDIT_LOGGING, &no_sinks);
-    assert_eq!(res.outcome(), Outcome::Failed);
-    let logsink_obs: Vec<&Observation> = res
-        .observations()
-        .iter()
-        .filter(|o| o.key == "db-logsink-db-prod-1")
-        .collect();
-    assert_eq!(logsink_obs.len(), 1);
-    assert!(logsink_obs[0].detail.contains("zero Logsinks configured"));
-    assert!(logsink_obs[0].detail.contains("audit logging disabled"));
-    assert_replayable(&res);
 }
 
 #[test]

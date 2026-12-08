@@ -235,7 +235,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
             facts.push(ctx.error_obs(
                 format!("gap-ruleset-{}", space.id),
                 &format!("GET /spaces/{}/inbound-ruleset", space.name),
-                "Team admin or Private Space read permission with OAuth scope read",
+                "Team admin role with OAuth scope read",
                 err,
             ));
             continue;

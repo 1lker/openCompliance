@@ -6692,7 +6692,7 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-database-backups-present"
       },
-      "review": "Evidences directly: Lists Managed Database clusters (GET /v2/databases) and calls GET /v2/databases/{database_cluster_uuid}/backups for PostgreSQL, MySQL, MongoDB, and OpenSearch (off-cluster daily backups with 7-day PITR). Does not call /backups for valkey, redis (Caching), or kafka: Managed Kafka does not support automated backups (insufficientEvidence), and Valkey/Caching inspects /config (valkey_persistence / redis_persistence), passing on in-cluster RDB crash-recovery persistence (persistence: 'rdb', distinct from off-cluster /backups snapshots) and failing when persistence is 'off'.",
+      "review": "Evidences directly: Lists Managed Database clusters (GET /v2/databases) and calls GET /v2/databases/{database_cluster_uuid}/backups for PostgreSQL, MySQL, MongoDB, and OpenSearch (off-cluster daily backups with 7-day PITR). Does not call /backups for valkey, redis (Caching), or kafka: Managed Kafka does not support automated backups (insufficientEvidence), and Valkey/Caching inspects /config (valkey_persistence / redis_persistence), failing when persistence is 'off' and accepting in-cluster RDB crash-recovery persistence (persistence: 'rdb') alongside verified off-cluster backups on PostgreSQL/MySQL/MongoDB/OpenSearch. Requires at least one off-cluster backup-capable cluster to pass, returning insufficientEvidence for Valkey/Caching-only workspaces so in-cluster RDB persistence alone never evidences off-cluster backup controls.",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -7228,7 +7228,7 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-droplet-backups-enabled"
       },
-      "review": "Evidences directly: Lists all standard and GPU Droplets (GET /v2/droplets, GET /v2/droplets?type=gpus) and Droplet backup policies (GET /v2/droplets/backups/policies), plus recent backup timestamps from GET /v2/droplets/{droplet_id}/backups. Automatically excludes ephemeral DOKS worker Droplets (tagged 'k8s-worker') and operator-excluded Droplets. Note: Droplet backups do NOT include attached Block Storage Volumes (covered separately by digitalocean-volume-snapshots-recent).",
+      "review": "Evidences directly: Lists all standard and GPU Droplets (GET /v2/droplets, GET /v2/droplets?type=gpus) and Droplet backup policies (GET /v2/droplets/backups/policies), plus recent automated backup timestamps from GET /v2/droplets/{droplet_id}/backups (filtering to type == 'backup' or omitted under @2 so manual snapshots never mask missing automated backups). Automatically excludes ephemeral DOKS worker Droplets (tagged 'k8s-worker') and operator-excluded Droplets. Note: Droplet backups do NOT include attached Block Storage Volumes (covered separately by digitalocean-volume-snapshots-recent).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -7670,7 +7670,7 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-monitoring-alert-policies-active"
       },
-      "review": "Evidences directly: Reads classic Monitoring alert policies via GET /v2/monitoring/alerts (policies[] with enabled: true, alerts.email or alerts.slack non-empty, type, entities, tags) and, when insights:read is granted, DigitalOcean Insights alert rules via GET /v2/insights/alert-rules (status: 'ALERT_RULE_STATUS_ACTIVE', spec.notification_channels non-empty). Enforces resource-type matching across all entity, tag, and unscoped paths: Droplets require the DigitalOcean Metrics Agent ('monitoring' feature / do-agent) plus a classic v1/insights/droplet/* or v1/droplet/* policy or an Insights do.droplets.* rule; Managed Databases require a classic v1/dbaas/* policy or an Insights do.databases.* rule, preventing cross-resource false passes from mismatched policy types.",
+      "review": "Evidences directly: Reads classic Monitoring alert policies via GET /v2/monitoring/alerts (policies[] with enabled: true, alerts.email or alerts.slack non-empty, type, entities, tags) and, when insights:read is granted, DigitalOcean Insights alert rules via GET /v2/insights/alert-rules (status: 'ALERT_RULE_STATUS_ACTIVE', spec.notification_channels non-empty). Enforces resource-type matching across all entity, tag, and unscoped paths: Droplets require the DigitalOcean Metrics Agent ('monitoring' feature / do-agent) plus a classic v1/insights/droplet/* policy or an Insights do.droplets.* rule; Managed Databases require a classic v1/dbaas/* policy or an Insights do.databases.* rule, preventing cross-resource false passes from mismatched policy types.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

@@ -492,6 +492,7 @@ pub(super) fn database_backups_present(
     let newborn_window = TimeDelta::hours(24);
     let mut failing = 0_usize;
     let mut undetermined = false;
+    let mut off_cluster_backup_evaluated = 0_usize;
 
     for db in &inputs.databases {
         let engine_lower = db.engine.trim().to_ascii_lowercase();
@@ -534,7 +535,7 @@ pub(super) fn database_backups_present(
                         format!("db-bak-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
                         format!(
-                            "id={}, persistence=rdb — PASS: in-cluster RDB persistence is enabled for crash recovery; DigitalOcean does not provide off-cluster /backups snapshots for Caching/Valkey.",
+                            "id={}, persistence=rdb — in-cluster RDB persistence is enabled for crash recovery; DigitalOcean does not provide off-cluster /backups snapshots for Caching/Valkey.",
                             db.id
                         ),
                         format!("GET /v2/databases/{}/config", db.id),
@@ -588,6 +589,7 @@ pub(super) fn database_backups_present(
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
             continue;
         };
+        off_cluster_backup_evaluated = off_cluster_backup_evaluated.saturating_add(1);
         let newest = backups.iter().map(|b| b.created_at).max();
         match newest {
             None => {
@@ -644,6 +646,26 @@ pub(super) fn database_backups_present(
                     observed_at,
                 ));
             }
+        }
+    }
+
+    if failing == 0 && !undetermined && off_cluster_backup_evaluated == 0 {
+        undetermined = true;
+        if inputs.databases_error.is_none() {
+            let detail = if inputs.databases.is_empty() {
+                "No off-cluster backup-capable Managed Database cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was found — insufficientEvidence."
+                    .to_owned()
+            } else {
+                "No off-cluster backup-capable Managed Database cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated; in-cluster Valkey/Caching RDB persistence alone does not prove off-cluster backups — insufficientEvidence."
+                    .to_owned()
+            };
+            observations.push(obs(
+                "db-bak-no-off-cluster",
+                "No off-cluster backup-capable Managed Database evaluated",
+                detail,
+                "GET /v2/databases",
+                observed_at,
+            ));
         }
     }
 

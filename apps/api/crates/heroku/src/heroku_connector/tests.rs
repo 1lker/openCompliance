@@ -3681,6 +3681,32 @@ fn f38_team_addon_controls_403_hint_names_team_admin_only() {
         }
     }
 
+    // Private Space `GET /spaces/{space}/inbound-ruleset` 403 also names Team admin role only.
+    let mut space_403 = northwind_passing_inputs(now);
+    space_403.space_inbound_rulesets.clear();
+    space_403
+        .space_inbound_rulesets_errors
+        .insert("spc-cedar-1".to_owned(), SourceError::PermissionDenied);
+    let space_res = eval_one(&space_403, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id);
+    assert_eq!(space_res.outcome(), Outcome::InsufficientEvidence);
+    let space_obs = space_res
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "gap-ruleset-spc-cedar-1")
+        .expect("expected gap-ruleset-spc-cedar-1 observation");
+    assert!(
+        space_obs
+            .detail
+            .contains("Team admin role with OAuth scope read"),
+        "inbound-ruleset 403 hint must name Team admin role: {}",
+        space_obs.detail
+    );
+    assert!(
+        !space_obs.detail.contains("Private Space read permission"),
+        "inbound-ruleset 403 hint must not name nonexistent Private Space read permission: {}",
+        space_obs.detail
+    );
+
     // Per-app `GET /apps/{app}/addons` 403 continues to mention App Deploy/Operate.
     let mut app_403 = northwind_passing_inputs(now);
     app_403.app_addons.clear();

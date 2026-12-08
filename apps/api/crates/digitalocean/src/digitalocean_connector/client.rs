@@ -1645,10 +1645,10 @@ impl DigitaloceanClient {
         {
             Ok(env) => {
                 let scan = env.scan;
-                let scan_id = scan.id.clone();
+                let scan_id = scan.id.trim().to_owned();
                 let status = scan.status.clone();
                 inputs.cspm_latest_scan = Some(CspmScan {
-                    id: scan.id,
+                    id: scan_id.clone(),
                     status: scan.status,
                     created_at: scan.created_at,
                 });
@@ -1666,7 +1666,7 @@ impl DigitaloceanClient {
                         .filter(|s| s.status.eq_ignore_ascii_case("COMPLETED"))
                         .max_by_key(|s| s.created_at)
                         .map(|s| CspmScan {
-                            id: s.id,
+                            id: s.id.trim().to_owned(),
                             status: s.status,
                             created_at: s.created_at,
                         });

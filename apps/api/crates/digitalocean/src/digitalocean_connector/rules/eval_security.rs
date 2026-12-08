@@ -832,8 +832,10 @@ pub(super) fn volume_snapshots_recent(
 }
 
 fn is_classic_droplet_alert_type(alert_type: &str) -> bool {
-    let lower = alert_type.trim().to_ascii_lowercase();
-    lower.starts_with("v1/insights/droplet/") || lower.starts_with("v1/droplet/")
+    alert_type
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("v1/insights/droplet/")
 }
 
 fn is_classic_database_alert_type(alert_type: &str) -> bool {
@@ -1888,10 +1890,11 @@ pub(super) fn cspm_no_critical_high_findings(
         if overdue {
             failing = failing.saturating_add(1);
         }
-        let obs_key = if finding.uuid.trim().is_empty() {
+        let finding_uuid = finding.uuid.trim();
+        let obs_key = if finding_uuid.is_empty() {
             format!("cspm-finding-{idx}")
         } else {
-            format!("cspm-finding-{}", finding.uuid)
+            format!("cspm-finding-{finding_uuid}")
         };
         observations.push(obs(
             obs_key,

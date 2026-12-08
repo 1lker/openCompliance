@@ -420,7 +420,7 @@ pub(crate) const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
     "do-db-backups",
     PERMS_DATABASE,
     "Every backup-capable Managed Database cluster has recent automated backups",
-    "Every backup-capable Managed Database cluster must have a recent automated backup within the configured maximum backup age.",
+    "At least one off-cluster backup-capable Managed Database cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) must have a recent automated backup within the configured maximum backup age, and any Valkey/Caching cluster must keep in-cluster RDB persistence enabled (Valkey/Caching alone evaluates to insufficient evidence).",
 );
 
 // 17
@@ -920,9 +920,9 @@ pub const CATALOG: &[CatalogRule] = &[
             RuleVersion {
                 version: DATABASE_BACKUPS_PRESENT.version,
                 checks: "Checks GET /v2/databases/{uuid}/backups against maxBackupAgeHours for PostgreSQL, MySQL, MongoDB, and OpenSearch, and checks /config persistence for Valkey and Caching (Redis) without calling /backups on Valkey, Caching, or Kafka.",
-                passes_when: "Every PostgreSQL, MySQL, MongoDB, and OpenSearch cluster has an off-cluster backup within maxBackupAgeHours, and every Valkey/Caching cluster has in-cluster RDB crash-recovery persistence enabled (persistence: rdb).",
+                passes_when: "At least one off-cluster backup-capable cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated with an off-cluster backup within maxBackupAgeHours, every other backup-capable cluster meets maxBackupAgeHours, and every Valkey/Caching cluster has in-cluster RDB crash-recovery persistence enabled (persistence: rdb).",
                 fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours, or a Valkey/Caching cluster sets persistence off.",
-                insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, a backup-capable cluster is younger than 24 hours with no first backup yet, Valkey/Caching persistence is undetermined, or the engine (such as Kafka) has no DigitalOcean-managed backups.",
+                insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, no off-cluster backup-capable cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated (including Valkey/Caching-only workspaces), a backup-capable cluster is younger than 24 hours with no first backup yet, Valkey/Caching persistence is undetermined, or the engine (such as Kafka) has no DigitalOcean-managed backups.",
             },
             RuleVersion {
                 version: "digitalocean-database-backups-present@1",
@@ -1126,7 +1126,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: MONITORING_ALERT_POLICIES_ACTIVE.version,
-                checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases, matching classic alert types (v1/insights/droplet/* or v1/droplet/* for Droplets; v1/dbaas/* for Databases) and Insights metric prefixes (do.droplets.* for Droplets; do.databases.* for Databases) while requiring the Droplet monitoring feature (do-agent) for Droplet coverage.",
+                checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases, matching classic alert types (v1/insights/droplet/* for Droplets; v1/dbaas/* for Databases) and Insights metric prefixes (do.droplets.* for Droplets; do.databases.* for Databases) while requiring the Droplet monitoring feature (do-agent) for Droplet coverage.",
                 passes_when: "Every non-exempt active Droplet (with the monitoring feature / do-agent enabled) and Managed Database is covered by at least one enabled resource-appropriate Monitoring or Insights alert policy with a notification target.",
                 fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, an active Droplet lacks the monitoring feature (do-agent), or an in-scope Droplet/Database lacks enabled resource-appropriate alert coverage.",
                 insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
