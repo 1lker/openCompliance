@@ -88,30 +88,40 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 auto;
   inline-size: auto;
 }
 
 .oc-actions-stretched > [role="radiogroup"],
-.oc-actions-stretched > :has([role="radiogroup"]),
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):has([role="radiogroup"]),
 .oc-actions-stretched > .oc-portal-slot > [role="radiogroup"],
-.oc-actions-stretched > .oc-portal-slot > :has([role="radiogroup"]) {
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-actions > [role="radiogroup"],
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > [role="radiogroup"],
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):has([role="radiogroup"]) {
   flex: none;
   inline-size: fit-content;
 }
 
-.oc-actions-stretched > .oc-actions {
+.oc-actions-stretched > .oc-actions,
+.oc-actions-stretched > .oc-portal-slot > .oc-actions {
   flex: 1 1 100%;
   inline-size: 100%;
 }
 
 .oc-actions-stretched > .oc-action-fixed,
 .oc-actions-stretched > .oc-portal-slot > .oc-action-fixed,
-.oc-actions-stretched > :has([aria-haspopup="menu"]),
-.oc-actions-stretched > .oc-portal-slot > :has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-actions > .oc-action-fixed,
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > .oc-action-fixed,
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-actions):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):has([aria-haspopup="menu"]),
 .oc-actions-stretched [aria-haspopup="menu"] {
   flex: none;
   inline-size: auto;
@@ -201,8 +211,8 @@ html, body {
 
 .oc-row-trigger {
   --button-focus-offset: 1px;
-  height: auto;
-  min-height: 0;
+  block-size: auto;
+  min-block-size: 0;
   justify-content: flex-start;
   text-align: start;
   white-space: normal;
@@ -452,6 +462,15 @@ a:has(.oc-break-at-separators) {
   :where(a[href]:not(:is(p, span) a)) {
     display: inline-flex;
     align-items: center;
+  }
+
+  .oc-row-trigger,
+  .oc-wrap-button {
+    min-block-size: var(--spacing-11);
+  }
+
+  a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
+    min-inline-size: var(--spacing-11);
   }
 
   .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) {

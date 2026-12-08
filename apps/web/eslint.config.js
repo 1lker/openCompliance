@@ -157,7 +157,6 @@ const ocLayoutPlugin = {
       },
       create(context) {
         const textNames = new Set(["Text"]);
-        const textNamespaces = new Set();
         const reactNamespaces = new Set(["React"]);
         const createElementNames = new Set();
         const jsxRuntimeNames = new Set();
@@ -232,10 +231,7 @@ const ocLayoutPlugin = {
           if (!nameNode) return false;
           if (nameNode.type === "JSXIdentifier") return textNames.has(nameNode.name);
           if (nameNode.type === "JSXMemberExpression" && nameNode.property?.type === "JSXIdentifier") {
-            if (nameNode.property.name === "Text") return true;
-            if (nameNode.object?.type === "JSXIdentifier" && textNamespaces.has(nameNode.object.name)) {
-              return nameNode.property.name === "Text";
-            }
+            return nameNode.property.name === "Text";
           }
           return false;
         }
@@ -302,9 +298,6 @@ const ocLayoutPlugin = {
                 });
               }
             } else if (spec.type === "ImportNamespaceSpecifier" || spec.type === "ImportDefaultSpecifier") {
-              if (source === "@astryxdesign/core/Text" && spec.local?.name) {
-                textNamespaces.add(spec.local.name);
-              }
               if (source === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(source)) {
                 context.report({
                   node: spec,
