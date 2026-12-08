@@ -1151,6 +1151,10 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
         now,
     );
     assert_portable_replay(&unset_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert!(
         unset_res.observations()[0]
             .detail
