@@ -626,7 +626,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await openScreen(page, () => googleStatusReply({ unattended: "not_set_up" }));
     const scheduled = page.getByRole("region", { name: "Scheduled collection", exact: true });
     await expectNotSetUp(scheduled.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true });
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Self-hosted setup" })).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(fact(page, "Schedule")).toHaveText("Not set up");

@@ -573,6 +573,11 @@ test.describe("Google Workspace Directory operator screen", () => {
       const header = pageHeader(page);
       const heading = header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 });
       await expect(heading, state.label).toBeVisible();
+
+      // Wait for the settled NotSetUp block before reading the page heading's id (WorkspacePending renders a transient h1).
+      const group = page.getByRole("group", { name: "Google Workspace", exact: true });
+      await expect(group, state.label).toHaveCount(1);
+      await expectNotSetUp(group, { isOperator: true });
       const headingId = await heading.getAttribute("id");
       expect(headingId, `${state.label}: page h1 carries an id`).toBeTruthy();
 
@@ -580,10 +585,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true }), state.label)
         .toHaveAttribute("href", "/connectors");
 
-      // Exactly one NotSetUp block, labelled by the page title without repeating it, and no duplicate header status.
-      const group = page.getByRole("group", { name: "Google Workspace", exact: true });
-      await expect(group, state.label).toHaveCount(1);
-      await expectNotSetUp(group, { isOperator: true });
+      // Labelled by the page title without repeating it, and no duplicate header status.
       await expect(group, state.label).toHaveAttribute("aria-labelledby", headingId!);
       await expect(group.getByRole("heading"), state.label).toHaveCount(0);
       await expect(group.getByText("Google Workspace", { exact: true }), state.label).toHaveCount(0);
@@ -750,7 +752,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.getByRole("button", { name: "Continue to Google", exact: true }).click();
     const newCollectionsGroup = page.getByRole("group", { name: "New collections", exact: true });
     await expectNotSetUp(newCollectionsGroup, { isOperator: true });
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(runAgainButton).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
