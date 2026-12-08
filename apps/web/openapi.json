@@ -34947,7 +34947,7 @@
             }
           },
           "422": {
-            "description": "Target pack/requirement required or requirement is not mappable",
+            "description": "Target requirement is not mappable",
             "content": {
               "application/json": {
                 "schema": {
@@ -58500,7 +58500,6 @@
           "storage_unavailable",
           "suggestion_already_decided",
           "suggestion_requirement_unmappable",
-          "suggestion_target_required",
           "text_required",
           "tier_required",
           "token_unavailable",
@@ -74534,11 +74533,11 @@
       },
       "ProwlerFrameworkSuggestionView": {
         "type": "object",
-        "description": "One Prowler compliance tag suggestion stored for explicit operator review.",
+        "description": "One Prowler compliance tag suggestion stored per scan requirement for explicit operator review.",
         "required": [
           "id",
           "scanId",
-          "prowlerCheckId",
+          "prowlerCheckIds",
           "framework",
           "sourceFrameworkKey",
           "sourceRequirementCode",
@@ -74591,8 +74590,11 @@
           "id": {
             "type": "string"
           },
-          "prowlerCheckId": {
-            "type": "string"
+          "prowlerCheckIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "scanId": {
             "type": "string"
@@ -74607,22 +74609,13 @@
             "$ref": "#/components/schemas/ProwlerSuggestionStatus"
           },
           "suggestedPackEdition": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "suggestedPackFramework": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "suggestedRequirementIdentifier": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           }
         }
       },

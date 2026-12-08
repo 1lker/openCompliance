@@ -2008,7 +2008,10 @@ fn skips_many_distinct_ignored_compliance_keys_without_storing_them() {
         "only recognised SOC2 key may be stored in seen_keys"
     );
     assert_eq!(raw_compliance.tags.len(), 1);
-    assert_eq!(raw_compliance.tags[0].suggested_requirement_identifier, "CC6.1");
+    assert_eq!(
+        raw_compliance.tags[0].suggested_requirement_identifier,
+        "CC6.1"
+    );
     assert!(raw_compliance.invalid_text.is_none());
 
     // Stream the exact same compliance object through parse_stream inside a full finding.
