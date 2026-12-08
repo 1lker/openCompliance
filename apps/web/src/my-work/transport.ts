@@ -99,6 +99,10 @@ const connectionViews = {
   okta: "okta",
   rippling: "rippling",
   jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

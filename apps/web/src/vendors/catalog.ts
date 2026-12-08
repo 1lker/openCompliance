@@ -45,6 +45,10 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   okta: "okta",
   rippling: "rippling",
   jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
 };
 
 /**

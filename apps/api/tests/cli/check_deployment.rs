@@ -31,7 +31,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
-                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled"
+                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
+                "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled"
             })
         )
     );
@@ -54,7 +55,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
-            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked"
+            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
+            "supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked"
         })
     );
     assert_eq!(
@@ -104,7 +106,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
-            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled"
+            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
+            "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled"
         })
     );
     assert_eq!(
@@ -498,8 +501,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -1158,4 +1161,256 @@ fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking
     assert_eq!(offline["jumpcloud"], "configured");
     assert_eq!(probe(&live, "jumpcloud_connection")["status"], "ok");
     assert_eq!(probe(&live, "jumpcloud_connection")["code"], "configured");
+}
+
+#[test]
+fn platform_connectors_deployment_checks_report_states_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let supabase_file = directory.path().join("supabase-token");
+    let vercel_file = directory.path().join("vercel-token");
+    let cloudflare_file = directory.path().join("cloudflare-token");
+    let netlify_file = directory.path().join("netlify-token");
+    let unreadable_dir = directory.path().join("token-as-dir");
+    fs::create_dir(&unreadable_dir).unwrap();
+
+    let supabase_secret = "cli-supabase-pat-sentinel-must-not-print";
+    let vercel_secret = "cli-vercel-token-sentinel-must-not-print";
+    let cloudflare_secret = "cli-cloudflare-token-sentinel-must-not-print";
+    let netlify_secret = "cli-netlify-pat-sentinel-must-not-print";
+    let sentinels = [
+        supabase_secret,
+        vercel_secret,
+        cloudflare_secret,
+        netlify_secret,
+    ];
+    let providers = ["supabase", "vercel", "cloudflare", "netlify"];
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
+        assert_eq!(stderr, "");
+        assert_eq!(stdout.lines().count(), 1);
+        for secret in sentinels {
+            assert!(!stdout.contains(secret), "secret leaked on stdout");
+            assert!(!stderr.contains(secret), "secret leaked on stderr");
+        }
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Unset platform connector env vars report disabled.
+    let (_, disabled) = run_offline(&[]);
+    for key in providers {
+        assert_eq!(disabled[key], "disabled", "{key}: disabled");
+    }
+
+    // Partial env vars (missing target ID / token file) report invalid.
+    let (exit, partial_workspace_only) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(
+            partial_workspace_only[key], "invalid",
+            "{key}: workspace only"
+        );
+    }
+
+    let (exit, missing_token_env) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(
+            missing_token_env[key], "invalid",
+            "{key}: missing token env"
+        );
+    }
+
+    let full = [
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        (
+            "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+            supabase_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        (
+            "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
+            vercel_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
+            cloudflare_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+        (
+            "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+            netlify_file.to_str().unwrap(),
+        ),
+    ];
+
+    // Missing token files report invalid.
+    let (exit, missing_files) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(missing_files[key], "invalid", "{key}: missing file");
+    }
+
+    // Token file paths pointing to directories (unreadable) report invalid.
+    let dir_path = unreadable_dir.to_str().unwrap();
+    let (exit, dir_targets) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        ("OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+        ("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE", dir_path),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(dir_targets[key], "invalid", "{key}: directory path");
+    }
+
+    // Empty and whitespace-only token files report invalid.
+    for (case, content) in [("empty", ""), ("whitespace", "  \t\r\n")] {
+        for path in [
+            &supabase_file,
+            &vercel_file,
+            &cloudflare_file,
+            &netlify_file,
+        ] {
+            fs::write(path, content).unwrap();
+        }
+        let (exit, report) = run_offline(&full);
+        assert_eq!(exit, 1);
+        for key in providers {
+            assert_eq!(report[key], "invalid", "{key}: {case}");
+        }
+    }
+
+    // Invalid token contents (control characters / embedded newlines / non-UTF-8) report invalid
+    // without leaking any token material.
+    for (path, secret) in [
+        (&supabase_file, supabase_secret),
+        (&vercel_file, vercel_secret),
+        (&cloudflare_file, cloudflare_secret),
+        (&netlify_file, netlify_secret),
+    ] {
+        fs::write(path, format!("{secret}\x07bad\n")).unwrap();
+    }
+    let (exit, control_chars) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(control_chars[key], "invalid", "{key}: control char");
+    }
+
+    for path in [
+        &supabase_file,
+        &vercel_file,
+        &cloudflare_file,
+        &netlify_file,
+    ] {
+        fs::write(path, [0xffu8, 0xfe, 0x00]).unwrap();
+    }
+    let (exit, non_utf8) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(non_utf8[key], "invalid", "{key}: non-utf8");
+    }
+
+    // Unreadable permissions (0o000) report invalid when enforced by the OS user.
+    let valid_files = [
+        ("supabase", &supabase_file, format!("{supabase_secret}\n")),
+        ("vercel", &vercel_file, format!("{vercel_secret}\r\n")),
+        (
+            "cloudflare",
+            &cloudflare_file,
+            format!("  {cloudflare_secret}\n"),
+        ),
+        ("netlify", &netlify_file, format!("{netlify_secret}\n")),
+    ];
+    for (_, path, content) in &valid_files {
+        fs::write(path, content).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let readable_anyway = fs::read_to_string(&supabase_file).is_ok();
+    let (_, chmod_report) = run_offline(&full);
+    for (_, path, _) in &valid_files {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    if !readable_anyway {
+        for key in providers {
+            assert_eq!(chmod_report[key], "invalid", "{key}: unreadable 0o000");
+        }
+    }
+
+    // Valid token files (including trailing LF/CRLF whitespace) report configured without leaking
+    // any token material.
+    let (_, configured) = run_offline(&full);
+    for key in providers {
+        assert_eq!(configured[key], "configured", "{key}: configured");
+    }
+
+    // Complete env vars with valid token files still report invalid without shared OIDC sign-in.
+    let (exit, preview_stdout, preview_stderr) = run(&["check-deployment"], None, &full);
+    assert_eq!(exit, 1);
+    assert_eq!(preview_stderr, "");
+    for secret in sentinels {
+        assert!(!preview_stdout.contains(secret));
+    }
+    let preview: Value = serde_json::from_str(&preview_stdout).unwrap();
+    for key in providers {
+        assert_eq!(preview[key], "invalid", "{key}: preview without OIDC");
+    }
+
+    // Each platform connector is wired independently in deployment_check::inspect().
+    for (target_key, target_path, valid_content) in &valid_files {
+        fs::write(target_path, "").unwrap();
+        let (exit, report) = run_offline(&full);
+        assert_eq!(exit, 1);
+        for key in providers {
+            let expected = if key == *target_key {
+                "invalid"
+            } else {
+                "configured"
+            };
+            assert_eq!(report[key], expected, "isolating {target_key} broke {key}");
+        }
+        fs::write(target_path, valid_content).unwrap();
+    }
 }

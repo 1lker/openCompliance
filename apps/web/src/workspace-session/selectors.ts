@@ -37,6 +37,10 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "okta"
     || requestedView === "rippling"
     || requestedView === "jumpcloud"
+    || requestedView === "supabase"
+    || requestedView === "vercel"
+    || requestedView === "cloudflare"
+    || requestedView === "netlify"
     || requestedView === "setup-check"
     || requestedView === "migrations"
     || requestedView === "connectors"
@@ -59,7 +63,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
     || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
-    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
+    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities";
 }
 
@@ -117,7 +121,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "processing-activities")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "processing-activities")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))

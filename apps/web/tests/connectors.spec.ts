@@ -445,6 +445,10 @@ test("lists every connector with its state, and its name opens its own page", { 
     ["Azure", "/azure", "plain", false],
     ["AWS", "/aws", "plain", true],
     ["Okta", "/okta", "plain", true],
+    ["Supabase", "/supabase", "plain", true],
+    ["Vercel", "/vercel", "plain", true],
+    ["Cloudflare", "/cloudflare", "plain", true],
+    ["Netlify", "/netlify", "plain", true],
   ];
   for (const [name, href, form, notEnabled] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
@@ -624,6 +628,10 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/aws", "AWS"],
     ["/okta", "Okta"],
     ["/jumpcloud", "JumpCloud"],
+    ["/supabase", "Supabase"],
+    ["/vercel", "Vercel"],
+    ["/cloudflare", "Cloudflare"],
+    ["/netlify", "Netlify"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);

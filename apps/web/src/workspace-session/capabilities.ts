@@ -29,6 +29,10 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
   rippling: { route: "GET /api/connectors/rippling", requires: "workspace_administration:workspace" },
   jumpcloud: { route: "GET /api/connectors/jumpcloud", requires: "workspace_administration:workspace" },
+  supabase: { route: "GET /api/connectors/supabase", requires: "workspace_administration:workspace" },
+  vercel: { route: "GET /api/connectors/vercel", requires: "workspace_administration:workspace" },
+  cloudflare: { route: "GET /api/connectors/cloudflare", requires: "workspace_administration:workspace" },
+  netlify: { route: "GET /api/connectors/netlify", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 54] {
+fn writers() -> [Writer; 62] {
     [
         Writer {
             name: "record a remediation fix",
@@ -317,6 +317,62 @@ fn writers() -> [Writer; 54] {
             path: "/api/connectors/jumpcloud/disconnect",
             body: |_, _| json!({}),
             event: Some("jumpcloud_disconnected"),
+        },
+        Writer {
+            name: "run the Supabase checks",
+            method: Method::POST,
+            path: "/api/connectors/supabase/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("supabase_collected"),
+        },
+        Writer {
+            name: "configure the Supabase schedule",
+            method: Method::POST,
+            path: "/api/connectors/supabase/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("supabase_schedule_configured"),
+        },
+        Writer {
+            name: "run the Vercel checks",
+            method: Method::POST,
+            path: "/api/connectors/vercel/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("vercel_collected"),
+        },
+        Writer {
+            name: "configure the Vercel schedule",
+            method: Method::POST,
+            path: "/api/connectors/vercel/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("vercel_schedule_configured"),
+        },
+        Writer {
+            name: "run the Cloudflare checks",
+            method: Method::POST,
+            path: "/api/connectors/cloudflare/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("cloudflare_collected"),
+        },
+        Writer {
+            name: "configure the Cloudflare schedule",
+            method: Method::POST,
+            path: "/api/connectors/cloudflare/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("cloudflare_schedule_configured"),
+        },
+        Writer {
+            name: "run the Netlify checks",
+            method: Method::POST,
+            path: "/api/connectors/netlify/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("netlify_collected"),
+        },
+        Writer {
+            name: "configure the Netlify schedule",
+            method: Method::POST,
+            path: "/api/connectors/netlify/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("netlify_schedule_configured"),
         },
         Writer {
             name: "record a control review",

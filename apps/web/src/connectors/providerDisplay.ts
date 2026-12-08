@@ -76,6 +76,26 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Organization",
     setup: { href: workspaceHref("jumpcloud"), label: "Open JumpCloud", guideAnchor: "jumpcloud-setup" },
   },
+  supabase: {
+    label: "Supabase",
+    resources: "Organization and projects",
+    setup: { href: workspaceHref("supabase"), label: "Open Supabase", guideAnchor: "supabase-setup" },
+  },
+  vercel: {
+    label: "Vercel",
+    resources: "Team",
+    setup: { href: workspaceHref("vercel"), label: "Open Vercel", guideAnchor: "vercel-setup" },
+  },
+  cloudflare: {
+    label: "Cloudflare",
+    resources: "Account and zones",
+    setup: { href: workspaceHref("cloudflare"), label: "Open Cloudflare", guideAnchor: "cloudflare-setup" },
+  },
+  netlify: {
+    label: "Netlify",
+    resources: "Team",
+    setup: { href: workspaceHref("netlify"), label: "Open Netlify", guideAnchor: "netlify-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

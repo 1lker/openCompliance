@@ -414,3 +414,66 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   await expect(connectors.getByRole("listitem").filter({ hasText: "Rippling connector workspace" })).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "JumpCloud connector workspace" })).toBeVisible();
 });
+
+test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const platformProbes: Probe[] = [
+    ...working,
+    {
+      id: "supabase_connection",
+      status: "ok",
+      code: "configured",
+      hint: "Reads the access token from OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE.",
+    },
+    { id: "supabase_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "vercel_connection",
+      status: "failed",
+      code: "token_unreadable",
+      hint: "Check OPEN_COMPLIANCE_VERCEL_TOKEN_FILE names a readable token file on the server.",
+    },
+    { id: "vercel_workspace", status: "ok", code: "workspace_exists" },
+    { id: "cloudflare_connection", status: "skipped", code: "not_enabled" },
+    { id: "cloudflare_workspace", status: "skipped", code: "not_enabled" },
+    {
+      id: "netlify_connection",
+      status: "failed",
+      code: "token_file_missing",
+      hint: "Set OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE to the API token file on the server.",
+    },
+    { id: "netlify_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const supabase = connectors.getByRole("listitem").filter({ hasText: "Supabase connection" });
+  await expect(supabase.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(supabase.locator("[data-mark]")).toHaveCount(1);
+  await expect(supabase.locator("code", { hasText: "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE" })).toHaveCount(1);
+
+  const vercel = connectors.getByRole("listitem").filter({ hasText: "Vercel connection" });
+  await expect(vercel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(vercel.locator("[data-mark]")).toHaveCount(1);
+  await expect(vercel.locator("code", { hasText: "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE" })).toHaveCount(1);
+
+  const cloudflare = connectors.getByRole("listitem").filter({ hasText: "Cloudflare connection" });
+  await expect(cloudflare.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(cloudflare.locator("[data-mark]")).toHaveCount(1);
+
+  const netlify = connectors.getByRole("listitem").filter({ hasText: "Netlify connection" });
+  await expect(netlify.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(netlify.locator("[data-mark]")).toHaveCount(1);
+  await expect(netlify.locator("code", { hasText: "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE" })).toHaveCount(1);
+
+  for (const label of [
+    "Supabase connector workspace",
+    "Vercel connector workspace",
+    "Cloudflare connector workspace",
+    "Netlify connector workspace",
+  ]) {
+    const row = connectors.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toBeVisible();
+    await expect(row.locator("[data-mark]")).toHaveCount(1);
+  }
+});
