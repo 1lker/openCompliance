@@ -123,7 +123,6 @@ async function mockControlRecordSubroutes(page: Page) {
 }
 
 test("keeps the Controls register mounted across in-register URL updates without redundant session checks and gates cross-record navigation reads on session verification", async ({ page }) => {
-  await page.clock.install();
   const first = makeControl({ id: "12", title: "Approve production releases" });
   const second = makeControl({
     id: "14",
@@ -252,8 +251,8 @@ test("keeps the Controls register mounted across in-register URL updates without
 
     await page.goBack();
     await sessionStarted;
-    await page.clock.fastForward(150);
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))));
     expect(controlListCalls).toBe(0);
     expect(revisionCalls).toBe(0);
 

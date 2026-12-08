@@ -746,6 +746,10 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   const slowControl12Ready = new Promise<void>((resolve) => {
     releaseSlowControl12 = resolve;
   });
+  let markSlowControl12Started!: () => void;
+  const slowControl12Started = new Promise<void>((resolve) => {
+    markSlowControl12Started = resolve;
+  });
   let markSlowControl12Settled!: () => void;
   const slowControl12Settled = new Promise<void>((resolve) => {
     markSlowControl12Settled = resolve;
@@ -764,6 +768,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
     }),
   );
   await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, async (route) => {
+    markSlowControl12Started();
     await slowControl12Ready;
     try {
       await route.fulfill({
@@ -820,13 +825,18 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
   const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
 
-  // Start loading Control 12 (slow), immediately switch to Control 13 (fast), then release Control 12.
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
-  releaseSlowControl12();
-  await slowControl12Settled;
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // Start loading Control 12 (slow), wait for its request to be held, switch to Control 13 (fast), then release Control 12.
+  try {
+    await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
+    await slowControl12Started;
+    await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
+    await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
+    releaseSlowControl12();
+    await slowControl12Settled;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  } finally {
+    releaseSlowControl12();
+  }
   await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control13.title}` })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toHaveCount(0);
 
