@@ -73,6 +73,14 @@ async function mockSession(page: Page) {
       },
     }));
   await page.route("**/api/remediations*", (route) => route.fulfill({ json: { tasks: [] } }));
+  await page.route("**/api/my-work*", (route) =>
+    route.fulfill({ json: { access: operator, groups: [], total: 0 } }));
+  await page.route("**/api/workspace/setup-checklist*", (route) =>
+    route.fulfill({ json: { access: operator, items: [] } }));
+  await page.route("**/api/workspace/readiness/**", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], total: 0, nextBefore: null } }));
+  await page.route("**/api/connectors/github/**", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
 }
 
 async function markMounted(locator: Locator, token: string) {
@@ -502,6 +510,8 @@ const change2: ChangeRecord = {
 
 async function mockChanges(page: Page) {
   const changes = [change1, change2];
+  await page.route(/\/api\/changes\/systems(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, systems: [], nextAfter: null } }));
   await page.route(/\/api\/changes(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, changes, total: changes.length, nextAfter: null, settings: changeSettings } }));
   await page.route(/\/api\/changes\/(\d+)(?:\?|$)/, (route) => {
@@ -986,6 +996,8 @@ test.describe("IAN-450 shared record peek contract", () => {
     let holdFirstList = true;
 
     const changes = [change1, change2];
+    await page.route(/\/api\/changes\/systems(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, systems: [], nextAfter: null } }));
     await page.route(/\/api\/changes(?:\?|$)/, async (route) => {
       if (holdFirstList) {
         holdFirstList = false;
@@ -1089,20 +1101,16 @@ test.describe("IAN-468 peek history unwind", () => {
       await freshPage.close();
     }
 
-    // Case 5: Cross-page arrival (/overview -> deep-link) replaces on Escape, then 1 Back returns to /.
-    await page.goto("/overview");
-    await expect(page).toHaveURL(/\/$/);
+    // Case 5: Cross-page arrival (/controls -> deep-link) replaces on Escape, then 1 Back returns to /controls.
     await page.goto("/tests?peek=test%3Agithub.change-approval");
     await expect(testPeek).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL(/\/tests$/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/controls$/);
 
-    // Case 6: /connector-coverage -> /tests -> Peek -> Open full record -> Back -> Escape -> 1 Back returns.
-    await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    // Case 6: /controls -> /tests -> Peek -> Open full record -> Back -> Escape -> 1 Back returns to /controls.
     await page.goto("/tests");
     await firstLink.click();
     await expect(testPeek).toBeVisible();
@@ -1114,7 +1122,7 @@ test.describe("IAN-468 peek history unwind", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL(/\/tests$/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/connector-coverage$/);
+    await expect(page).toHaveURL(/\/controls$/);
   });
 
   test("unwind works cleanly for every distinct peek parameter shape (entry, document, finding)", async ({ page }) => {
@@ -1151,10 +1159,10 @@ test.describe("IAN-468 peek history unwind", () => {
       },
     ];
 
-    for (const rep of representatives) {
-      await page.goto("/connector-coverage");
-      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await page.goto("/connector-coverage");
+    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
 
+    for (const rep of representatives) {
       await page.goto(rep.url);
       const table = page.getByRole("table", { name: rep.tableName, exact: true });
       const rowLink = table.getByRole("link", { name: rep.title, exact: true });
@@ -1182,6 +1190,7 @@ test.describe("IAN-468 peek history unwind", () => {
 
   test("normalizes reordered, default, multi-value, and cursor-implied params and keeps filters changed while a peek is open", async ({ page }) => {
     await mockSession(page);
+    await mockConnectorCoverage(page);
     await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
     await mockControls(page, [control1, { ...control2, ownerMemberId: priya.id, owner: priya }]);
     await mockVendors(page);
@@ -1221,10 +1230,10 @@ test.describe("IAN-468 peek history unwind", () => {
       },
     ] as const;
 
-    for (const item of normalizedCases) {
-      await page.goto("/overview");
-      await expect(page).toHaveURL(/\/$/);
+    await page.goto("/connector-coverage");
+    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
 
+    for (const item of normalizedCases) {
       await page.goto(item.url);
       const table = page.getByRole("table", { name: item.tableName, exact: true });
       const rowLink = table.getByRole("link", { name: item.title, exact: true });
@@ -1239,14 +1248,12 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(rowLink, `${item.label}: focus returned`).toBeFocused();
 
       await page.goBack();
-      await expect(page, `${item.label}: 1 Back returns to Overview`).toHaveURL(/\/$/);
+      await expect(page, `${item.label}: 1 Back returns to prior view`).toHaveURL(/\/connector-coverage$/);
     }
 
     // Changed-filter-while-open fallback (348-7):
     // Open a peek from an unfiltered register, change a filter while the peek is open,
     // close with Escape, and verify the filtered URL stays via replace instead of unwinding.
-    await page.goto("/overview");
-    await expect(page).toHaveURL(/\/$/);
     await page.goto("/controls");
     const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
     const controlLink = controlsTable.getByRole("link", { name: control1.title, exact: true });
