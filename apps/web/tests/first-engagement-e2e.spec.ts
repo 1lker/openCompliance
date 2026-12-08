@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
+import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -12,6 +13,7 @@ const enabled = process.env.OPEN_COMPLIANCE_FIRST_ENGAGEMENT_E2E === "1";
 const apiBin = process.env.OPEN_COMPLIANCE_FIRST_ENGAGEMENT_API_BIN;
 const databaseUrl = process.env.OPEN_COMPLIANCE_FIRST_ENGAGEMENT_DATABASE_URL;
 
+test.use({ trace: "off", screenshot: "off", video: "off" });
 test.skip(
   !enabled || !apiBin || !databaseUrl,
   "Run scripts/test-first-engagement.sh against a real server and database.",
@@ -48,6 +50,8 @@ function issueAccessCode(workspace: string, member: string, role: Role): string 
     HOME: process.env.HOME,
     TMPDIR: process.env.TMPDIR,
     DATABASE_URL: databaseUrl,
+    ...(process.env.SSL_CERT_FILE ? { SSL_CERT_FILE: process.env.SSL_CERT_FILE } : {}),
+    ...(process.env.SSL_CERT_DIR ? { SSL_CERT_DIR: process.env.SSL_CERT_DIR } : {}),
   };
   const code = execFileSync(apiBin, ["issue-access", workspace, member, role], {
     encoding: "utf8",
@@ -77,14 +81,6 @@ function stepOf(checklist: SetupChecklist, key: StepKey): SetupStep {
     if (found) return found;
   }
   throw new Error(`Missing step ${key} in setup checklist response`);
-}
-
-function checklistRegion(page: Page): Locator {
-  return page.getByRole("region", { name: "Setup checklist", exact: true });
-}
-
-function stageRow(page: Page, title: string): Locator {
-  return checklistRegion(page).getByRole("listitem", { name: title, exact: true });
 }
 
 async function closeAnyDialog(page: Page) {
@@ -134,14 +130,51 @@ async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
   return (await response.json()) as SetupChecklist;
 }
 
-async function clickStageAction(page: Page, stageTitle: string, expectedUrl: RegExp) {
-  const row = stageRow(page, stageTitle);
-  const links = row.getByRole("link");
-  await expect(links, `${stageTitle} should offer one action link`).toHaveCount(1);
-  // Wait for React to commit the refreshed checklist's href before clicking, not a stale cached link.
-  await expect(links.first(), `${stageTitle} action link should point to ${expectedUrl}`).toHaveAttribute("href", expectedUrl);
-  await links.first().click();
-  await expect(page).toHaveURL(expectedUrl);
+async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
+  const checklistRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/workspace/setup-checklist"
+      && response.request().method() === "GET"
+      && response.status() === 200,
+  );
+  const myWorkRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/my-work"
+      && response.request().method() === "GET"
+      && response.status() === 200,
+  );
+  const packsRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/framework-packs"
+      && response.request().method() === "GET"
+      && response.status() === 200,
+  );
+  const pending = Promise.all([checklistRead, myWorkRead, packsRead]);
+  pending.catch(() => undefined);
+  if (new URL(page.url()).pathname === "/") {
+    await page.reload();
+  } else {
+    await navigateTo(page, "Home", /\/$/);
+  }
+  const [checklistResponse] = await pending;
+  const checklist = (await checklistResponse.json()) as SetupChecklist;
+  expect(checklist.complete).toBe(true);
+
+  const queueRegion = page.getByRole("region", { name: "Needs attention", exact: true });
+  await expect(queueRegion).toBeVisible();
+  await expect(queueRegion.getByRole("status", { name: "Loading your work" })).toHaveCount(0);
+  await expect(queueRegion.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(queueRegion.getByText("Not available", { exact: true })).toHaveCount(0);
+  await expect(
+    queueRegion
+      .getByRole("heading", { name: "Nothing is waiting for you", exact: true })
+      .or(queueRegion.getByRole("table"))
+      .or(queueRegion.getByRole("list")),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
+  await expect(checklistRegion(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  return checklist;
 }
 
 async function expectStageDone(page: Page, stageTitle: string) {
@@ -155,7 +188,13 @@ async function signInUi(page: Page, path: string, code: string) {
   const input = page.getByLabel("Access code");
   await expect(input).toBeVisible();
   await input.fill(code);
+  const sessionCreated = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/session"
+      && response.request().method() === "POST",
+  );
   await input.press("Enter");
+  expect((await sessionCreated).status()).toBe(204);
 }
 
 async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp, optionName?: RegExp | string) {
@@ -306,6 +345,10 @@ test(
       await fillDate(controlDrawer, /^Next review date/, nextYearUtc);
       await controlDrawer.getByRole("button", { name: "Save control", exact: true }).click();
       await expect(controlDrawer).toBeHidden();
+      // Saving opens the newly created control's peek drawer; wait for it and dismiss it before going Home.
+      const controlPeek = page.getByRole("dialog", { name: controlTitle, exact: true });
+      await expect(controlPeek).toBeVisible();
+      await closeAnyDialog(page);
 
       const afterControl = await goHomeAndReadChecklist(page);
       expect(stepOf(afterControl, "owners_assigned").state).toBe("done");
@@ -568,12 +611,20 @@ test(
         expect(isDone, `stage ${stage.key}`).toBe(expectedDone);
       }
 
-      // Role boundary against the real server: the invited reviewer cannot read the setup checklist.
+      // Role boundary against the real server: the invited reviewer cannot read or see the setup checklist.
       const reviewerPage = await reviewerContext.newPage();
       reviewerPage.setDefaultTimeout(20_000);
       await signInUi(reviewerPage, "/", reviewerCode);
-      await expect(reviewerPage.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(reviewerPage).toHaveURL(/\/my-work$/);
+      await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
+
+      // Signed in as the reviewer, / shows the recorded-checks overview without any setup checklist.
+      await reviewerPage.goto("/");
+      await expect(reviewerPage).toHaveURL(/\/$/);
+      await expect(reviewerPage.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+      await expect(checklistRegion(reviewerPage)).toHaveCount(0);
+
       const reviewerChecklistResponse = await reviewerContext.request.get("/api/workspace/setup-checklist");
       expect(reviewerChecklistResponse.status()).toBe(403);
 
@@ -605,10 +656,15 @@ test(
       expect((await runStarted).status()).toBe(202);
       await expect.poll(async () => {
         const res = await operatorContext.request.get("/api/email-domains");
-        if (res.status() !== 200) return false;
+        if (res.status() !== 200) return `HTTP ${res.status()}`;
         const body = (await res.json()) as { running: boolean; lastRun: { complete: boolean } | null };
-        return !body.running && body.lastRun?.complete === true;
-      }, { timeout: 30_000 }).toBe(true);
+        if (!body.running && body.lastRun?.complete === true) return "complete";
+        return `running=${String(body.running)}, lastRun.complete=${String(body.lastRun?.complete ?? null)}`;
+      }, {
+        timeout: 30_000,
+        message:
+          "Email domains run for example.invalid did not complete within 30s; Step 9 requires a working system DNS resolver for RFC 6761 .invalid lookups",
+      }).toBe("complete");
 
       // Verify the real server now reports every available setup step done and complete=true.
       const finalDirect = await readChecklist(operatorContext);
@@ -621,20 +677,10 @@ test(
       }
 
       // Return to Home: it must load cleanly, read the completed checklist, hide it, and keep it absent across reload.
-      const completed = await goHomeAndReadChecklist(page);
-      expect(completed.complete).toBe(true);
-      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
-      await expect(checklistRegion(page)).toHaveCount(0);
-      await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+      await loadCompletedHome(page);
 
-      // Reload Home and wait for the server's setup-checklist read to finish again; the checklist stays absent.
-      const afterReload = await goHomeAndReadChecklist(page);
-      expect(afterReload.complete).toBe(true);
-      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
-      await expect(checklistRegion(page)).toHaveCount(0);
-      await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+      // Reload Home and wait for the reloaded setup-checklist and queue reads to finish; the checklist stays absent.
+      await loadCompletedHome(page);
     } finally {
       await Promise.allSettled([
         operatorContext.close(),
