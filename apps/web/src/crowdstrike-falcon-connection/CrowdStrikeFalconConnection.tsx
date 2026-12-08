@@ -7,12 +7,12 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -280,7 +280,7 @@ function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; r
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") return "CrowdStrike Falcon is disconnected.";
     if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
     if (error.status === 404 || error.code === "not_found") {
@@ -365,8 +365,8 @@ export default function CrowdStrikeFalconConnection({ access }: {
     startRun(undefined, {
       onSuccess: () => toast.done("CrowdStrike Falcon check started"),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && error.status === 409) {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "crowdstrike_falcon_run_in_progress"
             ? "A CrowdStrike Falcon run is already in progress."
             : error.code === "connector_disconnected"
@@ -376,7 +376,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
                 : "The CrowdStrike Falcon check could not start right now.";
           toast.failed(message);
           refresh();
-        } else if (error instanceof ControlApiError && (error.status === 404 || error.code === "not_found")) {
+        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("CrowdStrike Falcon is not configured for this workspace.");
           refresh();
         } else {
@@ -400,7 +400,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         const message = scheduleErrorMessage(error, change.enabled);
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -417,7 +417,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
         toast.done("CrowdStrike Falcon is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError("CrowdStrike Falcon could not be disconnected. Try again.");
       },
     });
@@ -427,7 +427,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("CrowdStrike Falcon is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed("CrowdStrike Falcon could not be reconnected. Try again.");
       },
     });
