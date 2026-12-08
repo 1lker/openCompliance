@@ -7315,6 +7315,8 @@ export interface components {
             controlRevision: number | null;
             /** @description Title of the control the event is about, in the revision the event names. */
             controlTitle?: string | null;
+            /** @description Identifier of the custom rule the event is about. */
+            customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
             customRuleTitle?: string | null;
             documentId?: string | null;

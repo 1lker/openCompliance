@@ -48806,6 +48806,13 @@
             ],
             "description": "Title of the control the event is about, in the revision the event names."
           },
+          "customRuleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the custom rule the event is about."
+          },
           "customRuleTitle": {
             "type": [
               "string",
