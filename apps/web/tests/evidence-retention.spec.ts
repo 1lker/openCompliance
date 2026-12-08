@@ -13,6 +13,7 @@ import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
+import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -1180,6 +1181,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
     engagementState: "open",
   };
 
+  await routeEvidenceCandidates(page, fullOperator, [checkCandidate(sampleCheck)]);
   await page.route("**/api/check-summaries*", (route) =>
     route.fulfill({
       json: {

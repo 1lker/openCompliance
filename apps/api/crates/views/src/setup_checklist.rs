@@ -54,7 +54,7 @@ use crate::{
 };
 
 /// The kinds of program scope entry: system, organizational entity and environment.
-const SCOPE_KINDS: i64 = 3;
+pub(crate) const SCOPE_KINDS: i64 = 3;
 
 /// The stages of the checklist, in the order a first audit takes them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
@@ -111,6 +111,29 @@ pub enum StepKey {
     AuditorInvited,
     /// The auditor's request list for an engagement; no source yet.
     AuditorRequestListReady,
+}
+
+impl StepKey {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::FrameworksActive => "frameworks_active",
+            Self::ScopeRecorded => "scope_recorded",
+            Self::ApplicabilityRecorded => "applicability_recorded",
+            Self::RequirementsMapped => "requirements_mapped",
+            Self::OwnersAssigned => "owners_assigned",
+            Self::ReviewsScheduled => "reviews_scheduled",
+            Self::PoliciesInForce => "policies_in_force",
+            Self::EvidenceCollected => "evidence_collected",
+            Self::PoliciesAcknowledged => "policies_acknowledged",
+            Self::TrainingCompleted => "training_completed",
+            Self::ConnectorsWorking => "connectors_working",
+            Self::VendorsTiered => "vendors_tiered",
+            Self::RisksAssessed => "risks_assessed",
+            Self::RisksApproved => "risks_approved",
+            Self::AuditorInvited => "auditor_invited",
+            Self::AuditorRequestListReady => "auditor_request_list_ready",
+        }
+    }
 }
 
 /// Where a step stands. It comes from the records, never from a tick.
@@ -180,13 +203,13 @@ pub struct SetupChecklist {
 
 /// An active framework with its requirements and those with a mapped control.
 #[derive(FromRow)]
-struct ActivePack {
-    origin: Origin,
-    framework: String,
-    edition: String,
-    name: String,
-    requirements: i64,
-    mapped: i64,
+pub(crate) struct ActivePack {
+    pub(crate) origin: Origin,
+    pub(crate) framework: String,
+    pub(crate) edition: String,
+    pub(crate) name: String,
+    pub(crate) requirements: i64,
+    pub(crate) mapped: i64,
 }
 
 /// A row of the active packs' read: the pack, and the custom packs the workspace has.
@@ -209,34 +232,34 @@ struct ControlCounts {
 
 /// An active framework with its readiness parts for policies and evidence documents, each as
 /// (done, total).
-struct JudgedPack {
-    pack: ActivePack,
-    policies: (i64, i64),
-    documents: (i64, i64),
+pub(crate) struct JudgedPack {
+    pub(crate) pack: ActivePack,
+    pub(crate) policies: (i64, i64),
+    pub(crate) documents: (i64, i64),
 }
 
 /// What the checklist counts in the records, before the rules turn it into steps.
 #[derive(Default)]
-struct Counted {
-    available_packs: i64,
-    active_packs: i64,
-    packs: Vec<JudgedPack>,
-    scope_kinds: i64,
-    controls: i64,
-    in_statement: i64,
-    owned: i64,
-    applicable: i64,
-    scheduled: i64,
-    assigned: i64,
-    acknowledged: i64,
-    connectors: i64,
-    connectors_working: i64,
-    vendors: i64,
-    tiered: i64,
-    risks: i64,
-    assessed: i64,
-    engagements: i64,
-    with_auditor: i64,
+pub(crate) struct Counted {
+    pub(crate) available_packs: i64,
+    pub(crate) active_packs: i64,
+    pub(crate) packs: Vec<JudgedPack>,
+    pub(crate) scope_kinds: i64,
+    pub(crate) controls: i64,
+    pub(crate) in_statement: i64,
+    pub(crate) owned: i64,
+    pub(crate) applicable: i64,
+    pub(crate) scheduled: i64,
+    pub(crate) assigned: i64,
+    pub(crate) acknowledged: i64,
+    pub(crate) connectors: i64,
+    pub(crate) connectors_working: i64,
+    pub(crate) vendors: i64,
+    pub(crate) tiered: i64,
+    pub(crate) risks: i64,
+    pub(crate) assessed: i64,
+    pub(crate) engagements: i64,
+    pub(crate) with_auditor: i64,
 }
 
 /// An active pack with its readiness parts for policies and evidence documents. A pack whose
@@ -438,7 +461,7 @@ fn stages(counted: &Counted) -> Vec<Stage> {
 
 /// Connectors that completed a run and are neither failing nor degraded, out of the connectors
 /// set up.
-fn working(states: impl Iterator<Item = ConnectorState>) -> (i64, i64) {
+pub(crate) fn working(states: impl Iterator<Item = ConnectorState>) -> (i64, i64) {
     states
         .filter(|state| *state != ConnectorState::NotSetUp)
         .fold((0, 0), |(working, set_up), state| {
@@ -471,7 +494,7 @@ async fn pair(
 }
 
 /// Counts the records each step reads, in the member's workspace.
-async fn count_records(
+pub(crate) async fn count_records(
     connection: &mut PgConnection,
     member: &Member,
     window: Option<DueSoonWindow>,

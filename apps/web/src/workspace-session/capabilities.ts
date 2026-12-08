@@ -164,8 +164,16 @@ export const sectionRequirements = {
   },
   governanceCadence: { route: "GET /api/governance/cadence", requires: "program_management:workspace" },
   internalAuditsRegister: { route: "GET /api/internal-audits", requires: "program_management:workspace | reviewer" },
+  managementReviewsRegister: {
+    route: "GET /api/management-reviews",
+    requires: "program_management:workspace | reviewer",
+  },
   manageGovernance: { route: "POST /api/internal-audits", requires: "program_management:workspace" },
   updateNonconformity: { route: "POST /api/nonconformities/{id}/revisions", requires: "contribution:assigned_work" },
+  customRulesList: {
+    route: "GET /api/custom-rules",
+    requires: "workspace_administration:workspace | program_management:workspace",
+  },
   manageProwlerImports: {
     route: "POST /api/prowler-imports",
     requires: "workspace_administration:workspace | program_management:workspace",
@@ -193,6 +201,10 @@ export const sectionRequirements = {
   releaseLegalHold: {
     route: "POST /api/retention/legal-holds/{id}/release",
     requires: "legal_hold:workspace",
+  },
+  reassignControlOwners: {
+    route: "POST /api/controls/reassign-owner",
+    requires: "program_management:workspace",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;
 

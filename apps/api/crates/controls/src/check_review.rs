@@ -620,7 +620,7 @@ pub(crate) async fn workspace_evidence_revision(
 /// The current evidence revisions of several checks of a workspace, as `workspace_evidence_revision`
 /// reads each, by check ID: one read of the checks and one of their captures. A check that does not
 /// exist has no entry, and a check whose evidence cannot be read has its own failure.
-pub(crate) async fn workspace_evidence_revisions(
+pub async fn workspace_evidence_revisions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,

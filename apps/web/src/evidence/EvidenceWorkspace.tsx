@@ -21,6 +21,7 @@ export default function EvidenceWorkspace({
   check,
   retentionDueAt,
   openingId,
+  followUpId,
   access,
   confirmedReview404,
   openDetail,
@@ -42,6 +43,8 @@ export default function EvidenceWorkspace({
   retentionDueAt?: string | null;
   /** The check the URL names while its detail is read; the list stays and the detail shows a placeholder. */
   openingId?: string;
+  /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
+  followUpId?: string | null;
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
@@ -108,6 +111,7 @@ export default function EvidenceWorkspace({
             checks={checks}
             retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
             access={access}
+            followUpId={followUpId}
             confirmedReview404={confirmedReview404}
             headingRef={headingRef}
             onBack={() => selectedButtonRef.current?.focus()}

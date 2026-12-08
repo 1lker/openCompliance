@@ -64,6 +64,10 @@ export const kindLabels: Record<WorkKind, string> = {
   management_review: "Management review",
   internal_audit: "Internal audit",
   corrective_action: "Corrective action",
+  review_follow_up: "Auditor follow-up",
+  setup_evidence: "Required evidence",
+  setup_policy: "Required policy",
+  setup_step: "Setup step",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -84,6 +88,10 @@ const actionLabels: Record<WorkAction, string> = {
   open_management_review: "Open review",
   open_internal_audit: "Open audit",
   open_corrective_action: "Open action",
+  respond: "Respond",
+  collect_evidence: "Collect evidence",
+  publish_policy: "Publish policy",
+  complete_setup: "Open step",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -117,6 +125,38 @@ function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
 }
 
+/** Action button label for a workspace setup step, chosen strictly from its stable machine `(id, parentId)` tokens. */
+function setupStepActionLabel(item: Pick<WorkItem, "id" | "parentId">): string {
+  switch (item.id) {
+    case "frameworks_active":
+      return "Activate a framework";
+    case "scope_recorded":
+      return "Record program scope";
+    case "applicability_recorded":
+      return "Record applicability";
+    case "requirements_mapped":
+      return item.parentId === "starter" ? "Add starter controls" : "Map controls";
+    case "reviews_scheduled":
+      return "Schedule reviews";
+    case "policies_in_force":
+      return item.parentId === "link" ? "Link a policy" : "Publish policies";
+    case "evidence_collected":
+      return "Add evidence items";
+    case "policies_acknowledged":
+      return "Assign policies";
+    case "connectors_working":
+      return item.parentId === "none" ? "Connect a source" : "Check connectors";
+    case "vendors_tiered":
+      return item.parentId === "none" ? "Add vendors" : "Tier vendors";
+    case "risks_assessed":
+      return "Assess risks";
+    case "auditor_invited":
+      return item.parentId === "none" ? "Create an engagement" : "Invite an auditor";
+    default:
+      return actionLabels.complete_setup;
+  }
+}
+
 /** A remediation item opened from a record rather than a check opens that record. */
 function recordItemLabel(item: WorkItem): string | undefined {
   return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
@@ -125,6 +165,7 @@ function recordItemLabel(item: WorkItem): string | undefined {
 function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
   if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
   if (opensTaskInPlace(item, access)) return "Open task";
+  if (item.kind === "setup_step" && !isGroupedRow(item)) return setupStepActionLabel(item);
   return isGroupedRow(item)
     ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
     : recordItemLabel(item) ?? actionLabels[item.primaryAction];
@@ -187,16 +228,16 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
 }
 
 /**
- * The member's own task on a check or external finding, or a recorded fix on one that waits for
- * their verification, is done in a drawer over the queue: it shows the check or links to the
- * finding, takes the assignee's fix (or replacement), and takes program management's verification
- * or send-back. A task without an owner opens its check or findings view, where it is reassigned.
- * Any other task opens its record, unless the member cannot open it; a task with no check and no
- * parent is an external finding's.
+ * The member's own task on a check, external finding, or vendor finding, or a recorded fix on one
+ * that waits for their verification, is done in a drawer over the queue: it shows the check or
+ * links to the finding or vendor, takes the assignee's fix (or replacement), and takes program
+ * management's verification or send-back. A task without an owner opens its record view, where it
+ * is reassigned. Any other task (such as a control review, which carries a non-null revision) opens
+ * its record, unless the member cannot open it.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  const opensForFixFlow = Boolean(item.checkId) || !item.parentId;
+  const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
   return lacksViewCapability(access, taskRecordView(item));
 }
@@ -275,19 +316,19 @@ export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = tru
     {
       key: "item",
       header: "Item",
-      width: proportional(2, { minWidth: 200 }),
+      width: proportional(2, { minWidth: 180 }),
       renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
     },
     ...(showWhy ? [{
       key: "why",
       header: "Why",
-      width: proportional(1.4, { minWidth: 200 }),
+      width: proportional(1.4, { minWidth: 180 }),
       renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} />,
     }] : []),
     {
       key: "action",
       header: "Action",
-      width: pixel(168),
+      width: pixel(216),
       align: "end" as const,
       renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
     },
@@ -360,6 +401,10 @@ const askedPhrases: Record<WorkKind, string> = {
   management_review: "management reviews",
   internal_audit: "internal audits",
   corrective_action: "corrective actions",
+  review_follow_up: "auditor follow-ups",
+  setup_evidence: "required evidence",
+  setup_policy: "required policies",
+  setup_step: "setup steps",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */

@@ -137,6 +137,7 @@ export function CheckDetail({
   checks,
   retentionDueAt,
   access,
+  followUpId,
   confirmedReview404,
   headingRef,
   onBack,
@@ -148,6 +149,7 @@ export function CheckDetail({
   checks: readonly CheckSummary[];
   retentionDueAt?: string | null;
   access?: WorkspaceAccess;
+  followUpId?: string | null;
   confirmedReview404?: ConfirmedReview404;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
@@ -350,6 +352,7 @@ export function CheckDetail({
             key={JSON.stringify([...sessionScopeKey(access), check.id])}
             checkId={check.id}
             access={access}
+            followUpId={followUpId}
             confirmed404={confirmedReview404}
             onEvidenceSynced={syncEvidence}
             onReviewNotFound={onReviewNotFound}

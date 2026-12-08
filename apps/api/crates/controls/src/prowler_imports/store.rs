@@ -41,7 +41,7 @@ use crate::{
 
 /// SQL predicate: whether finding alias `f` is currently covered by an active, approved,
 /// unexpired IAN-101 exception (either directly on `f.check_id` or via `check_exception_coverage`).
-const ACTIVE_EXCEPTION_SQL: &str = "(
+pub const ACTIVE_EXCEPTION_SQL: &str = "(
     f.reported_verdict = 'fail'
     AND (
         EXISTS (
@@ -1654,11 +1654,43 @@ pub async fn list_scan_findings(
     ))
 }
 
-struct LatestScanNotAssessedScope {
-    latest_scan_id: Option<i64>,
-    checks: Vec<String>,
-    check_regions: Vec<String>,
-    services: Vec<String>,
+/// The workspace's latest imported Prowler scan and its `not_assessed` scope items, used to
+/// compute `superseded_by_scope` for earlier scans' findings.
+pub struct LatestScanNotAssessedScope {
+    pub latest_scan_id: Option<i64>,
+    pub checks: Vec<String>,
+    pub check_regions: Vec<String>,
+    pub services: Vec<String>,
+}
+
+/// Computes the `not_assessed` scope items of the workspace's latest scan across the whole
+/// workspace so cross-scan views (such as engagement evidence candidates) apply the same
+/// `superseded_by_scope` rule as `list_scan_findings` and `read_control_prowler_findings`.
+pub async fn workspace_latest_not_assessed_scope(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<LatestScanNotAssessedScope, AppError> {
+    let latest_scan_id = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM prowler_scan_imports
+         WHERE workspace_id = $1
+         ORDER BY observed_at DESC, id DESC
+         LIMIT 1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some(latest_id) = latest_scan_id else {
+        return Ok(LatestScanNotAssessedScope {
+            latest_scan_id: None,
+            checks: Vec::new(),
+            check_regions: Vec::new(),
+            services: Vec::new(),
+        });
+    };
+
+    not_assessed_scope_for_scan(connection, workspace_id, latest_id).await
 }
 
 /// Computes the `not_assessed` scope items of the workspace's latest scan so `list_scan_findings`
@@ -1688,6 +1720,14 @@ async fn latest_scan_not_assessed_scope(
         });
     };
 
+    not_assessed_scope_for_scan(connection, workspace_id, latest_id).await
+}
+
+async fn not_assessed_scope_for_scan(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    latest_id: i64,
+) -> Result<LatestScanNotAssessedScope, AppError> {
     let mut checks = BTreeSet::new();
     let mut check_regions = BTreeSet::new();
     let mut services = BTreeSet::new();

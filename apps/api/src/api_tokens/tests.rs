@@ -216,7 +216,7 @@ async fn token_events(app: &Router, cookie: &str) -> (Vec<Value>, String) {
     let answer = send(
         app,
         Method::GET,
-        ACTIVITY,
+        &format!("{ACTIVITY}?reads=include"),
         Credentials::Session(cookie),
         None,
     )

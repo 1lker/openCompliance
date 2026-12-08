@@ -56,6 +56,10 @@ const actions: Record<WorkKind, WorkAction> = {
   management_review: "open_management_review",
   internal_audit: "open_internal_audit",
   corrective_action: "open_corrective_action",
+  review_follow_up: "respond",
+  setup_evidence: "collect_evidence",
+  setup_policy: "publish_policy",
+  setup_step: "complete_setup",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {
@@ -584,4 +588,295 @@ test("lists a risk acceptance waiting on an approver and one due for review, eac
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
   await expect(review.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
+});
+
+test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", { tag: "@matrix" }, async ({ page }) => {
+  const check = {
+    id: "chk-1",
+    title: "Change approval",
+    description: "Every production merge has an independent approval.",
+    repository: "northwind/payments",
+    checkedAt: "2026-12-03T09:00:00Z",
+    status: "passed",
+    rule: "An independent reviewer approves every merge to main.",
+    observations: [],
+  } as const;
+  const digest = `sha256:${"b".repeat(64)}`;
+  const followUpItem = item({
+    kind: "review_follow_up",
+    id: "17",
+    checkId: check.id,
+    title: check.title,
+    detail: "Confirm approval ticket for PR #42.",
+    waitingSince: "2026-12-01",
+  });
+  let answered = false;
+  let myWorkReads = 0;
+  const responseAttempts: Array<Record<string, unknown>> = [];
+  let reviewState: Record<string, unknown> = {
+    ...operator,
+    checkId: check.id,
+    evidenceRevisionDigest: digest,
+    evidence: check,
+    disposition: "pending_review",
+    currentDisposition: null,
+    dispositionHistory: [],
+    followUps: [
+      {
+        id: "17",
+        status: "open",
+        observationId: null,
+        prompt: "Confirm approval ticket for PR #42.",
+        requestedByMemberId: reviewer.memberId,
+        requestedBy: { id: reviewer.memberId, displayName: "Marcus Lindqvist" },
+        requestedAt: "2026-12-01T09:00:00.000000Z",
+        evidenceRevisionDigest: digest,
+        responses: [],
+        resolvedByMemberId: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+    ],
+  };
+
+  await routeSession(page, operator, async () => {
+    myWorkReads += 1;
+    return {
+      status: 200,
+      json: {
+        ...queue(operator, answered ? {} : { waiting: group([followUpItem]) }),
+        asked: [...askedOf.operator, "review_follow_up"],
+      },
+    };
+  });
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [check] } }));
+  await page.route(`**/api/checks/${check.id}/review`, (route) => route.fulfill({ json: reviewState }));
+  await page.route(`**/api/checks/${check.id}/exceptions*`, (route) => route.fulfill({ json: {
+    access: operator, checkId: check.id, evidenceRevisionDigest: digest, eligible: false, exception: null, earlier: [],
+  } }));
+  await page.route(`**/api/checks/${check.id}/review/follow-ups/17/responses`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    responseAttempts.push(body);
+    answered = true;
+    reviewState = {
+      ...reviewState,
+      followUps: [
+        {
+          id: "17",
+          status: "responded",
+          observationId: null,
+          prompt: "Confirm approval ticket for PR #42.",
+          requestedByMemberId: reviewer.memberId,
+          requestedBy: { id: reviewer.memberId, displayName: "Marcus Lindqvist" },
+          requestedAt: "2026-12-01T09:00:00.000000Z",
+          evidenceRevisionDigest: digest,
+          responses: [
+            {
+              id: "1",
+              authorMemberId: operator.memberId,
+              author: { id: operator.memberId, displayName: "Priya Shah" },
+              note: body.note as string,
+              sourceReference: (body.sourceReference as string | null) ?? null,
+              recordedAt: "2026-12-03T10:00:00.000000Z",
+            },
+          ],
+          resolvedByMemberId: null,
+          resolvedBy: null,
+          resolvedAt: null,
+          resolutionNote: null,
+        },
+      ],
+    };
+    await route.fulfill({ json: reviewState });
+  });
+
+  await page.goto("/my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const row = waiting.getByRole("row").filter({ hasText: check.title });
+  await expect(row.getByText("Auditor follow-up", { exact: true })).toBeVisible();
+  await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
+  const respondLink = row.getByRole("link", { name: "Respond", exact: true });
+  await expect(respondLink).toHaveAttribute("href", `/evidence?check=${check.id}&followUp=17`);
+
+  const readsBeforeRespond = myWorkReads;
+  await respondLink.click();
+  await expect(page).toHaveURL(`/evidence?check=${check.id}&followUp=17`);
+  const composer = page.getByLabel("Operator response");
+  await expect(composer).toBeVisible();
+  await expect(composer).toBeFocused();
+  await composer.fill("Approved in CHG-4201.");
+  await page.getByRole("button", { name: "Post response", exact: true }).click();
+  await expect(page.getByText("Approved in CHG-4201.", { exact: true })).toBeVisible();
+  expect(responseAttempts).toHaveLength(1);
+  expect(responseAttempts[0]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    note: "Approved in CHG-4201.",
+  });
+
+  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+  expect(myWorkReads).toBeGreaterThan(readsBeforeRespond);
+});
+
+test("routes workspace setup steps, required policies, and required evidence from their machine tokens", async ({ page }) => {
+  const firstPassItems: WorkItem[] = [
+    item({ kind: "setup_step", id: "frameworks_active", title: "Activate a framework" }),
+    item({ kind: "setup_step", id: "scope_recorded", title: "Record program scope" }),
+    item({ kind: "setup_step", id: "applicability_recorded", title: "Record applicability" }),
+    item({ kind: "setup_step", id: "requirements_mapped", parentId: "starter", title: "Add starter controls" }),
+    item({ kind: "setup_step", id: "reviews_scheduled", title: "Schedule control reviews" }),
+    item({ kind: "setup_step", id: "policies_in_force", parentId: "link", title: "Link a policy" }),
+    item({ kind: "setup_step", id: "evidence_collected", title: "Add evidence items" }),
+    item({ kind: "setup_step", id: "policies_acknowledged", title: "Assign policies for acknowledgement" }),
+    item({ kind: "setup_step", id: "connectors_working", parentId: "none", title: "Connect a source" }),
+    item({ kind: "setup_step", id: "vendors_tiered", parentId: "none", title: "Add vendors" }),
+    item({ kind: "setup_step", id: "risks_assessed", title: "Assess risks" }),
+    item({ kind: "setup_step", id: "auditor_invited", parentId: "none", title: "Create an audit engagement" }),
+    item({ kind: "setup_policy", id: "31", title: "Information security policy" }),
+    item({ kind: "setup_evidence", id: "41", parentId: "701", title: "Quarterly access review" }),
+  ];
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: {
+      ...queue(operator, { noDate: group(firstPassItems) }),
+      asked: [...askedOf.operator, "setup_step", "setup_policy", "setup_evidence"],
+    },
+  }));
+  await page.goto("/my-work");
+  const noDate = page.getByRole("region", { name: "No due date" });
+  const firstExpected: Array<[title: string, label: string, href: string]> = [
+    ["Activate a framework", "Activate a framework", "/frameworks"],
+    ["Record program scope", "Record program scope", "/program-scope"],
+    ["Record applicability", "Record applicability", "/applicability-statements"],
+    ["Add starter controls", "Add starter controls", "/controls?starter=frameworks"],
+    ["Schedule control reviews", "Schedule reviews", "/controls"],
+    ["Link a policy", "Link a policy", "/policies"],
+    ["Add evidence items", "Add evidence items", "/controls"],
+    ["Assign policies for acknowledgement", "Assign policies", "/policies"],
+    ["Connect a source", "Connect a source", "/connectors"],
+    ["Add vendors", "Add vendors", "/vendors"],
+    ["Assess risks", "Assess risks", "/risk-register"],
+    ["Create an audit engagement", "Create an engagement", "/audit-engagements"],
+    ["Information security policy", "Publish policy", "/policies"],
+    ["Quarterly access review", "Collect evidence", "/controls/701?tab=evidence"],
+  ];
+  for (const [title, label, href] of firstExpected) {
+    const row = noDate.getByRole("row").filter({ hasText: title });
+    const actionLink = row.getByRole("cell").last().getByRole("link", { name: label, exact: true });
+    await expect(actionLink, title).toHaveAttribute("href", href);
+  }
+
+  // Second pass: single-pack token and follow-on variants for steps whose records already exist.
+  const secondPassItems: WorkItem[] = [
+    item({
+      kind: "setup_step",
+      id: "requirements_mapped",
+      parentId: "shipped/aicpa-soc2-security/2017",
+      title: "Map SOC 2 controls",
+    }),
+    item({ kind: "setup_step", id: "policies_in_force", parentId: null, title: "Publish remaining policies" }),
+    item({ kind: "setup_step", id: "connectors_working", parentId: "check", title: "Check existing connectors" }),
+    item({ kind: "setup_step", id: "vendors_tiered", parentId: "tier", title: "Tier existing vendors" }),
+    item({ kind: "setup_step", id: "auditor_invited", parentId: "invite", title: "Invite an auditor to engagement" }),
+  ];
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: {
+      ...queue(operator, { noDate: group(secondPassItems) }),
+      asked: [...askedOf.operator, "setup_step"],
+    },
+  }));
+  await page.goto("/my-work");
+  const secondExpected: Array<[title: string, label: string, href: string]> = [
+    ["Map SOC 2 controls", "Map controls", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017"],
+    ["Publish remaining policies", "Publish policies", "/policies"],
+    ["Check existing connectors", "Check connectors", "/connectors"],
+    ["Tier existing vendors", "Tier vendors", "/vendors"],
+    ["Invite an auditor to engagement", "Invite an auditor", "/audit-engagements"],
+  ];
+  for (const [title, label, href] of secondExpected) {
+    const row = noDate.getByRole("row").filter({ hasText: title });
+    const actionLink = row.getByRole("cell").last().getByRole("link", { name: label, exact: true });
+    await expect(actionLink, title).toHaveAttribute("href", href);
+  }
+});
+
+test("shows role-appropriate setup items for a control owner, an administrator, and a compliance manager", async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const administratorOnly: WorkspaceAccess = {
+    ...operator,
+    memberId: "alex-admin",
+    presets: ["administrator"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+  };
+  const complianceManager: WorkspaceAccess = {
+    ...operator,
+    memberId: "priya-manager",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+      { capability: "test_settings", reach: "workspace" },
+    ],
+  };
+
+  const cases: Array<{
+    access: WorkspaceAccess;
+    asked: WorkKind[];
+    items: WorkItem[];
+    expected: Array<[title: string, kindLabel: string, actionLabel: string, href: string]>;
+  }> = [
+    {
+      access: controlOwner,
+      asked: ["control_review", "evidence_request", "remediation_task", "setup_evidence"],
+      items: [item({ kind: "setup_evidence", id: "52", parentId: "701", title: "Quarterly access review log" })],
+      expected: [["Quarterly access review log", "Required evidence", "Collect evidence", "/controls/701?tab=evidence"]],
+    },
+    {
+      access: administratorOnly,
+      asked: ["connector_attention", "setup_step"],
+      items: [item({ kind: "setup_step", id: "connectors_working", parentId: "none", title: "Connect a source" })],
+      expected: [["Connect a source", "Setup step", "Connect a source", "/connectors"]],
+    },
+    {
+      access: complianceManager,
+      asked: [...askedOf.operator, "setup_step", "setup_policy"],
+      items: [
+        item({ kind: "setup_step", id: "frameworks_active", title: "Activate a framework" }),
+        item({ kind: "setup_policy", id: "14", title: "Access control policy" }),
+      ],
+      expected: [
+        ["Activate a framework", "Setup step", "Activate a framework", "/frameworks"],
+        ["Access control policy", "Required policy", "Publish policy", "/policies"],
+      ],
+    },
+  ];
+
+  for (const scenario of cases) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeSession(page, scenario.access, async () => ({
+      status: 200,
+      json: {
+        ...queue(scenario.access, { noDate: group(scenario.items) }),
+        asked: scenario.asked,
+      },
+    }));
+    await page.goto("/my-work");
+    const noDate = page.getByRole("region", { name: "No due date" });
+    for (const [title, kindLabel, label, href] of scenario.expected) {
+      const row = noDate.getByRole("row").filter({ hasText: title });
+      await expect(row.getByText(kindLabel, { exact: true }), `${scenario.access.memberId}: ${title}`).toBeVisible();
+      const actionLink = row.getByRole("cell").last().getByRole("link", { name: label, exact: true });
+      await expect(actionLink, `${scenario.access.memberId}: ${title}`).toHaveAttribute("href", href);
+    }
+  }
 });

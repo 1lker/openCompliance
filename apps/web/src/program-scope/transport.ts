@@ -48,12 +48,17 @@ export type ScopeAssignment = Omit<Assignments["get"]["responses"][200]["content
 export type ScopeDefinition = Pick<Create, "kind" | "name" | "description">;
 export type ScopePage<T> = { items: T[]; nextBefore: string | null };
 
+export type ScopeListOptions = {
+  search?: string;
+  kinds?: readonly ScopeRegisterEntry["kind"][];
+};
+
 const entriesPath = "/api/program/scope";
 export const scopeKinds: Record<ScopeRegisterEntry["kind"], string> = {
   system: "System", entity: "Organizational entity", environment: "Environment",
 };
 
-function isKind(value: unknown): value is ScopeRegisterEntry["kind"] {
+export function isScopeKind(value: unknown): value is ScopeRegisterEntry["kind"] {
   return typeof value === "string" && Object.hasOwn(scopeKinds, value);
 }
 
@@ -69,12 +74,12 @@ export function isProgramRecordId(value: unknown): value is string {
 export function normalizeScopeDefinition(kind: unknown, name: string, description: string): ScopeDefinition | undefined {
   const title = trimProgramText(name);
   const detail = trimProgramText(description);
-  if (isKind(kind) && isValidText(title, SCOPE_NAME_MAX) && isValidText(detail, SCOPE_DESCRIPTION_MAX)) return { kind, name: title, description: detail };
+  if (isScopeKind(kind) && isValidText(title, SCOPE_NAME_MAX) && isValidText(detail, SCOPE_DESCRIPTION_MAX)) return { kind, name: title, description: detail };
 }
 
 export function decodeScopeEntrySummary(value: unknown): Pick<ScopeEntry, "id" | "kind" | "name"> {
   const { id, kind, name } = record(value);
-  if (!isProgramRecordId(id) || !isKind(kind) || !isTrimmedText(name, SCOPE_NAME_MAX)) {
+  if (!isProgramRecordId(id) || !isScopeKind(kind) || !isTrimmedText(name, SCOPE_NAME_MAX)) {
     throw new ControlScopeError();
   }
   return { id, kind, name };
@@ -180,24 +185,41 @@ export async function listProgramRecords<T extends { id: string }>(
   return { items, nextBefore };
 }
 
+function scopeQueryPath(baseParams: Record<string, string>, options?: ScopeListOptions): { path: string; separator: "?" | "&" } {
+  const params = new URLSearchParams(baseParams);
+  const search = options?.search?.trim();
+  if (search) params.set("search", search);
+  if (options?.kinds && options.kinds.length > 0) {
+    params.set("kind", [...new Set(options.kinds)].sort().join(","));
+  }
+  const encoded = params.toString();
+  return encoded ? { path: `${entriesPath}?${encoded}`, separator: "&" } : { path: entriesPath, separator: "?" };
+}
+
 /** Entries in scope today or later, for pickers that assign scope. */
-export function listScopeEntries(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
-  return listProgramRecords(entriesPath, "entries", decodeEntry, access, before, signal);
+export function listScopeEntries(
+  access: WorkspaceAccess, before: string | null, signal: AbortSignal, options?: ScopeListOptions,
+) {
+  const { path, separator } = scopeQueryPath({}, options);
+  return listProgramRecords(path, "entries", decodeEntry, access, before, signal, requestControlResponse, separator);
 }
 
 /**
  * Register entries in scope on at least one day from `from` up to the day before `until`, whatever
  * their status today: the entries an audit engagement over that period can name.
  */
-export function listScopeInPeriod(access: WorkspaceAccess, before: string | null, signal: AbortSignal, period: { from: string; until: string }) {
-  const path = `${entriesPath}?${new URLSearchParams({ periodFrom: period.from, periodUntil: period.until })}`;
-  return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, "&");
+export function listScopeInPeriod(
+  access: WorkspaceAccess, before: string | null, signal: AbortSignal, period: { from: string; until: string }, options?: ScopeListOptions,
+) {
+  const { path, separator } = scopeQueryPath({ periodFrom: period.from, periodUntil: period.until }, options);
+  return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
 }
 
 /** The register view of entries, active or retired, with status and in-scope dates. */
-export function listScopeRegister(access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter) {
-  const path = filter === "active" ? entriesPath : `${entriesPath}?${new URLSearchParams({ status: filter })}`;
-  const separator = filter === "active" ? "?" : "&";
+export function listScopeRegister(
+  access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter, options?: ScopeListOptions,
+) {
+  const { path, separator } = scopeQueryPath(filter === "active" ? {} : { status: filter }, options);
   return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
 }
 

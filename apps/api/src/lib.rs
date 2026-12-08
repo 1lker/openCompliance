@@ -662,6 +662,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         evidence_upload::upload_to_control,
         evidence_upload::upload_to_evidence_request,
         workspace_activity::list,
+        workspace_activity::export,
         control_register::list,
         control_register::policies::list,
         control_register::policies::create,
@@ -695,6 +696,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::create,
         control_register::revisions::list,
         control_register::revisions::append,
+        control_register::revisions::bulk_reassign_owner,
         control_register::evidence_links::for_receipt,
         control_register::evidence_links::list,
         control_register::evidence_links::attach,
@@ -812,6 +814,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
+        audit_engagement::candidates::list,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -1184,7 +1187,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::handoff::Handoff,
         audit_engagement::document_versions::DownloadVariant,
         evidence_retention::LegalHoldStatusFilter,
-        workspace_activity::LifecycleEventDetail
+        workspace_activity::LifecycleEventDetail,
+        control_register::revisions::BulkReassignControlOwner,
+        control_register::revisions::BulkControlOwnerOutcome,
+        control_register::revisions::ReassignedControl,
+        control_register::revisions::SkippedControlOwner,
+        control_register::revisions::ControlOwnerSkipReason
     )),
     info(title = "Open Compliance API")
 )]
@@ -2974,6 +2982,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/audit-engagements/evidence-candidates",
+            route_guard::get(Members(MANAGE_PROGRAM), audit_engagement::candidates::list),
+        )
+        .route(
             "/audit-engagements/github-windows",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -3128,6 +3140,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 MembersOrPublicDemo(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
                 workspace_overview,
             ),
+        )
+        .route(
+            "/controls/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::revisions::bulk_reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/revisions",
@@ -3736,6 +3756,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/workspace/activity",
             route_guard::get(Members(ADMINISTER), workspace_activity::list),
+        )
+        .route(
+            "/workspace/activity/export",
+            route_guard::get(Members(ADMINISTER), workspace_activity::export),
         )
         .route(
             "/workspace/setup-check",

@@ -88,6 +88,8 @@ export function useControlRegister(
   const pendingReceipt = useRef(false);
   /** The latest read of the list after a write; a newer one ends it, and only the newest sets what the list shows. */
   const pendingRelist = useRef<AbortController | null>(null);
+  /** Control IDs updated out-of-band (bulk owner reassignment) whose remembered snapshots must refresh on relist. */
+  const pendingEvictIds = useRef<Set<string>>(new Set());
 
   const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
     ...(q ? { q } : {}),
@@ -127,6 +129,7 @@ export function useControlRegister(
       pendingReceipt.current = false;
       pendingRelist.current?.abort();
       pendingRelist.current = null;
+      pendingEvictIds.current.clear();
       setRelisting(false);
       setFiltering(false);
       setReceiptRefresh(undefined);
@@ -139,6 +142,7 @@ export function useControlRegister(
     pendingReceipt.current = false;
     pendingRelist.current?.abort();
     pendingRelist.current = null;
+    pendingEvictIds.current.clear();
     setRelisting(false);
     setReceiptRefresh(undefined);
     // A new filter/sort/page keeps the register around it; a new scope or a hard retry starts from nothing.
@@ -245,6 +249,8 @@ export function useControlRegister(
       if (signal.aborted) return;
       readAt.current = new Date().toISOString();
       setStaleSince(undefined);
+      const evict = pendingEvictIds.current.size > 0 ? new Set(pendingEvictIds.current) : undefined;
+      pendingEvictIds.current.clear();
       setState((current) => {
         if (current.kind !== "ready") return current;
         if (mode === "page") {
@@ -260,6 +266,9 @@ export function useControlRegister(
           };
         }
         const nextRemembered = new Map(current.remembered);
+        if (evict) {
+          for (const id of evict) nextRemembered.delete(id);
+        }
         for (const control of result.controls) {
           const prior = nextRemembered.get(control.id);
           if (!prior || control.revision >= prior.revision) {
@@ -414,6 +423,10 @@ export function useControlRegister(
     handleHistoryError,
     staleSince,
     relisting,
+    refreshAfterBulk: (controlIds: readonly string[]) => {
+      for (const id of controlIds) pendingEvictIds.current.add(id);
+      void relist("relist", true);
+    },
     retryRelist: () => void relist(staleMode.current, false),
     retry: () => setAttempt((value) => value + 1),
   };

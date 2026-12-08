@@ -4,10 +4,10 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useMemo, useState, type HTMLAttributes } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -17,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, FilterBar, Page, RegisterTable, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
@@ -26,8 +27,6 @@ import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentU
 import { useEvidenceDocuments } from "./useEvidenceDocuments";
 
 const DOCUMENTS_DESCRIPTION = "Documents your team stored or referenced as evidence.";
-
-type SelectedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & { "data-selected"?: "selected" };
 
 function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocument; selectedId: string | null }) {
   return (
@@ -44,17 +43,6 @@ function DocumentList({ documents, selectedId }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
 }) {
-  const plugins = useMemo<Record<string, TablePlugin<EvidenceDocument>>>(() => ({
-    current: {
-      rowModel: "flat",
-      transformBodyRow: (props, document) => {
-        if (document.id !== selectedId) return props;
-        const htmlProps: SelectedRowHtmlProps = { ...props.htmlProps, "data-selected": "selected" };
-        return { ...props, htmlProps };
-      },
-    },
-  }), [selectedId]);
-
   const narrowColumns: TableColumn<EvidenceDocument>[] = [
     {
       key: "title",
@@ -119,7 +107,6 @@ function DocumentList({ documents, selectedId }: {
       emptyState={false}
       columns={columns}
       narrowColumns={narrowColumns}
-      plugins={plugins}
     />
   );
 }
@@ -127,7 +114,7 @@ function DocumentList({ documents, selectedId }: {
 export default function EvidenceDocuments({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
@@ -150,6 +137,10 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
 
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
   const peekOpen = vm.selectedId !== null && !documentUnavailable && target === null;
+  const documents = list.kind === "ready" ? list.value.documents : [];
+  const peekIndex = vm.selectedId ? documents.findIndex((item) => item.id === vm.selectedId) : -1;
+  const previousId = peekIndex > 0 ? documents[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < documents.length - 1 ? documents[peekIndex + 1]?.id : undefined;
 
   let body;
   if (documentUnavailable) {
@@ -245,10 +236,14 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         limits={list.kind === "ready" ? list.value.limits : null}
         detail={vm.detail}
         isOpen={peekOpen}
+        focusKey={vm.selectedId}
         isStorageSetUp={storageSetUp !== false}
         isRetrying={vm.retryingDetail}
         isLoadingMoreVersions={vm.loadingMoreVersions}
         onClose={() => vm.select(null)}
+        onPrevious={previousId ? () => vm.select(previousId, { replace: true }) : undefined}
+        onNext={nextId ? () => vm.select(nextId, { replace: true }) : undefined}
+        hasNavigation={peekIndex >= 0 && documents.length > 1}
         onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}
         onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}

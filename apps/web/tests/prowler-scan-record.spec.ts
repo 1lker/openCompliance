@@ -651,6 +651,26 @@ test("opens finding verification peek, loads receipt endpoint, downloads receipt
     }
     return route.fulfill({ json: verificationReceiptF1 });
   });
+  await page.route("**/api/prowler-imports/77/findings/f-2/verification", (route) =>
+    route.fulfill({
+      json: {
+        ...verificationReceiptF1,
+        finding: {
+          ...verificationReceiptF1.finding,
+          findingIndex: findingMutedFailed.findingIndex,
+          findingUid: findingMutedFailed.findingUid,
+          prowlerCheckId: findingMutedFailed.prowlerCheckId,
+          service: findingMutedFailed.service,
+          resourceId: findingMutedFailed.resourceId,
+          observedAt: findingMutedFailed.observedAt,
+          rawStatusCode: findingMutedFailed.rawStatusCode,
+          scannerSuppressed: findingMutedFailed.scannerSuppressed,
+          reportedVerdict: findingMutedFailed.reportedVerdict,
+          checkId: findingMutedFailed.checkId,
+        },
+      } satisfies FindingVerificationReceipt,
+    }),
+  );
 
   await page.goto("/prowler-scans/77");
 
@@ -681,6 +701,64 @@ test("opens finding verification peek, loads receipt endpoint, downloads receipt
   expect(path).toBeTruthy();
   const downloaded = JSON.parse(await readFile(path!, "utf-8")) as FindingVerificationReceipt;
   expect(downloaded).toEqual(verificationReceiptF1);
+
+  // Header stepping moves to the next finding and back cleanly via PeekPanel (348-8).
+  await drawer.getByRole("button", { name: "Next", exact: true }).click();
+  const secondDrawer = page.getByRole("dialog", { name: findingMutedFailed.checkTitle });
+  await expect(secondDrawer).toBeVisible();
+  await expect(secondDrawer.getByRole("heading", { level: 2, name: findingMutedFailed.checkTitle })).toBeFocused();
+  await secondDrawer.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(drawer).toBeVisible();
+});
+
+test("deep-linking a Prowler finding peek keeps focus on the peek title and wraps fallback check IDs at separators until the list loads", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  let releaseFindings!: () => void;
+  const findingsGate = new Promise<void>((resolve) => {
+    releaseFindings = resolve;
+  });
+
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({ json: makeDetailResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings", async (route) => {
+    await findingsGate;
+    await route.fulfill({
+      json: {
+        access: complianceManager,
+        findings: [findingPassed, findingMutedFailed],
+        nextAfter: null,
+      } satisfies ProwlerFindingsPage,
+    });
+  });
+  await page.route("**/api/prowler-imports/77/findings/f-1/verification", (route) =>
+    route.fulfill({ json: verificationReceiptF1 }),
+  );
+
+  try {
+    await page.goto("/prowler-scans/77?finding=f-1");
+
+    // Before /findings resolves, the fallback check ID header wraps at separators via <wbr>
+    // and focus stays on the peek <h2> instead of being stolen by the scan page <h1> (348-3, 348-5).
+    const fallbackDialog = page.getByRole("dialog", { name: findingPassed.prowlerCheckId });
+    await expect(fallbackDialog).toBeVisible();
+    const fallbackHeading = fallbackDialog.getByRole("heading", { level: 2 });
+    await expect(fallbackHeading).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).not.toBeFocused();
+    await expect(fallbackHeading.locator(".oc-break-at-separators wbr").first()).toBeAttached();
+  } finally {
+    releaseFindings();
+  }
+
+  // Once /findings loads, the header upgrades to the human check title with Previous/Next stepping.
+  const loadedDialog = page.getByRole("dialog", { name: findingPassed.checkTitle });
+  await expect(loadedDialog).toBeVisible();
+  await expect(loadedDialog.getByRole("heading", { level: 2, name: findingPassed.checkTitle })).toBeFocused();
+  await expect(loadedDialog.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
 test("downloads stored original report via /source with SHA-256 verification and handles 404, 409, 500, and 503", { tag: "@webkit" }, async ({ page }) => {

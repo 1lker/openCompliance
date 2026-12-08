@@ -17,8 +17,8 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -330,10 +330,14 @@ export function DocumentPeek({
   limits = null,
   detail,
   isOpen,
+  focusKey,
   isStorageSetUp,
   isRetrying,
   isLoadingMoreVersions,
   onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onRetry,
   onLoadMoreVersions,
   onNewVersion,
@@ -343,11 +347,15 @@ export function DocumentPeek({
   limits?: DocumentLimits | null;
   detail: DetailState;
   isOpen: boolean;
+  focusKey?: string | null;
   /** False while private storage is not set up: no version can be added or downloaded. */
   isStorageSetUp: boolean;
   isRetrying: boolean;
   isLoadingMoreVersions: boolean;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
   onNewVersion: (documentId: string, title: string) => void;
@@ -389,7 +397,17 @@ export function DocumentPeek({
 
   return (
     <>
-      <InfoDrawer title={title} subtitle={subtitle} isOpen={peekVisible} onClose={onClose} footer={footer}>
+      <PeekPanel
+        title={title}
+        subtitle={subtitle}
+        isOpen={peekVisible}
+        focusKey={focusKey}
+        onClose={onClose}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        hasNavigation={hasNavigation}
+        footer={footer}
+      >
         {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
         {detail.kind === "error" && (
           <Banner
@@ -415,7 +433,7 @@ export function DocumentPeek({
             onCreateRedaction={(version) => setRedactingVersion(version)}
           />
         )}
-      </InfoDrawer>
+      </PeekPanel>
       {access && readyDetail && (
         <CreateDocumentRedactionDrawer
           isOpen={isOpen && redactingVersion !== null}

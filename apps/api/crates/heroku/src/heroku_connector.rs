@@ -201,7 +201,8 @@ impl Config {
     }
 
     /// Lightweight read-only readiness probe re-reading `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and
-    /// verifying credentials against `GET /account`.
+    /// verifying credentials against `GET /account` (`identity` scope) and `GET /apps` with
+    /// `Range: id ..; max=1;` (`read` scope).
     pub async fn probe_live(&self) -> LiveProbeOutcome {
         let Ok(raw) = read_path(&self.token_file).await else {
             return LiveProbeOutcome::CredentialUnreadable;
@@ -210,8 +211,16 @@ impl Config {
             return LiveProbeOutcome::CredentialUnreadable;
         };
         let probe_deadline = Instant::now() + client::REQUEST_TIMEOUT;
-        match self.heroku.account(&token, probe_deadline).await {
-            Ok(_) => LiveProbeOutcome::Verified,
+        if let Err(err) = self.heroku.account(&token, probe_deadline).await {
+            return match err {
+                SourceError::Authentication | SourceError::PermissionDenied => {
+                    LiveProbeOutcome::CredentialRefused
+                }
+                _ => LiveProbeOutcome::Unreachable,
+            };
+        }
+        match self.heroku.verify_read_scope(&token, probe_deadline).await {
+            Ok(()) => LiveProbeOutcome::Verified,
             Err(SourceError::Authentication | SourceError::PermissionDenied) => {
                 LiveProbeOutcome::CredentialRefused
             }

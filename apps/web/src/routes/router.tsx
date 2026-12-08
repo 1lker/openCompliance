@@ -120,7 +120,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "afterDueOn", "afterControlId"),
+      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -219,7 +219,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const activityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.activity,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "peek", "before"),
     ...screenOptions("activity", () => import("./screens/ActivityScreen")),
   });
   const githubRoute = createRoute({

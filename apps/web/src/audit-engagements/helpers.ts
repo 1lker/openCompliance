@@ -22,20 +22,17 @@ import type {
   PinnedSelection,
   EngagementReviewer,
   EngagementState,
-  ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
   PeriodRecord,
   PeriodState,
   PinnedManualEvidenceSelection,
-  PinnedProwlerCandidate,
   ProwlerEvidenceSelection,
   RecordPeriod,
   RecordedDisposition,
   RedactionSummary,
   ReportOutcome,
   RestrictedExportClass,
-  SelectedManualEvidence,
 } from "./types";
 
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
@@ -60,7 +57,7 @@ function isFeedbackKind(value: unknown): value is AuditFeedbackKind {
   return value === "disposition" || value === "follow_up" || value === "response" || value === "resolution";
 }
 
-function isReportOutcome(value: unknown): value is ReportOutcome {
+export function isReportOutcome(value: unknown): value is ReportOutcome {
   return value === "finding_confirmed"
     || value === "resolved"
     || value === "still_open"
@@ -167,19 +164,6 @@ export function selectionRecord(selection: AuditSelection): PeriodRecord {
     : { kind: "report", findingId: selection.findingId, reportId: selection.reportId };
 }
 
-export function manualRecord({ selection }: SelectedManualEvidence): PeriodRecord {
-  return { kind: "manual_evidence", controlId: selection.controlId, manualEvidenceId: selection.manualEvidenceId };
-}
-
-export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
-  return {
-    kind: "prowler",
-    controlId: selection.controlId,
-    controlRevision: selection.controlRevision,
-    prowlerEvidenceId: selection.prowlerEvidenceId,
-  };
-}
-
 const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
 const ENGAGEMENT_STATES: ReadonlySet<unknown> = new Set<EngagementState>([
   "draft", "access_scheduled", "released", "in_review", "completed", "access_ended", "reviewer_removed",
@@ -264,18 +248,6 @@ export function isExternalReport(value: unknown): value is ExternalReport {
     && isNonEmptyString(value.documentDigest)
     && typeof value.summary === "string"
     && isReportOutcome(value.outcome);
-}
-
-export function isExternalFinding(value: unknown): value is ExternalFinding {
-  return isRecord(value)
-    && isNonEmptyString(value.id)
-    && isNonEmptyString(value.workspaceId)
-    && isNonEmptyString(value.title)
-    && typeof value.scope === "string"
-    && isNonEmptyString(value.createdByMemberId)
-    && isNonEmptyString(value.testerMemberId)
-    && isNonEmptyString(value.remediationOwnerMemberId)
-    && isTimestamp(value.createdAt);
 }
 
 function isObservation(value: unknown): value is Observation {
@@ -398,10 +370,6 @@ export function canonicalizeSelections(selections: AuditSelection[]): AuditSelec
 
 export function prowlerRecordKey(controlId: string, prowlerEvidenceId: string): string {
   return `${controlId}:${prowlerEvidenceId}`;
-}
-
-export function prowlerSelectionKey(selection: ProwlerEvidenceSelection): string {
-  return `${selection.controlId}:${selection.controlRevision}:${selection.prowlerEvidenceId}`;
 }
 
 /** Deduplicates and sorts Prowler selections canonically to match backend request hashing. */
