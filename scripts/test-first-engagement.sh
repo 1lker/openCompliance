@@ -70,13 +70,16 @@ import os
 import sys
 from urllib.parse import parse_qsl
 
-raw = sys.stdin.read()
-db_name = os.environ["DB_NAME"]
-
-
 def fail(reason):
     sys.stderr.write(f"Invalid admin-database-url: {reason}\n")
     raise SystemExit(64)
+
+
+try:
+    raw = sys.stdin.buffer.read().decode("utf-8")
+except UnicodeDecodeError:
+    fail("URL is not valid UTF-8")
+db_name = os.environ["DB_NAME"]
 
 
 if not raw:
@@ -91,6 +94,8 @@ if sep != "://" or scheme not in ("postgres", "postgresql"):
     fail("scheme must be postgres:// or postgresql://")
 
 authority_and_path, _, query = rest.partition("?")
+if query.startswith("?"):
+    fail("query string must not start with ?")
 if "/" in authority_and_path:
     netloc, _, path = authority_and_path.partition("/")
     if "/" in path:
@@ -114,7 +119,13 @@ has_query_host = any(key == "host" and value != "" for key, value in params)
 
 
 def valid_port(port_str):
-    return port_str.isdigit() and not port_str.startswith("0") and 1 <= int(port_str) <= 65535
+    return (
+        port_str.isascii()
+        and port_str.isdigit()
+        and len(port_str) <= 5
+        and not port_str.startswith("0")
+        and 1 <= int(port_str) <= 65535
+    )
 
 
 if not hostport:
@@ -170,6 +181,7 @@ const rest = raw.slice(sepIdx + 3);
 const qIdx = rest.indexOf("?");
 const authorityAndPath = qIdx === -1 ? rest : rest.slice(0, qIdx);
 const query = qIdx === -1 ? "" : rest.slice(qIdx + 1);
+if (query.startsWith("?")) fail("query string must not start with ?");
 
 let netloc = authorityAndPath;
 const slashIdx = authorityAndPath.indexOf("/");
@@ -192,7 +204,7 @@ for (const [key, value] of params.entries()) {
 }
 
 function validPort(portStr) {
-  if (!/^[1-9][0-9]*$/.test(portStr)) return false;
+  if (!/^[1-9][0-9]{0,4}$/.test(portStr)) return false;
   const n = Number(portStr);
   return Number.isInteger(n) && n >= 1 && n <= 65535;
 }
