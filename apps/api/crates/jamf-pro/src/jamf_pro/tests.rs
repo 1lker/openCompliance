@@ -1813,3 +1813,68 @@ async fn fetch_page_does_not_retry_5xx_responses() {
         assert_eq!(fake.inventory_hits(), 1, "must not retry {status}");
     }
 }
+
+#[tokio::test]
+async fn device_roster_maps_managed_macs_and_fails_closed() {
+    let fake = FakeJamfPro::start().await;
+    fake.set_page(
+        0,
+        vec![Page::ok(inventory_page(
+            2,
+            vec![
+                computer_json(
+                    "201",
+                    "macbook-pro-201.corp.example",
+                    "priya@northwind.example",
+                    true,
+                    Some(1),
+                    Some("ENCRYPTED"),
+                    Some(100),
+                    &[],
+                    vec![falcon_app()],
+                ),
+                computer_json(
+                    "202",
+                    "unmanaged-mac-202.corp.example",
+                    "contractor@northwind.example",
+                    false,
+                    Some(1),
+                    Some("UNENCRYPTED"),
+                    Some(0),
+                    &[],
+                    vec![],
+                ),
+            ],
+        ))],
+    );
+    let collected = collect_with(&fake, &filevault_parameters(), &antimalware_parameters()).await;
+    let roster = rules::device_roster(&collected.receipt.inputs);
+    assert!(roster.complete);
+    assert_eq!(roster.devices.len(), 1);
+    assert_eq!(roster.devices[0].id, "201");
+    assert_eq!(roster.devices[0].serial_number.as_deref(), Some("C02SN201"));
+    assert_eq!(
+        roster.devices[0].hostname.as_deref(),
+        Some("macbook-pro-201.corp.example")
+    );
+    assert_eq!(roster.devices[0].entra_device_id, None);
+    assert_eq!(
+        roster.devices[0].platform,
+        open_compliance_connectors::device_roster::Platform::Macos
+    );
+    assert_eq!(roster.devices[0].source_platform.as_deref(), Some("macOS"));
+
+    // Missing remoteManagement.managed flag fails closed (complete = false, devices = []).
+    let mut missing_managed = collected.receipt.inputs.clone();
+    missing_managed.computers[0].managed = None;
+    let unknown_roster = rules::device_roster(&missing_managed);
+    assert!(!unknown_roster.complete);
+    assert!(unknown_roster.devices.is_empty());
+
+    // Inventory error fails closed (complete = false, devices = []).
+    let mut errored = collected.receipt.inputs.clone();
+    errored.computers_error = Some(SourceError::PaginationGap);
+    let errored_roster = rules::device_roster(&errored);
+    assert!(!errored_roster.complete);
+    assert!(errored_roster.devices.is_empty());
+}
