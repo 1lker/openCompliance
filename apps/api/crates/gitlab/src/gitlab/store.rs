@@ -2800,6 +2800,7 @@ async fn collect_single_project(
             )
             .await
         {
+            res = Err(err);
             api_error = merge_error(api_error, Some(err));
             abort_error = Some(err);
         }
@@ -2841,6 +2842,7 @@ async fn collect_single_project(
             )
             .await
         {
+            listing.error = Some(err);
             api_error = merge_error(api_error, Some(err));
             abort_error = Some(err);
         }

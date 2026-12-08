@@ -5047,3 +5047,278 @@ async fn db_run1_zero_mr_approval_rules_promotes_project_approvals_403_to_scope_
         .unwrap();
     assert_eq!(rule_chk2.outcome, "passed");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_approval_rules_tier_probe_and_probe_abort_never_report_out_of_licence() {
+    let (pool, workspace, member) = db_pool_and_workspace("tier-probe-66").await;
+    let token_str = "glpat-db-tier-probe-66";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    // Quiet MR window with an existing historical MR !17 for the tier probe.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests?per_page=1&page=1&order_by=updated_at&sort=desc",
+        FakePage::ok(json!([{
+            "iid": 17,
+            "target_branch": "main",
+            "merged_at": "2026-11-01T12:00:00Z",
+            "author": user_basic(10, "alice", "Alice")
+        }])),
+    );
+
+    // 1. Second call site of `probe_project_approval_tier`: `/approvals` returns 500
+    //    (`Unavailable`), `/approval_rules` returns bare 403 (`PlanUnavailable`), and the
+    //    latest-MR probe returns `merge_request_approvers_available = true`. MUST promote
+    //    `/approval_rules` to `ScopeDenied` (`missing_permission`), preserve `/approvals` as
+    //    `SourceUnavailable` (not clobbered), query `/protected_branches`, and persist `true`.
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::INTERNAL_SERVER_ERROR, json!({"message": "500"})),
+    );
+    fake.set(
+        "/api/v4/projects/101/approval_rules",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.reset_hits();
+
+    let w1 = ExplicitWindow {
+        from: ts("2026-12-01T00:00:00Z"),
+        until: ts("2026-12-02T00:00:00Z"),
+    };
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    let r1 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        Some(w1),
+    )
+    .await
+    .unwrap();
+    assert!(!r1.complete);
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests"),
+        2,
+        "expected 1 window MR query + 1 latest-MR tier probe from the /approval_rules branch"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/protected_branches"),
+        1,
+        "/protected_branches must still be queried once /approval_rules probe proves Premium"
+    );
+    let rule_chk1 = r1
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    assert_eq!(rule_chk1.outcome, "insufficient_evidence");
+    let rule_reasons1: Vec<String> = sqlx::query_scalar(
+        "SELECT coverage_reasons FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&rule_chk1.check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        rule_reasons1
+            .iter()
+            .any(|r| r == CoverageReason::MissingPermission.as_str()),
+        "second probe site must promote /approval_rules to missing_permission, got: {rule_reasons1:?}"
+    );
+    assert!(
+        !rule_reasons1
+            .iter()
+            .any(|r| r == CoverageReason::OutOfLicence.as_str()),
+        "second probe site must NOT record out_of_licence, got: {rule_reasons1:?}"
+    );
+    for rule_id in [
+        AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.id,
+        APPROVALS_RESET_ON_PUSH.id,
+    ] {
+        let chk = r1.checks.iter().find(|c| c.rule_id == rule_id).unwrap();
+        let reasons: Vec<String> = sqlx::query_scalar(
+            "SELECT coverage_reasons FROM connector_check_records
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(&chk.check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r == CoverageReason::SourceUnavailable.as_str()),
+            "{rule_id} must preserve source_unavailable from /approvals 500, got: {reasons:?}"
+        );
+        assert!(
+            !reasons
+                .iter()
+                .any(|r| r == CoverageReason::OutOfLicence.as_str()),
+            "{rule_id} must NOT record out_of_licence, got: {reasons:?}"
+        );
+    }
+    let persisted: Option<bool> = sqlx::query_scalar(
+        "SELECT approval_features_available FROM gitlab_projects
+         WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted, Some(true));
+
+    // 2. Tier-probe abort (429 RateLimited) on site 1 (`/approvals` bare 403): MUST abort
+    //    immediately and record `rate_limit` — NEVER `out_of_licence` — across all 3 config checks.
+    sqlx::query(
+        "UPDATE gitlab_projects SET approval_features_available = NULL
+         WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/17/approvals",
+        FakePage::status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({"message": "Retry later"}),
+        ),
+    );
+    fake.reset_hits();
+
+    let w2 = ExplicitWindow {
+        from: ts("2026-12-02T00:00:00Z"),
+        until: ts("2026-12-03T00:00:00Z"),
+    };
+    let claim2 = claim_test_lease(&pool, &workspace).await;
+    let r2 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim2 },
+        Some(w2),
+    )
+    .await
+    .unwrap();
+    assert!(!r2.complete);
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/approval_rules"),
+        0,
+        "429 from tier probe on /approvals must abort before /approval_rules"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/protected_branches"),
+        0,
+        "429 from tier probe on /approvals must abort before /protected_branches"
+    );
+    for rule_id in [
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH.id,
+        AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.id,
+        APPROVALS_RESET_ON_PUSH.id,
+    ] {
+        let chk = r2.checks.iter().find(|c| c.rule_id == rule_id).unwrap();
+        assert_eq!(chk.outcome, "insufficient_evidence");
+        let reasons: Vec<String> = sqlx::query_scalar(
+            "SELECT coverage_reasons FROM connector_check_records
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(&chk.check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r == CoverageReason::RateLimit.as_str()),
+            "{rule_id} must record rate_limit when tier probe aborts on 429, got: {reasons:?}"
+        );
+        assert!(
+            !reasons
+                .iter()
+                .any(|r| r == CoverageReason::OutOfLicence.as_str()),
+            "{rule_id} must NOT record out_of_licence when tier probe aborts on 429, got: {reasons:?}"
+        );
+    }
+
+    // 3. Tier-probe abort (429 RateLimited) on site 2 (`/approvals` 500, `/approval_rules` 403):
+    //    `/approval_rules` check MUST record `rate_limit` (not `out_of_licence`) and abort before
+    //    `/protected_branches`.
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::INTERNAL_SERVER_ERROR, json!({"message": "500"})),
+    );
+    fake.reset_hits();
+
+    let w3 = ExplicitWindow {
+        from: ts("2026-12-03T00:00:00Z"),
+        until: ts("2026-12-04T00:00:00Z"),
+    };
+    let claim3 = claim_test_lease(&pool, &workspace).await;
+    let r3 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim3 },
+        Some(w3),
+    )
+    .await
+    .unwrap();
+    assert!(!r3.complete);
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/protected_branches"),
+        0,
+        "429 from tier probe on /approval_rules must abort before /protected_branches"
+    );
+    let rule_chk3 = r3
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    let rule_reasons3: Vec<String> = sqlx::query_scalar(
+        "SELECT coverage_reasons FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&rule_chk3.check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        rule_reasons3
+            .iter()
+            .any(|r| r == CoverageReason::RateLimit.as_str()),
+        "site 2 probe 429 must record rate_limit on approval rule check, got: {rule_reasons3:?}"
+    );
+    assert!(
+        !rule_reasons3
+            .iter()
+            .any(|r| r == CoverageReason::OutOfLicence.as_str()),
+        "site 2 probe 429 must NOT record out_of_licence, got: {rule_reasons3:?}"
+    );
+}
