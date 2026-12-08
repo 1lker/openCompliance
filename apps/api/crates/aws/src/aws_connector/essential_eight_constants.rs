@@ -202,7 +202,7 @@ impl BackupResilienceMode {
         }
     }
 
-    pub(crate) fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::CrossRegion => "cross-region",
             Self::CrossAccount => "cross-account",
@@ -211,6 +211,14 @@ impl BackupResilienceMode {
         }
     }
 }
+
+/// Canonical hyphenated resilience modes accepted for `backup_resilience_mode`.
+pub(crate) const BACKUP_RESILIENCE_MODES: &[&str] = &[
+    BackupResilienceMode::CrossRegion.as_str(),
+    BackupResilienceMode::CrossAccount.as_str(),
+    BackupResilienceMode::AirGapped.as_str(),
+    BackupResilienceMode::CrossRegionOrAccount.as_str(),
+];
 
 /// Trims surrounding whitespace and folds ASCII letters to lowercase.
 pub(crate) fn normalize_token(value: &str) -> String {

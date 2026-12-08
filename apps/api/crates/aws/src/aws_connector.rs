@@ -33,7 +33,7 @@ use crate::{
         store,
     },
     connector_inventory,
-    test_settings::RuleParameters,
+    test_settings::{RuleParameterInput, RuleParameters},
 };
 use collect::Evaluation;
 use essential_eight_settings::EssentialEightSettings;
@@ -44,6 +44,8 @@ use source::CallError;
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 9] = rules::ESSENTIAL_EIGHT_V1;
 /// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
 pub const PARAMETERS: [RuleParameters; 9] = essential_eight_settings::PARAMETERS;
+/// Input control metadata, bounds, and options for parameterized AWS Essential Eight settings.
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
 /// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
 pub const JUDGES: [Judge; 9] = essential_eight_settings::JUDGES;
 

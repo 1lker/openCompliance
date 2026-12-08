@@ -46,6 +46,15 @@ pub struct SettingView {
     label: &'static str,
     description: &'static str,
     kind: Kind,
+    /// Semantic input control the client renders for this parameter.
+    control: test_settings::Control,
+    /// Inclusive provider-documented numeric bounds for `days`, `hours`, or `range` controls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bounds: Option<test_settings::Bounds>,
+    /// Allowed values for `choice` and `multi_choice` controls.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    options: Vec<&'static str>,
     /// What one name of a list is, such as "Google Directory user ID"; empty for other kinds.
     name_hint: &'static str,
     /// The state runs judge with from now on.
@@ -132,7 +141,7 @@ pub async fn read(
                 .find(|(key, _, _)| stored && key == parameter.key)
                 .map(|(_, person, at)| (Some(person.0.clone()), Some(*at)))
                 .unwrap_or((None, None));
-            view(parameter, state, set_by, set_at)
+            view(rule.rule_id, parameter, state, set_by, set_at)
         })
         .collect();
     people::as_seen_by(viewer, &mut settings);
@@ -140,16 +149,21 @@ pub async fn read(
 }
 
 fn view(
+    rule_id: &str,
     parameter: &Parameter,
     current: SettingState,
     set_by: Option<PersonRef>,
     set_at: Option<DateTime<Utc>>,
 ) -> SettingView {
+    let input = test_catalog::parameter_input(rule_id, parameter);
     SettingView {
         key: parameter.key,
         label: parameter.label,
         description: parameter.description,
         kind: parameter.kind,
+        control: input.control,
+        bounds: input.bounds,
+        options: input.options.to_vec(),
         name_hint: parameter.name_hint,
         current,
         default: parameter.default.map(|default| DefaultView {

@@ -29,7 +29,7 @@ use crate::{
     okta_connector, rippling,
     slack_connector::rules as slack,
     supabase::rules as supabase,
-    test_settings::RuleParameters,
+    test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
 };
 
@@ -487,6 +487,26 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
 /// The parameters of `rule_id`, or none.
 pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
     rule_parameters().find(|rule| rule.rule_id == rule_id)
+}
+
+/// Explicit parameter input metadata registered by connector crates whose controls, bounds, or
+/// allowed options extend [`ParameterInput::default_for`].
+pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
+    aws::PARAMETER_INPUTS
+        .iter()
+        .chain(gcp::PARAMETER_INPUTS)
+        .chain(azure::PARAMETER_INPUTS)
+        .copied()
+}
+
+/// UI control, numeric bounds, and allowed options for `parameter` of `rule_id`.
+pub fn parameter_input(rule_id: &str, parameter: &Parameter) -> ParameterInput {
+    rule_parameter_inputs()
+        .find(|entry| entry.rule_id == rule_id && entry.key == parameter.key)
+        .map_or_else(
+            || ParameterInput::default_for(parameter),
+            |entry| entry.input,
+        )
 }
 
 /// The rules whose replay judges their recorded inputs again with their recorded settings.

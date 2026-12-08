@@ -34,7 +34,10 @@ use crate::{
         catalog::CatalogRule,
         portable::{Judge, Judged},
     },
-    test_settings::{self, Kind, Parameter, RuleParameters, Settings, State},
+    test_settings::{
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, Settings, State,
+    },
 };
 
 const ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/read";
@@ -691,6 +694,86 @@ pub const PARAMETERS: [RuleParameters; 8] = [
     RuleParameters {
         rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
         parameters: &[SUPPORTED_ONLINE_RUNTIMES],
+    },
+];
+
+/// Input control metadata, provider-documented numeric bounds, and allowed options for Azure
+/// Essential Eight settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AZURE_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MAX_AGE_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        key: BACKUP_RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        key: BACKUP_JOB_HISTORY_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_IMMUTABILITY_LOCK.id,
+        key: REQUIRE_BACKUP_MUA.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_REQUIRED_REDUNDANCY.key,
+        input: ParameterInput {
+            control: Control::MultiChoice,
+            bounds: None,
+            options: constants::BACKUP_REDUNDANCY_TIERS,
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_SOFT_DELETE_MIN_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: AZURE_SOFT_DELETE_MIN_DAYS as u32,
+                max: Some(AZURE_SOFT_DELETE_MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
     },
 ];
 

@@ -2605,3 +2605,680 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }
 }
+
+#[test]
+fn test_setting_parameter_inputs_match_validators_and_catalog() {
+    use open_compliance_connectors::test_settings::{
+        Bounds, Control, Kind, MAX_DAYS, SUPPORT_DATE_OVERRIDES_KEY, TestParameterValue,
+    };
+
+    let registered: BTreeMap<(&str, &str), &open_compliance_connectors::test_settings::Parameter> =
+        super::rule_parameters()
+            .flat_map(|rule| {
+                rule.parameters
+                    .iter()
+                    .map(move |parameter| ((rule.rule_id, parameter.key), parameter))
+            })
+            .collect();
+
+    // Every explicit RuleParameterInput resolves to a real registered parameter with no duplicates.
+    let mut seen_inputs = BTreeSet::new();
+    for entry in super::rule_parameter_inputs() {
+        assert!(
+            seen_inputs.insert((entry.rule_id, entry.key)),
+            "duplicate RuleParameterInput for {}.{}",
+            entry.rule_id,
+            entry.key
+        );
+        assert!(
+            registered.contains_key(&(entry.rule_id, entry.key)),
+            "RuleParameterInput {}.{} does not match any registered rule parameter",
+            entry.rule_id,
+            entry.key
+        );
+    }
+
+    // Every registered parameter across all connectors has input metadata consistent with its Kind
+    // and Parameter::accepts validator.
+    for (&(rule_id, key), parameter) in &registered {
+        let input = super::parameter_input(rule_id, parameter);
+        let max_days = u32::from(MAX_DAYS);
+        match input.control {
+            Control::Days => {
+                assert_eq!(parameter.kind, Kind::Days, "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                let bounds = input
+                    .bounds
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} days control must declare bounds"));
+                let max = bounds
+                    .max
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} days control must declare max"));
+                assert!(bounds.min <= max && max <= max_days, "{rule_id}.{key}");
+                assert!(
+                    parameter.accepts(&TestParameterValue::Days {
+                        days: u16::try_from(bounds.min).unwrap(),
+                    }),
+                    "{rule_id}.{key} must accept min {}",
+                    bounds.min
+                );
+                if bounds.min > 0 {
+                    assert!(
+                        !parameter.accepts(&TestParameterValue::Days {
+                            days: u16::try_from(bounds.min - 1).unwrap(),
+                        }),
+                        "{rule_id}.{key} must reject min - 1 ({})",
+                        bounds.min - 1
+                    );
+                }
+                assert!(
+                    parameter.accepts(&TestParameterValue::Days {
+                        days: u16::try_from(max).unwrap(),
+                    }),
+                    "{rule_id}.{key} must accept max {max}"
+                );
+                if max < max_days {
+                    assert!(
+                        !parameter.accepts(&TestParameterValue::Days {
+                            days: u16::try_from(max + 1).unwrap(),
+                        }),
+                        "{rule_id}.{key} must reject max + 1 ({})",
+                        max + 1
+                    );
+                }
+            }
+            Control::Hours => {
+                assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                let bounds = input
+                    .bounds
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} hours control must declare bounds"));
+                assert!(
+                    parameter.accepts(&TestParameterValue::Label {
+                        label: bounds.min.to_string(),
+                    }),
+                    "{rule_id}.{key} must accept min {}",
+                    bounds.min
+                );
+                if bounds.min > 0 {
+                    assert!(
+                        !parameter.accepts(&TestParameterValue::Label {
+                            label: (bounds.min - 1).to_string(),
+                        }),
+                        "{rule_id}.{key} must reject min - 1"
+                    );
+                }
+                assert!(
+                    !parameter.accepts(&TestParameterValue::Label {
+                        label: "1.5".to_owned(),
+                    }),
+                    "{rule_id}.{key} must reject fractional hours"
+                );
+                if let Some(max) = bounds.max {
+                    assert!(bounds.min <= max, "{rule_id}.{key}");
+                    assert!(
+                        parameter.accepts(&TestParameterValue::Label {
+                            label: max.to_string(),
+                        }),
+                        "{rule_id}.{key} must accept max {max}"
+                    );
+                    if max < u32::MAX {
+                        assert!(
+                            !parameter.accepts(&TestParameterValue::Label {
+                                label: (max + 1).to_string(),
+                            }),
+                            "{rule_id}.{key} must reject max + 1"
+                        );
+                    }
+                } else {
+                    assert!(
+                        parameter.accepts(&TestParameterValue::Label {
+                            label: u32::MAX.to_string(),
+                        }),
+                        "{rule_id}.{key} unbounded hours must accept u32::MAX"
+                    );
+                }
+            }
+            Control::Boolean => {
+                assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                assert!(parameter.accepts(&TestParameterValue::Label {
+                    label: "true".to_owned(),
+                }));
+                assert!(parameter.accepts(&TestParameterValue::Label {
+                    label: "false".to_owned(),
+                }));
+                assert!(!parameter.accepts(&TestParameterValue::Label {
+                    label: "maybe".to_owned(),
+                }));
+            }
+            Control::Choice => {
+                assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(!input.options.is_empty(), "{rule_id}.{key}");
+                for option in input.options {
+                    assert!(
+                        parameter.accepts(&TestParameterValue::Label {
+                            label: (*option).to_owned(),
+                        }),
+                        "{rule_id}.{key} must accept option {option}"
+                    );
+                }
+                assert!(!parameter.accepts(&TestParameterValue::Label {
+                    label: "invalid".to_owned(),
+                }));
+            }
+            Control::MultiChoice => {
+                assert_eq!(parameter.kind, Kind::Names, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(!input.options.is_empty(), "{rule_id}.{key}");
+                for option in input.options {
+                    assert!(
+                        parameter.accepts(&TestParameterValue::Names {
+                            names: vec![(*option).to_owned()],
+                        }),
+                        "{rule_id}.{key} must accept option {option}"
+                    );
+                }
+                assert!(!parameter.accepts(&TestParameterValue::Names {
+                    names: vec!["invalid".to_owned()],
+                }));
+            }
+            Control::SupportDateOverrides => {
+                assert_eq!(parameter.kind, Kind::Names, "{rule_id}.{key}");
+                assert_eq!(parameter.key, SUPPORT_DATE_OVERRIDES_KEY, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                assert!(!parameter.accepts(&TestParameterValue::Names {
+                    names: vec!["not-a-date".to_owned()],
+                }));
+            }
+            Control::Names => {
+                assert_eq!(parameter.kind, Kind::Names, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+            }
+            Control::Range => {
+                assert_eq!(parameter.kind, Kind::Range, "{rule_id}.{key}");
+                assert_eq!(
+                    input.bounds,
+                    Some(Bounds {
+                        min: 0,
+                        max: Some(max_days),
+                    }),
+                    "{rule_id}.{key}"
+                );
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+            }
+            Control::Label => {
+                assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
+                assert!(input.bounds.is_none(), "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+            }
+        }
+    }
+
+    // Explicitly verify all 25 Essential Eight parameters with specialized controls, bounds, or
+    // allowed options across AWS, Google Cloud, and Azure.
+    struct ExpectedInput(
+        &'static str,
+        &'static str,
+        Control,
+        Option<Bounds>,
+        &'static [&'static str],
+    );
+    let expected_e8_inputs: [ExpectedInput; 25] = [
+        // AWS (9)
+        ExpectedInput(
+            "aws-ssm-os-version-and-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_500),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(30),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-backup-vault-lock-immutability",
+            "backup_min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_500),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-backup-restore-testing",
+            "restore_test_interval_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(u32::from(MAX_DAYS)),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-backup-vault-security-and-resilience",
+            "backup_resilience_mode",
+            Control::Choice,
+            None,
+            &[
+                "cross-region",
+                "cross-account",
+                "air-gapped",
+                "cross-region-or-account",
+            ],
+        ),
+        ExpectedInput(
+            "aws-backup-vault-security-and-resilience",
+            "backup_require_cmk",
+            Control::Boolean,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "aws-cloudwatch-app-control-event-logging",
+            "cw_app_control_event_window_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "aws-s3-object-lock-compliance",
+            "s3_object_lock_min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_500),
+            }),
+            &[],
+        ),
+        // Google Cloud (9)
+        ExpectedInput(
+            "google-cloud.vm-os-version-and-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "min_backup_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_135),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "max_backup_age_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.backupdr-restore-operations",
+            "restore_test_interval_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(u32::from(MAX_DAYS)),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.backupdr-vault-immutability-lock",
+            "min_backup_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_135),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.backupdr-vault-security-and-resilience",
+            "require_backup_vault_cmek",
+            Control::Boolean,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.cloud-logging-app-control-events",
+            "app_control_log_window_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.storage-bucket-lock-immutability",
+            "min_backup_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_525),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.unsupported-online-service-runtimes",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        // Azure (7)
+        ExpectedInput(
+            "azure-backup-coverage-and-jobs",
+            "backup_min_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(36_135),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "azure-backup-coverage-and-jobs",
+            "backup_max_age_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "azure-backup-restore-jobs",
+            "backup_restore_test_interval_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(u32::from(MAX_DAYS)),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "azure-backup-restore-jobs",
+            "backup_job_history_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(u32::from(MAX_DAYS)),
+            }),
+            &[],
+        ),
+        ExpectedInput(
+            "azure-backup-vault-immutability-lock",
+            "require_backup_mua",
+            Control::Boolean,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "azure-backup-vault-security-and-resilience",
+            "backup_required_redundancy",
+            Control::MultiChoice,
+            None,
+            &[
+                "GeoRedundant",
+                "ZoneRedundant",
+                "ReadAccessGeoRedundant",
+                "ReadAccessGeoZoneRedundant",
+            ],
+        ),
+        ExpectedInput(
+            "azure-backup-vault-security-and-resilience",
+            "backup_soft_delete_min_days",
+            Control::Days,
+            Some(Bounds {
+                min: 14,
+                max: Some(180),
+            }),
+            &[],
+        ),
+    ];
+
+    for ExpectedInput(rule_id, key, control, bounds, options) in expected_e8_inputs {
+        let parameter = registered
+            .get(&(rule_id, key))
+            .unwrap_or_else(|| panic!("missing registered parameter {rule_id}.{key}"));
+        let input = super::parameter_input(rule_id, parameter);
+        assert_eq!(input.control, control, "{rule_id}.{key} control");
+        assert_eq!(input.bounds, bounds, "{rule_id}.{key} bounds");
+        assert_eq!(input.options, options, "{rule_id}.{key} options");
+    }
+
+    // OpenAPI contract declares TestParameterControl, TestParameterBounds, and optional
+    // bounds/options alongside required control on TestSettingView.
+    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
+    let schemas = &contract["components"]["schemas"];
+    assert_eq!(
+        schemas["TestParameterControl"]["enum"],
+        json!([
+            "days",
+            "hours",
+            "boolean",
+            "choice",
+            "multi_choice",
+            "support_date_overrides",
+            "names",
+            "range",
+            "label",
+        ])
+    );
+    assert_eq!(schemas["TestParameterBounds"]["required"], json!(["min"]));
+    let view_required: BTreeSet<&str> = schemas["TestSettingView"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(view_required.contains("control"));
+    assert!(!view_required.contains("bounds"));
+    assert!(!view_required.contains("options"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn test_catalog_get_serializes_setting_control_bounds_and_options() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let find_setting = |body: &Value, key: &str| -> Value {
+        body["settings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["key"] == key)
+            .unwrap_or_else(|| panic!("missing setting {key} in {body}"))
+            .clone()
+    };
+
+    // AWS: bounded days
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/aws-backup-plan-coverage-and-jobs",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let retention = find_setting(&body, "backup_min_retention_days");
+    assert_eq!(retention["control"], "days");
+    assert_eq!(retention["bounds"], json!({"min": 1, "max": 36500}));
+    assert!(retention.get("options").is_none());
+    let job_age = find_setting(&body, "backup_max_job_age_days");
+    assert_eq!(job_age["control"], "days");
+    assert_eq!(job_age["bounds"], json!({"min": 1, "max": 30}));
+    assert!(job_age.get("options").is_none());
+
+    // AWS: choice + boolean
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/aws-backup-vault-security-and-resilience",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mode = find_setting(&body, "backup_resilience_mode");
+    assert_eq!(mode["control"], "choice");
+    assert!(mode.get("bounds").is_none());
+    assert_eq!(
+        mode["options"],
+        json!([
+            "cross-region",
+            "cross-account",
+            "air-gapped",
+            "cross-region-or-account",
+        ])
+    );
+    let cmk = find_setting(&body, "backup_require_cmk");
+    assert_eq!(cmk["control"], "boolean");
+    assert!(cmk.get("bounds").is_none());
+    assert!(cmk.get("options").is_none());
+
+    // AWS: label + hours (no upper bound)
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/aws-cloudwatch-app-control-event-logging",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let cw_param = find_setting(&body, "cw_app_control_parameter");
+    assert_eq!(cw_param["control"], "label");
+    assert!(cw_param.get("bounds").is_none());
+    assert!(cw_param.get("options").is_none());
+    let cw_hours = find_setting(&body, "cw_app_control_event_window_hours");
+    assert_eq!(cw_hours["control"], "hours");
+    assert_eq!(cw_hours["bounds"], json!({"min": 1}));
+    assert!(cw_hours.get("options").is_none());
+
+    // AWS: support_date_overrides
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/aws-ssm-os-version-and-eol",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let overrides = find_setting(&body, "support_date_overrides");
+    assert_eq!(overrides["control"], "support_date_overrides");
+    assert!(overrides.get("bounds").is_none());
+    assert!(overrides.get("options").is_none());
+
+    // Google Cloud: bounded days + hours + boolean + names + support_date_overrides
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/google-cloud.backupdr-plan-coverage-and-jobs",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let gcp_retention = find_setting(&body, "min_backup_retention_days");
+    assert_eq!(gcp_retention["control"], "days");
+    assert_eq!(gcp_retention["bounds"], json!({"min": 1, "max": 36135}));
+    let gcp_hours = find_setting(&body, "max_backup_age_hours");
+    assert_eq!(gcp_hours["control"], "hours");
+    assert_eq!(gcp_hours["bounds"], json!({"min": 1}));
+
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/google-cloud.storage-bucket-lock-immutability",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let gcs_buckets = find_setting(&body, "backup_buckets");
+    assert_eq!(gcs_buckets["control"], "names");
+    assert!(gcs_buckets.get("bounds").is_none());
+    assert!(gcs_buckets.get("options").is_none());
+    let gcs_retention = find_setting(&body, "min_backup_retention_days");
+    assert_eq!(gcs_retention["control"], "days");
+    assert_eq!(gcs_retention["bounds"], json!({"min": 1, "max": 36525}));
+
+    // Azure: multi_choice + soft-delete bounded days + PUT response preserves metadata
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/azure-backup-vault-security-and-resilience",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let redundancy = find_setting(&body, "backup_required_redundancy");
+    assert_eq!(redundancy["control"], "multi_choice");
+    assert!(redundancy.get("bounds").is_none());
+    assert_eq!(
+        redundancy["options"],
+        json!([
+            "GeoRedundant",
+            "ZoneRedundant",
+            "ReadAccessGeoRedundant",
+            "ReadAccessGeoZoneRedundant",
+        ])
+    );
+    let soft_delete = find_setting(&body, "backup_soft_delete_min_days");
+    assert_eq!(soft_delete["control"], "days");
+    assert_eq!(soft_delete["bounds"], json!({"min": 14, "max": 180}));
+    assert!(soft_delete.get("options").is_none());
+
+    let (status, put_body) = put(
+        &app,
+        "/api/test-catalog/azure-backup-vault-security-and-resilience/settings/backup_soft_delete_min_days",
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{put_body}");
+    let put_soft_delete = find_setting(&put_body, "backup_soft_delete_min_days");
+    assert_eq!(put_soft_delete["control"], "days");
+    assert_eq!(put_soft_delete["bounds"], json!({"min": 14, "max": 180}));
+    let put_redundancy = find_setting(&put_body, "backup_required_redundancy");
+    assert_eq!(put_redundancy["control"], "multi_choice");
+    assert_eq!(
+        put_redundancy["options"],
+        json!([
+            "GeoRedundant",
+            "ZoneRedundant",
+            "ReadAccessGeoRedundant",
+            "ReadAccessGeoZoneRedundant",
+        ])
+    );
+
+    // Non-E8 rule uses ParameterInput::default_for (names + range 0..=65535)
+    let (status, body) = get(
+        &app,
+        "/api/test-catalog/google-workspace.super-admin-count",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let break_glass = find_setting(&body, "break_glass_accounts");
+    assert_eq!(break_glass["control"], "names");
+    assert!(break_glass.get("bounds").is_none());
+    assert!(break_glass.get("options").is_none());
+    let range = find_setting(&body, "super_admin_range");
+    assert_eq!(range["control"], "range");
+    assert_eq!(range["bounds"], json!({"min": 0, "max": 65535}));
+    assert!(range.get("options").is_none());
+}

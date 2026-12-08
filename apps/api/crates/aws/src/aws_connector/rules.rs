@@ -1,7 +1,7 @@
 //! The AWS rules this release runs, with the wording the test catalog shows. Rule IDs,
 //! conditions and permissions follow the audited AWS test research.
 
-pub use super::essential_eight_settings::{JUDGES, PARAMETERS};
+pub use super::essential_eight_settings::{JUDGES, PARAMETER_INPUTS, PARAMETERS};
 use crate::connector_contract::{
     Provider, RuleIdentity,
     catalog::{CatalogRule, RuleVersion},

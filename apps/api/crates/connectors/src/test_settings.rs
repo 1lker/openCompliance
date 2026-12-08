@@ -41,6 +41,82 @@ pub enum Kind {
     Label,
 }
 
+/// Semantic input control a client renders for a parameter.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestParameterControl)]
+pub enum Control {
+    Days,
+    Hours,
+    Boolean,
+    Choice,
+    MultiChoice,
+    SupportDateOverrides,
+    Names,
+    Range,
+    Label,
+}
+
+/// Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestParameterBounds)]
+pub struct Bounds {
+    pub min: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+/// UI control, numeric bounds, and allowed options declared by a parameter's owning crate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ParameterInput {
+    pub control: Control,
+    pub bounds: Option<Bounds>,
+    pub options: &'static [&'static str],
+}
+
+impl ParameterInput {
+    /// Default input metadata derived from a parameter's wire [`Kind`].
+    pub fn default_for(parameter: &Parameter) -> Self {
+        match parameter.kind {
+            Kind::Days => Self {
+                control: Control::Days,
+                bounds: Some(Bounds {
+                    min: 0,
+                    max: Some(u32::from(MAX_DAYS)),
+                }),
+                options: &[],
+            },
+            Kind::Names => Self {
+                control: Control::Names,
+                bounds: None,
+                options: &[],
+            },
+            Kind::Range => Self {
+                control: Control::Range,
+                bounds: Some(Bounds {
+                    min: 0,
+                    max: Some(u32::from(MAX_DAYS)),
+                }),
+                options: &[],
+            },
+            Kind::Label => Self {
+                control: Control::Label,
+                bounds: None,
+                options: &[],
+            },
+        }
+    }
+}
+
+/// Explicit input metadata for one `(rule_id, key)` parameter.
+#[derive(Clone, Copy, Debug)]
+pub struct RuleParameterInput {
+    pub rule_id: &'static str,
+    pub key: &'static str,
+    pub input: ParameterInput,
+}
+
 /// A parameter's value. Its kind matches the parameter's.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

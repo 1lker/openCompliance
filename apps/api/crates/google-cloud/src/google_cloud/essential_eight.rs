@@ -43,8 +43,8 @@ use crate::{
     },
     lifecycle_catalog::{self, DecisionProvenance, LifecycleDecision, SupportStatus},
     test_settings::{
-        self, Kind, Parameter, RuleParameters, SUPPORT_DATE_OVERRIDES_KEY, Settings, State,
-        Value as SettingValue,
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, SUPPORT_DATE_OVERRIDES_KEY, Settings, State, Value as SettingValue,
     },
 };
 
@@ -706,13 +706,18 @@ pub const VM_OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     ignore_case: true,
 };
 
+/// Maximum Google Cloud Backup and DR retention period in days (99 years * 365 days).
+const BACKUP_DR_MAX_RETENTION_DAYS: u16 = 36_135;
+/// Maximum Cloud Storage Bucket Lock retention period in days (3,155,760,000 seconds).
+const STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS: u16 = 36_525;
+
 pub const PLAN_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
     key: "min_backup_retention_days",
     label: "Minimum backup retention (days)",
     description: "Minimum backup retention period in days required for each Backup and DR plan rule.",
     kind: Kind::Days,
     default: None,
-    valid_name: test_settings::valid_days_in_range::<1, 36135>,
+    valid_name: test_settings::valid_days_in_range::<1, BACKUP_DR_MAX_RETENTION_DAYS>,
     name_hint: "1 to 36135 days (Backup and DR maximum 99 years)",
     ignore_case: false,
 };
@@ -745,7 +750,7 @@ pub const VAULT_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
     description: "Minimum enforced BackupVault retention period in days required for immutable backups.",
     kind: Kind::Days,
     default: None,
-    valid_name: test_settings::valid_days_in_range::<1, 36135>,
+    valid_name: test_settings::valid_days_in_range::<1, BACKUP_DR_MAX_RETENTION_DAYS>,
     name_hint: "1 to 36135 days (Backup and DR maximum 99 years)",
     ignore_case: false,
 };
@@ -800,7 +805,7 @@ pub const BUCKET_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
     description: "Minimum locked Cloud Storage retention period in days required for designated backup buckets.",
     kind: Kind::Days,
     default: None,
-    valid_name: test_settings::valid_days_in_range::<1, 36525>,
+    valid_name: test_settings::valid_days_in_range::<1, STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS>,
     name_hint: "1 to 36525 days (Cloud Storage Bucket Lock maximum 3,155,760,000 seconds)",
     ignore_case: false,
 };
@@ -856,6 +861,104 @@ pub const PARAMETERS: [RuleParameters; 10] = [
     RuleParameters {
         rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
         parameters: &[RUNTIME_SUPPORT_DATE_OVERRIDES],
+    },
+];
+
+/// Input control metadata and provider-documented numeric bounds for Google Cloud Essential Eight
+/// settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        key: VM_OS_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        key: PLAN_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(BACKUP_DR_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        key: MAX_BACKUP_AGE_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_RESTORE_OPERATIONS.id,
+        key: RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+        key: VAULT_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(BACKUP_DR_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: REQUIRE_BACKUP_VAULT_CMEK.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+        key: APP_CONTROL_LOG_WINDOW_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+        key: BUCKET_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        key: RUNTIME_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
     },
 ];
 

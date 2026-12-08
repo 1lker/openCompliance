@@ -17,8 +17,8 @@ use sqlx::PgConnection;
 use super::{
     essential_eight_constants::{
         AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, AWS_BACKUP_MAX_RETENTION_DAYS,
-        AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BackupResilienceMode, exceeds_days_checked,
-        normalize_token,
+        AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BACKUP_RESILIENCE_MODES, BackupResilienceMode,
+        exceeds_days_checked, normalize_token,
     },
     rules::{
         BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
@@ -34,7 +34,8 @@ use crate::{
     },
     lifecycle_catalog::{self, SupportStatus},
     test_settings::{
-        self, Kind, Parameter, RuleParameters, Settings, State, Value as SettingValue,
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, Settings, State, Value as SettingValue,
     },
 };
 
@@ -430,6 +431,107 @@ pub const PARAMETERS: [RuleParameters; 9] = [
     BACKUP_VAULT_RESILIENCE_PARAMS,
     CW_APP_CONTROL_PARAMS,
     S3_OBJECT_LOCK_PARAMS,
+];
+
+/// Input control metadata, provider-documented numeric bounds, and allowed options for
+/// parameterized AWS Essential Eight settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: SSM_OS_VERSION_AND_EOL.id,
+        key: SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+        key: PLAN_BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MAX_JOB_AGE_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_LOCK_IMMUTABILITY.id,
+        key: VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_TESTING.id,
+        key: RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_RESILIENCE_MODE.key,
+        input: ParameterInput {
+            control: Control::Choice,
+            bounds: None,
+            options: BACKUP_RESILIENCE_MODES,
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_REQUIRE_CMK.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+        key: CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
+        key: S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
 ];
 
 /// Offline replay judges for all nine `@2` AWS Essential Eight rules.
