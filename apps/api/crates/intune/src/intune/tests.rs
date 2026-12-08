@@ -3939,9 +3939,12 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
                 collected.started_at,
             );
             assert!(
-                checks.antimalware_policy.observations().iter().any(
-                    |obs| obs.key == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}")
-                ),
+                checks
+                    .antimalware_policy
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key
+                        == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}")),
                 "{case_name} must emit missing verified anti-malware settings observation"
             );
             let policy_obs = checks
