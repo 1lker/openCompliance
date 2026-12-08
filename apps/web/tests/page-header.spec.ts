@@ -247,7 +247,11 @@ const operatorViews: ViewCase[] = [
   {
     name: "GitLab, connected", path: viewPaths.gitlab, title: "GitLab",
     actions: ["Run again", "GitLab connection actions"], described: true, capped: true,
-    mock: (page) => page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.connected })),
+    mock: async (page) => {
+      await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.connected }));
+      await page.route(connections.gitlab.mergedMrRulePath, (route) => route.fulfill({ json: connections.gitlab.mergedMrRule }));
+      await page.route(connections.gitlab.approvalRulePath, (route) => route.fulfill({ json: connections.gitlab.approvalRule }));
+    },
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {

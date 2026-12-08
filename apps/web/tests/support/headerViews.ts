@@ -661,7 +661,7 @@ export const connections = {
         bbWorkspace: "northwind-eng", accountEmail: "compliance-bot@northwind.example", apiBaseUrl: "https://api.bitbucket.org",
         intervalHours: 24, scheduleEnabled: true, nextDueAt: "2026-12-08T09:00:00Z", connected: true,
         connectedAt: "2026-12-06T10:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
-        disconnectedAt: null,
+        disconnectedAt: null, disconnectedBy: null,
       },
       repositories: [], notCovered: [], retrospectiveApprovals: [], manualEvidence: [],
       latestRun: {
@@ -690,6 +690,8 @@ export const connections = {
   },
   gitlab: {
     path: "**/api/connectors/gitlab",
+    mergedMrRulePath: "**/api/test-catalog/gitlab-merged-mr-approved",
+    approvalRulePath: "**/api/test-catalog/gitlab-approval-rule-on-production-branch",
     notSetUp: {
       access: operator, configured: false, connected: false, requiredScopes: ["read_api"], connection: null,
       projects: [], latestRun: null, health: "not_configured", healthReason: null,
@@ -714,6 +716,31 @@ export const connections = {
         tokenExpiryWarning: null,
       },
       health: "verified", healthReason: null,
+    },
+    mergedMrRule: {
+      access: operator,
+      entry: {
+        ruleId: "gitlab-merged-mr-approved", provider: "gitlab", title: "Merged merge requests approved",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["read_api"], requirements: [],
+        resourceScope: "Selected GitLab projects.",
+        howToFix: "Require independent reviewer approval.",
+        version: "gitlab-merged-mr-approved@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
+    },
+    approvalRule: {
+      access: operator,
+      entry: {
+        ruleId: "gitlab-approval-rule-on-production-branch", provider: "gitlab",
+        title: "Approval rule on production branch",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["read_api"], requirements: [],
+        resourceScope: "Selected GitLab projects.",
+        howToFix: "Configure a production-branch approval rule.",
+        version: "gitlab-approval-rule-on-production-branch@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
     },
   },
 } as const;
