@@ -54,11 +54,13 @@ export const BODY_LIMIT_3M = API_LIMITS.bodyLimit3m;
 export const OIDC_SUBJECT_MAX_BYTES = 255;
 /** Longest framework edition accepted by `AttachFrameworkReference.edition`, in characters (`openapi.json` `maxLength: 32`). */
 export const FRAMEWORK_EDITION_MAX = 32;
-/** Longest program scope entry or vulnerability scanner name, in characters (`CreateScopeEntry.name` `maxLength: 120`, `program_scope.rs` `NAME_LIMIT`). */
+/** Longest program scope entry name, in characters (`CreateScopeEntry.name` `maxLength: 120`, `apps/api/crates/controls/src/control_register/program_scope.rs:28` `NAME_LIMIT`). */
 export const SCOPE_NAME_MAX = 120;
-/** Longest program scope description, in characters (`CreateScopeEntry.description` `maxLength: 1000`, `program_scope.rs` `DESCRIPTION_LIMIT`). */
+/** Longest vulnerability scanner name, in characters (`apps/api/crates/controls/src/vulnerabilities/constants.rs:43` `SCANNER_NAME_MAX = program_scope::NAME_LIMIT`). */
+export const SCANNER_NAME_MAX = SCOPE_NAME_MAX;
+/** Longest program scope description, in characters (`CreateScopeEntry.description` `maxLength: 1000`, `apps/api/crates/controls/src/control_register/program_scope.rs:29` `DESCRIPTION_LIMIT`). */
 export const SCOPE_DESCRIPTION_MAX = 1000;
-/** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `policies.rs` `CONTENT_MAX`). */
+/** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */
 export const LONG_CONTENT_MAX = 16_000;
 /** Maximum entries in an applicability statement (`CreateApplicabilityStatement.entries` `maxItems: 250`). */
 export const STATEMENT_ENTRIES_MAX = 250;
@@ -77,7 +79,7 @@ export const EVIDENCE_OBJECT_MAX_BYTES = 8 * 1024 * 1024;
 export const CONTROL_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 /** Google Directory portable export byte limit (`apps/api/crates/google-workspace/src/google_workspace/portable.rs` `MAX_BYTES = 64 * 1024`). */
 export const GOOGLE_EXPORT_MAX_BYTES = BODY_LIMIT_64K;
-/** Shorter connector/statement rationale text limit, in characters (`github_repositories.rs` & `bitbucket/constants.rs` `MAX_REASON_CHARS = 1000`, `applicability_statements.rs` `1000`). */
+/** Shorter connector/statement rationale text limit, in characters (`apps/api/crates/github/src/github_repositories.rs:395` & `apps/api/crates/bitbucket/src/bitbucket/constants.rs:124` `MAX_REASON_CHARS = 1000`, `apps/api/crates/controls/src/control_register/applicability_statements.rs:108`). */
 export const SHORT_REASON_MAX = 1000;
 /** Custom rule ID and Prowler check ID character limit (`apps/api/crates/controls/src/custom_rules.rs` `RULE_ID_MAX = 128`, `prowler_imports/parser.rs`). */
 export const CUSTOM_RULE_ID_MAX = 128;

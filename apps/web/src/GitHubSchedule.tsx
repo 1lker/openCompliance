@@ -443,7 +443,7 @@ export default function GitHubSchedule({
                   repositoryId: backfill.sourceScope?.repositoryId,
                 }}
                 onAccessFailure={(failure) => {
-                  if (!isAccessError(failure)) return false;
+                  if (!isAuthError(failure)) return false;
                   const signal = lifetime.current?.signal;
                   if (!signal || signal.aborted) return true;
                   return revalidateAccess(failure, signal, "action");

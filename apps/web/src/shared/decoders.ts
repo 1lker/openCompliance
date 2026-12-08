@@ -73,7 +73,12 @@ export function isOneOf<T extends string>(
   return values instanceof Set ? values.has(value as T) : (values as readonly string[]).includes(value);
 }
 
-/** Whether `value` is a non-empty string of at most `maxLength` UTF-16 code units with no ASCII control characters. */
+/**
+ * Whether `value` is a non-empty single-line string of at most `maxLength` UTF-16 code units
+ * with no ASCII control characters (including `\r`, `\n`, `\t`, `\0`). Use for wire metadata fields
+ * such as Prowler finding identifiers and headers; use `isValidText` / `isTrimmedText` for
+ * user-authored multiline text fields.
+ */
 export function isBoundedText(value: unknown, maxLength: number): value is string {
   return typeof value === "string"
     && value.length > 0
@@ -84,6 +89,30 @@ export function isBoundedText(value: unknown, maxLength: number): value is strin
 /** Number of Unicode scalar values (code points) in `value`, matching Rust's `str::chars().count()`. */
 export function codePointLength(value: string): number {
   return [...value].length;
+}
+
+/** Trims Unicode whitespace from both ends of `value`, matching Rust's `str::trim()`. */
+export function trimProgramText(value: string): string {
+  return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}
+
+/**
+ * Whether `value` is a non-empty string containing no NUL byte (`\0`) and at most `maxCodePoints`
+ * Unicode code points (newlines and tabs are permitted, matching Rust's `validation::text`).
+ */
+export function isValidText(value: unknown, maxCodePoints: number): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && !value.includes("\0")
+    && codePointLength(value) <= maxCodePoints;
+}
+
+/**
+ * Whether `value` satisfies `isValidText(value, maxCodePoints)` and has no leading or trailing
+ * Unicode whitespace (`value === trimProgramText(value)`).
+ */
+export function isTrimmedText(value: unknown, maxCodePoints: number): value is string {
+  return isValidText(value, maxCodePoints) && value === trimProgramText(value);
 }
 
 /** Whether `value` matches the backend `valid_id` grammar (`[a-z0-9_-]{1,64}`). */
