@@ -890,6 +890,12 @@ test("drops malformed URL filter parameters before calling the activity API", as
   const unsupportedRequest = seenUrls.at(-1)!;
   expect(unsupportedRequest.searchParams.get("recordType")).toBe("change");
   expect(unsupportedRequest.searchParams.get("recordId")).toBeNull();
+
+  const beforeYear9999 = seenUrls.length;
+  await page.goto("/activity?from=9999-01-01");
+  await expect.poll(() => seenUrls.length).toBeGreaterThan(beforeYear9999);
+  const year9999Request = seenUrls.at(-1)!;
+  expect(year9999Request.searchParams.get("from")).toBeNull();
 });
 
 test("never shows raw member IDs as person labels and marks deleted vendors, governance records, and due-date controls", async ({ page }) => {
@@ -1196,4 +1202,125 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+});
+
+test("keeps /api/session settled across page 2 pagination and J/K peek stepping", async ({ page }) => {
+  let sessionRequests = 0;
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
+
+  const pageOneEvent = activityEvent("400", "control_created", "2026-12-07T12:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: "Quarterly access review",
+  });
+  const pageTwoFirst = activityEvent("399", "control_revised", "2026-12-07T11:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 2,
+    controlTitle: "Quarterly access review",
+  });
+  const pageTwoSecond = activityEvent("398", "policy_revision_published", "2026-12-07T10:00:00Z", omar, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "400") {
+      return route.fulfill({ json: { access: operator, events: [pageTwoFirst, pageTwoSecond], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, events: [pageOneEvent], nextBefore: "400" } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Control created");
+  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  const sessionsAfterLoad = sessionRequests;
+
+  await page
+    .getByRole("navigation", { name: "Activity pages", exact: true })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page).toHaveURL(/before=400/);
+  await expect(table).toContainText("Control revised");
+  await expect(table).toContainText("Policy revision published");
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  // Opening peek on page 2, stepping with J/K, and closing keep ?before=400 and send 0 extra /api/session calls.
+  await table.getByRole("link", { name: "Control revised" }).click();
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=399/);
+  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=398/);
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=399/);
+  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).not.toHaveURL(/peek=/);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+});
+
+test("suppresses the unavailable peek dialog when loading activity fails with HTTP 500", async ({ page }) => {
+  await mockSession(page);
+  await page.route(activityPath, (route) => route.fulfill({
+    status: 500,
+    json: { error: "unavailable" },
+  }));
+
+  await page.goto("/activity?peek=50");
+  const alert = page
+    .getByRole("main")
+    .getByRole("alert")
+    .filter({ has: page.getByRole("heading", { level: 2, name: "Could not load activity" }) });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("This event is not on this page")).toHaveCount(0);
+});
+
+test("keeps peek open when clicking an event row before the search debounce timer fires", async ({ page }) => {
+  await mockSession(page);
+  const policyEvent = activityEvent("410", "policy_revision_published", "2026-12-07T11:00:00Z", priya, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+  const controlEvent = activityEvent("409", "control_revised", "2026-12-07T10:00:00Z", omar, {
+    controlId: "12",
+    controlRevision: 2,
+    controlTitle: "Quarterly access review",
+  });
+
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null },
+  }));
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Backup policy");
+
+  const searchInput = page.getByRole("searchbox", { name: "Search activity" });
+  await searchInput.fill("pol");
+  await table.getByRole("link", { name: "Policy revision published" }).click();
+
+  const peek = page.getByRole("dialog", { name: "Policy revision published" });
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/peek=410/);
+
+  // Wait past the 150 ms debounce window and confirm Peek remains open.
+  await wait(350);
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/peek=410/);
 });

@@ -250,6 +250,11 @@ function isValidTargetId(raw: string): boolean {
     && /^[a-zA-Z0-9_.-]+$/.test(raw);
 }
 
+/** UTC calendar date accepted by the activity API (`0001-01-01`..=`9998-12-31`, matching Rust `parse_utc_day`). */
+export function isActivityUtcDate(raw: string): boolean {
+  return isControlDate(raw) && !raw.startsWith("9999");
+}
+
 export function isValidActivityRecordId(recordType: ActivityRecordType, raw: string): boolean {
   switch (recordType) {
     case "control":
@@ -341,8 +346,8 @@ export function parseActivitySearch(search: string, knownKinds: ReadonlySet<stri
   const kinds = readCsvList(params, "kind").filter((kind) => knownKinds.has(kind));
   const rawFrom = readSingle(params, "from");
   const rawTo = readSingle(params, "to");
-  const from = rawFrom && isControlDate(rawFrom) ? rawFrom : null;
-  const to = rawTo && isControlDate(rawTo) ? rawTo : null;
+  const from = rawFrom && isActivityUtcDate(rawFrom) ? rawFrom : null;
+  const to = rawTo && isActivityUtcDate(rawTo) ? rawTo : null;
   const rawReads = readSingle(params, "reads");
   const reads: ActivityReadFilter = rawReads === "include" || rawReads === "only" || rawReads === "exclude"
     ? rawReads
@@ -380,8 +385,8 @@ function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters
     params.set("recordId", filters.recordId);
   }
   if (filters.kinds.length > 0) params.set("kind", [...filters.kinds].sort().join(","));
-  if (filters.from) params.set("from", filters.from);
-  if (filters.to) params.set("to", filters.to);
+  if (filters.from && isActivityUtcDate(filters.from)) params.set("from", filters.from);
+  if (filters.to && isActivityUtcDate(filters.to)) params.set("to", filters.to);
   if (filters.reads !== "exclude") params.set("reads", filters.reads);
 }
 
@@ -389,8 +394,8 @@ function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters
 export function buildActivityViewSearch(filters: ActivityFilters): string {
   const params = new URLSearchParams({ view: "activity" });
   writeQueryParams(params, filters);
-  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
   if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
+  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
   return `?${params.toString()}`;
 }
 
@@ -398,8 +403,8 @@ export function buildActivityViewSearch(filters: ActivityFilters): string {
 export function activityHref(filters: ActivityFilters): string {
   const params = new URLSearchParams();
   writeQueryParams(params, filters);
-  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
   if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
+  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
   return workspaceHref("activity", params);
 }
 

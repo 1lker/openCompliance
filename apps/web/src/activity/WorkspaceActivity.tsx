@@ -54,6 +54,7 @@ import {
   DEFAULT_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
   isActivityRecordType,
+  isActivityUtcDate,
   parseActivitySearch,
   recordTypeSupportsRecordPicker,
   type ActivityFilters,
@@ -68,8 +69,6 @@ import {
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 const SEARCH_DEBOUNCE_MS = 150;
 
@@ -80,11 +79,11 @@ type NavigateOptions = {
 };
 
 function toDateFieldValue(iso: string | null): DateInputProps["value"] {
-  return iso && ISO_DATE.test(iso) ? (iso as DateInputProps["value"]) : undefined;
+  return iso && isActivityUtcDate(iso) ? (iso as DateInputProps["value"]) : undefined;
 }
 
 function fromDateFieldValue(value: DateInputProps["value"]): string | null {
-  return typeof value === "string" && ISO_DATE.test(value) ? value : null;
+  return typeof value === "string" && isActivityUtcDate(value) ? value : null;
 }
 
 type DayGroup = {
@@ -326,12 +325,22 @@ export default function WorkspaceActivity({
     patch: Partial<ActivityFilters>,
     options: NavigateOptions = { replace: true, settled: true },
   ) {
+    cancelPendingSearch();
     const merged: ActivityFilters = {
       ...parsed,
       ...patch,
       before: "before" in patch ? (patch.before ?? null) : null,
       peekId: "peekId" in patch ? (patch.peekId ?? null) : null,
     };
+    if (!("q" in patch)) {
+      const trimmedDraft = searchDraft.replace(/\0/g, "").trim().slice(0, 160);
+      if (trimmedDraft !== parsed.q.trim()) {
+        merged.q = trimmedDraft;
+        lastCommittedQRef.current = trimmedDraft;
+      }
+    } else {
+      lastCommittedQRef.current = merged.q.replace(/\0/g, "").trim().slice(0, 160);
+    }
     if ("recordType" in patch && patch.recordType !== parsed.recordType && !("recordId" in patch)) {
       merged.recordId = null;
     }
@@ -351,9 +360,10 @@ export default function WorkspaceActivity({
   }
 
   function goToPage(targetPage: number) {
-    if (!activity.settled || activity.failure !== null || targetPage < 1 || targetPage === page) return;
+    if (!activity.settled || targetPage < 1 || targetPage === page) return;
+    cancelPendingSearch();
     if (targetPage > page) {
-      if (activity.nextBefore === null) return;
+      if (activity.failure !== null || activity.nextBefore === null) return;
       const nextTrail = [...effectiveTrail.slice(0, page), activity.nextBefore];
       setCursorTrail({ scope: filterScope, trail: nextTrail });
       commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: true, settled: true });
@@ -480,9 +490,6 @@ export default function WorkspaceActivity({
           onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
         />
       </InlineRow>
-      {filtered && (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
-      )}
     </>
   );
 
@@ -543,6 +550,9 @@ export default function WorkspaceActivity({
           </FilterBar>
         </Collapsible>
       ) : secondaryFilterControls}
+      {filtered && (
+        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+      )}
     </FilterBar>
   );
 
@@ -558,7 +568,13 @@ export default function WorkspaceActivity({
       variant="secondary"
       isDisabled={Boolean(exportDisabledReason)}
       tooltip={exportDisabledReason}
-      onClick={() => setExportOpen(true)}
+      onClick={() => {
+        if (debounceTimerRef.current !== null) {
+          cancelPendingSearch();
+          commitSearch(searchDraft);
+        }
+        setExportOpen(true);
+      }}
     />
   );
 
@@ -568,6 +584,7 @@ export default function WorkspaceActivity({
   const nextPeekEvent = peekIndex >= 0 && peekIndex < events.length - 1 ? events[peekIndex + 1] : undefined;
 
   const openPeek = (eventId: string, replace = false) => {
+    cancelPendingSearch();
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
@@ -640,7 +657,9 @@ export default function WorkspaceActivity({
     },
   ];
 
-  const pagingDisabled = !activity.settled || activity.failure !== null;
+  // Next is already disabled on error because `activity.hasMore` comes solely from settled non-error data;
+  // keeping Pagination enabled once settled lets users step back to earlier pages after a page-2+ error.
+  const pagingDisabled = !activity.settled;
   const showPagination = page > 1 || activity.hasMore;
   const pagination = showPagination ? (
     <Pagination
@@ -721,8 +740,11 @@ export default function WorkspaceActivity({
       <ActivityEventPeek
         peekId={parsed.peekId}
         event={peekEvent}
-        isSettled={activity.settled}
-        onClose={() => commitFilters({ ...parsed, peekId: null }, { replace: true, settled: true })}
+        isSettled={activity.settled && Boolean(activity.data) && activity.failure === null}
+        onClose={() => {
+          cancelPendingSearch();
+          commitFilters({ ...parsed, peekId: null }, { replace: true, settled: true });
+        }}
         onPrevious={previousPeekEvent ? () => openPeek(previousPeekEvent.id, true) : undefined}
         onNext={nextPeekEvent ? () => openPeek(nextPeekEvent.id, true) : undefined}
         renderPerson={renderPerson}
