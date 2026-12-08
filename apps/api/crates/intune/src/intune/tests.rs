@@ -4021,6 +4021,8 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
             Outcome::InsufficientEvidence,
             "{count_field}=1 with compliantDeviceCount=0 must never yield Passed"
         );
+        assert_eq!(collected_ie.receipt.antimalware_policy.compliant, 0);
+        assert_eq!(collected_ie.receipt.antimalware_policy.undecided, 1);
         let checks = rules::results(
             "acme",
             &collected_ie.receipt,
@@ -4037,6 +4039,463 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
         );
         assert_all_replay("acme", &collected_ie);
     }
+
+    // (b4) Multi-policy per-policy zero-compliant guard (350-4): a FailingOnlyEvaluated policy
+    // only disqualifies its own `compliant` rows, never poisoning devices already proven compliant
+    // by a CompliantEvaluated policy or corrupting counts under Failed, while keeping a device
+    // whose only `compliant` row comes from the FailingOnlyEvaluated policy undecided (live and @2
+    // replay).
+    let policy_corp = "pol-win-av-corp";
+    let policy_lab = "pol-win-av-lab";
+    let corp_summaries = vec![json!({
+        "id": "s-corp-def",
+        "settingName": "Windows10CompliancePolicy.DefenderEnabled",
+        "compliantDeviceCount": 2,
+        "nonCompliantDeviceCount": 0,
+    })];
+    let lab_failing_summaries = vec![json!({
+        "id": "s-lab-def",
+        "settingName": "Windows10CompliancePolicy.DefenderEnabled",
+        "compliantDeviceCount": 0,
+        "nonCompliantDeviceCount": 1,
+    })];
+    let make_multi_settings = |excluded: &[&str]| {
+        let mut s = configured_settings();
+        let mut am = Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters)
+            .with(
+                SELECTED_COMPLIANCE_POLICY_IDS.key,
+                SettingValue::Names {
+                    names: vec![policy_corp.to_owned(), policy_lab.to_owned()],
+                },
+            )
+            .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+            .with(
+                INCLUDED_OWNER_TYPES.key,
+                SettingValue::Names {
+                    names: vec!["company".to_owned()],
+                },
+            );
+        if !excluded.is_empty() {
+            am = am.with(
+                EXCLUDED_DEVICE_IDS.key,
+                SettingValue::Names {
+                    names: excluded.iter().map(|id| (*id).to_owned()).collect(),
+                },
+            );
+        }
+        s.antimalware_policy = am;
+        s
+    };
+    let make_win = |id: &str, name: &str, serial: &str, upn: &str, owner: &str| {
+        managed_device_json(
+            id,
+            name,
+            serial,
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            upn,
+            Some(recent),
+            owner,
+        )
+    };
+    let standing_of = |assessment: &super::rules::AntimalwarePolicyAssessment, id: &str| {
+        assessment
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .map(|device| device.standing)
+            .unwrap_or_else(|| panic!("device {id} missing from assessment"))
+    };
+
+    // Scenario 1a: FailingOnlyEvaluated policy only targets an out-of-scope Personal device;
+    // in-scope Company laptops compliant on policy_corp (no row or notApplicable on policy_lab)
+    // must Pass live and on @2 replay, and replaying with Company+Personal must Fail.
+    let multi_settings = make_multi_settings(&[]);
+    let multi_pass_owner_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            make_win(
+                "dev-corp-1",
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "alice@northwind.example",
+                "company",
+            ),
+            make_win(
+                "dev-corp-2",
+                "CORP-WIN-02",
+                "SN-CORP-02",
+                "bob@northwind.example",
+                "company",
+            ),
+            make_win(
+                "dev-lab-1",
+                "LAB-WIN-01",
+                "SN-LAB-01",
+                "lab@northwind.example",
+                "personal",
+            ),
+        ])
+        .with_compliance_policies(vec![
+            compliance_policy_json(policy_corp, "Corporate Windows AV"),
+            compliance_policy_json(policy_lab, "Lab Windows AV"),
+        ])
+        .with_policy_statuses(
+            policy_corp,
+            vec![
+                policy_status_json(
+                    "dev-corp-1",
+                    "CORP-WIN-01",
+                    "alice@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    "dev-corp-2",
+                    "CORP-WIN-02",
+                    "bob@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_statuses(
+            policy_lab,
+            vec![
+                policy_status_json(
+                    "dev-corp-2",
+                    "CORP-WIN-02",
+                    "bob@northwind.example",
+                    "notApplicable",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    "dev-lab-1",
+                    "LAB-WIN-01",
+                    "lab@northwind.example",
+                    "nonCompliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_summaries(policy_corp, corp_summaries.clone())
+        .with_policy_summaries(policy_lab, lab_failing_summaries.clone())
+        .with_protection_state("dev-corp-1", make_protection())
+        .with_protection_state("dev-corp-2", make_protection())
+        .with_protection_state("dev-lab-1", make_protection());
+    let collected_s1_owner =
+        observe_with_fetch(&multi_pass_owner_graph, TENANT_ID, &multi_settings).await;
+    let s1_owner = &collected_s1_owner.receipt.antimalware_policy;
+    assert_eq!(
+        s1_owner.outcome,
+        Outcome::Passed,
+        "failing-only policy targeting out-of-scope personal device must not block corporate Passed"
+    );
+    assert_eq!(s1_owner.in_scope, 2);
+    assert_eq!(s1_owner.compliant, 2);
+    assert_eq!(s1_owner.non_compliant, 0);
+    assert_eq!(s1_owner.undecided, 0);
+    assert_eq!(
+        standing_of(s1_owner, "dev-corp-1"),
+        AntimalwareStanding::Compliant
+    );
+    assert_eq!(
+        standing_of(s1_owner, "dev-corp-2"),
+        AntimalwareStanding::Compliant
+    );
+    assert_eq!(
+        standing_of(s1_owner, "dev-lab-1"),
+        AntimalwareStanding::OutOfScope
+    );
+    assert_all_replay("acme", &collected_s1_owner);
+
+    let s1_checks = rules::results(
+        "acme",
+        &collected_s1_owner.receipt,
+        &collected_s1_owner.settings,
+        collected_s1_owner.started_at,
+    );
+    let s1_judged = serde_json::to_value(&s1_checks.antimalware_policy)
+        .unwrap()
+        .get("judged")
+        .cloned()
+        .expect("antimalware check carries @2 judged payload");
+    assert_eq!(
+        s1_judged["unverifiedPolicyIds"],
+        json!([]),
+        "failing-only policy must not be folded into unverifiedPolicyIds"
+    );
+    let am_judge_v2_replay = JUDGES
+        .iter()
+        .find(|judge| {
+            judge.rule_id == ANTIMALWARE_POLICY.id
+                && judge.rule_version == ANTIMALWARE_POLICY.version
+        })
+        .unwrap();
+    let both_owners_settings = multi_settings.antimalware_policy.clone().with(
+        INCLUDED_OWNER_TYPES.key,
+        SettingValue::Names {
+            names: vec!["company".to_owned(), "personal".to_owned()],
+        },
+    );
+    assert_eq!(
+        (am_judge_v2_replay.judge)(&portable::Judged {
+            settings: both_owners_settings,
+            judged: &s1_judged,
+            finished_at: collected_s1_owner.receipt.inputs.observed_at,
+        }),
+        Some(ContractOutcome::Failed),
+        "@2 replay with personal devices in scope must reflect the failing lab device"
+    );
+
+    // Scenario 1b: FailingOnlyEvaluated policy only targets an excluded Company device -> Passed
+    // live and on @2 replay.
+    let multi_excl_settings = make_multi_settings(&[DEV_LAB_EXCLUDED]);
+    let multi_pass_excl_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            make_win(
+                "dev-corp-1",
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "alice@northwind.example",
+                "company",
+            ),
+            make_win(
+                DEV_LAB_EXCLUDED,
+                "LAB-WIN-99",
+                "SN-LAB-99",
+                "lab@northwind.example",
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![
+            compliance_policy_json(policy_corp, "Corporate Windows AV"),
+            compliance_policy_json(policy_lab, "Lab Windows AV"),
+        ])
+        .with_policy_statuses(
+            policy_corp,
+            vec![policy_status_json(
+                "dev-corp-1",
+                "CORP-WIN-01",
+                "alice@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_policy_statuses(
+            policy_lab,
+            vec![
+                policy_status_json(
+                    "dev-corp-1",
+                    "CORP-WIN-01",
+                    "alice@northwind.example",
+                    "notApplicable",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    DEV_LAB_EXCLUDED,
+                    "LAB-WIN-99",
+                    "lab@northwind.example",
+                    "nonCompliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_summaries(policy_corp, corp_summaries.clone())
+        .with_policy_summaries(policy_lab, lab_failing_summaries.clone())
+        .with_protection_state("dev-corp-1", make_protection())
+        .with_protection_state(DEV_LAB_EXCLUDED, make_protection());
+    let collected_s1_excl =
+        observe_with_fetch(&multi_pass_excl_graph, TENANT_ID, &multi_excl_settings).await;
+    let s1_excl = &collected_s1_excl.receipt.antimalware_policy;
+    assert_eq!(
+        s1_excl.outcome,
+        Outcome::Passed,
+        "failing-only policy targeting excluded device must not block Passed"
+    );
+    assert_eq!(s1_excl.in_scope, 1);
+    assert_eq!(s1_excl.compliant, 1);
+    assert_eq!(s1_excl.non_compliant, 0);
+    assert_eq!(s1_excl.undecided, 0);
+    assert_all_replay("acme", &collected_s1_excl);
+
+    // Scenario 2: FailingOnlyEvaluated policy targets an in-scope Company failing device; outcome
+    // is Failed and devices compliant on policy_corp remain Compliant (undecided == 0).
+    let multi_fail_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            make_win(
+                "dev-corp-1",
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "alice@northwind.example",
+                "company",
+            ),
+            make_win(
+                "dev-corp-2",
+                "CORP-WIN-02",
+                "SN-CORP-02",
+                "bob@northwind.example",
+                "company",
+            ),
+            make_win(
+                "dev-lab-1",
+                "LAB-WIN-01",
+                "SN-LAB-01",
+                "lab@northwind.example",
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![
+            compliance_policy_json(policy_corp, "Corporate Windows AV"),
+            compliance_policy_json(policy_lab, "Lab Windows AV"),
+        ])
+        .with_policy_statuses(
+            policy_corp,
+            vec![
+                policy_status_json(
+                    "dev-corp-1",
+                    "CORP-WIN-01",
+                    "alice@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    "dev-corp-2",
+                    "CORP-WIN-02",
+                    "bob@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_statuses(
+            policy_lab,
+            vec![
+                policy_status_json(
+                    "dev-corp-2",
+                    "CORP-WIN-02",
+                    "bob@northwind.example",
+                    "notApplicable",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    "dev-lab-1",
+                    "LAB-WIN-01",
+                    "lab@northwind.example",
+                    "nonCompliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_summaries(policy_corp, corp_summaries.clone())
+        .with_policy_summaries(policy_lab, lab_failing_summaries.clone())
+        .with_protection_state("dev-corp-1", make_protection())
+        .with_protection_state("dev-corp-2", make_protection())
+        .with_protection_state("dev-lab-1", make_protection());
+    let collected_s2 = observe_with_fetch(&multi_fail_graph, TENANT_ID, &multi_settings).await;
+    let s2 = &collected_s2.receipt.antimalware_policy;
+    assert_eq!(s2.outcome, Outcome::Failed);
+    assert_eq!(s2.in_scope, 3);
+    assert_eq!(
+        s2.compliant, 2,
+        "compliant devices on policy_corp must stay counted as compliant under Failed"
+    );
+    assert_eq!(s2.non_compliant, 1);
+    assert_eq!(
+        s2.undecided, 0,
+        "failing-only policy must not flip compliant devices on policy_corp to undecided"
+    );
+    assert_eq!(
+        standing_of(s2, "dev-corp-1"),
+        AntimalwareStanding::Compliant
+    );
+    assert_eq!(
+        standing_of(s2, "dev-corp-2"),
+        AntimalwareStanding::Compliant
+    );
+    assert_eq!(
+        standing_of(s2, "dev-lab-1"),
+        AntimalwareStanding::NonCompliant
+    );
+    assert_all_replay("acme", &collected_s2);
+
+    // Scenario 3: Device whose only `compliant` row comes from the FailingOnlyEvaluated policy
+    // remains StatusUndecided -> InsufficientEvidence live and on @2 replay, while a device
+    // compliant on policy_corp stays Compliant.
+    let multi_zero_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            make_win(
+                "dev-corp-1",
+                "CORP-WIN-01",
+                "SN-CORP-01",
+                "alice@northwind.example",
+                "company",
+            ),
+            make_win(
+                "dev-lab-only",
+                "LAB-WIN-02",
+                "SN-LAB-02",
+                "lab2@northwind.example",
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![
+            compliance_policy_json(policy_corp, "Corporate Windows AV"),
+            compliance_policy_json(policy_lab, "Lab Windows AV"),
+        ])
+        .with_policy_statuses(
+            policy_corp,
+            vec![
+                policy_status_json(
+                    "dev-corp-1",
+                    "CORP-WIN-01",
+                    "alice@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    "dev-lab-only",
+                    "LAB-WIN-02",
+                    "lab2@northwind.example",
+                    "notApplicable",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_policy_statuses(
+            policy_lab,
+            vec![policy_status_json(
+                "dev-lab-only",
+                "LAB-WIN-02",
+                "lab2@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_policy_summaries(policy_corp, corp_summaries)
+        .with_policy_summaries(policy_lab, lab_failing_summaries)
+        .with_protection_state("dev-corp-1", make_protection())
+        .with_protection_state("dev-lab-only", make_protection());
+    let collected_s3 = observe_with_fetch(&multi_zero_graph, TENANT_ID, &multi_settings).await;
+    let s3 = &collected_s3.receipt.antimalware_policy;
+    assert_eq!(
+        s3.outcome,
+        Outcome::InsufficientEvidence,
+        "device whose only compliant row is on failing-only policy must yield InsufficientEvidence"
+    );
+    assert_eq!(s3.in_scope, 2);
+    assert_eq!(s3.compliant, 1);
+    assert_eq!(s3.non_compliant, 0);
+    assert_eq!(s3.undecided, 1);
+    assert_eq!(
+        standing_of(s3, "dev-corp-1"),
+        AntimalwareStanding::Compliant
+    );
+    assert_eq!(
+        standing_of(s3, "dev-lab-only"),
+        AntimalwareStanding::StatusUndecided
+    );
+    assert_all_replay("acme", &collected_s3);
 
     // (c) Windows policy whose deviceSettingStateSummaries call failed (Unavailable) with a
     // nonCompliant row must return InsufficientEvidence (never false Failed), live and on replay.
