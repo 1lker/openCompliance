@@ -49,6 +49,8 @@ export const viewPaths = {
   "azure-devops": "/azure-devops",
   bitbucket: "/bitbucket",
   gitlab: "/gitlab",
+  "crowdstrike-falcon": "/crowdstrike-falcon",
+  "microsoft-defender-endpoint": "/microsoft-defender-endpoint",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

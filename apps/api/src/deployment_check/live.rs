@@ -25,6 +25,7 @@ mod azure;
 pub(crate) mod azure_devops;
 pub(crate) mod bitbucket;
 pub(crate) mod cloudflare;
+pub(crate) mod crowdstrike_falcon;
 mod database;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
@@ -37,6 +38,7 @@ pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jumpcloud;
+pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 mod oidc;
@@ -111,6 +113,10 @@ pub(crate) enum ProbeId {
     BitbucketWorkspace,
     GitlabConnection,
     GitlabWorkspace,
+    CrowdstrikeFalconConnection,
+    CrowdstrikeFalconWorkspace,
+    MicrosoftDefenderEndpointConnection,
+    MicrosoftDefenderEndpointWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -313,6 +319,12 @@ pub(crate) struct Target {
     pub(crate) azure_devops: ConnectorSetup<Arc<crate::azure_devops::Config>, azure_devops::Issue>,
     pub(crate) bitbucket: ConnectorSetup<Arc<crate::bitbucket::Config>, bitbucket::Issue>,
     pub(crate) gitlab: ConnectorSetup<Arc<crate::gitlab::Config>, gitlab::Issue>,
+    pub(crate) crowdstrike_falcon:
+        ConnectorSetup<Arc<crate::crowdstrike_falcon::Config>, crowdstrike_falcon::Issue>,
+    pub(crate) microsoft_defender_endpoint: ConnectorSetup<
+        Arc<crate::microsoft_defender_endpoint::Config>,
+        microsoft_defender_endpoint::Issue,
+    >,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -351,6 +363,8 @@ impl Target {
             azure_devops: azure_devops::load(policy, shared_oidc),
             bitbucket: bitbucket::load(policy, shared_oidc),
             gitlab: gitlab::load(policy, shared_oidc),
+            crowdstrike_falcon: crowdstrike_falcon::load(policy, shared_oidc),
+            microsoft_defender_endpoint: microsoft_defender_endpoint::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -406,6 +420,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         azure_devops,
         bitbucket,
         gitlab,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
         tls,
         evidence,
         clock,
@@ -445,6 +461,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         azure_devops::probes(&target.azure_devops, scope),
         bitbucket::probes(&target.bitbucket, scope),
         gitlab::probes(&target.gitlab, scope),
+        crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
+        microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -479,6 +497,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(azure_devops);
     probes.extend(bitbucket);
     probes.extend(gitlab);
+    probes.extend(crowdstrike_falcon);
+    probes.extend(microsoft_defender_endpoint);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

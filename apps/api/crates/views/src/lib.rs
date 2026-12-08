@@ -31,6 +31,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
     limits, oidc_provider, page_cursor, people, route_guard, validation,
 };
+use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
@@ -42,6 +43,7 @@ use open_compliance_hr::rippling;
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;

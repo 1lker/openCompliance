@@ -1207,3 +1207,108 @@ async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error()
         crate::connector_contract::health::HealthState::Verified
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn intune_run_records_complete_and_incomplete_device_rosters() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let dir = tempfile::tempdir().unwrap();
+    let secret_file = dir.path().join("intune-roster-secret");
+    std::fs::write(&secret_file, "intune-roster-secret\n").unwrap();
+    let config = secret_config(&workspace, secret_file);
+    let settings = configured_settings();
+
+    // 1. Complete Intune run records a complete device roster under Provider::Intune with
+    //    serial_number, hostname, and entra_device_id (azureADDeviceId).
+    let now = Utc::now();
+    let recent = now - chrono::Duration::hours(2);
+    let aad_id = "12345678-1234-4123-8123-123456789abc";
+    let mut win_device = super::test_support::managed_device_json(
+        DEV_WIN_OK,
+        "win-roster-01.corp.example",
+        "SN-INTUNE-WIN-01",
+        "Windows",
+        "10.0.22631",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    win_device["azureADDeviceId"] = json!(aad_id);
+    let graph = super::test_support::FakeGraph::new()
+        .with_managed_devices(vec![win_device])
+        .with_compliance_policies(vec![super::test_support::compliance_policy_json(
+            POLICY_WIN_AV,
+            "Win AV",
+        )])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![super::test_support::policy_status_json(
+                DEV_WIN_OK,
+                "win-roster-01.corp.example",
+                "priya@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_policy_summaries(POLICY_WIN_AV, vec![])
+        .with_protection_state(
+            DEV_WIN_OK,
+            super::test_support::protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let collected = observe_with_fetch(&graph, TENANT_ID, &settings).await;
+    let mut tx = pool.begin().await.unwrap();
+    store_run(&mut tx, &config, Trigger::Manual, Some("priya"), collected)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    let recorded = open_compliance_connectors::device_roster::latest(&mut conn, &workspace)
+        .await
+        .unwrap()
+        .expect("Intune run must record a device roster");
+    assert_eq!(recorded.provider, Provider::Intune);
+    assert!(recorded.roster.complete);
+    assert_eq!(recorded.roster.devices.len(), 1);
+    let dev = &recorded.roster.devices[0];
+    assert_eq!(dev.id, DEV_WIN_OK);
+    assert_eq!(dev.serial_number.as_deref(), Some("SN-INTUNE-WIN-01"));
+    assert_eq!(dev.hostname.as_deref(), Some("win-roster-01.corp.example"));
+    assert_eq!(dev.entra_device_id.as_deref(), Some(aad_id));
+    assert_eq!(
+        dev.platform,
+        open_compliance_connectors::device_roster::Platform::Windows
+    );
+
+    // 2. Subsequent failing Intune run replaces the complete roster with an incomplete roster
+    //    (complete = false, devices = []) so stale devices cannot masquerade as current.
+    let failed_graph = super::test_support::FakeGraph::new()
+        .err(
+            super::collect::managed_devices_url(),
+            open_compliance_entra::entra::source::SourceError::Refused,
+        )
+        .with_compliance_policies(vec![]);
+    let failed = observe_with_fetch(&failed_graph, TENANT_ID, &settings).await;
+    let mut tx = pool.begin().await.unwrap();
+    store_run(&mut tx, &config, Trigger::Manual, Some("priya"), failed)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let replaced = open_compliance_connectors::device_roster::latest(&mut conn, &workspace)
+        .await
+        .unwrap()
+        .expect("incomplete Intune run must still record a device roster");
+    assert_eq!(replaced.provider, Provider::Intune);
+    assert!(!replaced.roster.complete);
+    assert!(replaced.roster.devices.is_empty());
+}

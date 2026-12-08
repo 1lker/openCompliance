@@ -896,6 +896,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -961,6 +963,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::AzureDevopsConnection,
             ProbeId::BitbucketConnection,
             ProbeId::GitlabConnection,
+            ProbeId::CrowdstrikeFalconConnection,
+            ProbeId::MicrosoftDefenderEndpointConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2648,6 +2652,8 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3354,5 +3360,667 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
         ProbeId::GitlabConnection,
         Status::Failed,
         "token_unreadable",
+    );
+}
+
+#[tokio::test]
+async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
+ {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("falcon-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    // Disabled -> skipped not_enabled.
+    let disabled = crowdstrike_falcon::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &crowdstrike_falcon::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Public demo and missing shared OIDC fail with clear codes.
+    let public_demo = crowdstrike_falcon::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &crowdstrike_falcon::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = crowdstrike_falcon::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &crowdstrike_falcon::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                "https://api.crowdstrike.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                    "https://evil.example",
+                ),
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                    secret_file,
+                ),
+            ],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                    "https://api.crowdstrike.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                    secret_file,
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                    "https://api.crowdstrike.com",
+                ),
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+            ],
+            "client_secret_file_missing",
+        ),
+    ] {
+        let setup = crowdstrike_falcon::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &crowdstrike_falcon::probes(&setup, Scope::Installation).await[0],
+            ProbeId::CrowdstrikeFalconConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    // Invalid configuration bound to another workspace reads as not_enabled.
+    let other_invalid = crowdstrike_falcon::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &crowdstrike_falcon::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = crowdstrike_falcon::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                "https://api.crowdstrike.com",
+            ),
+            ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+            (
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
+        ]),
+    );
+
+    // Missing, blank, and multiline secret files fail closed as client_secret_unreadable.
+    assert_probe(
+        &crowdstrike_falcon::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &crowdstrike_falcon::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "line1\nline2").unwrap();
+    assert_probe(
+        &crowdstrike_falcon::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    // Readable secret passes for owning workspace and reads as not_enabled for another workspace.
+    std::fs::write(&secret_path, "falcon-fixture-secret\n").unwrap();
+    let ready = crowdstrike_falcon::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE")
+    );
+    assert_probe(
+        &crowdstrike_falcon::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::CrowdstrikeFalconConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
+ {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("defender-secret");
+    let cert_path = directory.path().join("defender-cert.pem");
+    let secret_file = secret_path.to_str().unwrap();
+    let cert_file = cert_path.to_str().unwrap();
+    let tenant = "11111111-1111-1111-1111-111111111111";
+    let client = "22222222-2222-2222-2222-222222222222";
+
+    let disabled = microsoft_defender_endpoint::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = microsoft_defender_endpoint::load_with(
+        &demo_policy,
+        true,
+        lookup(&[(
+            "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+            "northwind",
+        )]),
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = microsoft_defender_endpoint::load_with(
+        &policy,
+        false,
+        lookup(&[(
+            "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+            "northwind",
+        )]),
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                tenant,
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                "northwind",
+            )],
+            "tenant_id_missing",
+        ),
+        (
+            vec![
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    "northwind",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    tenant,
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    "northwind",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    tenant,
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                    client,
+                ),
+            ],
+            "credential_file_missing",
+        ),
+        (
+            vec![
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    "northwind",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    tenant,
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                    client,
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                    secret_file,
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+                    cert_file,
+                ),
+            ],
+            "multiple_credential_files",
+        ),
+    ] {
+        let setup = microsoft_defender_endpoint::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &microsoft_defender_endpoint::probes(&setup, Scope::Installation).await[0],
+            ProbeId::MicrosoftDefenderEndpointConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    let secret_setup = microsoft_defender_endpoint::load_with(
+        &policy,
+        true,
+        lookup(&[
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                "northwind",
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                tenant,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                client,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
+        ]),
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "defender-fixture-secret\n").unwrap();
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&secret_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Ok,
+        "client_secret_configured",
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&secret_setup, Scope::Workspace("other")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cert_setup = microsoft_defender_endpoint::load_with(
+        &policy,
+        true,
+        lookup(&[
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                "northwind",
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                tenant,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                client,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+                cert_file,
+            ),
+        ]),
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Failed,
+        "client_certificate_unreadable",
+    );
+    let (_ec_key, ec_pem) = ec_certificate_pem();
+    std::fs::write(&cert_path, ec_pem).unwrap();
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Failed,
+        "client_certificate_not_rsa",
+    );
+    std::fs::write(&cert_path, rsa_certificate_pem()).unwrap();
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Ok,
+        "client_certificate_configured",
+    );
+    assert_probe(
+        &microsoft_defender_endpoint::probes(&cert_setup, Scope::Workspace("other")).await[0],
+        ProbeId::MicrosoftDefenderEndpointConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn crowdstrike_falcon_and_defender_probes_never_leak_secrets_to_output_or_logs() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let falcon_secret = "falcon-sentinel-secret-must-never-appear";
+    let defender_secret = "defender-sentinel-secret-must-never-appear";
+    let defender_cert_pem = rsa_certificate_pem();
+
+    let falcon_file = directory.path().join("falcon-secret");
+    let defender_secret_file = directory.path().join("defender-secret");
+    let defender_cert_file = directory.path().join("defender-cert.pem");
+    std::fs::write(&falcon_file, falcon_secret).unwrap();
+    std::fs::write(&defender_secret_file, defender_secret).unwrap();
+    std::fs::write(&defender_cert_file, &defender_cert_pem).unwrap();
+
+    let mut secrets: Vec<&str> = vec![falcon_secret, defender_secret];
+    secrets.extend(
+        defender_cert_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty()),
+    );
+
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let output = async {
+        let mut all = Vec::new();
+        let falcon_setup = crowdstrike_falcon::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                    "https://api.crowdstrike.com",
+                ),
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                    falcon_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(crowdstrike_falcon::probes(&falcon_setup, Scope::Installation).await);
+
+        let defender_secret_setup = microsoft_defender_endpoint::load_with(
+            &policy,
+            true,
+            lookup(&[
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    "northwind",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                    defender_secret_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(
+            microsoft_defender_endpoint::probes(&defender_secret_setup, Scope::Installation).await,
+        );
+
+        let defender_cert_setup = microsoft_defender_endpoint::load_with(
+            &policy,
+            true,
+            lookup(&[
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    "northwind",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+                    defender_cert_file.to_str().unwrap(),
+                ),
+            ]),
+        );
+        all.extend(
+            microsoft_defender_endpoint::probes(&defender_cert_setup, Scope::Installation).await,
+        );
+
+        serde_json::to_string(&Report::new(all)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in secrets {
+        assert!(!output.contains(secret), "probe output leaked a secret");
+        assert!(!logs.contains(secret), "probe logs leaked a secret");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_scope() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let falcon_file = directory.path().join("falcon-secret");
+    let defender_file = directory.path().join("defender-secret");
+    std::fs::write(&falcon_file, "falcon-workspace-probe-secret\n").unwrap();
+    std::fs::write(&defender_file, "defender-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: crowdstrike_falcon::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                    "https://api.crowdstrike.com",
+                ),
+                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+                (
+                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                    falcon_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        microsoft_defender_endpoint: microsoft_defender_endpoint::load_with(
+            &policy,
+            true,
+            lookup(&[
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                    workspace,
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                    "22222222-2222-2222-2222-222222222222",
+                ),
+                (
+                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                    defender_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 2);
+    assert_probe(
+        &present[0],
+        ProbeId::CrowdstrikeFalconWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+    assert_probe(
+        &present[1],
+        ProbeId::MicrosoftDefenderEndpointWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 2);
+    assert_probe(
+        &absent[0],
+        ProbeId::CrowdstrikeFalconWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+    assert_probe(
+        &absent[1],
+        ProbeId::MicrosoftDefenderEndpointWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 2);
+    assert_probe(
+        &no_db[0],
+        ProbeId::CrowdstrikeFalconWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+    assert_probe(
+        &no_db[1],
+        ProbeId::MicrosoftDefenderEndpointWorkspace,
+        Status::Skipped,
+        "database_unavailable",
     );
 }

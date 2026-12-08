@@ -3344,3 +3344,152 @@ async fn windows_protection_state_early_stop_on_403_and_401_records_every_unread
     }
     assert_all_replay("acme", &collected_401);
 }
+
+#[tokio::test]
+async fn device_roster_maps_managed_devices_entra_ids_and_fails_closed() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(2);
+    let aad_win = "aaaaaaaa-1111-4111-8111-111111111111";
+    let mut win = managed_device_json(
+        "dev-win-1",
+        "WIN-LAPTOP-01.corp.example",
+        "SN-WIN-100",
+        "Windows",
+        "10.0.22631",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    win["azureADDeviceId"] = json!(aad_win);
+
+    // Nil GUID must be normalized to None so unjoined devices do not collide on nil GUID.
+    let mut mac = managed_device_json(
+        "dev-mac-2",
+        "macbook-02.corp.example",
+        "SN-MAC-200",
+        "macOS",
+        "15.2",
+        Some(true),
+        "omar@northwind.example",
+        Some(recent),
+        "company",
+    );
+    mac["azureADDeviceId"] = json!("00000000-0000-0000-0000-000000000000");
+
+    // Non-computer mobile/ChromeOS stay tagged as non-computers; recognized legacy/wearable OS,
+    // personal BYOD devices, and hybrid ConfigMgr agents are left out of the roster.
+    let ios = managed_device_json(
+        "dev-ios-3",
+        "iPhone-03",
+        "SN-IOS-300",
+        "iOS",
+        "18.1",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    let chrome = managed_device_json(
+        "dev-chrome-4",
+        "ChromeBook-04",
+        "SN-CHR-400",
+        "ChromeOS",
+        "130",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    );
+    let tv = managed_device_json(
+        "dev-tv-5",
+        "AppleTV-05",
+        "SN-TV-500",
+        "tvOS",
+        "18",
+        Some(true),
+        "ops@northwind.example",
+        Some(recent),
+        "company",
+    );
+    let personal = managed_device_json(
+        "dev-byod-6",
+        "BYOD-06",
+        "SN-BYOD-600",
+        "",
+        "",
+        None,
+        "byod@northwind.example",
+        Some(recent),
+        "personal",
+    );
+    let mut sccm = managed_device_json(
+        "dev-sccm-7",
+        "SCCM-07",
+        "SN-SCCM-700",
+        "Windows",
+        "10.0.19045",
+        Some(true),
+        "ops@northwind.example",
+        Some(recent),
+        "company",
+    );
+    sccm["managementAgent"] = json!("configurationManagerClient");
+
+    let graph = FakeGraph::new()
+        .with_managed_devices(vec![win, mac, ios, chrome, tv, personal, sccm])
+        .with_compliance_policies(vec![]);
+    let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
+    let roster = rules::device_roster(&collected.receipt.inputs);
+    assert!(roster.complete);
+    let ids: Vec<&str> = roster.devices.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(ids, ["dev-chrome-4", "dev-ios-3", "dev-mac-2", "dev-win-1"]);
+
+    let win_dev = roster.devices.iter().find(|d| d.id == "dev-win-1").unwrap();
+    assert_eq!(win_dev.serial_number.as_deref(), Some("SN-WIN-100"));
+    assert_eq!(
+        win_dev.hostname.as_deref(),
+        Some("WIN-LAPTOP-01.corp.example")
+    );
+    assert_eq!(win_dev.entra_device_id.as_deref(), Some(aad_win));
+    assert_eq!(
+        win_dev.platform,
+        open_compliance_connectors::device_roster::Platform::Windows
+    );
+
+    let mac_dev = roster.devices.iter().find(|d| d.id == "dev-mac-2").unwrap();
+    assert_eq!(mac_dev.entra_device_id, None);
+    assert_eq!(
+        mac_dev.platform,
+        open_compliance_connectors::device_roster::Platform::Macos
+    );
+
+    // Listing error -> fail closed (complete = false, devices = []).
+    let failed_graph = FakeGraph::new()
+        .err(managed_devices_url(), GraphError::Refused)
+        .with_compliance_policies(vec![]);
+    let failed = observe_with_fetch(&failed_graph, TENANT_ID, &configured_settings()).await;
+    let failed_roster = rules::device_roster(&failed.receipt.inputs);
+    assert!(!failed_roster.complete);
+    assert!(failed_roster.devices.is_empty());
+
+    // Missing/unrecognized managedDeviceOwnerType -> fail closed (complete = false, devices = []).
+    let missing_owner = managed_device_json(
+        "dev-bad-owner",
+        "BAD-OWNER-01",
+        "SN-BAD-1",
+        "Windows",
+        "10.0.22631",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "",
+    );
+    let bad_owner_graph = FakeGraph::new()
+        .with_managed_devices(vec![missing_owner])
+        .with_compliance_policies(vec![]);
+    let bad_owner = observe_with_fetch(&bad_owner_graph, TENANT_ID, &configured_settings()).await;
+    let bad_owner_roster = rules::device_roster(&bad_owner.receipt.inputs);
+    assert!(!bad_owner_roster.complete);
+    assert!(bad_owner_roster.devices.is_empty());
+}
