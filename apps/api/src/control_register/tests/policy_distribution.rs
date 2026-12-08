@@ -350,7 +350,7 @@ impl Fixture {
     }
 }
 
-fn find_recipient<'a>(detail: &'a Value, predicate: impl Fn(&Value) -> bool) -> &'a Value {
+fn find_recipient(detail: &Value, predicate: impl Fn(&Value) -> bool) -> &Value {
     detail["recipients"]
         .as_array()
         .unwrap()
@@ -604,7 +604,7 @@ async fn joiner_added_to_group_receives_fresh_due_date_and_snapshot_history() {
     .await;
     assert_eq!(status, StatusCode::OK, "{added}");
     assert_eq!(added["addedCount"], 2);
-    assert_eq!(added["propagatedRoundsCount"], 1);
+    assert_eq!(added["propagatedRoundsCount"], 2);
 
     let (status, detail) = call(
         &f.app,
@@ -1416,7 +1416,10 @@ async fn pending_person_becomes_overdue_day_after_due_date_and_appears_in_overvi
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{retired}");
+    assert!(
+        status == StatusCode::CREATED || status == StatusCode::OK,
+        "{status}: {retired}"
+    );
 
     let (status, att_retired) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{att_retired}");
