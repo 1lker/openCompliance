@@ -5,24 +5,31 @@
 //! result is not read whole. A result of a scope that was taken out of the configuration stays
 //! recorded, but it neither counts as coverage nor holds a test's count back.
 
-use std::{collections::BTreeSet, num::NonZeroU64, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    sync::Arc,
+};
 
 use axum::Extension;
 use sqlx::PgConnection;
 
 use crate::{
-    azure, azure_devops, bitbucket,
+    azure, azure_devops, bitbucket, cloudflare,
     connector_contract::Provider,
+    connector_inventory::{self, CollectionState},
+    digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, okta_connector, rippling,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    mongodb_atlas_connector, netlify, okta_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
-        GoogleCloudConfig, OktaConfig, RipplingConfig,
+        GoogleCloudConfig, JumpcloudConfig, OktaConfig, PlatformConfigs, RipplingConfig,
     },
-    test_settings,
+    test_settings, vercel,
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -63,6 +70,9 @@ pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
     rippling_workers: BTreeSet<String>,
+    intune_rules: BTreeMap<&'static str, BTreeSet<String>>,
+    jamf_pro_rules: BTreeMap<&'static str, BTreeSet<String>>,
+    empty: BTreeSet<String>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -88,9 +98,8 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
-        azure_devops: &AzureDevopsConfig,
-        bitbucket: &BitbucketConfig,
-        gitlab: &GitlabConfig,
+        jumpcloud: &JumpcloudConfig,
+        platforms: &PlatformConfigs,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -149,12 +158,166 @@ impl Configured {
             }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
+        let jumpcloud_scopes =
+            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+                Some(_) => {
+                    match jumpcloud_connector::store::connected_org(connection, workspace).await? {
+                        Some(org_id) => BTreeSet::from([org_id]),
+                        None => BTreeSet::new(),
+                    }
+                }
+                None => BTreeSet::new(),
+            };
+        listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
+        listed.push((
+            Provider::Supabase,
+            Listed::Only(
+                match supabase::routes::configured_for(&platforms.supabase, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Vercel,
+            Listed::Only(
+                match vercel::routes::configured_for(&platforms.vercel, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Cloudflare,
+            Listed::Only(
+                match cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Netlify,
+            Listed::Only(
+                match netlify::routes::configured_for(&platforms.netlify, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        let mut intune_rules = BTreeMap::new();
+        if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
+            for rule in intune::rules::RULES {
+                let mut scopes = BTreeSet::new();
+                if intune::rule_scope_decided(connection, workspace, config.tenant_id(), rule.id)
+                    .await?
+                {
+                    scopes.insert(config.tenant_id().to_owned());
+                }
+                intune_rules.insert(rule.id, scopes);
+            }
+        }
+        let mut jamf_pro_rules = BTreeMap::new();
+        if let Some(config) = jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace) {
+            for rule in jamf_pro::rules::RULES {
+                let mut scopes = BTreeSet::new();
+                if jamf_pro::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.server_host(),
+                    rule.id,
+                )
+                .await?
+                {
+                    scopes.insert(config.server_host().to_owned());
+                }
+                jamf_pro_rules.insert(rule.id, scopes);
+            }
+        }
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
         if let Some(team) = slack_team(connection, workspace).await? {
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team]))));
         }
+        let heroku_scopes =
+            if heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Heroku,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "heroku_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Heroku, Listed::Only(heroku_scopes)));
+        let render_scopes =
+            if render_connector::routes::configured_for(&platforms.render, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Render,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "render_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Render, Listed::Only(render_scopes)));
+        let digitalocean_scopes =
+            if digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+                .is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Digitalocean,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "digitalocean_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
+        let mongodb_atlas_scopes =
+            if mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+                .is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::MongodbAtlas,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "mongodb_atlas_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::MongodbAtlas, Listed::Only(mongodb_atlas_scopes)));
         if let Some(Extension(config)) = google
             && config.workspace() == workspace
         {
@@ -165,16 +328,19 @@ impl Configured {
         }
         listed.push((
             Provider::Gitlab,
-            Listed::Only(gitlab_projects(connection, workspace, gitlab).await?),
+            Listed::Only(gitlab_projects(connection, workspace, &platforms.gitlab).await?),
         ));
         let (ado_organization, ado_projects, ado_repositories) =
-            azure_devops_scopes(connection, workspace, azure_devops).await?;
+            azure_devops_scopes(connection, workspace, &platforms.azure_devops).await?;
         let (bitbucket_workspace, bitbucket_repositories) =
-            bitbucket_scopes(connection, workspace, bitbucket).await?;
+            bitbucket_scopes(connection, workspace, &platforms.bitbucket).await?;
         Ok(Self {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
             rippling_workers,
+            intune_rules,
+            jamf_pro_rules,
+            empty: BTreeSet::new(),
             sending_domains,
             parked_domains,
             ado_organization,
@@ -223,6 +389,10 @@ impl Configured {
             Provider::Bitbucket => Scopes::Only(&self.bitbucket_repositories),
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => {
                 Scopes::Only(&self.rippling_workers)
+            }
+            Provider::Intune => Scopes::Only(self.intune_rules.get(rule_id).unwrap_or(&self.empty)),
+            Provider::JamfPro => {
+                Scopes::Only(self.jamf_pro_rules.get(rule_id).unwrap_or(&self.empty))
             }
             Provider::EmailDomain if reads_email_domain(rule_id, true) => {
                 Scopes::Only(&self.sending_domains)
@@ -325,6 +495,30 @@ async fn slack_team(
     workspace: &str,
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar("SELECT read_team_id FROM slack_connections WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_optional(connection)
+        .await
+}
+
+/// The target ID of a workspace-connected platform connector (`heroku`, `render`, `digitalocean`,
+/// or `mongodb_atlas`), or `None` when not connected.
+async fn connected_target(
+    connection: &mut PgConnection,
+    table: &'static str,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let sql = match table {
+        "heroku_connections" => "SELECT target_id FROM heroku_connections WHERE workspace_id = $1",
+        "render_connections" => "SELECT target_id FROM render_connections WHERE workspace_id = $1",
+        "digitalocean_connections" => {
+            "SELECT target_id FROM digitalocean_connections WHERE workspace_id = $1"
+        }
+        "mongodb_atlas_connections" => {
+            "SELECT target_id FROM mongodb_atlas_connections WHERE workspace_id = $1"
+        }
+        _ => return Ok(None),
+    };
+    sqlx::query_scalar(sql)
         .bind(workspace)
         .fetch_optional(connection)
         .await

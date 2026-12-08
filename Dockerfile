@@ -29,6 +29,17 @@ COPY apps/api/crates/aws/Cargo.toml apps/api/crates/aws/
 COPY apps/api/crates/entra/Cargo.toml apps/api/crates/entra/
 COPY apps/api/crates/okta/Cargo.toml apps/api/crates/okta/
 COPY apps/api/crates/hr/Cargo.toml apps/api/crates/hr/
+COPY apps/api/crates/jumpcloud/Cargo.toml apps/api/crates/jumpcloud/
+COPY apps/api/crates/supabase/Cargo.toml apps/api/crates/supabase/
+COPY apps/api/crates/vercel/Cargo.toml apps/api/crates/vercel/
+COPY apps/api/crates/cloudflare/Cargo.toml apps/api/crates/cloudflare/
+COPY apps/api/crates/netlify/Cargo.toml apps/api/crates/netlify/
+COPY apps/api/crates/heroku/Cargo.toml apps/api/crates/heroku/
+COPY apps/api/crates/render/Cargo.toml apps/api/crates/render/
+COPY apps/api/crates/digitalocean/Cargo.toml apps/api/crates/digitalocean/
+COPY apps/api/crates/mongodb-atlas/Cargo.toml apps/api/crates/mongodb-atlas/
+COPY apps/api/crates/intune/Cargo.toml apps/api/crates/intune/
+COPY apps/api/crates/jamf-pro/Cargo.toml apps/api/crates/jamf-pro/
 COPY apps/api/crates/azure-devops/Cargo.toml apps/api/crates/azure-devops/
 COPY apps/api/crates/bitbucket/Cargo.toml apps/api/crates/bitbucket/
 COPY apps/api/crates/gitlab/Cargo.toml apps/api/crates/gitlab/
@@ -36,7 +47,7 @@ COPY apps/api/crates/gitlab/Cargo.toml apps/api/crates/gitlab/
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr azure-devops bitbucket gitlab; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro azure-devops bitbucket gitlab; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -47,7 +58,12 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-email-domain -p open-compliance-slack -p open-compliance-identity \
         -p open-compliance-controls -p open-compliance-remediation -p open-compliance-audit \
         -p open-compliance-views -p open-compliance-aws -p open-compliance-entra \
-        -p open-compliance-okta -p open-compliance-hr \
+        -p open-compliance-okta -p open-compliance-hr -p open-compliance-jumpcloud \
+        -p open-compliance-supabase -p open-compliance-vercel \
+        -p open-compliance-cloudflare -p open-compliance-netlify \
+        -p open-compliance-heroku -p open-compliance-render \
+        -p open-compliance-digitalocean -p open-compliance-mongodb-atlas \
+        -p open-compliance-intune -p open-compliance-jamf-pro \
         -p open-compliance-azure-devops -p open-compliance-bitbucket -p open-compliance-gitlab \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/

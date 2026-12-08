@@ -41,6 +41,9 @@ function disconnectDescription(provider: ConnectorProvider): string {
   if (provider === "google_workspace") {
     return `${base} You can reconnect later. Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again.`;
   }
+  if (provider === "jumpcloud") {
+    return `${base} You can reconnect later. Open Compliance also deletes the sealed JumpCloud API key, saved connection and schedule; after reconnecting, connect JumpCloud again on the JumpCloud page.`;
+  }
   if (reconnectsOnOwnScreen(provider)) {
     const label = providerDisplay[provider].label;
     return `${base} Stored credentials are deleted; reconnect on the ${label} page to collect again.`;
@@ -118,7 +121,11 @@ export default function ConnectorInventory({ access, onAccessChange }: {
       if (outcome.message) setError(outcome.message);
       return;
     }
-    toast.done(`${providerDisplay[connector.provider].label} is connected again.`);
+    toast.done(
+      connector.provider === "jumpcloud"
+        ? "JumpCloud reconnected. Connect it again on the JumpCloud page to seal the API key and resume runs."
+        : `${providerDisplay[connector.provider].label} is connected again.`,
+    );
   }
 
   async function save(apply: () => Promise<Connector | Validation | Failure>, done: string) {

@@ -364,7 +364,7 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 });
 
-test("lists Microsoft Entra ID, Okta and Rippling probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
   const identityProbes: Probe[] = [
     ...working,
@@ -379,6 +379,13 @@ test("lists Microsoft Entra ID, Okta and Rippling probes with their marks, conne
     { id: "okta_workspace", status: "ok", code: "workspace_exists" },
     { id: "rippling_connection", status: "skipped", code: "not_configured" },
     { id: "rippling_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "jumpcloud_connection",
+      status: "failed",
+      code: "api_key_unreadable",
+      hint: "Check OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE before restarting.",
+    },
+    { id: "jumpcloud_workspace", status: "ok", code: "workspace_exists" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(identityProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -397,9 +404,159 @@ test("lists Microsoft Entra ID, Okta and Rippling probes with their marks, conne
   await expect(rippling.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(rippling.locator("[data-mark]")).toHaveCount(1);
 
+  const jumpcloud = connectors.getByRole("listitem").filter({ hasText: "JumpCloud connection" });
+  await expect(jumpcloud.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jumpcloud.locator("[data-mark]")).toHaveCount(1);
+  await expect(jumpcloud.locator("code", { hasText: "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE" })).toHaveCount(1);
+
   await expect(connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connector workspace" })).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "Okta connector workspace" })).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "Rippling connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "JumpCloud connector workspace" })).toBeVisible();
+});
+
+test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const platformProbes: Probe[] = [
+    ...working,
+    {
+      id: "supabase_connection",
+      status: "ok",
+      code: "configured",
+      hint: "Reads the access token from OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE.",
+    },
+    { id: "supabase_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "vercel_connection",
+      status: "failed",
+      code: "token_unreadable",
+      hint: "Check OPEN_COMPLIANCE_VERCEL_TOKEN_FILE names a readable token file on the server.",
+    },
+    { id: "vercel_workspace", status: "ok", code: "workspace_exists" },
+    { id: "cloudflare_connection", status: "skipped", code: "not_enabled" },
+    { id: "cloudflare_workspace", status: "skipped", code: "not_enabled" },
+    {
+      id: "netlify_connection",
+      status: "failed",
+      code: "token_file_missing",
+      hint: "Set OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE to the API token file on the server.",
+    },
+    { id: "netlify_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const supabase = connectors.getByRole("listitem").filter({ hasText: "Supabase connection" });
+  await expect(supabase.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(supabase.locator("[data-mark]")).toHaveCount(1);
+  await expect(supabase.locator("code", { hasText: "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE" })).toHaveCount(1);
+
+  const vercel = connectors.getByRole("listitem").filter({ hasText: "Vercel connection" });
+  await expect(vercel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(vercel.locator("[data-mark]")).toHaveCount(1);
+  await expect(vercel.locator("code", { hasText: "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE" })).toHaveCount(1);
+
+  const cloudflare = connectors.getByRole("listitem").filter({ hasText: "Cloudflare connection" });
+  await expect(cloudflare.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(cloudflare.locator("[data-mark]")).toHaveCount(1);
+
+  const netlify = connectors.getByRole("listitem").filter({ hasText: "Netlify connection" });
+  await expect(netlify.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(netlify.locator("[data-mark]")).toHaveCount(1);
+  await expect(netlify.locator("code", { hasText: "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE" })).toHaveCount(1);
+
+  for (const label of [
+    "Supabase connector workspace",
+    "Vercel connector workspace",
+    "Cloudflare connector workspace",
+    "Netlify connector workspace",
+  ]) {
+    const row = connectors.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toBeVisible();
+    await expect(row.locator("[data-mark]")).toHaveCount(1);
+  }
+});
+
+test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const platformProbes: Probe[] = [
+    ...working,
+    { id: "heroku_connection", status: "ok", code: "heroku_configured" },
+    { id: "heroku_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "render_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_RENDER_TOKEN_FILE before restarting.",
+    },
+    { id: "render_workspace", status: "ok", code: "workspace_exists" },
+    { id: "digitalocean_connection", status: "warning", code: "scope_incomplete" },
+    { id: "digitalocean_workspace", status: "ok", code: "workspace_exists" },
+    { id: "mongodb_atlas_connection", status: "skipped", code: "not_configured" },
+    { id: "mongodb_atlas_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const heroku = connectors.getByRole("listitem").filter({ hasText: "Heroku connection" });
+  await expect(heroku.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(heroku.locator("[data-mark]")).toHaveCount(1);
+
+  const render = connectors.getByRole("listitem").filter({ hasText: "Render connection" });
+  await expect(render.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(render.locator("[data-mark]")).toHaveCount(1);
+  await expect(render.locator("code", { hasText: "OPEN_COMPLIANCE_RENDER_TOKEN_FILE" })).toHaveCount(1);
+
+  const digitalocean = connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connection" });
+  await expect(digitalocean.locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(digitalocean.locator("[data-mark]")).toHaveCount(1);
+
+  const atlas = connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connection" });
+  await expect(atlas.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(atlas.locator("[data-mark]")).toHaveCount(1);
+
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Heroku connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Render connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connector workspace" })).toBeVisible();
+});
+
+test("lists Microsoft Intune and Jamf Pro probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const deviceProbes: Probe[] = [
+    ...working,
+    { id: "intune_connection", status: "ok", code: "intune_configured" },
+    { id: "intune_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "jamf_pro_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE before restarting.",
+    },
+    { id: "jamf_pro_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const intune = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connection" });
+  await expect(intune.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(intune.locator("[data-mark]")).toHaveCount(1);
+
+  const jamfPro = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connection" });
+  await expect(jamfPro.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jamfPro.locator("[data-mark]")).toHaveCount(1);
+  await expect(jamfPro.locator("code", { hasText: "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE" })).toHaveCount(1);
+
+  const intuneWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connector workspace" });
+  await expect(intuneWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(intuneWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const jamfWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connector workspace" });
+  await expect(jamfWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
 
 test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, connection states and setting names", async ({ page }) => {

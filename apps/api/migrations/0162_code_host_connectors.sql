@@ -4,18 +4,29 @@ ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_prov
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws',
-        'entra', 'okta', 'rippling', 'azure_devops', 'bitbucket', 'gitlab'
+        'entra', 'okta', 'rippling', 'jumpcloud',
+        'supabase', 'vercel', 'cloudflare', 'netlify',
+        'heroku', 'render', 'digitalocean', 'mongodb_atlas',
+        'intune', 'jamf_pro',
+        'azure_devops', 'bitbucket', 'gitlab'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws',
-        'entra', 'okta', 'rippling', 'azure_devops', 'bitbucket', 'gitlab'
+        'entra', 'okta', 'rippling', 'jumpcloud',
+        'supabase', 'vercel', 'cloudflare', 'netlify',
+        'heroku', 'render', 'digitalocean', 'mongodb_atlas',
+        'intune', 'jamf_pro',
+        'azure_devops', 'bitbucket', 'gitlab'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta', 'rippling',
+        'jumpcloud', 'supabase', 'vercel', 'cloudflare', 'netlify',
+        'heroku', 'render', 'digitalocean', 'mongodb_atlas',
+        'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab'
     ));
 
@@ -424,7 +435,7 @@ CREATE TABLE gitlab_runs (
 );
 CREATE INDEX gitlab_runs_latest ON gitlab_runs (workspace_id, id DESC);
 
--- Restate access_events_kind_check with the full union of kinds on main (from 0156) plus
+-- Restate access_events_kind_check with the full union of kinds on main (from 0161) plus
 -- Azure DevOps, Bitbucket Cloud and GitLab connector events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -495,6 +506,20 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'nonconformity_revised',
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
+    'jumpcloud_connected', 'jumpcloud_disconnected', 'jumpcloud_collected',
+    'jumpcloud_schedule_configured',
+    'supabase_collected', 'supabase_schedule_configured',
+    'vercel_collected', 'vercel_schedule_configured',
+    'cloudflare_collected', 'cloudflare_schedule_configured',
+    'netlify_collected', 'netlify_schedule_configured',
+    'heroku_connected', 'heroku_disconnected', 'heroku_collected', 'heroku_schedule_configured',
+    'render_connected', 'render_disconnected', 'render_collected', 'render_schedule_configured',
+    'digitalocean_connected', 'digitalocean_disconnected', 'digitalocean_collected',
+    'digitalocean_schedule_configured',
+    'mongodb_atlas_connected', 'mongodb_atlas_disconnected', 'mongodb_atlas_collected',
+    'mongodb_atlas_schedule_configured',
+    'intune_collected', 'intune_schedule_configured',
+    'jamf_pro_collected', 'jamf_pro_schedule_configured',
     'azure_devops_connected', 'azure_devops_disconnected', 'azure_devops_collected',
     'azure_devops_schedule_configured', 'azure_devops_repository_decided',
     'azure_devops_retrospective_approved',

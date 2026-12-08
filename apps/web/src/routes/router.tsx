@@ -309,6 +309,72 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
+  const supabaseRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.supabase,
+    validateSearch: searchParams(),
+    ...screenOptions("supabase", () => import("./screens/SupabaseScreen")),
+  });
+  const vercelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vercel,
+    validateSearch: searchParams(),
+    ...screenOptions("vercel", () => import("./screens/VercelScreen")),
+  });
+  const cloudflareRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.cloudflare,
+    validateSearch: searchParams(),
+    ...screenOptions("cloudflare", () => import("./screens/CloudflareScreen")),
+  });
+  const netlifyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.netlify,
+    validateSearch: searchParams(),
+    ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
+  });
+  const herokuRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.heroku,
+    validateSearch: searchParams(),
+    ...screenOptions("heroku", () => import("./screens/HerokuScreen")),
+  });
+  const renderRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.render,
+    validateSearch: searchParams(),
+    ...screenOptions("render", () => import("./screens/RenderScreen")),
+  });
+  const digitaloceanRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.digitalocean,
+    validateSearch: searchParams(),
+    ...screenOptions("digitalocean", () => import("./screens/DigitalOceanScreen")),
+  });
+  const mongodbAtlasRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["mongodb-atlas"],
+    validateSearch: searchParams(),
+    ...screenOptions("mongodb-atlas", () => import("./screens/MongoDbAtlasScreen")),
+  });
+  const intuneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.intune,
+    validateSearch: searchParams(),
+    ...screenOptions("intune", () => import("./screens/IntuneScreen")),
+  });
+  const jamfProRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["jamf-pro"],
+    validateSearch: searchParams(),
+    ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
+  });
   const azureDevOpsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["azure-devops"],
@@ -487,6 +553,17 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      jumpcloudRoute,
+      supabaseRoute,
+      vercelRoute,
+      cloudflareRoute,
+      netlifyRoute,
+      herokuRoute,
+      renderRoute,
+      digitaloceanRoute,
+      mongodbAtlasRoute,
+      intuneRoute,
+      jamfProRoute,
       azureDevOpsRoute,
       bitbucketRoute,
       gitlabRoute,

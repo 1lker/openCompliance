@@ -3,28 +3,31 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{
-        Path, Query, State,
+        FromRequestParts, Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
-    http::HeaderMap,
+    http::{HeaderMap, request::Parts},
 };
 use sqlx::{Postgres, Transaction};
 
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bitbucket,
+    aws_connector, azure, azure_devops, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    errors, github_inventory as github, gitlab, google_cloud, okta_connector,
+    digitalocean_connector, errors, github_inventory as github, gitlab, google_cloud,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector, netlify,
+    okta_connector,
     page_cursor::{AfterQuery, after_cursor},
-    rippling,
+    render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
+    vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -43,9 +46,153 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
+pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
+pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
+pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Config>>>;
+pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Config>>>;
+pub(crate) type HerokuConfig = Option<Extension<Arc<heroku_connector::Config>>>;
+pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
+pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
+pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
+pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
+pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
+
+/// Deployment configurations of the platform, device, and code-host connectors bundled into one
+/// extractor so handlers stay within Axum's extractor limit.
+#[derive(Clone, Default)]
+pub struct PlatformConfigs {
+    pub supabase: SupabaseConfig,
+    pub vercel: VercelConfig,
+    pub cloudflare: CloudflareConfig,
+    pub netlify: NetlifyConfig,
+    pub heroku: HerokuConfig,
+    pub render: RenderConfig,
+    pub digitalocean: DigitaloceanConfig,
+    pub mongodb_atlas: MongodbAtlasConfig,
+    pub intune: IntuneConfig,
+    pub jamf_pro: JamfProConfig,
+    pub azure_devops: AzureDevopsConfig,
+    pub bitbucket: BitbucketConfig,
+    pub gitlab: GitlabConfig,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self {
+            supabase: parts
+                .extensions
+                .get::<Arc<supabase::Config>>()
+                .cloned()
+                .map(Extension),
+            vercel: parts
+                .extensions
+                .get::<Arc<vercel::Config>>()
+                .cloned()
+                .map(Extension),
+            cloudflare: parts
+                .extensions
+                .get::<Arc<cloudflare::Config>>()
+                .cloned()
+                .map(Extension),
+            netlify: parts
+                .extensions
+                .get::<Arc<netlify::Config>>()
+                .cloned()
+                .map(Extension),
+            heroku: parts
+                .extensions
+                .get::<Arc<heroku_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            render: parts
+                .extensions
+                .get::<Arc<render_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            digitalocean: parts
+                .extensions
+                .get::<Arc<digitalocean_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            mongodb_atlas: parts
+                .extensions
+                .get::<Arc<mongodb_atlas_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            intune: parts
+                .extensions
+                .get::<Arc<intune::Config>>()
+                .cloned()
+                .map(Extension),
+            jamf_pro: parts
+                .extensions
+                .get::<Arc<jamf_pro::Config>>()
+                .cloned()
+                .map(Extension),
+            azure_devops: parts
+                .extensions
+                .get::<Arc<azure_devops::Config>>()
+                .cloned()
+                .map(Extension),
+            bitbucket: parts
+                .extensions
+                .get::<Arc<bitbucket::Config>>()
+                .cloned()
+                .map(Extension),
+            gitlab: parts
+                .extensions
+                .get::<Arc<gitlab::Config>>()
+                .cloned()
+                .map(Extension),
+        })
+    }
+}
+
+async fn inventory_connector_health_and_schedule(
+    tx: &mut Transaction<'static, Postgres>,
+    workspace: &str,
+    provider: Provider,
+    configured: bool,
+    schedule_table: &str,
+) -> Result<(HealthState, Option<i32>), AppError> {
+    let state = if configured {
+        match connector_inventory::collection_state(tx, workspace, provider, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let interval = if state != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(&format!(
+            "SELECT interval_hours FROM {schedule_table} WHERE workspace_id = $1 AND enabled"
+        ))
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    Ok((state, interval))
+}
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -62,9 +209,8 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
-    azure_devops: &AzureDevopsConfig,
-    bitbucket: &BitbucketConfig,
-    gitlab: &GitlabConfig,
+    jumpcloud: &JumpcloudConfig,
+    platforms: &PlatformConfigs,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, AppError> {
@@ -314,8 +460,177 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let jumpcloud_connected =
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
+            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+                .await
+                .map_err(errors::database_unavailable)?
+                == CollectionState::Connected
+                && jumpcloud_connector::store::connected_org(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .is_some()
+        } else {
+            false
+        };
+    let jumpcloud = if jumpcloud_connected {
+        match health::current(tx, workspace, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
+        jumpcloud_connector::store::scheduled_interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    let (supabase, supabase_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Supabase,
+        supabase::routes::configured_for(&platforms.supabase, workspace).is_some(),
+        "supabase_check_schedules",
+    )
+    .await?;
+    let (vercel, vercel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Vercel,
+        vercel::routes::configured_for(&platforms.vercel, workspace).is_some(),
+        "vercel_check_schedules",
+    )
+    .await?;
+    let (cloudflare, cloudflare_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Cloudflare,
+        cloudflare::routes::configured_for(&platforms.cloudflare, workspace).is_some(),
+        "cloudflare_check_schedules",
+    )
+    .await?;
+    let (netlify, netlify_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Netlify,
+        netlify::routes::configured_for(&platforms.netlify, workspace).is_some(),
+        "netlify_check_schedules",
+    )
+    .await?;
+    // Heroku: configured by the deployment for this workspace and connected with a sealed token.
+    let heroku_configured =
+        heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some();
+    let heroku_connected: bool = if heroku_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM heroku_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (heroku, heroku_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Heroku,
+        heroku_connected,
+        "heroku_check_schedules",
+    )
+    .await?;
+    // Render: configured by the deployment for this workspace and connected with a sealed token.
+    let render_configured =
+        render_connector::routes::configured_for(&platforms.render, workspace).is_some();
+    let render_connected: bool = if render_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (render, render_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Render,
+        render_connected,
+        "render_check_schedules",
+    )
+    .await?;
+    // DigitalOcean: configured by the deployment for this workspace and connected with a sealed token.
+    let digitalocean_configured =
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+            .is_some();
+    let digitalocean_connected: bool = if digitalocean_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM digitalocean_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (digitalocean, digitalocean_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Digitalocean,
+        digitalocean_connected,
+        "digitalocean_check_schedules",
+    )
+    .await?;
+    // MongoDB Atlas: configured by the deployment for this workspace and connected with a sealed client secret.
+    let mongodb_atlas_configured =
+        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+            .is_some();
+    let mongodb_atlas_connected: bool = if mongodb_atlas_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM mongodb_atlas_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (mongodb_atlas, mongodb_atlas_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::MongodbAtlas,
+        mongodb_atlas_connected,
+        "mongodb_atlas_check_schedules",
+    )
+    .await?;
+    let (intune, intune_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Intune,
+        intune::routes::configured_for(&platforms.intune, workspace).is_some(),
+        "intune_check_schedules",
+    )
+    .await?;
+    let (jamf_pro, jamf_pro_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::JamfPro,
+        jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace).is_some(),
+        "jamf_pro_check_schedules",
+    )
+    .await?;
     let azure_devops_row =
-        if azure_devops::routes::configured_for(azure_devops, workspace).is_some() {
+        if azure_devops::routes::configured_for(&platforms.azure_devops, workspace).is_some() {
             sqlx::query_as::<_, (Option<i32>, bool)>(
                 "SELECT interval_hours, schedule_enabled FROM azure_devops_connections
                  WHERE workspace_id = $1 AND disconnected_at IS NULL",
@@ -350,18 +665,19 @@ pub(crate) async fn sources(
         }
         None => (HealthState::NotConfigured, None),
     };
-    let bitbucket_row = if bitbucket::routes::configured_for(bitbucket, workspace).is_some() {
-        sqlx::query_as::<_, (Option<i32>, bool)>(
-            "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
-             WHERE workspace_id = $1 AND disconnected_at IS NULL",
-        )
-        .bind(workspace)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let bitbucket_row =
+        if bitbucket::routes::configured_for(&platforms.bitbucket, workspace).is_some() {
+            sqlx::query_as::<_, (Option<i32>, bool)>(
+                "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
+                 WHERE workspace_id = $1 AND disconnected_at IS NULL",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?
+        } else {
+            None
+        };
     let (bitbucket, bitbucket_interval_hours) = match bitbucket_row {
         Some((interval, enabled)) => {
             match connector_inventory::collection_state(tx, workspace, Provider::Bitbucket, true)
@@ -385,7 +701,7 @@ pub(crate) async fn sources(
         }
         None => (HealthState::NotConfigured, None),
     };
-    let gitlab_row = if gitlab::routes::configured_for(gitlab, workspace).is_some() {
+    let gitlab_row = if gitlab::routes::configured_for(&platforms.gitlab, workspace).is_some() {
         sqlx::query_as::<_, (Option<i32>, bool)>(
             "SELECT interval_hours, schedule_enabled FROM gitlab_connections
              WHERE workspace_id = $1 AND disconnected_at IS NULL",
@@ -432,6 +748,17 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Jumpcloud, jumpcloud),
+            (Provider::Supabase, supabase),
+            (Provider::Vercel, vercel),
+            (Provider::Cloudflare, cloudflare),
+            (Provider::Netlify, netlify),
+            (Provider::Heroku, heroku),
+            (Provider::Render, render),
+            (Provider::Digitalocean, digitalocean),
+            (Provider::MongodbAtlas, mongodb_atlas),
+            (Provider::Intune, intune),
+            (Provider::JamfPro, jamf_pro),
             (Provider::AzureDevops, azure_devops),
             (Provider::Bitbucket, bitbucket),
             (Provider::Gitlab, gitlab),
@@ -445,6 +772,17 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        jumpcloud_interval_hours,
+        supabase_interval_hours,
+        vercel_interval_hours,
+        cloudflare_interval_hours,
+        netlify_interval_hours,
+        heroku_interval_hours,
+        render_interval_hours,
+        digitalocean_interval_hours,
+        mongodb_atlas_interval_hours,
+        intune_interval_hours,
+        jamf_pro_interval_hours,
         azure_devops_interval_hours,
         bitbucket_interval_hours,
         gitlab_interval_hours,
@@ -473,9 +811,8 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
-    azure_devops: AzureDevopsConfig,
-    bitbucket: BitbucketConfig,
-    gitlab: GitlabConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -488,9 +825,8 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
-        &azure_devops,
-        &bitbucket,
-        &gitlab,
+        &jumpcloud,
+        &platforms,
         &mut tx,
         &member.workspace_id,
     )
@@ -530,9 +866,8 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
-    azure_devops: AzureDevopsConfig,
-    bitbucket: BitbucketConfig,
-    gitlab: GitlabConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -550,9 +885,8 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
-        &azure_devops,
-        &bitbucket,
-        &gitlab,
+        &jumpcloud,
+        &platforms,
         &mut tx,
         &member.workspace_id,
     )

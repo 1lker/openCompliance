@@ -26,6 +26,16 @@ pub enum Purpose {
     GoogleRefreshToken,
     /// The Slack user tokens that scheduled Slack tests use.
     SlackUserToken,
+    /// The JumpCloud administrator API keys that JumpCloud collection runs use.
+    JumpcloudApiKey,
+    /// The Heroku read-only OAuth tokens that Heroku tests use.
+    HerokuToken,
+    /// The Render read-only scoped API keys that Render tests use.
+    RenderToken,
+    /// The DigitalOcean custom-scoped read-only tokens that DigitalOcean tests use.
+    DigitaloceanToken,
+    /// The MongoDB Atlas OAuth service account secrets that Atlas tests use.
+    MongodbAtlasSecret,
     /// The Azure DevOps credentials that scheduled Azure DevOps tests use.
     AzureDevopsCredential,
     /// The Bitbucket Cloud scoped API tokens that scheduled Bitbucket tests use.
@@ -41,6 +51,11 @@ impl Purpose {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
             Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
             Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
+            Self::JumpcloudApiKey => b"open-compliance/jumpcloud-api-key/v1",
+            Self::HerokuToken => b"open-compliance/heroku-token/v1",
+            Self::RenderToken => b"open-compliance/render-token/v1",
+            Self::DigitaloceanToken => b"open-compliance/digitalocean-token/v1",
+            Self::MongodbAtlasSecret => b"open-compliance/mongodb-atlas-secret/v1",
             Self::AzureDevopsCredential => b"open-compliance/azure-devops-credential/v1",
             Self::BitbucketToken => b"open-compliance/bitbucket-token/v1",
             Self::GitlabToken => b"open-compliance/gitlab-token/v1",

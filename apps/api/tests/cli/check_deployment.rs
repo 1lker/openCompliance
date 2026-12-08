@@ -1,6 +1,7 @@
 use std::{fs, net::TcpListener, os::unix::fs::PermissionsExt, process::Command};
 
 use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
+use rcgen::{CertificateParams, KeyPair};
 use serde_json::{Value, json};
 use sqlx::{PgPool, migrate::Migrate};
 use tokio::task::JoinHandle;
@@ -31,7 +32,10 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
-                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
+                "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
+                "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+                "intune":"disabled","jamfPro":"disabled",
                 "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"
             })
         )
@@ -55,7 +59,10 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
-            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked",
+            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
+            "supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked",
+            "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
+            "intune":"not_checked","jamfPro":"not_checked",
             "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked"
         })
     );
@@ -106,7 +113,10 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
-            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
+            "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
+            "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+            "intune":"disabled","jamfPro":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"
         })
     );
@@ -501,8 +511,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -783,6 +793,8 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
         ("active_operator", "ok"),
         ("tls_certificate", "skipped"),
         ("github_app", "skipped"),
+        ("intune_connection", "skipped"),
+        ("jamf_pro_connection", "skipped"),
     ] {
         assert_eq!(probe(&report, id)["status"], status, "{id}");
     }
@@ -1162,4 +1174,870 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
     assert_eq!(probe(&ready, "azure_devops_connection")["status"], "ok");
     assert_eq!(probe(&ready, "bitbucket_connection")["status"], "ok");
     assert_eq!(probe(&ready, "gitlab_connection")["status"], "ok");
+}
+
+fn rsa_certificate_pem() -> String {
+    let directory = tempfile::tempdir().unwrap();
+    let (key, certificate) = (
+        directory.path().join("key.pem"),
+        directory.path().join("certificate.pem"),
+    );
+    let generated = Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-cli-check", "-days", "1"])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    fs::read_to_string(&key).unwrap() + &fs::read_to_string(&certificate).unwrap()
+}
+
+fn ec_certificate_pem() -> String {
+    let key = KeyPair::generate().unwrap();
+    let key_pem = key.serialize_pem();
+    let cert_pem = CertificateParams::new(Vec::new())
+        .unwrap()
+        .self_signed(&key)
+        .unwrap()
+        .pem();
+    format!("{key_pem}{cert_pem}")
+}
+
+#[test]
+fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let intune_secret_file = directory.path().join("intune-secret");
+    let intune_cert_file = directory.path().join("intune-cert.pem");
+    let jamf_secret_file = directory.path().join("jamf-pro-secret");
+
+    let intune_secret = "cli-intune-secret-sentinel-must-not-print";
+    let intune_cert_pem = rsa_certificate_pem();
+    let jamf_secret = "cli-jamf-pro-secret-sentinel-must-not-print";
+
+    let assert_no_leaks = |stdout: &str, stderr: &str| {
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(intune_secret));
+        assert!(!stdout.contains(jamf_secret));
+        for line in intune_cert_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty())
+        {
+            assert!(!stdout.contains(line));
+        }
+    };
+    let run_live = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+        assert_no_leaks(&stdout, &stderr);
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Without shared OIDC sign-in, both fail offline and live with shared_sign_in_required.
+    let (exit, stdout, stderr) = run(
+        &["check-deployment", "--live"],
+        None,
+        &[
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        ],
+    );
+    assert_no_leaks(&stdout, &stderr);
+    assert_eq!(exit, 1);
+    let no_oidc: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(no_oidc["intune"], "invalid");
+    assert_eq!(no_oidc["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&no_oidc, "intune_connection")["code"],
+        "shared_sign_in_required"
+    );
+    assert_eq!(
+        probe(&no_oidc, "jamf_pro_connection")["code"],
+        "shared_sign_in_required"
+    );
+
+    // Missing named settings fail offline and name the missing variable in live probes.
+    let (exit, report) = run_live(&[
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(report["intune"], "invalid");
+    assert_eq!(report["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&report, "intune_connection")["code"],
+        "tenant_id_missing"
+    );
+    assert!(
+        probe(&report, "intune_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_INTUNE_TENANT_ID")
+    );
+    assert_eq!(
+        probe(&report, "jamf_pro_connection")["code"],
+        "server_url_missing"
+    );
+    assert!(
+        probe(&report, "jamf_pro_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_JAMF_PRO_URL")
+    );
+
+    // Both Intune credential files or plain-HTTP Jamf Pro URL are refused.
+    let (exit, bad_settings) = run_live(&[
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+            intune_secret_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+            intune_cert_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+            "http://northwind.jamfcloud.com",
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+            jamf_secret_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(bad_settings["intune"], "invalid");
+    assert_eq!(bad_settings["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&bad_settings, "intune_connection")["code"],
+        "multiple_credential_files"
+    );
+    assert_eq!(
+        probe(&bad_settings, "jamf_pro_connection")["code"],
+        "server_url_missing"
+    );
+
+    // Complete settings with missing or invalid credential files report invalid/unreadable.
+    let full_secret = [
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+            intune_secret_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+            "https://northwind.jamfcloud.com",
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+            jamf_secret_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, missing_files) = run_live(&full_secret);
+    assert_eq!(missing_files["intune"], "invalid");
+    assert_eq!(missing_files["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&missing_files, "intune_connection")["code"],
+        "client_secret_unreadable"
+    );
+    assert_eq!(
+        probe(&missing_files, "jamf_pro_connection")["code"],
+        "client_secret_unreadable"
+    );
+
+    fs::write(&intune_secret_file, "   \n").unwrap();
+    fs::write(&jamf_secret_file, "bad\nsecret").unwrap();
+    let (_, invalid_files) = run_live(&full_secret);
+    assert_eq!(invalid_files["intune"], "invalid");
+    assert_eq!(invalid_files["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&invalid_files, "intune_connection")["code"],
+        "client_secret_unreadable"
+    );
+    assert_eq!(
+        probe(&invalid_files, "jamf_pro_connection")["code"],
+        "client_secret_unreadable"
+    );
+
+    // Readable valid secret files report configured offline and ok in live probes.
+    fs::write(&intune_secret_file, format!("{intune_secret}\n")).unwrap();
+    fs::write(&jamf_secret_file, format!("{jamf_secret}\n")).unwrap();
+    let (_, configured_secret) = run_live(&full_secret);
+    assert_eq!(configured_secret["intune"], "configured");
+    assert_eq!(configured_secret["jamfPro"], "configured");
+    assert_eq!(
+        probe(&configured_secret, "intune_connection")["status"],
+        "ok"
+    );
+    assert_eq!(
+        probe(&configured_secret, "intune_connection")["code"],
+        "client_secret_configured"
+    );
+    assert_eq!(
+        probe(&configured_secret, "jamf_pro_connection")["status"],
+        "ok"
+    );
+    assert_eq!(
+        probe(&configured_secret, "jamf_pro_connection")["code"],
+        "configured"
+    );
+
+    // Intune RSA certificate mode: rejects EC key, accepts RSA cert + key PEM.
+    let intune_cert_only = [
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+            intune_cert_file.to_str().unwrap(),
+        ),
+    ];
+    fs::write(&intune_cert_file, ec_certificate_pem()).unwrap();
+    let (_, ec_cert) = run_live(&intune_cert_only);
+    assert_eq!(ec_cert["intune"], "invalid");
+    assert_eq!(
+        probe(&ec_cert, "intune_connection")["code"],
+        "client_certificate_not_rsa"
+    );
+
+    fs::write(&intune_cert_file, &intune_cert_pem).unwrap();
+    let (_, rsa_cert) = run_live(&intune_cert_only);
+    assert_eq!(rsa_cert["intune"], "configured");
+    assert_eq!(probe(&rsa_cert, "intune_connection")["status"], "ok");
+    assert_eq!(
+        probe(&rsa_cert, "intune_connection")["code"],
+        "client_certificate_configured"
+    );
+}
+
+#[test]
+fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("jumpcloud-api-key");
+    let unreadable_file = directory.path().join("jumpcloud-unreadable-key");
+    let encryption_file = directory.path().join("encryption-secret");
+
+    let key_sentinel = "cli-jumpcloud-api-key-sentinel-must-not-print";
+    let bad_key_sentinel = "cli-jumpcloud-bad-key-sentinel with spaces";
+    let encryption_sentinel = "cli-jumpcloud-encryption-secret-sentinel-32bytes";
+    fs::write(&encryption_file, format!("{encryption_sentinel}\n")).unwrap();
+
+    let run_both = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (off_exit, off_stdout, off_stderr) = run(&["check-deployment"], None, &settings);
+        let (live_exit, live_stdout, live_stderr) =
+            run(&["check-deployment", "--live"], None, &settings);
+        assert_eq!(off_stderr, "");
+        assert_eq!(live_stderr, "");
+        for output in [&off_stdout, &live_stdout] {
+            for secret in [
+                key_sentinel,
+                "cli-jumpcloud-bad-key-sentinel",
+                encryption_sentinel,
+            ] {
+                assert!(
+                    !output.contains(secret),
+                    "secret leaked into check-deployment output"
+                );
+            }
+        }
+        (
+            off_exit,
+            serde_json::from_str::<Value>(&off_stdout).unwrap(),
+            live_exit,
+            serde_json::from_str::<Value>(&live_stdout).unwrap(),
+        )
+    };
+
+    // Missing API key setting fails offline and names the variable in the live probe.
+    let (off_exit, offline, live_exit, live) =
+        run_both(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]);
+    assert_eq!((off_exit, live_exit), (1, 1));
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "api_key_file_missing"
+    );
+    assert!(
+        probe(&live, "jumpcloud_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE")
+    );
+
+    // Missing encryption secret fails offline and names OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let (_, offline, _, live) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            key_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "encryption_secret_missing"
+    );
+
+    let full = [
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            key_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ];
+
+    // 1. Missing API key file -> invalid offline, api_key_unreadable live.
+    let (off_exit, offline, live_exit, live) = run_both(&full);
+    assert_eq!((off_exit, live_exit), (1, 1));
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "api_key_unreadable"
+    );
+
+    // 2. Unreadable API key file: directory path (always fails) and chmod 000 (when non-root).
+    let (_, offline_dir, _, live_dir) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            directory.path().to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(offline_dir["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live_dir, "jumpcloud_connection")["code"],
+        "api_key_unreadable"
+    );
+
+    fs::write(&unreadable_file, format!("{key_sentinel}\n")).unwrap();
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let permission_enforced = fs::read_to_string(&unreadable_file).is_err();
+    let (_, offline_perm, _, live_perm) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            unreadable_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ]);
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o600)).unwrap();
+    if permission_enforced {
+        assert_eq!(offline_perm["jumpcloud"], "invalid");
+        assert_eq!(
+            probe(&live_perm, "jumpcloud_connection")["code"],
+            "api_key_unreadable"
+        );
+    }
+
+    // 3. Invalid API key contents (empty/whitespace, spaces, control byte) -> invalid.
+    for invalid_contents in ["", "   \n\t ", bad_key_sentinel, "bad\x00key\n"] {
+        fs::write(&key_file, invalid_contents).unwrap();
+        let (_, offline, _, live) = run_both(&full);
+        assert_eq!(offline["jumpcloud"], "invalid", "{invalid_contents:?}");
+        assert_eq!(
+            probe(&live, "jumpcloud_connection")["code"],
+            "api_key_unreadable",
+            "{invalid_contents:?}"
+        );
+    }
+
+    // 4. Readable valid API key -> configured offline and ok in live probes.
+    fs::write(&key_file, format!("{key_sentinel}\n")).unwrap();
+    let (_, offline, _, live) = run_both(&full);
+    assert_eq!(offline["jumpcloud"], "configured");
+    assert_eq!(probe(&live, "jumpcloud_connection")["status"], "ok");
+    assert_eq!(probe(&live, "jumpcloud_connection")["code"], "configured");
+}
+
+#[test]
+fn platform_connectors_deployment_checks_report_states_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let supabase_file = directory.path().join("supabase-token");
+    let vercel_file = directory.path().join("vercel-token");
+    let cloudflare_file = directory.path().join("cloudflare-token");
+    let netlify_file = directory.path().join("netlify-token");
+    let unreadable_dir = directory.path().join("token-as-dir");
+    fs::create_dir(&unreadable_dir).unwrap();
+
+    let supabase_secret = "cli-supabase-pat-sentinel-must-not-print";
+    let vercel_secret = "cli-vercel-token-sentinel-must-not-print";
+    let cloudflare_secret = "cli-cloudflare-token-sentinel-must-not-print";
+    let netlify_secret = "cli-netlify-pat-sentinel-must-not-print";
+    let sentinels = [
+        supabase_secret,
+        vercel_secret,
+        cloudflare_secret,
+        netlify_secret,
+    ];
+    let providers = ["supabase", "vercel", "cloudflare", "netlify"];
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
+        assert_eq!(stderr, "");
+        assert_eq!(stdout.lines().count(), 1);
+        for secret in sentinels {
+            assert!(!stdout.contains(secret), "secret leaked on stdout");
+            assert!(!stderr.contains(secret), "secret leaked on stderr");
+        }
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Unset platform connector env vars report disabled.
+    let (_, disabled) = run_offline(&[]);
+    for key in providers {
+        assert_eq!(disabled[key], "disabled", "{key}: disabled");
+    }
+
+    // Partial env vars (missing target ID / token file) report invalid.
+    let (exit, partial_workspace_only) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(
+            partial_workspace_only[key], "invalid",
+            "{key}: workspace only"
+        );
+    }
+
+    let (exit, missing_token_env) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(
+            missing_token_env[key], "invalid",
+            "{key}: missing token env"
+        );
+    }
+
+    let full = [
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        (
+            "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+            supabase_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        (
+            "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
+            vercel_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
+            cloudflare_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+        (
+            "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+            netlify_file.to_str().unwrap(),
+        ),
+    ];
+
+    // Missing token files report invalid.
+    let (exit, missing_files) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(missing_files[key], "invalid", "{key}: missing file");
+    }
+
+    // Token file paths pointing to directories (unreadable) report invalid.
+    let dir_path = unreadable_dir.to_str().unwrap();
+    let (exit, dir_targets) = run_offline(&[
+        ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+        ("OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+        ("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+            "0123456789abcdef0123456789abcdef",
+        ),
+        ("OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE", dir_path),
+        ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+        ("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE", dir_path),
+    ]);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(dir_targets[key], "invalid", "{key}: directory path");
+    }
+
+    // Empty and whitespace-only token files report invalid.
+    for (case, content) in [("empty", ""), ("whitespace", "  \t\r\n")] {
+        for path in [
+            &supabase_file,
+            &vercel_file,
+            &cloudflare_file,
+            &netlify_file,
+        ] {
+            fs::write(path, content).unwrap();
+        }
+        let (exit, report) = run_offline(&full);
+        assert_eq!(exit, 1);
+        for key in providers {
+            assert_eq!(report[key], "invalid", "{key}: {case}");
+        }
+    }
+
+    // Invalid token contents (control characters / embedded newlines / non-UTF-8) report invalid
+    // without leaking any token material.
+    for (path, secret) in [
+        (&supabase_file, supabase_secret),
+        (&vercel_file, vercel_secret),
+        (&cloudflare_file, cloudflare_secret),
+        (&netlify_file, netlify_secret),
+    ] {
+        fs::write(path, format!("{secret}\x07bad\n")).unwrap();
+    }
+    let (exit, control_chars) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(control_chars[key], "invalid", "{key}: control char");
+    }
+
+    for path in [
+        &supabase_file,
+        &vercel_file,
+        &cloudflare_file,
+        &netlify_file,
+    ] {
+        fs::write(path, [0xffu8, 0xfe, 0x00]).unwrap();
+    }
+    let (exit, non_utf8) = run_offline(&full);
+    assert_eq!(exit, 1);
+    for key in providers {
+        assert_eq!(non_utf8[key], "invalid", "{key}: non-utf8");
+    }
+
+    // Unreadable permissions (0o000) report invalid when enforced by the OS user.
+    let valid_files = [
+        ("supabase", &supabase_file, format!("{supabase_secret}\n")),
+        ("vercel", &vercel_file, format!("{vercel_secret}\r\n")),
+        (
+            "cloudflare",
+            &cloudflare_file,
+            format!("  {cloudflare_secret}\n"),
+        ),
+        ("netlify", &netlify_file, format!("{netlify_secret}\n")),
+    ];
+    for (_, path, content) in &valid_files {
+        fs::write(path, content).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let readable_anyway = fs::read_to_string(&supabase_file).is_ok();
+    let (_, chmod_report) = run_offline(&full);
+    for (_, path, _) in &valid_files {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    if !readable_anyway {
+        for key in providers {
+            assert_eq!(chmod_report[key], "invalid", "{key}: unreadable 0o000");
+        }
+    }
+
+    // Valid token files (including trailing LF/CRLF whitespace) report configured without leaking
+    // any token material.
+    let (_, configured) = run_offline(&full);
+    for key in providers {
+        assert_eq!(configured[key], "configured", "{key}: configured");
+    }
+
+    // Complete env vars with valid token files still report invalid without shared OIDC sign-in.
+    let (exit, preview_stdout, preview_stderr) = run(&["check-deployment"], None, &full);
+    assert_eq!(exit, 1);
+    assert_eq!(preview_stderr, "");
+    for secret in sentinels {
+        assert!(!preview_stdout.contains(secret));
+    }
+    let preview: Value = serde_json::from_str(&preview_stdout).unwrap();
+    for key in providers {
+        assert_eq!(preview[key], "invalid", "{key}: preview without OIDC");
+    }
+
+    // Each platform connector is wired independently in deployment_check::inspect().
+    for (target_key, target_path, valid_content) in &valid_files {
+        fs::write(target_path, "").unwrap();
+        let (exit, report) = run_offline(&full);
+        assert_eq!(exit, 1);
+        for key in providers {
+            let expected = if key == *target_key {
+                "invalid"
+            } else {
+                "configured"
+            };
+            assert_eq!(report[key], expected, "isolating {target_key} broke {key}");
+        }
+        fs::write(target_path, valid_content).unwrap();
+    }
+}
+
+#[test]
+fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let encryption_file = directory.path().join("encryption-secret");
+    fs::write(&encryption_file, format!("{}\n", "k".repeat(40))).unwrap();
+
+    let heroku_file = directory.path().join("heroku-token");
+    let render_file = directory.path().join("render-token");
+    let render_org_file = directory.path().join("render-org-audit-token");
+    let do_file = directory.path().join("do-token");
+    let atlas_file = directory.path().join("atlas-secret");
+    let subdir = directory.path().join("not-a-file");
+    fs::create_dir(&subdir).unwrap();
+
+    let heroku_secret = "cli-heroku-token-sentinel-must-not-print";
+    let render_secret = "rnd_cli-render-token-sentinel-must-not-print";
+    let render_org_secret = "rnd_cli-render-org-sentinel-must-not-print";
+    let do_secret = "dop_v1_cli-digitalocean-sentinel-must-not-print";
+    let atlas_secret = "cli-atlas-secret-sentinel-must-not-print";
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
+        assert_eq!(stderr, "");
+        for secret in [
+            heroku_secret,
+            render_secret,
+            render_org_secret,
+            do_secret,
+            atlas_secret,
+        ] {
+            assert!(!stdout.contains(secret));
+        }
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Missing token/secret files and missing encryption secret report invalid.
+    let (exit, missing_files) = run_offline(&[
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(missing_files["heroku"], "invalid");
+    assert_eq!(missing_files["render"], "invalid");
+    assert_eq!(missing_files["digitalocean"], "invalid");
+    assert_eq!(missing_files["mongodbAtlas"], "invalid");
+
+    // Missing files on disk report invalid even when OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is set.
+    let full = [
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            heroku_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            render_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", "org-northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            render_org_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            do_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
+            "507f1f77bcf86cd799439011",
+        ),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+            "sa-client-northwind",
+        ),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            atlas_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, missing_on_disk) = run_offline(&full);
+    assert_eq!(missing_on_disk["heroku"], "invalid");
+    assert_eq!(missing_on_disk["render"], "invalid");
+    assert_eq!(missing_on_disk["digitalocean"], "invalid");
+    assert_eq!(missing_on_disk["mongodbAtlas"], "invalid");
+
+    // Non-regular files (directory) are refused.
+    let (_, non_regular) = run_offline(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            subdir.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(non_regular["heroku"], "invalid");
+    assert_eq!(non_regular["render"], "invalid");
+    assert_eq!(non_regular["digitalocean"], "invalid");
+    assert_eq!(non_regular["mongodbAtlas"], "invalid");
+
+    // Invalid/multiline credential file contents report invalid.
+    fs::write(&heroku_file, "bad\ntoken\n").unwrap();
+    fs::write(&render_file, "bad\ntoken\n").unwrap();
+    fs::write(&render_org_file, "bad\ntoken\n").unwrap();
+    fs::write(&do_file, "bad\ntoken\n").unwrap();
+    fs::write(&atlas_file, "   \n").unwrap();
+    let (_, invalid_contents) = run_offline(&full);
+    assert_eq!(invalid_contents["heroku"], "invalid");
+    assert_eq!(invalid_contents["render"], "invalid");
+    assert_eq!(invalid_contents["digitalocean"], "invalid");
+    assert_eq!(invalid_contents["mongodbAtlas"], "invalid");
+
+    // Valid regular secret files report configured offline (with zero network calls).
+    fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
+    fs::write(&render_file, format!("{render_secret}\n")).unwrap();
+    fs::write(&render_org_file, format!("{render_org_secret}\n")).unwrap();
+    fs::write(&do_file, format!("{do_secret}\n")).unwrap();
+    fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
+    let (_, configured) = run_offline(&full);
+    assert_eq!(configured["heroku"], "configured");
+    assert_eq!(configured["render"], "configured");
+    assert_eq!(configured["digitalocean"], "configured");
+    assert_eq!(configured["mongodbAtlas"], "configured");
+
+    // Unreadable file (chmod 000) reports invalid when process enforces permissions.
+    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let readable_anyway = fs::read_to_string(&heroku_file).is_ok();
+    let (_, unreadable) = run_offline(&full);
+    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o600)).unwrap();
+    if !readable_anyway {
+        assert_eq!(unreadable["heroku"], "invalid");
+    }
+
+    // Atlas clientId containing ':' (RFC 7617 section 2) and Render unpaired orgId report invalid.
+    let (_, bad_ids) = run_offline(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            render_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", "org-without-token"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID", "bad:client-id"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            atlas_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(bad_ids["render"], "invalid");
+    assert_eq!(bad_ids["mongodbAtlas"], "invalid");
 }

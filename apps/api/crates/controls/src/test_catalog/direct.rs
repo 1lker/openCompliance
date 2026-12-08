@@ -387,7 +387,6 @@ mod tests {
         // utility programs, operating procedures and incident planning. No check reads the access
         // control rules themselves either, only one restriction they produce.
         let never = codes(&[
-            ("aicpa-soc2-security", "CC6.8"),
             ("aicpa-soc2-security", "CC5.2"),
             ("iso-iec-27001", "A.8.19"),
             ("iso-iec-27001", "A.8.17"),
@@ -408,6 +407,14 @@ mod tests {
                 .collect();
             assert!(leaked.is_empty(), "{}: {leaked:?}", rule.rule.id);
         }
+        assert_eq!(
+            rules_with("aicpa-soc2-security", "CC6.8"),
+            rule_set(&[
+                "jamf-pro.antimalware-installed",
+                "microsoft-intune.antimalware-policy",
+                "microsoft-intune.defender-protection-state",
+            ])
+        );
         // A check that evidences no requirement of a shipped pack supports none. Where Defender
         // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
@@ -444,6 +451,11 @@ mod tests {
             );
         }
         assert!(mappings().of("google-cloud.no-default-network").is_empty());
+        assert!(
+            !direct_codes("netlify-database-backups-current")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.5".to_owned())),
+            "netlify-database-backups-current must not map CC7.5"
+        );
     }
 
     #[test]
@@ -541,24 +553,27 @@ mod tests {
 
     #[test]
     fn gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests() {
-        const SECURITY_HUB: &str = "aws-securityhub-enabled";
+        const ARTICLE_32_1_D_ONLY: [&str; 2] = [
+            "aws-securityhub-enabled",
+            "supabase-security-advisor-no-critical-findings",
+        ];
         let art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
         let madde_12_1 = ("tr-kvkk".to_owned(), "MADDE-12-1".to_owned());
         let madde_12_3 = ("tr-kvkk".to_owned(), "MADDE-12-3".to_owned());
 
-        let mut saw_security_hub = false;
+        let mut saw_exceptions = BTreeSet::new();
         for rule in SHIPPED {
             let id = rule.rule.id;
             let supported = direct_codes(id);
             let has_art_32 = supported.contains(&art_32);
             let has_madde_12_1 = supported.contains(&madde_12_1);
 
-            if id == SECURITY_HUB {
-                saw_security_hub = true;
+            if ARTICLE_32_1_D_ONLY.contains(&id) {
+                saw_exceptions.insert(id);
                 assert!(has_art_32, "{id} must carry eu-gdpr ART-32");
                 assert!(
                     !has_madde_12_1,
-                    "{id} is the named exception to tr-kvkk MADDE-12-1"
+                    "{id} is a named exception to tr-kvkk MADDE-12-1"
                 );
                 assert!(
                     !supported.contains(&madde_12_3),
@@ -579,9 +594,10 @@ mod tests {
                 }
             }
         }
-        assert!(
-            saw_security_hub,
-            "{SECURITY_HUB} must be present in the shipped catalog"
+        assert_eq!(
+            saw_exceptions,
+            rule_set(&ARTICLE_32_1_D_ONLY),
+            "every GDPR Article 32(1)(d) exception must be present in the shipped catalog"
         );
 
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
@@ -612,6 +628,8 @@ mod tests {
             "github.outside-collaborators-without-2fa",
             "microsoft-entra-id-admin-mfa",
             "okta.admin-mfa",
+            "jumpcloud.admin-mfa",
+            "jumpcloud.users-mfa-configured",
             "github.secret-scanning-enabled",
             "github.secret-alerts-resolved",
             "aws-backup-plan-coverage-and-jobs",
@@ -736,12 +754,16 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 93);
+        assert_eq!(count, 180);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twenty AWS, Google Cloud,
-        // Azure and Microsoft Entra ID backup checks meet the ART-32 backup, protection and
+        // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
+        // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
+        // backup, protection and
         // recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        assert!(
+            direct_codes("supabase-security-advisor-no-critical-findings").contains(&uk_art_32)
+        );
         for backup_rule in [
             "aws-backup-plan-coverage-and-jobs",
             "aws-backup-restore-testing",
@@ -776,6 +798,7 @@ mod tests {
             "google-workspace.leavers-suspended",
             "slack.leavers-deactivated",
             "google-cloud.no-default-network",
+            "supabase-auth-mfa-enabled",
             "azure-defender-vulnerability-sla",
             "azure-monitor-dcr-windows-event-logging",
             "azure-vm-os-version-and-eol",
@@ -794,6 +817,8 @@ mod tests {
             "CE-3.2".to_owned(),
             "CE-4.3".to_owned(),
             "CE-4.4".to_owned(),
+            "CE-5.1".to_owned(),
+            "CE-5.2".to_owned(),
             "CE-5.3".to_owned(),
         ]);
         for rule in SHIPPED {
@@ -828,6 +853,9 @@ mod tests {
                 "aws-sns-topic-policy-not-public",
                 "aws-sqs-queue-policy-not-public",
                 "github.repository-visibility-approved",
+                "supabase-security-advisor-rls-protected",
+                "supabase-storage-buckets-not-public",
+                "vercel-preview-deployment-protection",
             ])
         );
         assert_eq!(
@@ -842,6 +870,12 @@ mod tests {
                 "microsoft-entra-id-device-os-version-inventory",
                 "google-workspace.chromeos-mobile-os-eol",
                 "google-workspace.chrome-browser-version-extensions",
+                "heroku-apps-supported-stack",
+                "render-postgres-supported-version",
+                "render-key-value-supported-engine",
+                "digitalocean-database-supported-version",
+                "digitalocean-doks-supported-version-and-auto-upgrade",
+                "mongodb-atlas-supported-mongodb-version",
             ])
         );
         assert_eq!(
@@ -851,7 +885,15 @@ mod tests {
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         assert_eq!(
@@ -868,11 +910,31 @@ mod tests {
                 "google-workspace.selected-super-admin-2sv",
                 "google-workspace.all-users-2sv",
                 "google-workspace.2sv-enforced-policy",
+                "jumpcloud.admin-mfa",
+                "jumpcloud.users-mfa-configured",
                 "microsoft-entra-id-admin-mfa",
                 "okta.admin-mfa",
                 "slack.admins-2fa-or-sso",
                 "slack.all-users-2fa-or-sso",
+                "supabase-org-admins-mfa",
+                "supabase-org-members-mfa",
+                "cloudflare-account-2fa-enforced",
+                "cloudflare-admins-2fa",
+                "cloudflare-all-members-2fa",
+                "heroku-admins-mfa-or-sso",
+                "heroku-all-members-mfa-or-sso",
+                "render-admins-mfa",
+                "render-all-members-mfa",
+                "mongodb-atlas-org-mfa-required",
             ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-5.1"),
+            rule_set(&["microsoft-intune.defender-protection-state"])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-5.2"),
+            rule_set(&["microsoft-intune.defender-protection-state"])
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-5.3"),
@@ -914,6 +976,7 @@ mod tests {
             "microsoft-entra-id-backup-role-assignment-controls",
             "google-workspace.chrome-browser-policies",
             "rippling.leavers-have-end-date",
+            "supabase-auth-mfa-enabled",
         ] {
             assert!(
                 codes_in(excluded, "uk-cyber-essentials").is_empty(),
@@ -993,6 +1056,19 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "jumpcloud.directory-insights-enabled",
+                "vercel-audit-log-drain-enabled-and-healthy",
+                "cloudflare-audit-logs-active",
+                "netlify-account-audit-log-active",
+                "heroku-enterprise-audit-trail-active",
+                "heroku-enterprise-audit-archives-retained",
+                "heroku-apps-log-drains-configured-and-encrypted",
+                "render-workspace-audit-logs-active",
+                "render-org-audit-logs-active",
+                "render-log-stream-configured",
+                "digitalocean-log-export-configured",
+                "digitalocean-database-logsink-and-audit-logging",
+                "mongodb-atlas-control-plane-events-no-unremediated-weakening",
             ])
         );
         assert_eq!(
@@ -1013,12 +1089,23 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "supabase-database-backups-enabled",
+                "supabase-database-pitr-enabled",
+                "netlify-database-backups-current",
                 "azure-backup-coverage-and-jobs",
                 "azure-backup-vault-rbac-controls",
                 "azure-backup-vault-immutability-lock",
                 "azure-backup-vault-security-and-resilience",
                 "microsoft-entra-id-backup-role-assignment-controls",
                 "microsoft-entra-id-m365-backup-policies",
+                "heroku-postgres-production-tier-rollback-capable",
+                "render-postgres-pitr-available",
+                "render-disks-snapshots-recent",
+                "digitalocean-database-backups-present",
+                "digitalocean-droplet-backups-enabled",
+                "digitalocean-volume-snapshots-recent",
+                "mongodb-atlas-cloud-backups-enabled",
+                "mongodb-atlas-backup-pitr-and-retention",
             ])
         );
         assert_eq!(
@@ -1028,6 +1115,7 @@ mod tests {
                 "google-cloud.backupdr-restore-operations",
                 "azure-backup-restore-jobs",
                 "microsoft-entra-id-m365-backup-restore-sessions",
+                "mongodb-atlas-backup-restore-tested",
             ])
         );
         assert_eq!(
@@ -1062,6 +1150,7 @@ mod tests {
                 "aws-ssm-app-control-compliance",
                 "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-app-control-policies",
+                "microsoft-intune.defender-protection-state",
             ])
         );
         let vuln_handling: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.8")
@@ -1112,7 +1201,15 @@ mod tests {
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         assert_eq!(
@@ -1155,6 +1252,7 @@ mod tests {
             "email-domain-dmarc-report-destination-authorised",
             "google-cloud.no-default-network",
             "rippling.leavers-have-end-date",
+            "supabase-auth-mfa-enabled",
         ] {
             assert!(codes_in(excluded, "eu-nis2").is_empty(), "{excluded}");
         }
@@ -1197,6 +1295,12 @@ mod tests {
             "microsoft-entra-id-device-os-version-inventory",
             "google-workspace.chromeos-mobile-os-eol",
             "google-workspace.chrome-browser-version-extensions",
+            "heroku-apps-supported-stack",
+            "render-postgres-supported-version",
+            "render-key-value-supported-engine",
+            "digitalocean-database-supported-version",
+            "digitalocean-doks-supported-version-and-auto-upgrade",
+            "mongodb-atlas-supported-mongodb-version",
         ]);
 
         for rule in SHIPPED {
@@ -1269,6 +1373,9 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "supabase-database-backups-enabled",
+                "supabase-database-pitr-enabled",
+                "netlify-database-backups-current",
                 "azure-backup-coverage-and-jobs",
                 "azure-backup-restore-jobs",
                 "azure-backup-vault-rbac-controls",
@@ -1277,6 +1384,15 @@ mod tests {
                 "microsoft-entra-id-m365-backup-policies",
                 "microsoft-entra-id-m365-backup-restore-sessions",
                 "microsoft-entra-id-backup-role-assignment-controls",
+                "heroku-postgres-production-tier-rollback-capable",
+                "render-postgres-pitr-available",
+                "render-disks-snapshots-recent",
+                "digitalocean-database-backups-present",
+                "digitalocean-droplet-backups-enabled",
+                "digitalocean-volume-snapshots-recent",
+                "mongodb-atlas-cloud-backups-enabled",
+                "mongodb-atlas-backup-pitr-and-retention",
+                "mongodb-atlas-backup-restore-tested",
             ])
         );
         assert!(
@@ -1329,6 +1445,9 @@ mod tests {
                 "ado-advsec-secret-alerts-resolved",
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
+                "jamf-pro.filevault-enabled",
+                "microsoft-intune.defender-protection-state",
+                "microsoft-intune.disk-encryption",
                 "github.default-code-security-configuration",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
@@ -1336,6 +1455,9 @@ mod tests {
                 "google-cloud.osconfig-app-control-policies",
                 "aws-ssm-windows-feature-inventory",
                 "google-cloud.osconfig-windows-inventory",
+                "supabase-security-advisor-no-critical-findings",
+                "netlify-env-production-secrets-isolated",
+                "vercel-production-secrets-separated",
                 "google-workspace.chrome-browser-policies",
             ]))
             .copied()
@@ -1361,6 +1483,24 @@ mod tests {
                 "azure-storage-min-tls",
                 "azure-storage-secure-transfer",
                 "google-cloud.sql-ssl-enforced",
+                "supabase-ssl-enforcement-enabled",
+                "vercel-tls-certificates-valid",
+                "cloudflare-ssl-mode-full-strict",
+                "cloudflare-always-use-https",
+                "cloudflare-min-tls-version",
+                "netlify-site-https-enforced",
+                "netlify-site-tls-certificate-valid",
+                "heroku-custom-domains-tls-active",
+                "heroku-sni-certificates-valid-and-not-expiring",
+                "heroku-private-space-tls-cipher-suite-modern",
+                "heroku-apps-log-drains-configured-and-encrypted",
+                "digitalocean-lb-https-and-redirect",
+                "digitalocean-lb-strong-tls-cipher-policy",
+                "digitalocean-database-tls-enforced",
+                "digitalocean-certificates-valid-and-not-expiring",
+                "digitalocean-cdn-custom-domain-tls",
+                "digitalocean-app-platform-tls-and-threat-control",
+                "mongodb-atlas-tls-min-version-and-ciphers",
             ]))
             .copied()
             .collect();
@@ -1383,7 +1523,15 @@ mod tests {
                 "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
@@ -1725,7 +1873,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 41, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 43, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -1859,7 +2007,7 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 41, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 43, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.

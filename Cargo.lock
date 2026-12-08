@@ -2919,9 +2919,11 @@ dependencies = [
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-cloudflare",
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
  "open-compliance-github",
@@ -2930,12 +2932,21 @@ dependencies = [
  "open-compliance-google",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-heroku",
  "open-compliance-hr",
  "open-compliance-identity",
+ "open-compliance-intune",
+ "open-compliance-jamf-pro",
+ "open-compliance-jumpcloud",
  "open-compliance-migrations",
+ "open-compliance-mongodb-atlas",
+ "open-compliance-netlify",
  "open-compliance-okta",
  "open-compliance-remediation",
+ "open-compliance-render",
  "open-compliance-slack",
+ "open-compliance-supabase",
+ "open-compliance-vercel",
  "open-compliance-views",
  "openidconnect",
  "rcgen",
@@ -3110,6 +3121,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-cloudflare"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-connectors"
 version = "0.1.0"
 dependencies = [
@@ -3140,8 +3171,10 @@ dependencies = [
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-cloudflare",
  "open-compliance-connectors",
  "open-compliance-core",
+ "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
  "open-compliance-github",
@@ -3149,9 +3182,18 @@ dependencies = [
  "open-compliance-gitlab",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-heroku",
  "open-compliance-hr",
+ "open-compliance-intune",
+ "open-compliance-jamf-pro",
+ "open-compliance-jumpcloud",
+ "open-compliance-mongodb-atlas",
+ "open-compliance-netlify",
  "open-compliance-okta",
+ "open-compliance-render",
  "open-compliance-slack",
+ "open-compliance-supabase",
+ "open-compliance-vercel",
  "reqwest",
  "serde",
  "serde_json",
@@ -3185,6 +3227,27 @@ dependencies = [
  "tower",
  "tower-http",
  "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-digitalocean"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -3349,6 +3412,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-heroku"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-hr"
 version = "0.1.0"
 dependencies = [
@@ -3383,10 +3467,112 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-intune"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-entra",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-jamf-pro"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-jumpcloud"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-migrations"
 version = "0.1.0"
 dependencies = [
  "sqlx",
+]
+
+[[package]]
+name = "open-compliance-mongodb-atlas"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-netlify"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
 ]
 
 [[package]]
@@ -3428,6 +3614,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-render"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-slack"
 version = "0.1.0"
 dependencies = [
@@ -3447,6 +3654,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-supabase"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-vercel"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-views"
 version = "0.1.0"
 dependencies = [
@@ -3459,17 +3706,28 @@ dependencies = [
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-cloudflare",
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-digitalocean",
  "open-compliance-entra",
  "open-compliance-github",
  "open-compliance-gitlab",
  "open-compliance-google",
  "open-compliance-google-cloud",
+ "open-compliance-heroku",
  "open-compliance-hr",
+ "open-compliance-intune",
+ "open-compliance-jamf-pro",
+ "open-compliance-jumpcloud",
+ "open-compliance-mongodb-atlas",
+ "open-compliance-netlify",
  "open-compliance-okta",
  "open-compliance-remediation",
+ "open-compliance-render",
+ "open-compliance-supabase",
+ "open-compliance-vercel",
  "reqwest",
  "serde",
  "serde_json",

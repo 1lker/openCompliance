@@ -52,6 +52,37 @@ test("every view hides by the capability its route requires in the contract", ()
   ]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.okta?.requires);
   }
+  for (const route of [
+    "POST /api/connectors/jumpcloud/connect", "POST /api/connectors/jumpcloud/verify",
+    "POST /api/connectors/jumpcloud/runs", "POST /api/connectors/jumpcloud/schedule",
+    "POST /api/connectors/jumpcloud/disconnect",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.jumpcloud?.requires);
+  }
+  for (const [view, prefix] of [
+    ["supabase", "supabase"], ["vercel", "vercel"], ["cloudflare", "cloudflare"], ["netlify", "netlify"],
+  ] as const) {
+    for (const route of [`POST /api/connectors/${prefix}/schedule`, `POST /api/connectors/${prefix}/runs`]) {
+      expect(contractRequirement(route), route).toBe(viewRequirements[view]?.requires);
+    }
+  }
+  for (const [view, prefix] of [
+    ["heroku", "/api/connectors/heroku"],
+    ["render", "/api/connectors/render"],
+    ["digitalocean", "/api/connectors/digitalocean"],
+    ["mongodb-atlas", "/api/connectors/mongodb-atlas"],
+  ] as const) {
+    for (const action of ["connect", "verify", "disconnect", "runs", "schedule"]) {
+      const route = `POST ${prefix}/${action}`;
+      expect(contractRequirement(route), route).toBe(viewRequirements[view]?.requires);
+    }
+  }
+  for (const route of ["POST /api/connectors/intune/schedule", "POST /api/connectors/intune/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.intune?.requires);
+  }
+  for (const route of ["POST /api/connectors/jamf-pro/schedule", "POST /api/connectors/jamf-pro/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["jamf-pro"]?.requires);
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -85,6 +116,13 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "connectors")).toBe(true);
   expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
   expect(lacksViewCapability(controlOwner, "okta")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "jumpcloud")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "heroku")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "render")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "digitalocean")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "mongodb-atlas")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "intune")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "jamf-pro")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

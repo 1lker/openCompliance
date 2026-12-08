@@ -509,6 +509,36 @@ test("an Okta connection that needs attention is named Okta and opens the Okta s
   await expect(rowLink(page, row, "Okta", "Open connection")).toHaveAttribute("href", "/okta");
 });
 
+test("a JumpCloud connection that needs attention opens the JumpCloud screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([item({ kind: "connector_attention", id: "jumpcloud", title: "JumpCloud", waitingSince: "2026-12-02" })]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "JumpCloud" });
+  await expect(rowLink(page, row, "JumpCloud", "Open connection")).toHaveAttribute("href", "/jumpcloud");
+});
+
+test("Microsoft Intune and Jamf Pro connections needing attention open their own screens", { tag: "@matrix" }, async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([
+        item({ kind: "connector_attention", id: "intune", title: "Microsoft Intune", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "jamf_pro", title: "Jamf Pro", waitingSince: "2026-12-02" }),
+      ]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const intuneRow = waiting.getByRole("row").filter({ hasText: "Microsoft Intune" });
+  await expect(rowLink(page, intuneRow, "Microsoft Intune", "Open connection")).toHaveAttribute("href", "/intune");
+  const jamfRow = waiting.getByRole("row").filter({ hasText: "Jamf Pro" });
+  await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
+});
+
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,

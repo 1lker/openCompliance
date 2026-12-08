@@ -253,6 +253,355 @@ export const connections = {
       roster: { asOf: "2026-12-05T09:00:00Z", complete: true, people: [] },
     },
   },
+  intune: {
+    path: "**/api/connectors/intune",
+    notSetUp: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: null },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+      },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      clientId: "12345678-90ab-cdef-1234-567890abcdef",
+      credentialSource: "client_secret",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: true },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: true },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: ["company"], includedPlatforms: ["windows", "macos"], maxDaysSinceLastSync: 7 },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7, selectedCompliancePolicyIds: ["policy-av-1"] },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
+      },
+      latestRun: {
+        checkId: "check-intune-disk-encryption",
+        complete: true,
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        diskEncryption: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, undecided: 0, reason: "All in-scope devices are encrypted.",
+          devices: [],
+        },
+        antimalwarePolicy: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [], missingPolicyIds: [],
+          inScope: 1, compliant: 1, nonCompliant: 0, undecided: 0, reason: "All in-scope devices are compliant.",
+          devices: [],
+        },
+        defenderProtectionState: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices are protected.",
+          devices: [],
+        },
+      },
+    },
+  },
+  jamfPro: {
+    path: "**/api/connectors/jamf-pro",
+    notSetUp: {
+      access: operator, configured: false, serverHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: null }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      antimalwareParameters: { approvedApplications: null, excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, serverHost: "northwind.jamfcloud.com", health: "verified", healthReason: null,
+      disconnected: false, schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: true }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: 7 },
+      antimalwareParameters: { approvedApplications: ["crowdstrike falcon"], excludedComputerGroupIds: [], maxDaysSinceInventoryReport: 7 },
+      latestRun: {
+        checkId: "check-jamf-pro-filevault",
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        filevault: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, undecided: 0, reason: "All managed Macs have FileVault enabled.",
+          computers: [],
+        },
+        antimalware: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, installed: 1, missing: 0, undecided: 0, reason: "All managed Macs have approved anti-malware installed.",
+          computers: [],
+        },
+      },
+    },
+  },
+  jumpcloud: {
+    path: "**/api/connectors/jumpcloud",
+    notSetUp: {
+      configured: false, region: null, health: "not_configured", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: null },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: null },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: null },
+      ],
+      connection: null, latestRun: null,
+    },
+    notConnected: {
+      configured: true, region: "us", health: "not_configured", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: null },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: null },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: null },
+      ],
+      connection: null, latestRun: null,
+    },
+    connected: {
+      configured: true, region: "us", health: "verified", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: true },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: true },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: true },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: true },
+      ],
+      connection: {
+        orgId: "64d1f2a01234567890abcdef", orgName: "Northwind Corp", sendOrgHeader: false, providerId: "prov-northwind",
+        schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+        connectedAt: "2026-12-04T09:00:00Z",
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [
+          { ruleId: "jumpcloud.admin-mfa", checkId: "jc-admin-mfa-1", outcome: "passed", description: "All administrators have MFA enabled." },
+          { ruleId: "jumpcloud.users-mfa-configured", checkId: "jc-users-mfa-1", outcome: "passed", description: "All active users have MFA configured." },
+          { ruleId: "jumpcloud.leavers-suspended", checkId: "jc-leavers-1", outcome: "passed", description: "All leavers are suspended." },
+          { ruleId: "jumpcloud.directory-insights-enabled", checkId: "jc-insights-1", outcome: "passed", description: "Directory Insights is enabled." },
+        ],
+        receipt: {
+          receiptVersion: "jumpcloud-receipt@1",
+          inputs: {
+            orgId: "64d1f2a01234567890abcdef", orgName: "Northwind Corp", providerId: "prov-northwind",
+            startedAt: "2026-12-05T08:59:30Z", observedAt: "2026-12-05T09:00:00Z",
+            missingScopes: [], organization: null, organizationError: null,
+            administrators: [{ id: "adm-1", email: "priya.shah@northwind.example", roleName: "Administrator", suspended: false, enableMultiFactor: true }],
+            administratorsError: null, users: [], usersError: null,
+            insightsEventCount: 12, insightsError: null, hrRoster: null,
+            usersMfaSettings: [], leaversSettings: [],
+          },
+          assessment: {
+            adminMfa: { ruleId: "jumpcloud.admin-mfa", ruleVersion: "jumpcloud.admin-mfa@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All administrators have MFA enabled." },
+            usersMfa: { ruleId: "jumpcloud.users-mfa-configured", ruleVersion: "jumpcloud.users-mfa-configured@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All active users have MFA configured." },
+            leavers: { ruleId: "jumpcloud.leavers-suspended", ruleVersion: "jumpcloud.leavers-suspended@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All leavers are suspended." },
+            directoryInsights: { ruleId: "jumpcloud.directory-insights-enabled", ruleVersion: "jumpcloud.directory-insights-enabled@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "Directory Insights is enabled." },
+          },
+        },
+      },
+    },
+  },
+  supabase: {
+    path: "**/api/connectors/supabase",
+    notSetUp: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, target: "northwind-org", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [{ permission: "members_read", purpose: "Organization members and MFA status.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{ ruleId: "supabase-org-admins-mfa", title: "Organization admins use MFA", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-supabase-admins-mfa" }],
+      },
+    },
+  },
+  vercel: {
+    path: "**/api/connectors/vercel",
+    notSetUp: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, target: "team_northwind", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [{ permission: "team:read", purpose: "Team plan and defaults.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{ ruleId: "vercel-team-owner-count", title: "Team owner count is bounded", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-vercel-owner-count" }],
+      },
+    },
+  },
+  cloudflare: {
+    path: "**/api/connectors/cloudflare",
+    notSetUp: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, target: "acc_northwind", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [{ permission: "Account Settings:Read", purpose: "Account 2FA enforcement and members.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{ ruleId: "cloudflare-admins-2fa", title: "Account admins use 2FA", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-cloudflare-admins-2fa" }],
+      },
+    },
+  },
+  netlify: {
+    path: "**/api/connectors/netlify",
+    notSetUp: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      readOnlyWarning: "Netlify does not offer a read-only token.",
+      permissions: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, target: "northwind-team", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      readOnlyWarning: "Netlify does not offer a read-only token.",
+      permissions: [{ permission: "account:read", purpose: "Team plan tier and metadata.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{ ruleId: "netlify-owner-count", title: "Team owner count is bounded", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-netlify-owner-count" }],
+      },
+    },
+  },
+  heroku: {
+    path: "**/api/connectors/heroku",
+    notSetUp: {
+      access: operator, configured: false, hasTokenFile: false, disconnected: false, health: "not_configured",
+      scopes: [], connection: null, schedule: null, nextRunAt: null, running: false, latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, hasTokenFile: true, disconnected: false, health: "verified",
+      scopes: [{ scope: "read", purpose: "Reads teams, apps, and add-ons." }],
+      connection: {
+        targetId: "acct-heroku-1", targetName: "Northwind Heroku", plan: "teams", parameters: {},
+        connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{
+          ruleId: "heroku-admins-mfa-or-sso", checkId: "check-heroku-admins-mfa", outcome: "passed",
+          description: "All Heroku admins use MFA or SSO.",
+        }],
+      },
+    },
+  },
+  render: {
+    path: "**/api/connectors/render",
+    notSetUp: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, hasTokenFile: true, secretReference: "/run/secrets/render_token",
+      health: "verified", disconnected: false,
+      connection: {
+        targetId: "tea-northwind", targetName: "Northwind Render", plan: "pro", orgId: null, hasOrgAuditToken: false,
+        parameters: {}, connectedAt: "2026-12-05T09:00:00Z",
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [{ scope: "Services: Read", purpose: "Reads services and domains.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{
+          ruleId: "render-admins-mfa", checkId: "check-render-admins-mfa", outcome: "passed",
+          description: "All Render admins have MFA enabled.",
+        }],
+        receipt: { collectorVersion: "render-collector@1", inputs: {}, assessments: [] },
+      },
+    },
+  },
+  digitalocean: {
+    path: "**/api/connectors/digitalocean",
+    notSetUp: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, hasTokenFile: true, secretReference: "/run/secrets/digitalocean_token",
+      health: "verified", disconnected: false,
+      connection: {
+        targetId: "do-team-1", targetName: "Northwind Production", plan: "standard", parameters: {},
+        connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [{ scope: "firewall:read", purpose: "Reads Cloud Firewalls and inbound rules." }],
+      latestRun: {
+        id: 1, trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{
+          ruleId: "digitalocean-firewall-no-open-admin-ports", checkId: "check-do-fw-admin", outcome: "passed",
+          description: "No Cloud Firewall exposes SSH or RDP to 0.0.0.0/0.",
+        }],
+        receipt: {
+          collectorVersion: "digitalocean-collector@1", assessments: [],
+          inputs: { observedAt: "2026-12-05T09:00:00Z", targetId: "do-team-1", targetName: "Northwind Production" },
+        },
+      },
+    },
+  },
+  mongodbAtlas: {
+    path: "**/api/connectors/mongodb-atlas",
+    notSetUp: {
+      access: operator, configured: false, defaultOrgId: null, hasSecretFile: false, secretReference: "",
+      health: "not_configured", disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false,
+      permissions: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, defaultOrgId: "507f1f77bcf86cd799439011", hasSecretFile: true,
+      secretReference: "/run/secrets/mongodb-atlas-client-secret", health: "verified", disconnected: false,
+      connection: {
+        orgId: "507f1f77bcf86cd799439011", orgName: "Northwind Atlas", clientId: "mdb_sa_1",
+        secretReference: "/run/secrets/mongodb-atlas-client-secret", parameters: {},
+        connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [{ roleName: "ORG_READ_ONLY", purpose: "Strictly read-only access across the organization." }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [{
+          ruleId: "mongodb-atlas-org-mfa-required", checkId: "check-atlas-org-mfa", outcome: "passed",
+          description: "Organization enforces MFA for all users.",
+        }],
+        receipt: { inputs: {}, assessments: [] },
+      },
+    },
+  },
 } as const;
 
 const emailDomain = {
@@ -502,6 +851,17 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.notSetUp }));
   await page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.notSetUp }));
   await page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.notSetUp }));
+  await page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notSetUp }));
+  await page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.notSetUp }));
+  await page.route(connections.vercel.path, (route) => route.fulfill({ json: connections.vercel.notSetUp }));
+  await page.route(connections.cloudflare.path, (route) => route.fulfill({ json: connections.cloudflare.notSetUp }));
+  await page.route(connections.netlify.path, (route) => route.fulfill({ json: connections.netlify.notSetUp }));
+  await page.route(connections.heroku.path, (route) => route.fulfill({ json: connections.heroku.notSetUp }));
+  await page.route(connections.render.path, (route) => route.fulfill({ json: connections.render.notSetUp }));
+  await page.route(connections.digitalocean.path, (route) => route.fulfill({ json: connections.digitalocean.notSetUp }));
+  await page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.notSetUp }));
+  await page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.notSetUp }));
+  await page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.notSetUp }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
   await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
   await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));

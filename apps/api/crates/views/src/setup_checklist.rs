@@ -48,8 +48,8 @@ use crate::{
     errors,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
-        GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig,
     },
 };
 
@@ -675,9 +675,8 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
-    azure_devops: AzureDevopsConfig,
-    bitbucket: BitbucketConfig,
-    gitlab: GitlabConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<SetupChecklist>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -699,9 +698,8 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
-            azure_devops,
-            bitbucket,
-            gitlab,
+            jumpcloud,
+            platforms,
         },
     )
     .await?;

@@ -1590,6 +1590,368 @@ async fn rotation_is_offered_only_with_a_secret_directory() {
     assert_eq!(github["actions"]["validate"], true);
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn platform_connectors_report_file_secret_references_stored_targets_and_google_style_disconnect()
+ {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    let render_file = dir.path().join("render-token");
+    let do_file = dir.path().join("do-token");
+    let atlas_file = dir.path().join("atlas-secret");
+    std::fs::write(&heroku_file, "heroku-inv-token\n").unwrap();
+    std::fs::write(&render_file, "rnd_inv_token\n").unwrap();
+    std::fs::write(&do_file, "dop_v1_inv_token\n").unwrap();
+    std::fs::write(&atlas_file, "atlas-inv-secret\n").unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let mock = Router::new().fallback(|req: axum::extract::Request| async move {
+        match req.uri().path() {
+            "/account" => Json(json!({
+                "id": "acc-inv-heroku",
+                "email": "ops@example.test",
+                "name": "Inv Heroku"
+            }))
+            .into_response(),
+            "/v1/owners" => Json(json!([{
+                "cursor": "c1",
+                "owner": { "id": "tea-inv-render", "name": "Inv Render", "type": "team" }
+            }]))
+            .into_response(),
+            "/v2/account" => Json(json!({
+                "account": {
+                    "uuid": "acc-inv-do",
+                    "email": "ops@example.test",
+                    "status": "active",
+                    "team": { "uuid": "team-inv-do", "name": "Inv DO" }
+                }
+            }))
+            .into_response(),
+            "/api/oauth/token" => Json(json!({
+                "access_token": "bearer-inv-atlas",
+                "token_type": "Bearer",
+                "expires_in": 3600
+            }))
+            .into_response(),
+            "/api/atlas/v2/orgs/507f1f77bcf86cd799439011" => Json(json!({
+                "id": "507f1f77bcf86cd799439011",
+                "name": "Inv Atlas"
+            }))
+            .into_response(),
+            _ => Json(json!([])).into_response(),
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let router = crate::app(state, Path::new("unused"))
+        .layer(Extension(crate::heroku_connector::Config::fixture(
+            &workspace,
+            origin.clone(),
+            heroku_file.clone(),
+        )))
+        .layer(Extension(crate::render_connector::Config::fixture(
+            &workspace,
+            origin.clone(),
+            render_file.clone(),
+            None,
+            None,
+        )))
+        .layer(Extension(crate::digitalocean_connector::Config::fixture(
+            &workspace,
+            origin.clone(),
+            do_file.clone(),
+        )))
+        .layer(Extension(crate::mongodb_atlas_connector::Config::fixture(
+            &workspace,
+            origin,
+            Some("507f1f77bcf86cd799439011"),
+            Some("sa-inv-client"),
+            atlas_file.clone(),
+        )));
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+    let find_item = |body: &Value, provider: &str| {
+        body["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == provider)
+            .cloned()
+            .unwrap_or_else(|| panic!("missing {provider} in {body}"))
+    };
+
+    let cases = [
+        (
+            "heroku",
+            "/api/connectors/heroku",
+            "heroku_connections",
+            "heroku_check_schedules",
+            heroku_file.display().to_string(),
+            "acc-inv-heroku",
+            "heroku_disconnected",
+        ),
+        (
+            "render",
+            "/api/connectors/render",
+            "render_connections",
+            "render_check_schedules",
+            render_file.display().to_string(),
+            "tea-inv-render",
+            "render_disconnected",
+        ),
+        (
+            "digitalocean",
+            "/api/connectors/digitalocean",
+            "digitalocean_connections",
+            "digitalocean_check_schedules",
+            do_file.display().to_string(),
+            "team-inv-do",
+            "digitalocean_disconnected",
+        ),
+        (
+            "mongodb_atlas",
+            "/api/connectors/mongodb-atlas",
+            "mongodb_atlas_connections",
+            "mongodb_atlas_check_schedules",
+            atlas_file.display().to_string(),
+            "507f1f77bcf86cd799439011",
+            "mongodb_atlas_disconnected",
+        ),
+    ];
+
+    // Before /connect (319-19): collection must NOT be "connected", resources must be [],
+    // and secretReference must report source = "file" with the configured path.
+    let (status, before) = json_call(
+        &router,
+        &operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (provider, _, _, _, path, _, _) in &cases {
+        let item = find_item(&before, provider);
+        assert_eq!(item["collection"], "not_configured", "{provider}: {item}");
+        assert_eq!(item["resources"], json!([]), "{provider}: {item}");
+        assert_eq!(
+            item["secretReference"],
+            json!({ "source": "file", "reference": path }),
+            "{provider}: {item}"
+        );
+    }
+
+    // Connect + schedule, verify inventory shows real stored target_id and connected state,
+    // then test BOTH inventory disconnect and connector disconnect (319-18, 319-54).
+    for (provider, base_path, conn_table, sched_table, path, expected_target, disconnect_event) in
+        cases
+    {
+        let (status, _) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("{base_path}/connect"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "connect {provider}");
+
+        let (status, _) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("{base_path}/schedule"),
+            Some(json!({ "intervalHours": 24, "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "schedule {provider}");
+
+        let (_, after_connect) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
+        let item = find_item(&after_connect, provider);
+        assert_eq!(item["collection"], "connected", "{provider}: {item}");
+        assert_eq!(
+            item["resources"],
+            json!([expected_target]),
+            "{provider}: {item}"
+        );
+        assert_eq!(
+            item["secretReference"],
+            json!({ "source": "file", "reference": path }),
+            "{provider}: {item}"
+        );
+
+        // 1) Inventory disconnect deletes sealed credential, disables schedule, records health.
+        let (status, disc) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("/api/connectors/inventory/{provider}/disconnect"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "inventory disconnect {provider}");
+        assert_eq!(disc["connector"]["collection"], "disconnected");
+        assert_eq!(disc["connector"]["health"], "disconnected");
+        assert_eq!(disc["connector"]["nextRunAt"], Value::Null);
+
+        let conn_count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {conn_table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            conn_count, 0,
+            "{provider}: inventory disconnect must delete sealed credential row"
+        );
+        let sched_enabled: bool = sqlx::query_scalar(&format!(
+            "SELECT enabled FROM {sched_table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            !sched_enabled,
+            "{provider}: inventory disconnect must disable schedule"
+        );
+        let latest_health: String = sqlx::query_scalar(
+            "SELECT state FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = $2
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .bind(provider)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            latest_health, "not_configured",
+            "{provider}: inventory disconnect must record not_configured health"
+        );
+        let inv_disc_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&workspace)
+        .bind(disconnect_event)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            inv_disc_events, 1,
+            "{provider}: inventory disconnect must record {disconnect_event} in access_events"
+        );
+
+        let (_, after_inv_disc) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
+        let item = find_item(&after_inv_disc, provider);
+        assert_eq!(item["collection"], "disconnected", "{provider}: {item}");
+        assert_eq!(item["health"], "disconnected", "{provider}: {item}");
+        assert_eq!(
+            item["resources"],
+            json!([expected_target]),
+            "{provider}: {item}"
+        );
+
+        // 2) Reconnect via /connect + /schedule, then disconnect via connector's own /disconnect.
+        let (status, _) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("{base_path}/connect"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "reconnect {provider}");
+        let (status, _) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("{base_path}/schedule"),
+            Some(json!({ "intervalHours": 24, "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "reschedule {provider}");
+        let (status, _) = json_call(
+            &router,
+            &operator,
+            Method::POST,
+            &format!("{base_path}/disconnect"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "own disconnect {provider}");
+
+        let conn_count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {conn_table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(conn_count, 0);
+        let sched_enabled: bool = sqlx::query_scalar(&format!(
+            "SELECT enabled FROM {sched_table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!sched_enabled);
+        let (_, after_own_disc) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
+        assert_eq!(
+            find_item(&after_own_disc, provider)["collection"],
+            "disconnected"
+        );
+        let own_disc_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&workspace)
+        .bind(disconnect_event)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            own_disc_events, 2,
+            "{provider}: own disconnect must record exactly one additional {disconnect_event} in access_events"
+        );
+    }
+
+    server.abort();
+}
+
 struct CodeHostFixture {
     pool: sqlx::PgPool,
     router: Router,

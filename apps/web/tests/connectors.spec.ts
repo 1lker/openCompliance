@@ -6,6 +6,7 @@ import type { components } from "../src/generated/schema";
 import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
@@ -91,6 +92,66 @@ const rippling: Connector = {
   healthReason: null,
   resources: [],
   secretReference: { source: "file", reference: "/run/secrets/rippling_api_token" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+/** JumpCloud reads one organization with an API key file sealed at rest; the inventory reports the key file reference. */
+const jumpcloud: Connector = {
+  provider: "jumpcloud",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["jumpcloud"],
+  secretReference: { source: "file", reference: "/run/secrets/jumpcloud_api_key" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+/** Microsoft Intune reads one tenant with a client secret or certificate file reported by the inventory. */
+const intune: Connector = {
+  provider: "intune",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"],
+  secretReference: { source: "file", reference: "/run/secrets/intune_client_secret" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+/** Jamf Pro reads one server with an API client secret file reported by the inventory. */
+const jamfPro: Connector = {
+  provider: "jamf_pro",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["northwind.jamfcloud.com"],
+  secretReference: { source: "file", reference: "/run/secrets/jamf_pro_client_secret" },
   previousSecretReference: null,
   rotatedAt: null,
   disconnected: null,
@@ -424,6 +485,12 @@ test("lists every connector with its state, and its name opens its own page", { 
     ["Azure", "/azure", "plain", false],
     ["AWS", "/aws", "plain", true],
     ["Okta", "/okta", "plain", true],
+    ["Supabase", "/supabase", "plain", true],
+    ["Vercel", "/vercel", "plain", true],
+    ["Cloudflare", "/cloudflare", "plain", true],
+    ["Netlify", "/netlify", "plain", true],
+    ["Microsoft Intune", "/intune", "plain", true],
+    ["Jamf Pro", "/jamf-pro", "plain", true],
   ];
   for (const [name, href, form, notEnabled] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
@@ -514,6 +581,121 @@ test("Rippling disconnects and reconnects through the inventory from its actions
     "/api/connectors/inventory/rippling/disconnect", "/api/connectors/inventory/rippling/reconnect",
   ]);
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
+});
+
+test("Microsoft Intune and Jamf Pro are listed from the inventory, never from their own pages, and disconnect and reconnect through the inventory", { tag: "@matrix" }, async ({ page }) => {
+  let ownReads = 0;
+  for (const ownPath of [/\/api\/connectors\/intune$/, /\/api\/connectors\/jamf-pro$/]) {
+    await page.route(ownPath, (route) => {
+      ownReads += 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    });
+  }
+  await openInventory(page, [github, intune, jamfPro]);
+
+  const intuneRow = connectorRow(page, "Microsoft Intune");
+  await expect(intuneRow.getByRole("link", { name: "Microsoft Intune", exact: true })).toHaveAttribute("href", "/intune");
+  await expect(statusOf(page, "Microsoft Intune")).toHaveAttribute("data-status-form", "on");
+  await expect(intuneRow).toContainText("1 tenant");
+  await expect(intuneRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(intuneRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Microsoft Intune" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "Microsoft Intune");
+    await expect(cell).toHaveText("…/intune_client_secret");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+
+  const jamfRow = connectorRow(page, "Jamf Pro");
+  await expect(jamfRow.getByRole("link", { name: "Jamf Pro", exact: true })).toHaveAttribute("href", "/jamf-pro");
+  await expect(statusOf(page, "Jamf Pro")).toHaveAttribute("data-status-form", "on");
+  await expect(jamfRow).toContainText("1 server");
+  await expect(jamfRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(jamfRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Jamf Pro" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "Jamf Pro");
+    await expect(cell).toHaveText("…/jamf_pro_client_secret");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(ownReads).toBe(0);
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/(intune|jamf_pro)\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const base = path.includes("/intune/") ? intune : jamfPro;
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : base;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+
+  for (const [label, provider] of [["Microsoft Intune", "intune"], ["Jamf Pro", "jamf_pro"]] as const) {
+    await openMenu(page, label);
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Disconnect ${label}?` });
+    await dialog.getByRole("button", { name: "Disconnect" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(connectorRow(page, label)).toContainText("Priya Shah");
+    await dismissToasts(page);
+
+    await openMenu(page, label);
+    await page.getByRole("menuitem", { name: "Reconnect" }).click();
+    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
+    expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
+    expect(posted).toContain(`/api/connectors/inventory/${provider}/reconnect`);
+    await dismissToasts(page);
+  }
+  expect(ownReads).toBe(0);
+});
+
+test("JumpCloud disconnects and reconnects through the inventory from its actions menu", { tag: "@matrix" }, async ({ page }) => {
+  await openInventory(page, [github, jumpcloud]);
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...jumpcloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : {
+        ...jumpcloud, collection: "connected", health: "unchecked", nextRunAt: null,
+        disconnected: null,
+      };
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect JumpCloud?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/sealed.*API key/i);
+  await expect(dialog).toContainText(/schedule/i);
+  await expect(dialog).toContainText(/JumpCloud page/i);
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/jumpcloud/disconnect"]);
+  await dismissToasts(page);
+
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/jumpcloud/disconnect", "/api/connectors/inventory/jumpcloud/reconnect",
+  ]);
+  await expect(notifications(page).getByText(/JumpCloud page/i)).toBeVisible();
+  await expect(notifications(page)).not.toContainText("JumpCloud is connected again.");
+  await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "on");
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Not checked yet");
+  if (hasColumns(page, 1024)) {
+    await expect(connectorRow(page, "JumpCloud")).toContainText("Next run: not scheduled");
+  }
 });
 
 test("Azure DevOps, Bitbucket Cloud and GitLab are listed from the inventory with their selection counts, secret references and page links", { tag: "@matrix" }, async ({ page }) => {
@@ -642,6 +824,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes cred
   await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
   await expect.poll(() => posted).toContain("/api/connectors/inventory/okta/reconnect");
   await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "on");
+  await dismissToasts(page);
 
   const codeHosts = [
     ["azure_devops", "Azure DevOps", "/azure-devops"],
@@ -660,6 +843,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes cred
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(dialog).toBeHidden();
     expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
+    await dismissToasts(page);
 
     await openMenu(page, label);
     await expect(page.getByRole("menuitem", { name: "Reconnect", exact: true })).toHaveCount(0);
@@ -722,6 +906,20 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
+    ["/jumpcloud", "JumpCloud"],
+    ["/supabase", "Supabase"],
+    ["/vercel", "Vercel"],
+    ["/cloudflare", "Cloudflare"],
+    ["/netlify", "Netlify"],
+    ["/heroku", "Heroku"],
+    ["/render", "Render"],
+    ["/digitalocean", "DigitalOcean"],
+    ["/mongodb-atlas", "MongoDB Atlas"],
+    ["/intune", "Microsoft Intune"],
+    ["/jamf-pro", "Jamf Pro"],
+    ["/azure-devops", "Azure DevOps"],
+    ["/bitbucket", "Bitbucket Cloud"],
+    ["/gitlab", "GitLab"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);
@@ -1065,5 +1263,65 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   expect(privateReads).toBe(0);
   const rail = await openNavigation(page);
   await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the inventory with their links, targets, secret references and disconnect/reconnect actions", { tag: "@matrix" }, async ({ page }) => {
+  const platformConnectors: Connector[] = [
+    { ...rippling, provider: "heroku", resources: ["northwind-heroku"], secretReference: { source: "file", reference: "/run/secrets/heroku_token" } },
+    { ...rippling, provider: "render", resources: ["tea-northwind"], secretReference: { source: "file", reference: "/run/secrets/render_token" } },
+    { ...rippling, provider: "digitalocean", resources: ["team-northwind"], secretReference: { source: "file", reference: "/run/secrets/digitalocean_token" } },
+    { ...rippling, provider: "mongodb_atlas", resources: ["507f1f77bcf86cd799439011"], secretReference: { source: "file", reference: "/run/secrets/mongodb_atlas_secret" } },
+  ];
+  await openInventory(page, [github, ...platformConnectors]);
+
+  const cases = [
+    { label: "Heroku", href: "/heroku", resourceText: "1 account", secretFile: "…/heroku_token" },
+    { label: "Render", href: "/render", resourceText: "1 workspace", secretFile: "…/render_token" },
+    { label: "DigitalOcean", href: "/digitalocean", resourceText: "1 team", secretFile: "…/digitalocean_token" },
+    { label: "MongoDB Atlas", href: "/mongodb-atlas", resourceText: "1 organization", secretFile: "…/mongodb_atlas_secret" },
+  ] as const;
+
+  for (const item of cases) {
+    const row = connectorRow(page, item.label);
+    await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
+    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "on");
+    await expect(row).toContainText(item.resourceText);
+    await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
+    if (hasColumns(page, 640)) {
+      const cell = await secretCell(page, item.label);
+      await expect(cell).toHaveText(item.secretFile);
+      await expect(cell.getByRole("link")).toHaveCount(0);
+    }
+  }
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/mongodb_atlas\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const base = platformConnectors[3]!;
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : base;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+  await openMenu(page, "MongoDB Atlas");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect MongoDB Atlas?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["/api/connectors/inventory/mongodb_atlas/disconnect"]);
+
+  await openMenu(page, "MongoDB Atlas");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/mongodb_atlas/disconnect",
+    "/api/connectors/inventory/mongodb_atlas/reconnect",
+  ]);
+  await expect(statusOf(page, "MongoDB Atlas")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });

@@ -5,6 +5,10 @@ use super::harness::{
     waiting_for,
 };
 use super::*;
+use crate::jumpcloud_connector::{
+    Config as JumpcloudConfig,
+    test_support::{FakeJumpCloud, Hold as JumpcloudHold, SYNTHETIC_API_KEY, write_key_file},
+};
 use crate::slack_connector::tests::contract::{
     FakeSlack, Hold, page as slack_page, token_file_config,
 };
@@ -15,6 +19,9 @@ const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 const SLACK_ROUTES: &str = "/api/connectors/slack/";
 const SLACK_START: &str = "/api/connectors/slack/start";
 const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
+/// Every JumpCloud writer sits under this path and needs JumpCloud set up (see [`jumpcloud_router`]).
+const JUMPCLOUD_ROUTES: &str = "/api/connectors/jumpcloud/";
+const JUMPCLOUD_CONNECT: &str = "/api/connectors/jumpcloud/connect";
 const RUN_GITHUB_SETTINGS_TESTS: &str = "/api/connectors/github/tests/run";
 
 struct Writer {
@@ -26,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 59] {
+fn writers() -> [Writer; 96] {
     [
         Writer {
             name: "record a remediation fix",
@@ -277,6 +284,125 @@ fn writers() -> [Writer; 59] {
             event: Some("rippling_schedule_configured"),
         },
         Writer {
+            name: "connect JumpCloud",
+            method: Method::POST,
+            path: JUMPCLOUD_CONNECT,
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("jumpcloud_connected"),
+        },
+        Writer {
+            name: "verify the JumpCloud connection",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the JumpCloud tests",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/runs",
+            body: |_, _| json!({}),
+            event: Some("jumpcloud_collected"),
+        },
+        Writer {
+            name: "configure the JumpCloud schedule",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/schedule",
+            body: |_, _| json!({"intervalHours": 12, "enabled": false}),
+            event: Some("jumpcloud_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect JumpCloud",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/disconnect",
+            body: |_, _| json!({}),
+            event: Some("jumpcloud_disconnected"),
+        },
+        Writer {
+            name: "run the Supabase checks",
+            method: Method::POST,
+            path: "/api/connectors/supabase/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("supabase_collected"),
+        },
+        Writer {
+            name: "configure the Supabase schedule",
+            method: Method::POST,
+            path: "/api/connectors/supabase/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("supabase_schedule_configured"),
+        },
+        Writer {
+            name: "run the Vercel checks",
+            method: Method::POST,
+            path: "/api/connectors/vercel/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("vercel_collected"),
+        },
+        Writer {
+            name: "configure the Vercel schedule",
+            method: Method::POST,
+            path: "/api/connectors/vercel/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("vercel_schedule_configured"),
+        },
+        Writer {
+            name: "run the Cloudflare checks",
+            method: Method::POST,
+            path: "/api/connectors/cloudflare/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("cloudflare_collected"),
+        },
+        Writer {
+            name: "configure the Cloudflare schedule",
+            method: Method::POST,
+            path: "/api/connectors/cloudflare/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("cloudflare_schedule_configured"),
+        },
+        Writer {
+            name: "run the Netlify checks",
+            method: Method::POST,
+            path: "/api/connectors/netlify/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("netlify_collected"),
+        },
+        Writer {
+            name: "configure the Netlify schedule",
+            method: Method::POST,
+            path: "/api/connectors/netlify/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("netlify_schedule_configured"),
+        },
+        Writer {
+            name: "run the Microsoft Intune check",
+            method: Method::POST,
+            path: "/api/connectors/intune/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("intune_collected"),
+        },
+        Writer {
+            name: "configure the Microsoft Intune schedule",
+            method: Method::POST,
+            path: "/api/connectors/intune/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("intune_schedule_configured"),
+        },
+        Writer {
+            name: "run the Jamf Pro check",
+            method: Method::POST,
+            path: "/api/connectors/jamf-pro/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("jamf_pro_collected"),
+        },
+        Writer {
+            name: "configure the Jamf Pro schedule",
+            method: Method::POST,
+            path: "/api/connectors/jamf-pro/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("jamf_pro_schedule_configured"),
+        },
+        Writer {
             name: "record a control review",
             method: Method::POST,
             path: "/api/controls/1/reviews",
@@ -455,6 +581,146 @@ fn writers() -> [Writer; 59] {
             path: "/api/controls/1/restore-drills",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"}),
             event: None,
+        },
+        Writer {
+            name: "connect Heroku",
+            method: Method::POST,
+            path: "/api/connectors/heroku/connect",
+            body: |_, _| json!({}),
+            event: Some("heroku_connected"),
+        },
+        Writer {
+            name: "verify the Heroku connection",
+            method: Method::POST,
+            path: "/api/connectors/heroku/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the Heroku checks",
+            method: Method::POST,
+            path: "/api/connectors/heroku/runs",
+            body: |_, _| json!({}),
+            event: Some("heroku_collected"),
+        },
+        Writer {
+            name: "configure the Heroku schedule",
+            method: Method::POST,
+            path: "/api/connectors/heroku/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("heroku_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Heroku",
+            method: Method::POST,
+            path: "/api/connectors/heroku/disconnect",
+            body: |_, _| json!({}),
+            event: Some("heroku_disconnected"),
+        },
+        Writer {
+            name: "connect Render",
+            method: Method::POST,
+            path: "/api/connectors/render/connect",
+            body: |_, _| json!({}),
+            event: Some("render_connected"),
+        },
+        Writer {
+            name: "verify the Render connection",
+            method: Method::POST,
+            path: "/api/connectors/render/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the Render checks",
+            method: Method::POST,
+            path: "/api/connectors/render/runs",
+            body: |_, _| json!({}),
+            event: Some("render_collected"),
+        },
+        Writer {
+            name: "configure the Render schedule",
+            method: Method::POST,
+            path: "/api/connectors/render/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("render_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Render",
+            method: Method::POST,
+            path: "/api/connectors/render/disconnect",
+            body: |_, _| json!({}),
+            event: Some("render_disconnected"),
+        },
+        Writer {
+            name: "connect DigitalOcean",
+            method: Method::POST,
+            path: "/api/connectors/digitalocean/connect",
+            body: |_, _| json!({}),
+            event: Some("digitalocean_connected"),
+        },
+        Writer {
+            name: "verify the DigitalOcean connection",
+            method: Method::POST,
+            path: "/api/connectors/digitalocean/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the DigitalOcean checks",
+            method: Method::POST,
+            path: "/api/connectors/digitalocean/runs",
+            body: |_, _| json!({}),
+            event: Some("digitalocean_collected"),
+        },
+        Writer {
+            name: "configure the DigitalOcean schedule",
+            method: Method::POST,
+            path: "/api/connectors/digitalocean/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("digitalocean_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect DigitalOcean",
+            method: Method::POST,
+            path: "/api/connectors/digitalocean/disconnect",
+            body: |_, _| json!({}),
+            event: Some("digitalocean_disconnected"),
+        },
+        Writer {
+            name: "connect MongoDB Atlas",
+            method: Method::POST,
+            path: "/api/connectors/mongodb-atlas/connect",
+            body: |_, _| json!({}),
+            event: Some("mongodb_atlas_connected"),
+        },
+        Writer {
+            name: "verify the MongoDB Atlas connection",
+            method: Method::POST,
+            path: "/api/connectors/mongodb-atlas/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the MongoDB Atlas checks",
+            method: Method::POST,
+            path: "/api/connectors/mongodb-atlas/runs",
+            body: |_, _| json!({}),
+            event: Some("mongodb_atlas_collected"),
+        },
+        Writer {
+            name: "configure the MongoDB Atlas schedule",
+            method: Method::POST,
+            path: "/api/connectors/mongodb-atlas/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("mongodb_atlas_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect MongoDB Atlas",
+            method: Method::POST,
+            path: "/api/connectors/mongodb-atlas/disconnect",
+            body: |_, _| json!({}),
+            event: Some("mongodb_atlas_disconnected"),
         },
         Writer {
             name: "configure the Azure DevOps schedule",
@@ -666,6 +932,78 @@ fn slack_writers() -> [SlackWriter; 4] {
     ]
 }
 
+/// A router with JumpCloud set up for `workspace` on a local stand-in. With `hold`, the stand-in
+/// pauses its first request whose path starts with that prefix until the test releases it.
+async fn jumpcloud_router(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    hold: Option<&str>,
+) -> (Router, tempfile::TempDir, Option<JumpcloudHold>) {
+    let (fake, hold) = match hold {
+        Some(prefix) => {
+            let (fake, hold) = FakeJumpCloud::holding(prefix).await;
+            (fake, Some(hold))
+        }
+        None => (FakeJumpCloud::start().await, None),
+    };
+    let (key_dir, key_path) = write_key_file(SYNTHETIC_API_KEY);
+    let config = JumpcloudConfig::fixture(
+        workspace,
+        fake.origin.clone(),
+        fake.insights_origin,
+        key_path,
+    );
+    let app = router(pool, None).layer(Extension(config));
+    (app, key_dir, hold)
+}
+
+/// Connects the workspace to JumpCloud through the synthetic API key file so each writer finds a
+/// live connection.
+async fn connected_to_jumpcloud(pool: &sqlx::PgPool, workspace: &str, cookie: &str) {
+    let (app, _key_dir, _) = jumpcloud_router(pool, workspace, None).await;
+    let (status, _) = request_fixture(
+        &app,
+        cookie,
+        Method::POST,
+        JUMPCLOUD_CONNECT,
+        json!({"intervalHours": 24, "enabled": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// A JumpCloud writer stopped at its JumpCloud call, past its first guard and before its write.
+struct JumpcloudWriter {
+    name: &'static str,
+    path: &'static str,
+    body: Value,
+    /// Path prefix the synthetic JumpCloud stand-in holds.
+    held_call: &'static str,
+}
+
+fn jumpcloud_writers() -> [JumpcloudWriter; 3] {
+    [
+        JumpcloudWriter {
+            name: "connect JumpCloud",
+            path: JUMPCLOUD_CONNECT,
+            body: json!({"intervalHours": 24, "enabled": true}),
+            held_call: "/api/organizations",
+        },
+        JumpcloudWriter {
+            name: "verify the JumpCloud connection",
+            path: "/api/connectors/jumpcloud/verify",
+            body: json!({}),
+            held_call: "/api/organizations/",
+        },
+        JumpcloudWriter {
+            name: "run the JumpCloud tests",
+            path: "/api/connectors/jumpcloud/runs",
+            body: json!({}),
+            held_call: "/api/organizations/",
+        },
+    ]
+}
+
 /// A writer stopped after its guard at a table its write needs.
 struct HeldWriter {
     name: &'static str,
@@ -799,11 +1137,20 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .unwrap();
         let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
-        let app = if writer.path.starts_with(SLACK_ROUTES) {
+        let (_jumpcloud_key_dir, app) = if writer.path.starts_with(SLACK_ROUTES) {
             connected_to_slack(&pool, &workspace, &cookie).await;
-            slack_router(&pool, &workspace, None).await.0
+            (None, slack_router(&pool, &workspace, None).await.0)
+        } else if writer.path.starts_with(JUMPCLOUD_ROUTES) {
+            if writer.path != JUMPCLOUD_CONNECT {
+                connected_to_jumpcloud(&pool, &workspace, &cookie).await;
+            }
+            let (app, key_dir, _) = jumpcloud_router(&pool, &workspace, None).await;
+            (Some(key_dir), app)
         } else {
-            router(&pool, Some(github_connection(&workspace, &api)))
+            (
+                None,
+                router(&pool, Some(github_connection(&workspace, &api))),
+            )
         };
 
         // Model the sign-in mode change: it locks the policy row before it changes it.
@@ -981,6 +1328,409 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 writer.name
             ));
         }
+    }
+
+    // JumpCloud writes that call JumpCloud between their first guard and their write re-check the
+    // session inside their recording transaction with `access::require_same_member`.
+    for writer in jumpcloud_writers() {
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        if writer.path != JUMPCLOUD_CONNECT {
+            connected_to_jumpcloud(&pool, &workspace, &cookie).await;
+        }
+        let (app, _key_dir, hold) =
+            jumpcloud_router(&pool, &workspace, Some(writer.held_call)).await;
+        let hold = hold.unwrap();
+        let request = tokio::spawn({
+            let (app, cookie, body) = (app.clone(), cookie.clone(), writer.body.clone());
+            async move { request_fixture(&app, &cookie, Method::POST, writer.path, body).await }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push(format!("{}: did not reach its JumpCloud call", writer.name));
+            hold.release.notify_one();
+            request.await.unwrap();
+            continue;
+        }
+        let mut change = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+            .fetch_one(&mut *change)
+            .await
+            .unwrap();
+        finish_mode_change(change).await;
+        hold.release.notify_one();
+        let (status, _) = request.await.unwrap();
+        if status != StatusCode::UNAUTHORIZED {
+            failures.push(format!(
+                "{}: answered {status} instead of refusing once the mode changed during its JumpCloud call",
+                writer.name
+            ));
+        }
+    }
+
+    // Platform connectors (Heroku, Render, DigitalOcean, MongoDB Atlas) call their upstream APIs
+    // outside any database transaction during connect, verify, and runs. A sign-in mode change
+    // while that upstream call is in flight must be caught when the post-HTTP write transaction
+    // calls `require_same_member`.
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::sync::Notify;
+
+        #[derive(Clone)]
+        struct Gate {
+            armed: Arc<AtomicBool>,
+            reached: Arc<Notify>,
+            release: Arc<Notify>,
+        }
+
+        impl Gate {
+            fn new() -> Self {
+                Self {
+                    armed: Arc::new(AtomicBool::new(false)),
+                    reached: Arc::new(Notify::new()),
+                    release: Arc::new(Notify::new()),
+                }
+            }
+
+            async fn maybe_pause(&self) {
+                if self.armed.swap(false, Ordering::SeqCst) {
+                    self.reached.notify_one();
+                    self.release.notified().await;
+                }
+            }
+        }
+
+        async fn start_mock(handler: axum::Router) -> (url::Url, tokio::task::JoinHandle<()>) {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let task = tokio::spawn(async move { axum::serve(listener, handler).await.unwrap() });
+            (url::Url::parse(&format!("http://{addr}")).unwrap(), task)
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let heroku_token = dir.path().join("heroku-token");
+        let render_token = dir.path().join("render-token");
+        let do_token = dir.path().join("do-token");
+        let atlas_secret = dir.path().join("atlas-secret");
+        std::fs::write(&heroku_token, "heroku-lock-token\n").unwrap();
+        std::fs::write(&render_token, "rnd_lock_token\n").unwrap();
+        std::fs::write(&do_token, "dop_v1_lock_token\n").unwrap();
+        std::fs::write(&atlas_secret, "atlas-lock-secret\n").unwrap();
+
+        let heroku_gate = Gate::new();
+        let (heroku_origin, heroku_srv) = {
+            let gate = heroku_gate.clone();
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
+                    let gate = gate.clone();
+                    async move {
+                        gate.maybe_pause().await;
+                        match req.uri().path() {
+                            "/account" => axum::Json(json!({
+                                "id": "acc-lock-1",
+                                "email": "ops@example.test",
+                                "name": "Lock Org"
+                            }))
+                            .into_response(),
+                            _ => axum::Json(json!([])).into_response(),
+                        }
+                    }
+                }),
+            )
+            .await
+        };
+
+        let render_gate = Gate::new();
+        let (render_origin, render_srv) = {
+            let gate = render_gate.clone();
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
+                    let gate = gate.clone();
+                    async move {
+                        gate.maybe_pause().await;
+                        match req.uri().path() {
+                            "/v1/owners" => axum::Json(json!([{
+                                "cursor": "cur-1",
+                                "owner": {
+                                    "id": "tea-lock-1",
+                                    "name": "Lock Team",
+                                    "type": "team"
+                                }
+                            }]))
+                            .into_response(),
+                            "/v1/owners/tea-lock-1" => axum::Json(json!({
+                                "id": "tea-lock-1",
+                                "name": "Lock Team",
+                                "type": "team"
+                            }))
+                            .into_response(),
+                            _ => axum::Json(json!([])).into_response(),
+                        }
+                    }
+                }),
+            )
+            .await
+        };
+
+        let do_gate = Gate::new();
+        let (do_origin, do_srv) = {
+            let gate = do_gate.clone();
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
+                    let gate = gate.clone();
+                    async move {
+                        gate.maybe_pause().await;
+                        match req.uri().path() {
+                            "/v2/account" => axum::Json(json!({
+                                "account": {
+                                    "uuid": "acc-lock-1",
+                                    "email": "ops@example.test",
+                                    "status": "active",
+                                    "team": { "uuid": "team-lock-1", "name": "Lock Team" }
+                                }
+                            }))
+                            .into_response(),
+                            "/v2/firewalls" => {
+                                axum::Json(json!({ "firewalls": [] })).into_response()
+                            }
+                            _ => (
+                                StatusCode::FORBIDDEN,
+                                axum::Json(
+                                    json!({ "id": "forbidden", "message": "scope missing" }),
+                                ),
+                            )
+                                .into_response(),
+                        }
+                    }
+                }),
+            )
+            .await
+        };
+
+        let atlas_gate = Gate::new();
+        let (atlas_origin, atlas_srv) = {
+            let gate = atlas_gate.clone();
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
+                    let gate = gate.clone();
+                    async move {
+                        gate.maybe_pause().await;
+                        match req.uri().path() {
+                            "/api/oauth/token" => axum::Json(json!({
+                                "access_token": "bearer-lock-token",
+                                "token_type": "Bearer",
+                                "expires_in": 3600
+                            }))
+                            .into_response(),
+                            "/api/atlas/v2/orgs/507f1f77bcf86cd799439011" => axum::Json(json!({
+                                "id": "507f1f77bcf86cd799439011",
+                                "name": "Lock Atlas Org"
+                            }))
+                            .into_response(),
+                            _ => (
+                                StatusCode::FORBIDDEN,
+                                axum::Json(json!({ "detail": "forbidden" })),
+                            )
+                                .into_response(),
+                        }
+                    }
+                }),
+            )
+            .await
+        };
+
+        let platform_cases = [
+            (
+                "heroku",
+                "/api/connectors/heroku/connect",
+                false,
+                Some("heroku_connected"),
+                &heroku_gate,
+            ),
+            (
+                "heroku",
+                "/api/connectors/heroku/verify",
+                true,
+                None,
+                &heroku_gate,
+            ),
+            (
+                "heroku",
+                "/api/connectors/heroku/runs",
+                true,
+                Some("heroku_collected"),
+                &heroku_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/connect",
+                false,
+                Some("render_connected"),
+                &render_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/verify",
+                true,
+                None,
+                &render_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/runs",
+                true,
+                Some("render_collected"),
+                &render_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/connect",
+                false,
+                Some("digitalocean_connected"),
+                &do_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/verify",
+                true,
+                None,
+                &do_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/runs",
+                true,
+                Some("digitalocean_collected"),
+                &do_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/connect",
+                false,
+                Some("mongodb_atlas_connected"),
+                &atlas_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/verify",
+                true,
+                None,
+                &atlas_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/runs",
+                true,
+                Some("mongodb_atlas_collected"),
+                &atlas_gate,
+            ),
+        ];
+
+        for (provider, path, pre_connect, event, gate) in platform_cases {
+            crate::oidc_store::activate_policy(&pool, None, true)
+                .await
+                .unwrap();
+            let (workspace, _, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+            let app = router(&pool, None)
+                .layer(Extension(crate::heroku_connector::Config::fixture(
+                    &workspace,
+                    heroku_origin.clone(),
+                    heroku_token.clone(),
+                )))
+                .layer(Extension(crate::render_connector::Config::fixture(
+                    &workspace,
+                    render_origin.clone(),
+                    render_token.clone(),
+                    None,
+                    None,
+                )))
+                .layer(Extension(crate::digitalocean_connector::Config::fixture(
+                    &workspace,
+                    do_origin.clone(),
+                    do_token.clone(),
+                )))
+                .layer(Extension(crate::mongodb_atlas_connector::Config::fixture(
+                    &workspace,
+                    atlas_origin.clone(),
+                    Some("507f1f77bcf86cd799439011"),
+                    Some("sa-lock-client"),
+                    atlas_secret.clone(),
+                )));
+
+            if pre_connect {
+                let connect_path = match provider {
+                    "heroku" => "/api/connectors/heroku/connect",
+                    "render" => "/api/connectors/render/connect",
+                    "digitalocean" => "/api/connectors/digitalocean/connect",
+                    "mongodb_atlas" => "/api/connectors/mongodb-atlas/connect",
+                    _ => unreachable!(),
+                };
+                let status =
+                    request_fixture_response(&app, &cookie, Method::POST, connect_path, json!({}))
+                        .await
+                        .status();
+                assert_eq!(status, StatusCode::OK, "pre-connect {provider}");
+            }
+
+            gate.armed.store(true, Ordering::SeqCst);
+            let request = tokio::spawn({
+                let (app, cookie) = (app.clone(), cookie.clone());
+                async move {
+                    request_fixture_response(&app, &cookie, Method::POST, path, json!({}))
+                        .await
+                        .status()
+                }
+            });
+            if tokio::time::timeout(Duration::from_secs(5), gate.reached.notified())
+                .await
+                .is_err()
+            {
+                failures.push(format!("{path}: did not reach upstream HTTP call"));
+                gate.armed.store(false, Ordering::SeqCst);
+                gate.release.notify_one();
+                request.await.unwrap();
+                continue;
+            }
+
+            let mut change = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            finish_mode_change(change).await;
+            gate.release.notify_one();
+
+            let status = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "{path}: answered {status} instead of 401 when sign-in mode changed during upstream call"
+                ));
+            }
+            if let Some(kind) = event {
+                let written: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+                )
+                .bind(&workspace)
+                .bind(kind)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if written != 0 {
+                    failures.push(format!(
+                        "{path}: recorded {written} {kind} event(s) after sign-in mode changed"
+                    ));
+                }
+            }
+        }
+
+        heroku_srv.abort();
+        render_srv.abort();
+        do_srv.abort();
+        atlas_srv.abort();
     }
 
     // Platform migration upload (POST /api/migrations with raw .tar.gz body) holds the sign-in

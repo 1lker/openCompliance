@@ -853,6 +853,46 @@ test("an Okta run, roster decision and schedule change read as their own events,
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
+test("JumpCloud connect, disconnect, collection and schedule events read as their own labels", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const jumpcloud = (id: string, kind: string) => ({
+    ...first, id, kind, memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  });
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    jumpcloud("9007199254741004", "jumpcloud_connected"),
+    jumpcloud("9007199254741003", "jumpcloud_disconnected"),
+    jumpcloud("9007199254741002", "jumpcloud_collected"),
+    jumpcloud("9007199254741001", "jumpcloud_schedule_configured"),
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+});
+
+test("Microsoft Intune and Jamf Pro runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const event = (id: string, kind: string) => ({
+    ...first, id, kind, memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  });
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    event("9007199254741004", "intune_collected"),
+    event("9007199254741003", "intune_schedule_configured"),
+    event("9007199254741002", "jamf_pro_collected"),
+    event("9007199254741001", "jamf_pro_schedule_configured"),
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText("Microsoft Intune check run");
+  await expect(rows.nth(1)).toContainText("Microsoft Intune schedule updated");
+  await expect(rows.nth(2)).toContainText("Jamf Pro check run");
+  await expect(rows.nth(3)).toContainText("Jamf Pro schedule updated");
+});
+
 test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its own action, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const kinds = [
@@ -1032,5 +1072,45 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
     await expect(activityAlert(page)).toBeVisible();
     await expect(rows).toHaveCount(1);
     await expect(table).not.toContainText("Unpatched edge routers");
+  }
+});
+
+test("labels Heroku, Render, DigitalOcean and MongoDB Atlas activity events without falling back to generic copy", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const platformKinds = [
+    ["heroku_connected", "Heroku connected"],
+    ["heroku_disconnected", "Heroku disconnected"],
+    ["heroku_collected", "Heroku check run"],
+    ["heroku_schedule_configured", "Heroku schedule updated"],
+    ["render_connected", "Render connected"],
+    ["render_disconnected", "Render disconnected"],
+    ["render_collected", "Render check run"],
+    ["render_schedule_configured", "Render schedule updated"],
+    ["digitalocean_connected", "DigitalOcean connected"],
+    ["digitalocean_disconnected", "DigitalOcean disconnected"],
+    ["digitalocean_collected", "DigitalOcean check run"],
+    ["digitalocean_schedule_configured", "DigitalOcean schedule updated"],
+    ["mongodb_atlas_connected", "MongoDB Atlas connected"],
+    ["mongodb_atlas_disconnected", "MongoDB Atlas disconnected"],
+    ["mongodb_atlas_collected", "MongoDB Atlas check run"],
+    ["mongodb_atlas_schedule_configured", "MongoDB Atlas schedule updated"],
+  ] as const;
+  const events = platformKinds.map(([kind], index) => ({
+    ...first,
+    id: String(200 - index),
+    kind,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  }));
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(platformKinds.length);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  for (const [, label] of platformKinds) {
+    await expect(rows.filter({ hasText: label })).toHaveCount(1);
   }
 });
