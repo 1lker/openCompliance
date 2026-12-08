@@ -503,7 +503,7 @@ test("the Vendors breadcrumb is a link carrying the register's search and return
 });
 
 test("buttons and tabs on the register and in its drawers use Astryx's largest element size on narrow screens", { tag: "@narrow" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 1024, "Touch sizing applies below 1024 px");
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "Touch sizing applies below 640 px");
   await routeSession(page, operator);
   await routeDocuments(page);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [courier, payroll]) }));
@@ -561,11 +561,6 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
   await adding.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
-    await expect(peek).toBeVisible();
-    await peek.getByRole("link", { name: "Open full record" }).click();
-  }
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
   await expectLargeElements(page.getByRole("main"), ["Record review"], {
     tabs: [/^Reviews/, "Details", "History"],

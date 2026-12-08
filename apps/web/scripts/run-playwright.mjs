@@ -24,9 +24,7 @@ const skipDefaultProject = args.some(
     arg === "--project"
     || arg.startsWith("--project=")
     || arg === "-h"
-    || arg === "--help"
-    || arg === "-V"
-    || arg === "--version",
+    || arg === "--help",
 );
 
 const cliArgs = skipDefaultProject

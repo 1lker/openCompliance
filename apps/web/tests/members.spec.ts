@@ -580,6 +580,7 @@ const outOfScopeMemberReplies: ReadonlyArray<{
 
 for (const { kind, reply } of outOfScopeMemberReplies) {
   test(`a member directory reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    await page.clock.install();
     let sessionReads = 0;
     let memberReads = 0;
     let replyValid = false;
@@ -604,7 +605,8 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     await expect(recheck).toBeVisible();
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     expect(sessionReads).toBe(1);
     expect(memberReads).toBe(1);
     await expect(unavailable).toBeVisible();

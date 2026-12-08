@@ -19,8 +19,23 @@ let galleryServed: boolean | undefined;
 
 async function requireGallery(page: Page) {
   if (galleryServed === undefined) {
-    const response = await page.request.get(GALLERY_PATH).catch(() => null);
-    galleryServed = response !== null && response.ok() && (await response.text()).includes("/src/ui/gallery/");
+    const response = await page.request.get(GALLERY_PATH);
+    const status = response.status();
+    if (status === 404) {
+      galleryServed = false;
+    } else if (status === 200) {
+      const body = await response.text();
+      if (body.includes("/src/ui/gallery/")) {
+        galleryServed = true;
+      } else if (body.includes("<title>Open Compliance</title>")) {
+        // Built SPA fallback (e.g. open-compliance-api serving dist/index.html for unknown paths).
+        galleryServed = false;
+      } else {
+        throw new Error(`Unexpected 200 response probing ${GALLERY_PATH}; expected the UI gallery or built app shell.`);
+      }
+    } else {
+      throw new Error(`Unexpected HTTP ${status} probing ${GALLERY_PATH}.`);
+    }
   }
   test.skip(!galleryServed, "The UI gallery is served by the Vite dev server only.");
 }

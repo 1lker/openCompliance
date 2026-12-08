@@ -244,7 +244,7 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(olderDetails.getByRole("region", { name: "Details", exact: true })).not.toContainText("GitHub account");
 });
 
-test("opens a different check using the keyboard with visible focus", { tag: ["@narrow", "@webkit"] }, async ({ page, browserName }) => {
+test("opens a different check using the keyboard with visible focus", { tag: "@matrix" }, async ({ page, browserName }) => {
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 

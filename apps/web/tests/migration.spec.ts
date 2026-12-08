@@ -2245,7 +2245,7 @@ test("uploads a standalone Drata API v2 JSON snapshot with application/json cont
   expect(api.confirmCalls[0]!.contentType).toBe("application/json");
 });
 
-test("Drata migration upload, preview, and report screens meet WCAG AA accessibility across viewports", async ({ page }) => {
+test("Drata migration upload, preview, and report screens meet WCAG AA accessibility", async ({ page }) => {
   await mockSession(page, operator);
   const api = installStatefulMigrationApi(page);
   await api.install();

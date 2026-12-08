@@ -204,6 +204,59 @@ test.describe("account menu (IAN-332)", () => {
     expect(state.signOutCalls).toBe(1);
   });
 
+  test("shows the sign-out error banner when sign-out fails on both standard and screen-owned header views", async ({ page }) => {
+    await routeSignedInWorkspace(page, regularOperator, { roster: null });
+    await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: regularOperator, controls: [], nextBefore: null, hasMore: false, owners: [] } }),
+    );
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: regularOperator, packs: [], nextBefore: null } }),
+    );
+    await page.route(/\/api\/migrations(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: regularOperator,
+          documentStorageAvailable: true,
+          maxArchiveBytes: 8 * 1024 * 1024,
+          maxEvidenceFileBytes: 8 * 1024 * 1024,
+          allowedEvidenceTypes: ["application/pdf"],
+          imports: [],
+          nextBefore: null,
+        },
+      }),
+    );
+    let signOutAttempts = 0;
+    await page.route("**/api/session", (route) => {
+      if (route.request().method() === "DELETE") {
+        signOutAttempts += 1;
+        return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      }
+      return route.fulfill({ json: regularOperator });
+    });
+
+    // Controls uses the standard shell header (hasOwnHeader = false); Migrations owns its page header (hasOwnHeader = true).
+    for (const [path, heading] of [
+      ["/controls", "Controls"],
+      ["/migrations", "Migrations"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+
+      const area = await openAccountArea(page);
+      await area.getByRole("button", { name: "Operator", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+
+      const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+      await expect(alert).toHaveCount(1);
+      await expect(alert).toBeVisible();
+      await expect(alert).toContainText(/sign out/i);
+      await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+      await expect(page.getByLabel("Access code")).toHaveCount(0);
+    }
+    expect(signOutAttempts).toBe(2);
+  });
+
   test("omits Switch role outside the example workspace while keeping Appearance, About and Sign out", async ({ page }) => {
     await routeSignedInWorkspace(page, regularOperator, { roster: null });
     await page.goto("/");

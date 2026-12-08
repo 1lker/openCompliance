@@ -753,7 +753,7 @@ test("restores legacy appearance key, ignores malformed fields, syncs storage ev
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(38, 38, 38)");
 });
 
-test("keeps Appearance popover strictly within short viewports and keeps Amber keyboard-visible across all triggers", { tag: "@webkit" }, async ({ page, browserName }) => {
+test("keeps Appearance popover strictly within short viewports and keeps Amber keyboard-visible across all triggers", { tag: "@matrix" }, async ({ page, browserName }) => {
   test.setTimeout(90_000);
   let activeAccess: WorkspaceAccess | null = null;
   // The public view: no session, and the recorded checks readable without one.

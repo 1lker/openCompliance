@@ -586,6 +586,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
 });
 
 test("reads the session once when the framework counts answer is not a list of packs", async ({ page }) => {
+  await page.clock.install();
   await routeWorkspace(page, operator);
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -598,7 +599,8 @@ test("reads the session once when the framework counts answer is not a list of p
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBeGreaterThan(0);
   // A loop that discards the session would read it, and the counts, again within a moment.
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
+  await page.clock.fastForward(500);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
   expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
   await expect(coverage.getByLabel("Check results")).toBeVisible();
@@ -884,7 +886,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
     .toEqual({ queue: 1, counts: 1, overdue: 0 });
 });
 
-test("reads in the dark appearance with every text readable", async ({ page }) => {
+test("reads in the dark appearance with every text readable", { tag: "@narrow" }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));

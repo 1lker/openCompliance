@@ -351,7 +351,7 @@ pnpm --dir apps/web exec playwright install chromium
 pnpm --dir apps/web test
 ```
 
-`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`). Mobile-only (`< 640px` or `< 1024px`) and Docker-only specs skip in `chromium-1440` as expected. Pass `--project=<name>` (for example `pnpm --dir apps/web test --project=webkit-360 tests/evidence.spec.ts`) to run a specific project instead of the default.
+`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`); pass a spec path to run one spec on the default project (for example `pnpm --dir apps/web test tests/evidence.spec.ts`). Mobile-only (`< 640px` or `< 1024px`) and Docker-only specs skip in `chromium-1440` as expected. Pass `--project=<name>` to run another project instead of the default (for example `pnpm --dir apps/web test --project=chromium-360 tests/evidence.spec.ts`; `webkit-*` projects require installing WebKit first as shown below).
 
 Run the full six-project browser matrix (Chromium and WebKit at 360, 768, and 1440 CSS px, running each test only in the projects where its behaviour can differ) before opening a pull request or after layout and browser changes:
 

@@ -1,4 +1,42 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
+
+const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
+const TRACKED_RESOURCES = new Set(["fetch", "xhr", "script"]);
+const inFlightRequests = new WeakMap<Page, Set<Request>>();
+
+/** Tracks in-flight fetch/xhr/script reads on `page` so live-backend settle helpers wait for silent queries such as `HomeCounts`. */
+export function trackInFlightReads(page: Page) {
+  if (inFlightRequests.has(page)) return;
+  const pending = new Set<Request>();
+  inFlightRequests.set(page, pending);
+  page.on("request", (request) => {
+    if (TRACKED_RESOURCES.has(request.resourceType())) pending.add(request);
+  });
+  const finish = (request: Request) => {
+    pending.delete(request);
+  };
+  page.on("requestfinished", finish);
+  page.on("requestfailed", finish);
+}
+
+/** Waits for visible headings, loading statuses, skeletons, spinners, and any tracked in-flight reads to settle. */
+export async function waitForLivePageSettled(page: Page) {
+  const pending = inFlightRequests.get(page);
+  await expect.poll(async () => {
+    if (pending && pending.size > 0) return "network";
+    if ((await page.getByRole("heading", { level: 1 }).filter({ visible: true }).count()) === 0) return "heading";
+    if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status";
+    if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy";
+    if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner";
+    // Let React commit resolved responses and start any follow-up reads or spinners.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    if (pending && pending.size > 0) return "network-after-frame";
+    if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status-after-frame";
+    if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy-after-frame";
+    if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner-after-frame";
+    return "settled";
+  }).toBe("settled");
+}
 
 /**
  * What a screen may never print for a record: a digest or ID in full, a time with seconds, a
@@ -22,8 +60,6 @@ export function recordsInWordsViolations(text: string, where: string): string[] 
 
 /** The rendered text of the page, once nothing is loading. */
 export async function violationsOnPage(page: Page, where: string): Promise<string[]> {
-  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /^(?:Loading (?!the starter set)|Running the setup check)/ })).toHaveCount(0);
-  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await waitForLivePageSettled(page);
   return recordsInWordsViolations(await page.locator("body").innerText(), where);
 }

@@ -156,7 +156,7 @@ async function expectNextTabStopShowsRing(page: Page, title: Locator) {
 }
 
 for (const kind of kinds) {
-  test.describe(`a ${kind.name} record's title when it opens`, { tag: kind.keepsFocusFrom !== undefined ? "@narrow" : "@webkit" }, () => {
+  test.describe(`a ${kind.name} record's title when it opens`, { tag: kind.keepsFocusFrom !== undefined ? "@matrix" : "@webkit" }, () => {
     test.beforeEach(({ page }) => {
       const width = page.viewportSize()!.width;
       test.skip(kind.keepsFocusFrom !== undefined && width >= kind.keepsFocusFrom, `the ${kind.name} detail keeps focus on its opener at ${width} px`);

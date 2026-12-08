@@ -6,6 +6,7 @@ import type { PersonRecord } from "../src/ui/Person";
 import { roleViewKeys, startHref, views, type ViewKey } from "../src/workspace-nav";
 import { person } from "./support/people";
 import { chosenPerson } from "./support/personPicker";
+import { trackInFlightReads, waitForLivePageSettled } from "./support/recordsInWords";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -21,9 +22,7 @@ const roleKeys = {
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 async function settle(page: Page) {
-  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /^(?:Loading (?!the starter set)|Running the setup check)/ })).toHaveCount(0);
-  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await waitForLivePageSettled(page);
 }
 
 /** Every line of rendered text that names a member by ID, with the place it was found. */
@@ -54,6 +53,7 @@ test.skip(!project || !origin, "Run the isolated Docker approval example to exer
 test.setTimeout(240_000);
 for (const role of roles) {
   test(`${role}: no screen names a person by member ID`, async ({ page }) => {
+    trackInFlightReads(page);
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();

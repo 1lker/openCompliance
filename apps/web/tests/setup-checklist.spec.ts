@@ -578,6 +578,7 @@ for (const [status, heading] of [
 }
 
 test("a checklist this server does not offer, or an answer that is not a checklist, leaves the rest of Home alone", async ({ page }) => {
+  await page.clock.install();
   const malformed = checklist({ owners_assigned: step("owners_assigned", [count(5, 3)]) });
   for (const answer of [{ status: 404 }, malformed]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -592,7 +593,8 @@ test("a checklist this server does not offer, or an answer that is not a checkli
     await checklistRead;
     await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
+    await page.clock.fastForward(500);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page)).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: /setup checklist/i })).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: /setup checklist/i })).toHaveCount(0);

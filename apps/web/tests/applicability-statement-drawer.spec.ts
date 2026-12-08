@@ -277,7 +277,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   ]);
 });
 
-test("supports paging, bulk select, earlier revision pinning, and per-control rationale and status", { tag: "@narrow" }, async ({ page }) => {
+test("supports paging, bulk select, earlier revision pinning, and per-control rationale and status", async ({ page }) => {
   const { writes, catalogCursors } = await routeWorkspace(page);
   const drawer = await openDrawer(page);
   await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);

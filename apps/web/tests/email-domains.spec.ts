@@ -402,7 +402,7 @@ test("reads a run in progress again at the connector screens' interval", async (
   await expect.poll(() => reads.length).toBe(before + 1);
 });
 
-test("reads in the dark appearance", async ({ page }) => {
+test("reads in the dark appearance", { tag: "@narrow" }, async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
   });

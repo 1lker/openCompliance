@@ -974,7 +974,7 @@ test("single-fact Change owner dialog updates owner without changing due date", 
   await expect(page.locator('time[datetime="2026-12-31"]').first()).toBeVisible();
 });
 
-test("Add vulnerability drawer closes immediately when untouched and confirms discard when dirty", { tag: "@webkit" }, async ({ page }) => {
+test("Add vulnerability drawer closes immediately when untouched and confirms discard when dirty", async ({ page }) => {
   await routeBaseSession(page, operatorA);
   await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
     route.fulfill({

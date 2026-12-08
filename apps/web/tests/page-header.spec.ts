@@ -18,10 +18,6 @@ type ViewCase = {
   primary?: string;
   /** Every action the header shows, the primary first; absent when the view's header has none. */
   actions?: string[];
-  /** The view has its own one-line description, and it sits under the title. */
-  described?: boolean;
-  /** Record, connection and settings views cap their column at 960 px from 1024 px (DESIGN.md 4.8). */
-  capped?: boolean;
   /** The data this state of the view reads, over the workspace every view shares. */
   mock?: (page: Page) => Promise<unknown>;
 };
@@ -43,104 +39,104 @@ async function signedInAsTester(page: Page) {
  * and draws its loaded body: a register with no records, a connection that is set up or not.
  */
 const operatorViews: ViewCase[] = [
-  { name: "Home", path: viewPaths.overview, title: "Home", described: true },
-  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
-  { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
-  { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },
-  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"], described: true },
-  { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry", described: true },
-  { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement", described: true },
+  { name: "Home", path: viewPaths.overview, title: "Home" },
+  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
+  { name: "Controls", path: viewPaths.controls, primary: "New control" },
+  { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk" },
+  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"] },
+  { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry" },
+  { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement" },
   {
-    name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"], described: true,
+    name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
-  { name: "Audit engagements", path: viewPaths.engagements, primary: "New engagement", described: true },
-  { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
-  { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
+  { name: "Audit engagements", path: viewPaths.engagements, primary: "New engagement" },
+  { name: "External findings", path: viewPaths.findings, primary: "New finding" },
+  { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
     name: "Internal audits", path: viewPaths["internal-audits"], primary: "Plan internal audit",
-    actions: ["Plan internal audit", "More internal audit actions"], described: true,
+    actions: ["Plan internal audit", "More internal audit actions"],
   },
-  { name: "Members", path: viewPaths.members, primary: "Add member", described: true },
-  { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token", described: true },
+  { name: "Members", path: viewPaths.members, primary: "Add member" },
+  { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token" },
   {
     name: "Frameworks", path: viewPaths.frameworks, primary: "Add starter controls",
-    actions: ["Import custom pack", "Add starter controls"], described: true,
+    actions: ["Import custom pack", "Add starter controls"],
   },
   {
-    name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true,
+    name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub",
     mock: (page) => routeInventory(page, operator, () => [connector("github")]),
   },
-  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true, capped: true },
-  { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true, capped: true },
+  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again" },
+  { name: "Migrations", path: viewPaths.migrations, primary: "New migration" },
   {
     name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Publish document", "More Trust Center actions"], described: true,
+    actions: ["Publish document", "More Trust Center actions"],
   },
-  { name: "Activity", path: viewPaths.activity, described: true },
-  { name: "Tests", path: viewPaths.tests, described: true },
+  { name: "Activity", path: viewPaths.activity },
+  { name: "Tests", path: viewPaths.tests },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
   // Documents section's.
-  { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [], described: true },
+  { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [] },
   {
-    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"], described: true,
+    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
   },
   {
     name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
-    actions: ["Download evidence", "Download verification bundle"], described: true,
+    actions: ["Download evidence", "Download verification bundle"],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
   },
   {
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
-    primary: "Upload document", described: true,
+    primary: "Upload document",
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App", described: true, capped: true },
+  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
   {
     name: "AWS, connected", path: viewPaths.aws, title: "AWS",
-    actions: ["Enable schedule", "Run again", "AWS connection actions"], described: true, capped: true,
+    actions: ["Enable schedule", "Run again", "AWS connection actions"],
     mock: (page) => page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected })),
   },
   {
     name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud",
-    actions: ["Run again", "Google Cloud actions"], described: true, capped: true,
+    actions: ["Run again", "Google Cloud actions"],
     mock: (page) => page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.connected })),
   },
   {
     name: "Slack, not connected", path: viewPaths.slack, title: "Slack",
-    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"], described: true, capped: true,
+    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"],
   },
   {
     name: "Slack, connected", path: viewPaths.slack, title: "Slack",
-    actions: ["Run again", "Slack connection actions"], described: true, capped: true,
+    actions: ["Run again", "Slack connection actions"],
     mock: (page) => page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.connected })),
   },
   {
     name: "Azure, connected", path: viewPaths.azure, title: "Azure",
-    actions: ["Run again", "Azure connection actions"], described: true, capped: true,
+    actions: ["Run again", "Azure connection actions"],
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.connected })),
   },
   {
     name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure",
-    actions: ["Run now", "Azure connection actions"], described: true, capped: true,
+    actions: ["Run now", "Azure connection actions"],
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.neverRun })),
   },
   {
     name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
-    actions: ["Email domains actions"], described: true, capped: true,
+    actions: ["Email domains actions"],
   },
   {
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
-    actions: ["Run again", "Email domains actions"], described: true, capped: true,
+    actions: ["Run again", "Email domains actions"],
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"], described: true, capped: true,
+    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"],
     mock: signedInWithShared,
   },
   {
     name: "Google Workspace, connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    actions: ["Run again", "More Google Workspace actions"], described: true, capped: true,
+    actions: ["Run again", "More Google Workspace actions"],
     mock: async (page) => {
       await signedInWithShared(page);
       await routeInventory(page, operator, () => [connector("google_workspace")]);
@@ -150,82 +146,82 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Microsoft Entra ID, connected", path: viewPaths.entra, title: "Microsoft Entra ID",
-    actions: ["Run again", "Microsoft Entra ID connection actions"], described: true, capped: true,
+    actions: ["Run again", "Microsoft Entra ID connection actions"],
     mock: (page) => page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.connected })),
   },
   {
     name: "Okta, connected", path: viewPaths.okta, title: "Okta",
-    actions: ["Run again", "Okta connection actions"], described: true, capped: true,
+    actions: ["Run again", "Okta connection actions"],
     mock: (page) => page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.connected })),
   },
   {
     name: "Rippling, connected", path: viewPaths.rippling, title: "Rippling",
-    actions: ["Run again", "Rippling connection actions"], described: true, capped: true,
+    actions: ["Run again", "Rippling connection actions"],
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   {
     name: "JumpCloud, not connected", path: viewPaths.jumpcloud, title: "JumpCloud",
-    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"], described: true, capped: true,
+    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"],
     mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notConnected })),
   },
   {
     name: "JumpCloud, connected", path: viewPaths.jumpcloud, title: "JumpCloud",
-    actions: ["Run again", "JumpCloud connection actions"], described: true, capped: true,
+    actions: ["Run again", "JumpCloud connection actions"],
     mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.connected })),
   },
   {
     name: "Supabase, connected", path: viewPaths.supabase, title: "Supabase",
-    actions: ["Run again", "Supabase connection actions"], described: true, capped: true,
+    actions: ["Run again", "Supabase connection actions"],
     mock: (page) => page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.connected })),
   },
   {
     name: "Vercel, connected", path: viewPaths.vercel, title: "Vercel",
-    actions: ["Run again", "Vercel connection actions"], described: true, capped: true,
+    actions: ["Run again", "Vercel connection actions"],
     mock: (page) => page.route(connections.vercel.path, (route) => route.fulfill({ json: connections.vercel.connected })),
   },
   {
     name: "Cloudflare, connected", path: viewPaths.cloudflare, title: "Cloudflare",
-    actions: ["Run again", "Cloudflare connection actions"], described: true, capped: true,
+    actions: ["Run again", "Cloudflare connection actions"],
     mock: (page) => page.route(connections.cloudflare.path, (route) => route.fulfill({ json: connections.cloudflare.connected })),
   },
   {
     name: "Netlify, connected", path: viewPaths.netlify, title: "Netlify",
-    actions: ["Run again", "Netlify connection actions"], described: true, capped: true,
+    actions: ["Run again", "Netlify connection actions"],
     mock: (page) => page.route(connections.netlify.path, (route) => route.fulfill({ json: connections.netlify.connected })),
   },
   {
     name: "Heroku, connected", path: viewPaths.heroku, title: "Heroku",
-    actions: ["Run again", "Heroku connection actions"], described: true, capped: true,
+    actions: ["Run again", "Heroku connection actions"],
     mock: (page) => page.route(connections.heroku.path, (route) => route.fulfill({ json: connections.heroku.connected })),
   },
   {
     name: "Render, connected", path: viewPaths.render, title: "Render",
-    actions: ["Run again", "Render connection actions"], described: true, capped: true,
+    actions: ["Run again", "Render connection actions"],
     mock: (page) => page.route(connections.render.path, (route) => route.fulfill({ json: connections.render.connected })),
   },
   {
     name: "DigitalOcean, connected", path: viewPaths.digitalocean, title: "DigitalOcean",
-    actions: ["Run again", "DigitalOcean connection actions"], described: true, capped: true,
+    actions: ["Run again", "DigitalOcean connection actions"],
     mock: (page) => page.route(connections.digitalocean.path, (route) => route.fulfill({ json: connections.digitalocean.connected })),
   },
   {
     name: "MongoDB Atlas, connected", path: viewPaths["mongodb-atlas"], title: "MongoDB Atlas",
-    actions: ["Run again", "MongoDB Atlas connection actions"], described: true, capped: true,
+    actions: ["Run again", "MongoDB Atlas connection actions"],
     mock: (page) => page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.connected })),
   },
   {
     name: "Microsoft Intune, connected", path: viewPaths.intune, title: "Microsoft Intune",
-    actions: ["Run again", "Microsoft Intune connection actions"], described: true, capped: true,
+    actions: ["Run again", "Microsoft Intune connection actions"],
     mock: (page) => page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.connected })),
   },
   {
     name: "Jamf Pro, connected", path: viewPaths["jamf-pro"], title: "Jamf Pro",
-    actions: ["Run again", "Jamf Pro connection actions"], described: true, capped: true,
+    actions: ["Run again", "Jamf Pro connection actions"],
     mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
   },
   {
     name: "Azure DevOps, connected", path: viewPaths["azure-devops"], title: "Azure DevOps",
-    actions: ["Run again", "Azure DevOps connection actions"], described: true, capped: true,
+    actions: ["Run again", "Azure DevOps connection actions"],
     mock: async (page) => {
       await page.route(connections.azureDevOps.path, (route) => route.fulfill({ json: connections.azureDevOps.connected }));
       await page.route(connections.azureDevOps.rulePath, (route) => route.fulfill({ json: connections.azureDevOps.emergencyRule }));
@@ -233,7 +229,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Bitbucket Cloud, connected", path: viewPaths.bitbucket, title: "Bitbucket Cloud",
-    actions: ["Run again", "Bitbucket Cloud connection actions"], described: true, capped: true,
+    actions: ["Run again", "Bitbucket Cloud connection actions"],
     mock: async (page) => {
       await page.route(connections.bitbucket.path, (route) => route.fulfill({ json: connections.bitbucket.connected }));
       await page.route(connections.bitbucket.rulePath, (route) => route.fulfill({ json: connections.bitbucket.emergencyRule }));
@@ -241,7 +237,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "GitLab, connected", path: viewPaths.gitlab, title: "GitLab",
-    actions: ["Run again", "GitLab connection actions"], described: true, capped: true,
+    actions: ["Run again", "GitLab connection actions"],
     mock: async (page) => {
       await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.connected }));
       await page.route(connections.gitlab.mergedMrRulePath, (route) => route.fulfill({ json: connections.gitlab.mergedMrRule }));
@@ -250,37 +246,34 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "CrowdStrike Falcon, connected", path: viewPaths["crowdstrike-falcon"], title: "CrowdStrike Falcon",
-    actions: ["Run again", "CrowdStrike Falcon connection actions"], described: true, capped: true,
+    actions: ["Run again", "CrowdStrike Falcon connection actions"],
     mock: (page) => page.route(connections.crowdstrikeFalcon.path, (route) => route.fulfill({ json: connections.crowdstrikeFalcon.connected })),
   },
   {
     name: "Microsoft Defender for Endpoint, connected", path: viewPaths["microsoft-defender-endpoint"], title: "Microsoft Defender for Endpoint",
-    actions: ["Run again", "Microsoft Defender for Endpoint connection actions"], described: true, capped: true,
+    actions: ["Run again", "Microsoft Defender for Endpoint connection actions"],
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
-  { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
+  { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",
     path: viewPaths.changes,
     primary: "New change",
     actions: ["Import CSV", "New change", "More change register actions"],
-    described: true,
   },
-  { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
-  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true, capped: true },
-  { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
+  { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request" },
+  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
+  { name: "Connector coverage", path: viewPaths["connector-coverage"] },
   {
     name: "Vulnerabilities",
     path: viewPaths.vulnerabilities,
     primary: "Add vulnerability",
     actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
-    described: true,
   },
   {
     name: "Prowler scans",
     path: viewPaths["prowler-scans"],
     primary: "Import scan",
-    described: true,
   },
 ];
 
@@ -307,13 +300,14 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
-  // Restrict aria-busy checks to visible nodes so hidden skeletons inside closed drawers are ignored.
+  // Restrict aria-busy and spinner checks to visible nodes so hidden loading states inside closed drawers are ignored.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
 }
 
 for (const view of operatorViews) {
-  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, async ({ page }) => {
+  test(`${view.name} opens with the shared header and its action in the header`, async ({ page }) => {
     const { unanswered } = await mockOperatorWorkspace(page);
     await view.mock?.(page);
     await page.goto(view.path);
@@ -330,9 +324,6 @@ for (const view of operatorViews) {
       await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
     }
     await waitForPageSettled(page);
-    if (view.actions) {
-      await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
-    }
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
   });

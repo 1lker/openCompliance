@@ -263,6 +263,7 @@ const outOfScopeSigningKeyReplies: ReadonlyArray<{
 
 for (const { kind, reply } of outOfScopeSigningKeyReplies) {
   test(`a signing keys reply with ${kind} hides the signing keys section without wiping out setup check probes or looping session checks`, async ({ page }) => {
+    await page.clock.install();
     let sessionReads = 0;
     let setupCheckReads = 0;
     let signingKeyReads = 0;
@@ -299,7 +300,8 @@ for (const { kind, reply } of outOfScopeSigningKeyReplies) {
     const signing = page.getByRole("region", { name: "Audit handoff signing" });
     await expect(signing).toHaveCount(0);
 
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     expect(sessionReads).toBe(1);
     expect(setupCheckReads).toBe(1);
     expect(signingKeyReads).toBe(1);
