@@ -365,7 +365,12 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "insufficient_evidence", "{rule}");
-        assert_eq!(record["coverage"]["state"], "complete", "{rule}");
+        assert_eq!(record["coverage"]["state"], "partial", "{rule}");
+        assert_eq!(
+            record["coverage"]["reasons"],
+            json!(["setting_not_set"]),
+            "{rule}"
+        );
         assert_eq!(
             setup.replay(&check_id).await.outcome.as_str(),
             "insufficient_evidence"

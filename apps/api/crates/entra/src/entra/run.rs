@@ -307,7 +307,13 @@ async fn record_run_checks(
         (
             Summary {
                 accounts: config.accounts.len(),
-                gap: check.collection().coverage.reasons().first().copied(),
+                gap: check
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .iter()
+                    .copied()
+                    .find(|reason| reason.is_connection_gap()),
                 refused: sign_in == Some(AuthError::Refused),
                 disconnected: false,
             },

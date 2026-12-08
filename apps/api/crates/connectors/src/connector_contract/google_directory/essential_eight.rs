@@ -1881,17 +1881,22 @@ fn chrome_policies_result(
             format!("{CHROME_POLICY_SOURCE}, orgunits/{}", ou.org_unit_id),
         ));
     }
+    let mut coverage = Coverage::complete();
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && evaluation.org_units_evaluated > 0
         && evaluation.resolved_policy_count > 0
         && (evaluation.missing_ad_blocker_setting || evaluation.missing_required_schemas_setting)
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if evaluation.missing_ad_blocker_setting {
             missing.push(AD_BLOCKER_EXTENSION_IDS.label);
+            blocking_settings.push(AD_BLOCKER_EXTENSION_IDS.key);
         }
         if evaluation.missing_required_schemas_setting {
             missing.push(REQUIRED_POLICY_SCHEMAS.label);
+            blocking_settings.push(REQUIRED_POLICY_SCHEMAS.key);
         }
         facts.push(setting_missing(
             run,
@@ -1907,7 +1912,7 @@ fn chrome_policies_result(
             run,
             CHROME_BROWSER_POLICIES,
             CHROME_POLICY_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         evaluated(evaluation.outcome),
         facts,
@@ -1916,6 +1921,7 @@ fn chrome_policies_result(
             evaluation.org_units_evaluated
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)
@@ -2308,12 +2314,15 @@ fn device_os_eol_result(
             format!("{CHROMEOS_SOURCE}; {MOBILE_SOURCE}"),
         ));
     }
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if outcome == Outcome::InsufficientEvidence
         && chromeos_read
         && mobile_read
         && total_active > 0
         && max_sync_age_days.is_none()
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+        blocking_settings.push(MAX_SYNC_AGE_DAYS.key);
         facts.push(setting_missing(
             run,
             format!(
@@ -2336,6 +2345,7 @@ fn device_os_eol_result(
             "OS vendor support compliance (ISM-1501) for {total_active} active managed devices in Google Workspace {customer}."
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)
@@ -2704,12 +2714,15 @@ fn device_os_currency_result(
             format!("{CHROMEOS_SOURCE}; {MOBILE_SOURCE}"),
         ));
     }
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if outcome == Outcome::InsufficientEvidence
         && chromeos_read
         && mobile_read
         && total_active > 0
         && max_sync_age_days.is_none()
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+        blocking_settings.push(MAX_SYNC_AGE_DAYS.key);
         facts.push(setting_missing(
             run,
             format!(
@@ -2732,6 +2745,7 @@ fn device_os_currency_result(
             "OS N / N-1 release currency compliance (ISM-1407) for {total_active} active managed devices in Google Workspace {customer}."
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)
@@ -2959,11 +2973,15 @@ fn chrome_reports_result(
             CHROME_REPORTS_SOURCE.to_owned(),
         ));
     }
+    let mut coverage = Coverage::complete();
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if outcome == Outcome::InsufficientEvidence
         && evaluation.total_active_browsers > 0
         && !evaluation.count_overflow
         && evaluation.missing_unsupported_extensions_setting
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+        blocking_settings.push(UNSUPPORTED_EXTENSION_IDS.key);
         facts.push(setting_missing(
             run,
             format!(
@@ -2978,7 +2996,7 @@ fn chrome_reports_result(
             run,
             CHROME_BROWSER_VERSION_EXTENSIONS,
             CHROME_REPORTS_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         outcome,
         facts,
@@ -2987,6 +3005,7 @@ fn chrome_reports_result(
             evaluation.total_active_browsers
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)

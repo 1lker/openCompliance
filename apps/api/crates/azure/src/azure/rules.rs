@@ -404,6 +404,8 @@ pub(super) struct Evaluation {
     pub(super) trimmable: Vec<(String, String, String)>,
     /// Resolved workspace test settings attached for `@2` judged rules.
     pub(super) settings: Option<Settings>,
+    /// Setting parameter keys (or operator parameter names) that blocked this verdict.
+    pub(super) blocking_settings: Vec<String>,
     /// Recorded judged inputs attached for offline replay of `@2` judged rules.
     pub(super) judged: Option<Value>,
 }
@@ -416,6 +418,7 @@ impl Evaluation {
             facts: Vec::new(),
             trimmable: Vec::new(),
             settings: None,
+            blocking_settings: Vec::new(),
             judged: None,
         }
     }
@@ -490,8 +493,21 @@ impl Evaluation {
         }
     }
 
-    pub(super) fn missing_parameter(&mut self, name: &str) {
+    pub(super) fn note_setting_not_set(&mut self, setting: impl Into<String>) {
+        if self.outcome == Outcome::InsufficientEvidence {
+            let observed =
+                self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+            self.note_gap(observed, CoverageReason::SettingNotSet);
+            let setting = setting.into();
+            if !setting.is_empty() && !self.blocking_settings.contains(&setting) {
+                self.blocking_settings.push(setting);
+            }
+        }
+    }
+
+    pub(super) fn missing_parameter(&mut self, name: &str, label: &str) {
         self.undecided();
+        self.note_setting_not_set(label);
         self.fact(
             format!("parameter-{name}"),
             "Parameter not set",
@@ -501,6 +517,7 @@ impl Evaluation {
 
     pub(super) fn missing_setting(&mut self, parameter: &Parameter) {
         self.undecided();
+        self.note_setting_not_set(parameter.key);
         self.fact(
             format!("missing-setting-{}", parameter.key),
             "Setting not set",
@@ -510,6 +527,7 @@ impl Evaluation {
 
     pub(super) fn missing_setting_or_none(&mut self, parameter: &Parameter, is_none: bool) {
         self.undecided();
+        self.note_setting_not_set(parameter.key);
         let detail = if is_none {
             format!(
                 "{} ({}) is set to none, so this test cannot decide. Add at least one value on this test's Settings page.",
@@ -814,16 +832,17 @@ fn nsg_exposure(
     parameters: &Parameters,
     ports: &[u16],
     ports_name: &str,
+    ports_label: &str,
     label: &str,
 ) -> Evaluation {
     let mut eval = Evaluation::new();
     let listing = &snapshot.network_security_groups;
     eval.gap(listing, "network security groups");
     if parameters.internet_sources.is_empty() {
-        eval.missing_parameter("internetSourcePrefixes");
+        eval.missing_parameter("internetSourcePrefixes", "Internet source prefixes");
     }
     if ports.is_empty() {
-        eval.missing_parameter(ports_name);
+        eval.missing_parameter(ports_name, ports_label);
     }
     if parameters.internet_sources.is_empty() || ports.is_empty() {
         return eval;
@@ -998,7 +1017,10 @@ fn activity_log_exported(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     let listing = &snapshot.diagnostic_settings;
     eval.gap(listing, "subscription diagnostic settings");
     if parameters.activity_log_categories.is_empty() {
-        eval.missing_parameter("requiredActivityLogCategories");
+        eval.missing_parameter(
+            "requiredActivityLogCategories",
+            "Required Activity Log categories",
+        );
         return eval;
     }
     let mut met = false;
@@ -1127,6 +1149,7 @@ fn evaluate(
             parameters,
             &parameters.rdp_ports,
             "rdpPorts",
+            "RDP ports",
             "RDP open to the Internet",
         ),
         id if id == NSG_NO_SSH.id => nsg_exposure(
@@ -1134,6 +1157,7 @@ fn evaluate(
             parameters,
             &parameters.ssh_ports,
             "sshPorts",
+            "SSH ports",
             "SSH open to the Internet",
         ),
         id if id == SQL_PUBLIC_NETWORK.id => sql_public_network(snapshot, parameters),
@@ -1250,6 +1274,7 @@ pub(crate) fn results(
             );
             let outcome = eval.outcome;
             let settings = eval.settings;
+            let blocking_settings = eval.blocking_settings;
             let judged = eval.judged;
             fit_observations(
                 workspace,
@@ -1262,6 +1287,10 @@ pub(crate) fn results(
                     );
                     if let Some(settings) = &settings {
                         result = result.with_settings(settings.clone());
+                    }
+                    if !blocking_settings.is_empty() {
+                        result = result
+                            .with_blocking_settings(blocking_settings.iter().map(String::as_str));
                     }
                     if let Some(judged) = &judged {
                         result = result.with_judged(judged.clone());
@@ -1279,7 +1308,13 @@ pub(crate) fn results(
 
 /// Coverage reasons the results recorded, for the run summary and health.
 pub(crate) fn first_gap(results: &[CheckResult]) -> Option<CoverageReason> {
-    results
-        .iter()
-        .find_map(|result| result.collection().coverage.reasons().first().copied())
+    results.iter().find_map(|result| {
+        result
+            .collection()
+            .coverage
+            .reasons()
+            .iter()
+            .copied()
+            .find(|reason| reason.is_connection_gap())
+    })
 }

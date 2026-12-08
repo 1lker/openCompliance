@@ -908,9 +908,16 @@ fn evaluate_backup_roles(
         ),
     ];
     let mut item_facts = Vec::new();
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
 
     match listed(settings, APPROVED_BACKUP_ADMIN_PRINCIPALS.key) {
         None => {
+            if settled == Outcome::InsufficientEvidence {
+                let observed =
+                    coverage.state() != crate::connector_contract::CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+                blocking_settings.push(APPROVED_BACKUP_ADMIN_PRINCIPALS.key);
+            }
             fixed_facts.push(setting_missing_obs(
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.label,
@@ -973,6 +980,7 @@ fn evaluate_backup_roles(
             )
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
+            .with_blocking_settings(blocking_settings.iter().copied())
         },
         fixed_facts,
         item_facts,
@@ -1589,6 +1597,14 @@ fn evaluate_device_os(
         finished_at,
     ));
 
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if window_days.is_none() {
+        blocking_settings.push(ACTIVE_DEVICE_WINDOW_DAYS.key);
+    }
+    if !blocking_settings.is_empty() && settled == Outcome::InsufficientEvidence {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if window_days.is_none() {
         fixed_facts.push(setting_missing_obs(
             ACTIVE_DEVICE_WINDOW_DAYS.key,
@@ -1632,6 +1648,7 @@ fn evaluate_device_os(
             )
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
+            .with_blocking_settings(blocking_settings.iter().copied())
         },
         fixed_facts,
         item_facts,
@@ -2065,6 +2082,14 @@ fn evaluate_device_os_currency(
         finished_at,
     ));
 
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if window_days.is_none() {
+        blocking_settings.push(ACTIVE_DEVICE_WINDOW_DAYS.key);
+    }
+    if !blocking_settings.is_empty() && settled == Outcome::InsufficientEvidence {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if window_days.is_none() {
         fixed_facts.push(setting_missing_obs(
             ACTIVE_DEVICE_WINDOW_DAYS.key,
@@ -2108,6 +2133,7 @@ fn evaluate_device_os_currency(
             )
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
+            .with_blocking_settings(blocking_settings.iter().copied())
         },
         fixed_facts,
         item_facts,
@@ -2462,6 +2488,17 @@ fn evaluate_backup_policies(
         }
     }
 
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if required_workloads.is_none() {
+        blocking_settings.push(POLICY_REQUIRED_WORKLOADS.key);
+    }
+    if settings.days(MINIMUM_RETENTION_DAYS.key).is_none() {
+        blocking_settings.push(MINIMUM_RETENTION_DAYS.key);
+    }
+    if !blocking_settings.is_empty() && settled == Outcome::InsufficientEvidence {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if required_workloads.is_none() {
         facts.push(setting_missing_obs(
             POLICY_REQUIRED_WORKLOADS.key,
@@ -2504,6 +2541,7 @@ fn evaluate_backup_policies(
     )
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone())
+    .with_blocking_settings(blocking_settings.iter().copied())
 }
 
 // ===========================================================================
@@ -2904,6 +2942,17 @@ fn evaluate_restore_sessions(
         }
     }
 
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if required_workloads.is_none() {
+        blocking_settings.push(RESTORE_REQUIRED_WORKLOADS.key);
+    }
+    if settings.days(RESTORE_TEST_INTERVAL_DAYS.key).is_none() {
+        blocking_settings.push(RESTORE_TEST_INTERVAL_DAYS.key);
+    }
+    if !blocking_settings.is_empty() && settled == Outcome::InsufficientEvidence {
+        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     if required_workloads.is_none() {
         facts.push(setting_missing_obs(
             RESTORE_REQUIRED_WORKLOADS.key,
@@ -2945,6 +2994,7 @@ fn evaluate_restore_sessions(
     )
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone())
+    .with_blocking_settings(blocking_settings.iter().copied())
 }
 
 /// Evaluates all five Essential Eight Entra ID rules over one collected tenant snapshot.

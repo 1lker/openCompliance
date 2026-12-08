@@ -277,10 +277,28 @@ fn unset_defaults_return_insufficient_evidence_and_replay_offline() {
         &passing_reading(),
         &EssentialEightTestSettings::defaults(),
     );
-    for result in &out {
+    let expected_blocking: [&[&str]; 4] = [
+        &[AD_BLOCKER_EXTENSION_IDS.key, REQUIRED_POLICY_SCHEMAS.key],
+        &[MAX_SYNC_AGE_DAYS.key],
+        &[UNSUPPORTED_EXTENSION_IDS.key],
+        &[MAX_SYNC_AGE_DAYS.key],
+    ];
+    for (result, blocking) in out.iter().zip(expected_blocking) {
         assert_eq!(
             result.outcome(),
             Outcome::InsufficientEvidence,
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(
+            result.blocking_settings(),
+            blocking,
             "{}",
             result.collection().rule.id
         );
@@ -1332,4 +1350,38 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
             .is_err(),
         "tampering legacy supported_chrome_major_versions on @1 GWS Chrome bundle must fail replay"
     );
+}
+
+#[test]
+fn chromeos_mobile_os_rules_with_unset_max_sync_age_record_blocking_setting() {
+    let granted = all_scopes();
+    let mut settings = configured_settings();
+    settings.device_os_eol = Settings::defaults(PARAMETERS[1].parameters).with(
+        OS_SUPPORT_DATE_OVERRIDES.key,
+        Value::Names {
+            names: vec!["android:16=2028-06-01".to_owned()],
+        },
+    );
+    settings.device_os_currency = Settings::defaults(PARAMETERS[3].parameters);
+
+    let [_, device_eol, _, device_curr] = results(&run(&granted), &passing_reading(), &settings);
+    for device_result in [device_eol, device_curr] {
+        assert_eq!(device_result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            device_result.collection().coverage.state(),
+            CoverageState::Partial
+        );
+        assert_eq!(
+            device_result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert_eq!(
+            device_result.blocking_settings(),
+            [MAX_SYNC_AGE_DAYS.key]
+        );
+        assert_eq!(
+            verify_export_judged(&device_result),
+            Outcome::InsufficientEvidence
+        );
+    }
 }

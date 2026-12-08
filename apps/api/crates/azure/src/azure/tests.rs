@@ -8089,6 +8089,11 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
     let res = evaluate_all(&mock, &empty_sources_params, now).await;
     let check = find_rule(&res, critical::NSG_NO_ALL_PORTS);
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(check.blocking_settings(), ["Internet source prefixes"]);
     assert!(
         check
             .observations()
@@ -8096,6 +8101,27 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
             .any(|obs| obs.detail.contains("internetSourcePrefixes")),
         "expected internetSourcePrefixes observation; got: {:?}",
         check.observations()
+    );
+    let rdp = find_rule(&res, rules::NSG_NO_RDP);
+    assert_eq!(rdp.blocking_settings(), ["Internet source prefixes"]);
+    let empty_ports_and_cats = Parameters {
+        rdp_ports: Vec::new(),
+        ssh_ports: Vec::new(),
+        activity_log_categories: Vec::new(),
+        ..Parameters::default()
+    };
+    let res_empty = evaluate_all(&mock, &empty_ports_and_cats, now).await;
+    assert_eq!(
+        find_rule(&res_empty, rules::NSG_NO_RDP).blocking_settings(),
+        ["RDP ports"]
+    );
+    assert_eq!(
+        find_rule(&res_empty, rules::NSG_NO_SSH).blocking_settings(),
+        ["SSH ports"]
+    );
+    assert_eq!(
+        find_rule(&res_empty, rules::ACTIVITY_LOG_EXPORTED).blocking_settings(),
+        ["Required Activity Log categories"]
     );
 
     // Missing Reader (403) and pagination gap on NSG listing -> InsufficientEvidence.
@@ -8913,7 +8939,11 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(connected_dir.calls(), 0);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert!(
         rbac.observations().iter().any(|obs| obs
             .detail
@@ -9037,8 +9067,11 @@ async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete
     );
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
-    assert!(rbac.collection().coverage.reasons().is_empty());
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert_eq!(rules::first_gap(&res), None);
 
     // Even if a Snapshot already carries an Entra read failure, the rule omits Entra gaps while
@@ -9073,9 +9106,12 @@ async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete
     assert_eq!(direct_rbac.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         direct_rbac.collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
     );
-    assert!(direct_rbac.collection().coverage.reasons().is_empty());
+    assert_eq!(
+        direct_rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
 }
 
 #[tokio::test]
@@ -9789,6 +9825,27 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
             "{} must be InsufficientEvidence when unset",
             rule.id
         );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{} must record SettingNotSet when unset",
+            rule.id
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{} must not record UnconfirmedRoster when unset",
+            rule.id
+        );
+        assert_eq!(
+            check.blocking_settings(),
+            param_keys,
+            "{} must record exact blocking settings",
+            rule.id
+        );
         assert_unique_observation_keys(check);
         for obs in check.observations() {
             if let Some(suffix) = obs.key.strip_prefix("setting-") {
@@ -9826,6 +9883,18 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
     let res = evaluate_all(&no_restore_mock, &interval_only, now).await;
     let restore = find_rule(&res, essential_eight::BACKUP_RESTORE_JOBS);
     assert_eq!(restore.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        restore.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !restore
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(restore.blocking_settings(), ["backup_job_history_days"]);
     assert!(
         restore
             .observations()
@@ -11275,4 +11344,179 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
             rule.id
         );
     }
+}
+
+#[tokio::test]
+async fn failed_backup_resilience_with_unset_soft_delete_min_days_omits_setting_not_set() {
+    let now = fixed_now();
+    let settings =
+        EssentialEightSettings::defaults().with_backup_required_redundancy(&["GeoRedundant"]);
+    let disabled_dpv = json!([{
+        "id": DPV_ID,
+        "name": "nw-dpv",
+        "properties": {
+            "storageSettings": [{ "type": "GeoRedundant" }],
+            "featureSettings": { "crossRegionRestoreSettings": { "state": "Enabled" } },
+            "securitySettings": {
+                "immutabilitySettings": { "state": "Locked" },
+                "softDeleteSettings": { "state": "Off", "retentionDurationInDays": 0 }
+            }
+        }
+    }]);
+
+    // 1. Clean read + unset backup_soft_delete_min_days + failing vault (soft delete Off):
+    //    must settle to Failed with Complete coverage, zero reasons, empty blocking_settings,
+    //    and clean offline replay.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        disabled_dpv.clone(),
+    );
+    let res = evaluate_all(&mock, &settings, now).await;
+    let check = find_rule(&res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    assert_eq!(check.outcome(), Outcome::Failed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        check.collection().coverage.reasons().is_empty(),
+        "Failed check must not retain SettingNotSet: {:?}",
+        check.collection().coverage.reasons()
+    );
+    assert!(
+        check.blocking_settings().is_empty(),
+        "Failed check must not record blocking_settings: {:?}",
+        check.blocking_settings()
+    );
+    assert_eq!(
+        portable::export("northwind", check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // Also verify Recovery Services vault softDeleteState = "Disabled" with unset min days.
+    let mut rsv_mock = compliant_mock(now);
+    rsv_mock.list(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        json!([{
+            "id": RSV_ID,
+            "name": "nw-rsv",
+            "properties": {
+                "redundancySettings": {
+                    "standardTierStorageRedundancy": "GeoRedundant",
+                    "crossRegionRestore": "Enabled"
+                },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Locked" },
+                    "softDeleteSettings": {
+                        "softDeleteState": "Disabled",
+                        "softDeleteRetentionPeriodInDays": 0
+                    }
+                }
+            }
+        }]),
+    );
+    let rsv_res = evaluate_all(&rsv_mock, &settings, now).await;
+    let rsv_check = find_rule(
+        &rsv_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
+    assert_eq!(rsv_check.outcome(), Outcome::Failed);
+    assert_eq!(
+        rsv_check.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(rsv_check.collection().coverage.reasons().is_empty());
+    assert!(rsv_check.blocking_settings().is_empty());
+    assert_eq!(
+        portable::export("northwind", rsv_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 2. Co-occurring real API gap (PaginationGap) on Data Protection vaults alongside
+    //    failing vault + unset backup_soft_delete_min_days: real gap is preserved while
+    //    SettingNotSet and blocking_settings are absent.
+    let dpv_url = provider_url(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+    );
+    let mut paged_gap_mock = compliant_mock(now);
+    paged_gap_mock.set(
+        dpv_url.clone(),
+        Ok(json!({ "value": disabled_dpv, "nextLink": dpv_url })),
+    );
+    let gap_res = evaluate_all(&paged_gap_mock, &settings, now).await;
+    let gap_check = find_rule(
+        &gap_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
+    assert_eq!(gap_check.outcome(), Outcome::Failed);
+    assert_eq!(
+        gap_check.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        gap_check.collection().coverage.reasons(),
+        [CoverageReason::PaginationGap]
+    );
+    assert!(gap_check.blocking_settings().is_empty());
+    assert_eq!(
+        portable::export("northwind", gap_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 3. Co-occurring SourceUnavailable gap on Recovery Services vaults while Data Protection
+    //    vault fails: SourceUnavailable is preserved while SettingNotSet is absent.
+    let mut unavail_mock = compliant_mock(now);
+    unavail_mock.fail(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        SourceError::Unavailable,
+    );
+    unavail_mock.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        json!([{
+            "id": DPV_ID,
+            "name": "nw-dpv",
+            "properties": {
+                "storageSettings": [{ "type": "GeoRedundant" }],
+                "featureSettings": { "crossRegionRestoreSettings": { "state": "Enabled" } },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Locked" },
+                    "softDeleteSettings": { "state": "Off", "retentionDurationInDays": 0 }
+                }
+            }
+        }]),
+    );
+    let unavail_res = evaluate_all(&unavail_mock, &settings, now).await;
+    let unavail_check = find_rule(
+        &unavail_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
+    assert_eq!(unavail_check.outcome(), Outcome::Failed);
+    assert_eq!(
+        unavail_check.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(unavail_check.blocking_settings().is_empty());
+    assert_eq!(
+        portable::export("northwind", unavail_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
 }

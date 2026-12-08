@@ -110,6 +110,8 @@ pub(crate) struct Evaluation {
     pub(crate) unread: Vec<String>,
     /// Resolved workspace test settings recorded on judged `@2` rules.
     pub(crate) settings: Option<Settings>,
+    /// Setting parameter keys that blocked this rule's verdict when `setting_not_set` is recorded.
+    pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
 }
@@ -122,6 +124,7 @@ impl Evaluation {
             facts,
             unread: Vec::new(),
             settings: None,
+            blocking_settings: Vec::new(),
             judged: None,
         }
     }
@@ -129,6 +132,23 @@ impl Evaluation {
     pub(crate) fn with_judging(mut self, settings: Settings, judged: serde_json::Value) -> Self {
         self.settings = Some(settings);
         self.judged = Some(judged);
+        self
+    }
+
+    /// Marks coverage as incomplete because one or more required test settings are not set.
+    pub(crate) fn setting_not_set(
+        mut self,
+        observed_any: bool,
+        keys: impl IntoIterator<Item = &'static str>,
+    ) -> Self {
+        let observed = observed_any
+            && self.coverage.state() != crate::connector_contract::CoverageState::Unknown;
+        self.coverage = self.coverage.and(observed, CoverageReason::SettingNotSet);
+        for key in keys {
+            if !self.blocking_settings.contains(&key) {
+                self.blocking_settings.push(key);
+            }
+        }
         self
     }
 
@@ -144,6 +164,7 @@ impl Evaluation {
             )],
             unread: Vec::new(),
             settings: None,
+            blocking_settings: Vec::new(),
             judged: None,
         }
     }
@@ -394,6 +415,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         facts,
         unread,
         settings: None,
+        blocking_settings: Vec::new(),
         judged: None,
     }
 }
@@ -774,6 +796,7 @@ pub(crate) fn password_policy(
                 )],
                 unread: Vec::new(),
                 settings: None,
+                blocking_settings: Vec::new(),
                 judged: None,
             };
         }
@@ -1641,6 +1664,9 @@ fn build(
     );
     if let Some(settings) = &evaluation.settings {
         result = result.with_settings(settings.clone());
+    }
+    if !evaluation.blocking_settings.is_empty() {
+        result = result.with_blocking_settings(evaluation.blocking_settings.iter().copied());
     }
     if let Some(judged) = &evaluation.judged {
         result = result.with_judged(judged.clone());

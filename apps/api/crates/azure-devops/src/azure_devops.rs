@@ -1125,7 +1125,7 @@ fn attach_permission_observation(
         return result;
     }
     if let Some(SourceError::MissingPermission { scope, detail }) = err {
-        return result.undecided(vec![Observation {
+        return result.with_observations(vec![Observation {
             key: "missing-permission".to_owned(),
             label: format!("Missing permission: {scope}"),
             detail: detail.clone(),

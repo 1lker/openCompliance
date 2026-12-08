@@ -1123,3 +1123,102 @@ async fn a_scoped_role_puts_the_account_on_the_roster_but_no_role_targeted_polic
     let (_, check) = evaluated(&fetch, &[PRIYA]).await;
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
 }
+
+#[tokio::test]
+async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_roster() {
+    use crate::{
+        connector_contract::CoverageState,
+        entra::{
+            essential_eight::{
+                ACTIVE_DEVICE_WINDOW_DAYS, APPROVED_BACKUP_ADMIN_PRINCIPALS,
+                MINIMUM_RETENTION_DAYS, POLICY_REQUIRED_WORKLOADS, RESTORE_REQUIRED_WORKLOADS,
+                RESTORE_TEST_INTERVAL_DAYS,
+            },
+            rules::EssentialEightSettings,
+        },
+    };
+
+    let fetch = essential_eight::base_tenant_for_e8();
+    let unset = essential_eight::run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    let expected: [(usize, &[&str]); 5] = [
+        (0, &[APPROVED_BACKUP_ADMIN_PRINCIPALS.key]),
+        (1, &[ACTIVE_DEVICE_WINDOW_DAYS.key]),
+        (
+            2,
+            &[POLICY_REQUIRED_WORKLOADS.key, MINIMUM_RETENTION_DAYS.key],
+        ),
+        (
+            3,
+            &[
+                RESTORE_REQUIRED_WORKLOADS.key,
+                RESTORE_TEST_INTERVAL_DAYS.key,
+            ],
+        ),
+        (4, &[ACTIVE_DEVICE_WINDOW_DAYS.key]),
+    ];
+
+    for (index, blocking) in expected {
+        let check = &unset[index];
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            check.collection().rule.id
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.blocking_settings(),
+            blocking,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            essential_eight::replay_e8(check).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            check.collection().rule.id
+        );
+    }
+
+    // Setting only optional OS support-date overrides leaves only active_device_window_days blocking.
+    let overrides_only = EssentialEightSettings::defaults()
+        .with_os_support_date_overrides(&["macos:26=2028-09-30"]);
+    let window_missing = essential_eight::run_e8(&fetch, &overrides_only).await;
+    for index in [1, 4] {
+        assert_eq!(window_missing[index].outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            window_missing[index].collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert_eq!(
+            window_missing[index].blocking_settings(),
+            [ACTIVE_DEVICE_WINDOW_DAYS.key]
+        );
+        assert_eq!(
+            essential_eight::replay_e8(&window_missing[index])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+}
