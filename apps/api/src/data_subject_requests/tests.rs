@@ -121,14 +121,7 @@ async fn send_json(
 }
 
 async fn setup_pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 fn create_body(workspace: &str, member: &str, request_id: &str, received_on: &str) -> Value {

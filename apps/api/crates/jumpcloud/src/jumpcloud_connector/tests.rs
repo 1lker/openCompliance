@@ -1027,7 +1027,7 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
         let addr = listener.local_addr().unwrap();
         let accepted = Arc::new(AtomicUsize::new(0));
         let accepted_task = accepted.clone();
-        tokio::spawn(async move {
+        let server = tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 accepted_task.fetch_add(1, Ordering::SeqCst);
                 tokio::spawn(async move {
@@ -1074,6 +1074,7 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
             "slow body must be bounded by deadline, took {:?}",
             started.elapsed()
         );
+        server.abort();
     }
 }
 

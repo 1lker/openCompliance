@@ -21,16 +21,10 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const RACE_ROUNDS: usize = 4;
 
 async fn database() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
     .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
 }
 
 fn app(pool: &PgPool) -> Router {

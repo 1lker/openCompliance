@@ -1,7 +1,7 @@
 //! End-to-end router tests for the DigitalOcean connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeDigitalocean`. No test calls DigitalOcean.
 
-use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -9,12 +9,11 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use futures_util::FutureExt;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::PgPool;
 use tokio::time::{Duration as StdDuration, Instant};
 use tower::ServiceExt;
-use url::Url;
 
 use super::{
     Config,
@@ -1050,78 +1049,20 @@ async fn digitalocean_canonical_lock_order_avoids_deadlock_between_writers() {
     );
 }
 
-struct IsolatedDb {
-    pool: PgPool,
-    admin_url: String,
-    db_name: String,
-}
-
-impl IsolatedDb {
-    async fn create() -> Self {
-        let base_url = std::env::var(MAIN_DATABASE).unwrap();
-        let mut parsed = Url::parse(&base_url).unwrap();
-        parsed.set_path("/postgres");
-        let admin_url = parsed.to_string();
-
-        let suffix = &access::random_token().unwrap()[..16];
-        let db_name = format!("oc_do_pause_{suffix}");
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-            .execute(&admin_pool)
-            .await
-            .unwrap();
-        admin_pool.close().await;
-
-        let mut db_parsed = Url::parse(&base_url).unwrap();
-        db_parsed.set_path(&format!("/{db_name}"));
-        let pool = PgPoolOptions::new()
-            .max_connections(6)
-            .connect(db_parsed.as_str())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-
-        Self {
-            pool,
-            admin_url,
-            db_name,
-        }
-    }
-
-    async fn cleanup(self) {
-        self.pool.close().await;
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
-            let _ = sqlx::query(
-                "SELECT pg_terminate_backend(pid)
-                 FROM pg_stat_activity
-                 WHERE datname = $1 AND pid <> pg_backend_pid()",
-            )
-            .bind(&self.db_name)
-            .execute(&admin_pool)
-            .await;
-            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
-                .execute(&admin_pool)
-                .await;
-            admin_pool.close().await;
-        }
-    }
-}
-
 async fn with_isolated_db<F, Fut>(body: F)
 where
     F: FnOnce(PgPool) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    let db = IsolatedDb::create().await;
-    let pool = db.pool.clone();
-    let result = AssertUnwindSafe(body(pool)).catch_unwind().await;
-    db.cleanup().await;
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
+    let base_url = std::env::var(MAIN_DATABASE).unwrap();
+    ScratchDatabase::run_with_max_connections(&base_url, "oc_do_pause", 6, |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        body(pool).await;
+    })
+    .await;
 }
 
 #[tokio::test]

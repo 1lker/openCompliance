@@ -45,14 +45,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -115,7 +108,7 @@ async fn export_check(
 }
 
 async fn recorded_defender_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM microsoft_defender_endpoint_runs WHERE workspace_id = $1",
@@ -134,13 +127,13 @@ async fn recorded_defender_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the Microsoft Defender for Endpoint run did not record");
 }
 
 async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM rippling_runs WHERE workspace_id = $1",
@@ -159,7 +152,7 @@ async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the Rippling run did not record");
 }

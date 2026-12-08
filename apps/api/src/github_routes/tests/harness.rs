@@ -12,14 +12,7 @@ const FIXTURE_REPOSITORY_ID: u64 = 987;
 pub(super) const FIXTURE_PULL_REQUEST: u32 = 10;
 
 pub(super) async fn scratch_pool(variable: &str) -> sqlx::PgPool {
-    let pool = sqlx::PgPool::connect(&std::env::var(variable).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(variable).await
 }
 
 pub(super) fn app_state(pool: &sqlx::PgPool, github: Option<Arc<Connection>>) -> AppState {
@@ -181,23 +174,12 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
 }
 
 pub(super) fn github_connection(workspace: &str, api: &Url) -> Arc<Connection> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     Arc::new(Connection::fixture(
         workspace.to_owned(),
         AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(api.clone()).unwrap(),
@@ -234,7 +216,7 @@ pub(crate) async fn waiting_for<T>(
             if waiting.is_some() {
                 return waiting;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::time::sleep(Duration::from_millis(3)).await;
         }
     })
     .await

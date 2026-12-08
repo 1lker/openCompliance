@@ -1552,32 +1552,13 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
 
 #[test]
 fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
-    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
-    // files in a fresh directory.
-    let dir = std::env::temp_dir().join(format!(
-        "open-compliance-azure-{}",
-        crate::access::random_token().unwrap()
-    ));
-    std::fs::create_dir(&dir).unwrap();
-    let (key, certificate) = (dir.join("key.pem"), dir.join("certificate.pem"));
-    let generated = std::process::Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-test", "-days", "1"])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    let pem =
-        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
+    let pem = crate::test_support::rsa_certificate_pem();
     let audience = auth::token_endpoint(TENANT);
     let client = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
-    let assertion = auth::client_assertion(&pem, client, &audience).unwrap();
+    let assertion = auth::client_assertion(pem, client, &audience).unwrap();
     let header = jsonwebtoken::decode_header(&assertion).unwrap();
     assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
-    assert_eq!(header.x5t_s256, auth::thumbprint(&pem));
+    assert_eq!(header.x5t_s256, auth::thumbprint(pem));
     assert_eq!(header.x5t_s256.as_deref().map(str::len), Some(43));
     let payload = assertion.split('.').nth(1).unwrap();
     use base64::Engine;
@@ -2349,13 +2330,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_subscription()
     {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -2653,13 +2628,7 @@ mod routes {
     }
 
     async fn setup() -> (PgPool, AppState) {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

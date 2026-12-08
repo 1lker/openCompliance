@@ -38,13 +38,10 @@ async fn record_consent(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
-    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL",
+    )
+    .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new("http://localhost:3000", false, false).unwrap(),

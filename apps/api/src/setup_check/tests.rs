@@ -3,7 +3,6 @@ use std::{
     num::NonZeroU64,
     path::Path,
     pin::pin,
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering},
@@ -115,15 +114,10 @@ fn the_next_step_follows_failures_then_existing_checks_then_the_connector() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -222,15 +216,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_setup_check_does_not_exist_in_public_demo_mode() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let state = AppState {
         pool,
         evidence_store: None,
@@ -271,15 +260,10 @@ async fn requests_that_arrive_during_a_run_share_it_instead_of_starting_another(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn another_workspaces_connector_reads_exactly_like_no_connector() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -294,17 +278,6 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let mut headers = HeaderMap::new();
     headers.insert(header::COOKIE, cookie.parse().unwrap());
 
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
@@ -313,7 +286,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(api).unwrap(),
@@ -382,15 +355,10 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_enabled() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
@@ -410,18 +378,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_secret = "setup-check-entra-secret-sentinel";
     let rippling_token = "setup-check-rippling-token-sentinel";
     let jumpcloud_api_key = "setup-check-jumpcloud-api-key-sentinel";
-    let okta_key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(okta_key.status.success());
-    let okta_key_pem = String::from_utf8(okta_key.stdout).unwrap();
+    let okta_key_pem =
+        std::str::from_utf8(crate::test_support::rsa_private_key_pem())
+            .unwrap()
+            .to_owned();
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
@@ -773,15 +733,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
@@ -965,15 +920,10 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_only() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();

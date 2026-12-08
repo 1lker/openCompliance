@@ -1,7 +1,7 @@
 //! End-to-end router tests for the Heroku connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeHeroku`. No test calls Heroku.
 
-use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
     Extension, Router,
@@ -9,13 +9,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use futures_util::FutureExt;
-use open_compliance_core::installation_identity::{self, ConfirmableInstallationMode};
+use open_compliance_core::{
+    installation_identity::{self, ConfirmableInstallationMode},
+    scratch_database::ScratchDatabase,
+};
 use serde_json::{Value, json};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::PgPool;
 use tokio::sync::Notify;
 use tower::ServiceExt;
-use url::Url;
 
 use super::{
     Config,
@@ -846,50 +847,14 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let mut parsed = Url::parse(&base_url).unwrap();
-    parsed.set_path("/postgres");
-    let admin_url = parsed.to_string();
-
-    let suffix = &access::random_token().unwrap()[..16];
-    let db_name = format!("oc_heroku_pause_{suffix}");
-    let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-        .execute(&admin_pool)
-        .await
-        .unwrap();
-    admin_pool.close().await;
-
-    let mut db_parsed = Url::parse(&base_url).unwrap();
-    db_parsed.set_path(&format!("/{db_name}"));
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(db_parsed.as_str())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-
-    let result = AssertUnwindSafe(body(pool.clone())).catch_unwind().await;
-    pool.close().await;
-    if let Ok(admin_pool) = PgPool::connect(&admin_url).await {
-        let _ = sqlx::query(
-            "SELECT pg_terminate_backend(pid)
-             FROM pg_stat_activity
-             WHERE datname = $1 AND pid <> pg_backend_pid()",
-        )
-        .bind(&db_name)
-        .execute(&admin_pool)
-        .await;
-        let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{db_name}""#))
-            .execute(&admin_pool)
-            .await;
-        admin_pool.close().await;
-    }
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
+    ScratchDatabase::run(&base_url, "oc_heroku_pause", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        body(pool).await;
+    })
+    .await;
 }
 
 #[tokio::test]

@@ -19,11 +19,10 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{DateTime, TimeDelta, Utc};
+use futures_util::FutureExt;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
-use sqlx::{
-    PgPool,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
 use super::{
@@ -2142,104 +2141,115 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bitbucket_manual_run_refused_session_does_not_bump_claim_fence() {
-    let pool = database().await;
-    let dir = tempfile::tempdir().unwrap();
-    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
-    let workspace = access::random_token().unwrap();
-    let app_tag = format!("bb-fence-{}", &workspace[..workspace.len().min(16)]);
-    let app_options = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
-        .unwrap()
-        .parse::<PgConnectOptions>()
-        .unwrap()
-        .application_name(&app_tag);
-    let app_pool = PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(app_options)
-        .await
-        .unwrap();
-    let config = Config::fixture(&workspace, token_file);
-    let app = router(&app_pool, false, Some(config));
-    let op = sign_in(&pool, &app, &workspace, "op-fence", Role::Operator).await;
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_with_options(&base_url, "oc_bb_fence", 10, |pool, options| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+        let workspace = access::random_token().unwrap();
+        let app_tag = format!("bb-fence-{}", &workspace[..workspace.len().min(16)]);
+        let app_pool = PgPoolOptions::new()
+            .max_connections(4)
+            .connect_with(options.application_name(&app_tag))
+            .await
+            .unwrap();
+        let result = std::panic::AssertUnwindSafe(async {
+            let config = Config::fixture(&workspace, token_file);
+            let app = router(&app_pool, false, Some(config));
+            let op = sign_in(&pool, &app, &workspace, "op-fence", Role::Operator).await;
 
-    let fake = FakeBitbucket::start().await;
-    let (status, _) = post_json(
-        &app,
-        "/api/connectors/bitbucket/connect",
-        &op,
-        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    fake.clear_requests();
+            let fake = FakeBitbucket::start().await;
+            let (status, _) = post_json(
+                &app,
+                "/api/connectors/bitbucket/connect",
+                &op,
+                json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            fake.clear_requests();
 
-    let fence_before: i64 =
-        sqlx::query_scalar("SELECT claim_fence FROM bitbucket_connections WHERE workspace_id = $1")
+            let fence_before: i64 = sqlx::query_scalar(
+                "SELECT claim_fence FROM bitbucket_connections WHERE workspace_id = $1",
+            )
             .bind(&workspace)
             .fetch_one(&pool)
             .await
             .unwrap();
 
-    // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged connection
-    // passes `session_member` in `access::current_member` and blocks on `oidc_session_policy`,
-    // then delete our workspace's row from `sessions` and commit. `current_member` succeeds, so
-    // `schedule::run_for_workspace` MUST re-verify `access::require_same_member` BEFORE calling
-    // `store::claim_manual`, returning 401 without bumping `claim_fence`, setting `lease_until`,
-    // or calling Bitbucket (325-62).
-    let mut policy_tx = pool.begin().await.unwrap();
-    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *policy_tx)
-        .await
-        .unwrap();
-    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
-        .fetch_one(&mut *policy_tx)
-        .await
-        .unwrap();
+            // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged
+            // connection passes `session_member` in `access::current_member` and blocks on
+            // `oidc_session_policy`, then delete our workspace's row from `sessions` and commit.
+            // `current_member` succeeds, so `schedule::run_for_workspace` MUST re-verify
+            // `access::require_same_member` BEFORE calling `store::claim_manual`, returning 401
+            // without bumping `claim_fence`, setting `lease_until`, or calling Bitbucket (325-62).
+            let mut policy_tx = pool.begin().await.unwrap();
+            let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *policy_tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *policy_tx)
+                .await
+                .unwrap();
 
-    let req = tokio::spawn({
-        let (app, op) = (app.clone(), op.clone());
-        async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
-    });
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
-    loop {
-        let blocked: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1
-                 FROM pg_stat_activity
-                 WHERE application_name = $2 AND $1 = ANY(pg_blocking_pids(pid))
-             )",
-        )
-        .bind(holder_pid)
-        .bind(&app_tag)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if blocked {
-            break;
+            let req = tokio::spawn({
+                let (app, op) = (app.clone(), op.clone());
+                async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
+            });
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1
+                         FROM pg_stat_activity
+                         WHERE application_name = $2 AND $1 = ANY(pg_blocking_pids(pid))
+                     )",
+                )
+                .bind(holder_pid)
+                .bind(&app_tag)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "timed out waiting for POST /runs ({app_tag}) to block on oidc_session_policy"
+                );
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            sqlx::query("DELETE FROM sessions WHERE workspace_id = $1")
+                .bind(&workspace)
+                .execute(&mut *policy_tx)
+                .await
+                .unwrap();
+            policy_tx.commit().await.unwrap();
+
+            let (status, _) = req.await.unwrap();
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+            let (fence_after, lease_after): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
+                "SELECT claim_fence, lease_until FROM bitbucket_connections WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(fence_after, fence_before);
+            assert!(lease_after.is_none());
+            assert!(fake.requests().is_empty());
+        })
+        .catch_unwind()
+        .await;
+        app_pool.close().await;
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "timed out waiting for POST /runs ({app_tag}) to block on oidc_session_policy"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    sqlx::query("DELETE FROM sessions WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&mut *policy_tx)
-        .await
-        .unwrap();
-    policy_tx.commit().await.unwrap();
-
-    let (status, _) = req.await.unwrap();
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let (fence_after, lease_after): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT claim_fence, lease_until FROM bitbucket_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(fence_after, fence_before);
-    assert!(lease_after.is_none());
-    assert!(fake.requests().is_empty());
+    })
+    .await;
 }

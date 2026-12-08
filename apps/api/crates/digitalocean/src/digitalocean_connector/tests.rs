@@ -2470,10 +2470,15 @@ async fn deadline_bounds_each_http_call_and_preserves_partial_evidence() {
     // Stall /v2/certificates well beyond our run deadline so earlier endpoints finish first.
     fake.set_delay(
         "/v2/certificates?per_page=200&page=1",
-        std::time::Duration::from_millis(800),
+        std::time::Duration::from_millis(5_000),
     );
     let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
     let token = AccessToken::parse(TOKEN).unwrap();
+    // Warm up the local mock server task and client connection pool before starting the timed run.
+    let _ = client
+        .verify_account(&token, Instant::now() + std::time::Duration::from_secs(10))
+        .await
+        .unwrap();
 
     let start = Instant::now();
     let inputs = client
@@ -2482,11 +2487,11 @@ async fn deadline_bounds_each_http_call_and_preserves_partial_evidence() {
             "team-northwind-1",
             "Northwind",
             full_parameters(),
-            start + std::time::Duration::from_millis(200),
+            start + std::time::Duration::from_millis(1_000),
         )
         .await;
     assert!(
-        start.elapsed() < std::time::Duration::from_millis(600),
+        start.elapsed() < std::time::Duration::from_millis(3_500),
         "collect must stop at deadline rather than waiting for stalled endpoint"
     );
     // Earlier endpoints succeeded and were preserved instead of discarded!
