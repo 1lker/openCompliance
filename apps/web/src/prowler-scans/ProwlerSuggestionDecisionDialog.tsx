@@ -4,8 +4,9 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useEffect, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Facts, MachineText } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -14,7 +15,6 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   describeSuggestionDecisionError,
   frameworkDisplayName,
-  ProwlerSuggestionsApiError,
   type ProwlerFrameworkSuggestion,
 } from "./prowlerSuggestionsTransport";
 import { useConfirmControlChoices } from "./useProwlerFrameworkSuggestions";
@@ -72,7 +72,7 @@ function ConfirmSuggestionDialog({
     ? controls.state.controls.find((control) => control.id === selectedControlId)
     : undefined;
 
-  const isRevisionConflict = error instanceof ProwlerSuggestionsApiError
+  const isRevisionConflict = error instanceof ApiError
     && error.status === 409
     && error.code === "revision_changed";
 

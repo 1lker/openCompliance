@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
 import { attachEvidence, listEvidence, listEvidenceChoices, previewEvidence } from "./evidenceTransport";
 import type { CheckCursor, CheckSummary, EvidenceLink, EvidencePreview } from "./evidenceTransport";
-import { ControlApiError, type Control } from "./transport";
-import { useActionToast } from "../ui/feedback";
+import type { Control } from "./transport";
 
 type Links = { links: EvidenceLink[]; nextBefore: string | null };
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
 type Stage = "closed" | "choose" | "confirm" | "stale-evidence" | "stale-control";
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
 export function useControlEvidence(
   access: WorkspaceAccess,
@@ -37,7 +38,7 @@ export function useControlEvidence(
     setListBusy(true);
     setListError(false);
     try {
-      const next = await listEvidence(access, id, before, bounded(signal));
+      const next = await listEvidence(access, id, before, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPage((previous) => before && previous ? {
         links: [...previous.links, ...next.links.filter((link) => !previous.links.some((item) => item.id === link.id))],
@@ -69,9 +70,9 @@ export function useControlEvidence(
       await operation(signal);
     } catch (failure) {
       if (signal.aborted || onAccessError(failure)) return;
-      if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         setStage("stale-control");
-      } else if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "evidence_revision_changed") {
+      } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "evidence_revision_changed") {
         setStage("stale-evidence");
       } else {
         setError(failureMessage);
@@ -86,7 +87,7 @@ export function useControlEvidence(
     setPreview(undefined);
     if (!cursor) setChoices(undefined);
     return act(async (signal) => {
-      const next = await listEvidenceChoices(access, cursor, bounded(signal));
+      const next = await listEvidenceChoices(access, cursor, withRequestTimeout(signal));
       if (signal.aborted) return;
       setChoices((previous) => cursor && previous ? {
         checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((item) => item.id === check.id))],
@@ -97,7 +98,7 @@ export function useControlEvidence(
 
   function inspect(checkId: string) {
     return act(async (signal) => {
-      const selected = await previewEvidence(access, checkId, bounded(signal));
+      const selected = await previewEvidence(access, checkId, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPreview(selected);
       setStage("confirm");
@@ -114,7 +115,7 @@ export function useControlEvidence(
   function attach() {
     if (stage !== "confirm" || !preview || busy) return;
     return act(async (signal) => {
-      await attachEvidence(access, id, revision, preview, bounded(signal));
+      await attachEvidence(access, id, revision, preview, withRequestTimeout(signal));
       if (signal.aborted) return;
       toast.done("Evidence linked.");
       setStage("closed");

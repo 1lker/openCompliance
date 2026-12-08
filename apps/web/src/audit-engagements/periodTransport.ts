@@ -1,4 +1,5 @@
-import { isRecord, isRecordPeriod } from "./helpers";
+import { isRecord } from "../shared/decoders";
+import { isRecordPeriod } from "./helpers";
 import { EngagementApiError, type PeriodPreviewRequest, type RecordPeriod } from "./types";
 
 const PREVIEW_PATH = "/api/audit-engagements/period-preview";

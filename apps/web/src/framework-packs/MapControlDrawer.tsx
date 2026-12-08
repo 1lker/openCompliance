@@ -3,13 +3,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName, personStatus } from "../ui/Person";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
-import { mapControl, newRequestId, type PackKey, type Requirement } from "./transport";
+import { mapControl, type PackKey, type Requirement } from "./transport";
 
 export type MapStart = { requirement: string | null; controlId: string | null };
 
@@ -64,7 +65,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     try {
       while (true) {
         const pageCursor = cursor;
-        const page = await listControls(access, pageCursor, bounded(signal));
+        const page = await listControls(access, pageCursor, withRequestTimeout(signal));
         if (signal.aborted) return;
         setControls((current) => {
           const base = pageCursor === null ? [] : current ?? [];
@@ -170,12 +171,12 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     const signal = lifetime.current?.signal;
     if (!signal || !requirementId || !selectedControl || busy) return;
     const key = `${requirementId}:${selectedControl.id}`;
-    const requestId = requests.current.get(key) ?? newRequestId();
+    const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     setBusy(true);
     setError("");
     try {
-      await mapControl(access, pack, requirementId, selectedControl.id, requestId, bounded(signal));
+      await mapControl(access, pack, requirementId, selectedControl.id, requestId, withRequestTimeout(signal));
       requests.current.delete(key);
       onMapped(requirementId, selectedControl.title);
     } catch (failure) {

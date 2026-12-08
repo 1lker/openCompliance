@@ -5,11 +5,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  GITLAB_REASON_LIMIT,
   isValidGitlabUsername,
   type GitlabProjectRecord,
   type GitlabRetrospectiveApprovalRequest,
@@ -164,7 +165,7 @@ export function GitlabRetrospectiveApprovalDrawer({
   const trimmedApprover = approverUsername.trim();
   const approverValid = isValidGitlabUsername(trimmedApprover);
   const trimmedReason = reason.trim();
-  const reasonLength = [...trimmedReason].length;
+  const reasonLength = codePointLength(trimmedReason);
 
   const mrError = submitted && parsedMrIid === null
     ? "Enter a positive whole merge request IID."
@@ -177,8 +178,8 @@ export function GitlabRetrospectiveApprovalDrawer({
         : undefined);
   const reasonFieldError = submitted && reasonLength === 0
     ? "Enter a reason for the retrospective approval."
-    : submitted && reasonLength > GITLAB_REASON_LIMIT
-      ? `Use ${GITLAB_REASON_LIMIT.toLocaleString("en-US")} characters or fewer.`
+    : submitted && reasonLength > TEXT_MAX
+      ? `Use ${TEXT_MAX.toLocaleString("en-US")} characters or fewer.`
       : undefined;
 
   const disabledReason = !selectedProject
@@ -191,8 +192,8 @@ export function GitlabRetrospectiveApprovalDrawer({
           ? "Enter a well-formed GitLab username."
           : reasonLength === 0
             ? "Enter a reason for the retrospective approval."
-            : reasonLength > GITLAB_REASON_LIMIT
-              ? `Use ${GITLAB_REASON_LIMIT.toLocaleString("en-US")} characters or fewer.`
+            : reasonLength > TEXT_MAX
+              ? `Use ${TEXT_MAX.toLocaleString("en-US")} characters or fewer.`
               : undefined;
 
   const isDirty = projectIdText !== defaultProjectId
@@ -202,7 +203,7 @@ export function GitlabRetrospectiveApprovalDrawer({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (!selectedProject || parsedMrIid === null || !approverValid || reasonLength === 0 || reasonLength > GITLAB_REASON_LIMIT || busy) {
+    if (!selectedProject || parsedMrIid === null || !approverValid || reasonLength === 0 || reasonLength > TEXT_MAX || busy) {
       return;
     }
     onSubmit(
@@ -275,11 +276,11 @@ export function GitlabRetrospectiveApprovalDrawer({
 
       <TextArea
         label="Reason"
-        description={`Explain the emergency change review (up to ${GITLAB_REASON_LIMIT.toLocaleString("en-US")} characters).`}
+        description={`Explain the emergency change review (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
         value={reason}
         onChange={setReason}
         rows={3}
-        maxLength={GITLAB_REASON_LIMIT}
+        maxLength={TEXT_MAX}
         isDisabled={busy}
         status={reasonFieldError ? { type: "error", message: reasonFieldError } : undefined}
       />

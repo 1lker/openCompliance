@@ -3,10 +3,13 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
 import { isControlDate, type Control } from "../controls/transport";
+import type { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -27,7 +30,6 @@ const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
 };
 
 const OUTCOMES = reviewOutcomes;
-const NOTE_LIMIT = 2_000;
 
 /**
  * What the review drawer hands back: the outcome, the note, for "needs work" the remediation item, and for a
@@ -64,7 +66,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const trimmed = note.trim();
   const missing = !trimmed
     ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
-    : [...trimmed].length > NOTE_LIMIT ? "Use up to 2,000 characters."
+    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters."
       : asksForDate && dateRejected ? "Correct the next review date, or clear it."
         : needsWork && !owner ? "Choose who owns the fix."
           : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
@@ -91,7 +93,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
         ))}
       </RadioList>
       <TextArea label={outcome === "not_applicable" ? "Reason" : "Note"} value={note} onChange={setNote} rows={3}
-        maxLength={NOTE_LIMIT} isRequired isDisabled={busy} />
+        maxLength={TEXT_MAX} isRequired isDisabled={busy} />
       {asksForDate && (
         <DateField label="Next review" value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}

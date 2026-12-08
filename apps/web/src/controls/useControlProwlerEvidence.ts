@@ -1,8 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
 import {
   attachProwlerEvidence,
-  createProwlerRequestId,
   listControlProwlerFindings,
   listProwlerEvidence,
   mapProwlerAttachError,
@@ -17,10 +20,7 @@ import {
   type ProwlerFindingView,
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
-import { ControlApiError, ControlScopeError, type Control } from "./transport";
-import { useActionToast } from "../ui/feedback";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+import { ControlScopeError, type Control } from "./transport";
 
 export type ProwlerScopeUnavailableReason =
   | "unauthorized"
@@ -219,7 +219,7 @@ export function useControlProwlerEvidence({
           stableAccess,
           id,
           { includeSuperseded: supersededFlag, after },
-          bounded(signal),
+          withRequestTimeout(signal),
         );
         if (signal.aborted || findingsSeq.current !== seq) return;
         findingsCursorHistoryRef.current = targetHistory;
@@ -357,7 +357,7 @@ export function useControlProwlerEvidence({
           stableAccess,
           finding.scanId,
           finding.id,
-          bounded(signal),
+          withRequestTimeout(signal),
         );
         if (signal.aborted || verificationSeq.current !== seq) return;
         setVerificationState({ kind: "ready", finding, receipt });
@@ -384,7 +384,7 @@ export function useControlProwlerEvidence({
           });
           return;
         }
-        if (failure instanceof ControlApiError && failure.status === 409) {
+        if (failure instanceof ApiError && failure.status === 409) {
           setVerificationState({
             kind: "error",
             finding,
@@ -434,7 +434,7 @@ export function useControlProwlerEvidence({
       }
 
       try {
-        const next = await listProwlerEvidence(stableAccess, id, before, bounded(signal));
+        const next = await listProwlerEvidence(stableAccess, id, before, withRequestTimeout(signal));
         if (signal.aborted) return;
 
         if (next.evidence.some((item) => item.controlRevision > effectiveCurrentRevisionRef.current)) {
@@ -723,7 +723,7 @@ export function useControlProwlerEvidence({
 
     const retryKey = prowlerRetryKey(id, revision, coverage, report);
     if (pendingRequest.current?.key !== retryKey) {
-      pendingRequest.current = { key: retryKey, requestId: createProwlerRequestId() };
+      pendingRequest.current = { key: retryKey, requestId: createRequestId() };
     }
     const requestId = pendingRequest.current.requestId;
 
@@ -734,7 +734,7 @@ export function useControlProwlerEvidence({
         revision,
         { report, coverage },
         requestId,
-        bounded(signal),
+        withRequestTimeout(signal),
         configuredAccountId,
       );
       if (signal.aborted) return;
@@ -789,7 +789,7 @@ export function useControlProwlerEvidence({
 
       if (mapped.kind === "scope_disabled") {
         try {
-          const refreshed = await listProwlerEvidence(stableAccess, id, null, bounded(signal));
+          const refreshed = await listProwlerEvidence(stableAccess, id, null, withRequestTimeout(signal));
           if (signal.aborted) return;
           if (refreshed.evidence.some((item) => item.controlRevision > effectiveCurrentRevisionRef.current)) {
             pendingRequest.current = undefined;

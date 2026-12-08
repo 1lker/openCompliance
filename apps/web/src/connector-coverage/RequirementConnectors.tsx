@@ -1,8 +1,9 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { ApiError } from "../shared/apiError";
 import { DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { CONNECTOR_HEALTH_FORMS, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";

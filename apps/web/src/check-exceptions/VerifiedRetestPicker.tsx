@@ -5,11 +5,12 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -62,7 +63,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       }
     } catch (failure) {
       if (signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         setState({ kind: "unavailable" });
         onAccessError(failure);
       } else {

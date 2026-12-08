@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { getAuditEngagementFollowUp, listAuditEngagementFeedback } from "./transport";
 import type { AuditFeedbackEvent, AuditFeedbackThread } from "./types";
 
@@ -44,11 +46,11 @@ export function useEngagementFeedbackLedger({
     void listAuditEngagementFeedback(
       engagementId,
       undefined,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (page) => {
         if (controller.signal.aborted) return;
-        if (!sameAccess(page.access, access)) {
+        if (!sameMemberScope(page.access, access)) {
           onAuthFailure();
           return;
         }
@@ -86,10 +88,10 @@ export function useEngagementFeedbackLedger({
       const page = await listAuditEngagementFeedback(
         engagementId,
         nextBefore,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
-      if (!sameAccess(page.access, access)) {
+      if (!sameMemberScope(page.access, access)) {
         onAuthFailure();
         return;
       }
@@ -173,11 +175,11 @@ export function useFollowUpThread({
       engagementId,
       followUpId,
       undefined,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (nextThread) => {
         if (controller.signal.aborted) return;
-        if (!sameAccess(nextThread.access, access)) {
+        if (!sameMemberScope(nextThread.access, access)) {
           onAuthFailure();
           return;
         }
@@ -223,10 +225,10 @@ export function useFollowUpThread({
         engagementId,
         followUpId,
         thread.nextBefore,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
-      if (!sameAccess(page.access, access)) {
+      if (!sameMemberScope(page.access, access)) {
         onAuthFailure();
         return;
       }

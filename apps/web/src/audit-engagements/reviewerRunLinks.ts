@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure, sessionScopeKey } from "../data/queryClient";
+import { isTransientFailure } from "../data/queryClient";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { withRequestTimeout } from "../requestTimeout";
 import { hrefForViewSearch } from "../routes/paths";
-import { buildEngagementsSearch, isAuthError, sameAccess } from "./helpers";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { buildEngagementsSearch } from "./helpers";
 import { getAuditEngagement, listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
 
@@ -39,7 +41,7 @@ async function listReviewerEngagements(access: WorkspaceAccess, signal: AbortSig
 
   while (true) {
     const page = await listAuditEngagements(after, withRequestTimeout(signal));
-    if (!sameAccess(page.access, access)) throw new ControlScopeError();
+    if (!sameMemberScope(page.access, access)) throw new ControlScopeError();
     for (const engagement of page.engagements) {
       if (seenIds.has(engagement.id)) continue;
       seenIds.add(engagement.id);
@@ -91,7 +93,7 @@ async function loadReviewerRunLinks(
     }
     fulfilledCount += 1;
     const detail = result.value;
-    if (!sameAccess(detail.access, access)) throw new ControlScopeError();
+    if (!sameMemberScope(detail.access, access)) throw new ControlScopeError();
     if (!isOpenForReviewer(detail.engagement)) continue;
     for (const selection of detail.selections) {
       if (selection.kind !== "check" || links.has(selection.checkId)) continue;

@@ -1,4 +1,5 @@
 import { loadSession, type WorkspaceAccess } from "../api";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export function monitorSession(
   nextSeq: () => number,
@@ -15,7 +16,7 @@ export function monitorSession(
     const requestSeq = nextSeq();
     activeSeq = requestSeq;
     try {
-      const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
+      const access = await loadSession(withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS));
       if (!controller.signal.aborted) onResult(access, requestSeq);
     } catch (error) {
       if (!controller.signal.aborted) onFailure(error, requestSeq);

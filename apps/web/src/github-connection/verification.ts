@@ -1,13 +1,11 @@
-import { ApiError } from "../api";
 import type { components, paths } from "../generated/schema";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isIsoTimestamp, isRecord } from "../shared/decoders";
 
 type VerifyConnection = paths["/api/connectors/github/verify"]["post"];
 export type VerificationScope = VerifyConnection["requestBody"]["content"]["application/json"];
 export type VerificationResult = VerifyConnection["responses"][200]["content"]["application/json"];
 type CoverageWindow = components["schemas"]["CoverageWindow"];
-
-/** Upper bound for one verification request: a little above the server's own limit on the GitHub calls. */
-export const VERIFICATION_TIMEOUT_MS = 35_000;
 
 const providerMessages = new Map([
   ["source_rate_limited", "GitHub rate limited the request. Try again later."],
@@ -21,24 +19,15 @@ const providerMessages = new Map([
 ]);
 
 class VerificationProviderError extends ApiError {
-  constructor(readonly explanation: string | undefined, status = 502) {
-    super(status);
+  constructor(readonly explanation: string | undefined, status = 502, code?: string) {
+    super(status, code);
+    this.name = "VerificationProviderError";
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isTimestamp(value: unknown): value is string {
-  return typeof value === "string"
-    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-    && Number.isFinite(Date.parse(value));
-}
-
 function isCoverageWindow(value: unknown): value is CoverageWindow {
-  return isRecord(value) && isTimestamp(value.from) && isTimestamp(value.until)
-    && isTimestamp(value.recordedAt)
+  return isRecord(value) && isIsoTimestamp(value.from) && isIsoTimestamp(value.until)
+    && isIsoTimestamp(value.recordedAt)
     && ((value.complete === true && value.reason === null)
       || (value.complete === false && typeof value.reason === "string"));
 }
@@ -77,20 +66,20 @@ export async function verifyConnection(
   });
   if (response.status === 409) {
     const payload: unknown = await response.json().catch(() => undefined);
-    if (isRecord(payload) && payload.error === "connector_disconnected") {
+    if (errorCodeFromPayload(payload) === "connector_disconnected") {
       throw new VerificationProviderError(
         "GitHub is disconnected. Reconnect it on Connectors to verify.",
         409,
+        "connector_disconnected",
       );
     }
     throw new ApiError(response.status);
   }
   if (response.status === 502) {
     const payload: unknown = await response.json().catch(() => undefined);
-    const message = isRecord(payload) && typeof payload.error === "string"
-      ? providerMessages.get(payload.error)
-      : undefined;
-    throw new VerificationProviderError(message);
+    const code = errorCodeFromPayload(payload);
+    const message = code ? providerMessages.get(code) : undefined;
+    throw new VerificationProviderError(message, 502, code);
   }
   if (!response.ok) throw new ApiError(response.status);
   const payload: unknown = await response.json();
@@ -99,7 +88,7 @@ export async function verifyConnection(
     throw new Error("Invalid GitHub connection verification");
   }
   const { checkpoint, lastWindow } = payload.coverage;
-  if ((checkpoint !== null && !isTimestamp(checkpoint))
+  if ((checkpoint !== null && !isIsoTimestamp(checkpoint))
     || (lastWindow !== null && !isCoverageWindow(lastWindow))) {
     throw new Error("Invalid GitHub collection coverage");
   }

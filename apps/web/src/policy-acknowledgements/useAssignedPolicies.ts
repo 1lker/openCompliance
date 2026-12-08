@@ -1,8 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { ScopePage } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { acknowledgePolicy, listAssignedPolicies, readAssignedPolicy, type AssignedPolicy, type Assignment } from "./transport";
 import { useActionToast } from "../ui/feedback";
 
@@ -47,7 +49,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   }, [stop]);
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!(failure instanceof ControlScopeError) && !(failure instanceof ApiError && [401, 403].includes(failure.status))) return false;
+    if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
     stop();
     target.current = undefined;
     request.current = undefined;
@@ -60,7 +62,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   }, [stop, onAccessChange]);
 
   const read = useCallback(async (chosen: Target, signal: AbortSignal) => {
-    const detail = await readAssignedPolicy(access, chosen.assignment, bounded(signal));
+    const detail = await readAssignedPolicy(access, chosen.assignment, withRequestTimeout(signal));
     if (chosen.digest && detail.policy.revisionDigest !== chosen.digest) throw new ControlScopeError();
     return detail;
   }, [access]);
@@ -71,7 +73,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   }, []);
 
   const readPages = useCallback(async (signal: AbortSignal): Promise<Page> => {
-    const pageSignal = bounded(signal);
+    const pageSignal = withRequestTimeout(signal);
     const minimum = depth.current;
     const boundary = oldest.current;
     const items: Assignment[] = [];
@@ -204,12 +206,12 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
     const { detail, page } = screen;
     const id = detail.assignment.id;
     const digest = detail.policy.revisionDigest;
-    if (request.current?.id !== id || request.current.digest !== digest) request.current = { id, digest, nonce: crypto.randomUUID() };
+    if (request.current?.id !== id || request.current.digest !== digest) request.current = { id, digest, nonce: createRequestId() };
     const { nonce } = request.current;
     setSaving(true);
     setError("");
     run(async (signal) => {
-      const assignment = await acknowledgePolicy(access, detail, nonce, bounded(signal));
+      const assignment = await acknowledgePolicy(access, detail, nonce, withRequestTimeout(signal));
       if (signal.aborted) return;
       request.current = undefined;
       setSaving(false);
@@ -218,8 +220,8 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
     }, (failure) => {
       setSaving(false);
       if (rejectScope(failure)) return;
-      if (failure instanceof ApiError && failure.status === 404) unavailable();
-      else if (failure instanceof ControlApiError && failure.status === 409) refresh();
+      if (isNotFoundError(failure)) unavailable();
+      else if (failure instanceof ApiError && failure.status === 409) refresh();
       else setError("Could not acknowledge the revision. Try again.");
     });
   }

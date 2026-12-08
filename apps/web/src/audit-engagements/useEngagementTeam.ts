@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError } from "./helpers";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { changeEngagement, inviteReviewer, removeReviewer } from "./teamTransport";
 import { EngagementApiError, type AuditEngagement, type InvitedPerson, type InvitedReviewer } from "./types";
 
@@ -48,7 +49,7 @@ export function useEngagementTeam({ access, engagementId, onChanged, onAuthFailu
     setBusy(true);
     setError("");
     try {
-      return await task(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      return await task(withRequestTimeout(signal));
     } catch (failure) {
       if (signal.aborted) return undefined;
       if (isAuthError(failure)) {

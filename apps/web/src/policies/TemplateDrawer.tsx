@@ -7,9 +7,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
-import { newRequestId } from "../framework-packs/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { apiErrorCode } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { StarterLibrary } from "../starter-controls/transport";
 import { ContentStack, Facts, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -96,17 +96,17 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     if (!signal || !template || !plan || create.isPending) return;
     const controlIds = plan.links.map((link) => link.controlId);
     const controls = controlIds.join(",");
-    const attempt = attempts.current.get(template.id) ?? { create: newRequestId(), link: newRequestId(), controls };
-    if (attempt.controls !== controls) Object.assign(attempt, { link: newRequestId(), controls });
+    const attempt = attempts.current.get(template.id) ?? { create: createRequestId(), link: createRequestId(), controls };
+    if (attempt.controls !== controls) Object.assign(attempt, { link: createRequestId(), controls });
     attempts.current.set(template.id, attempt);
     setError("");
     try {
-      const { revision } = await create.mutateAsync({ template, controlIds, attempt, signal: bounded(signal) });
+      const { revision } = await create.mutateAsync({ template, controlIds, attempt, signal: withRequestTimeout(signal) });
       attempts.current.delete(template.id);
       onCreated({ revision, template, notLinked: plan.skipped });
     } catch (failure) {
       if (signal.aborted || onScopeFailure(failure)) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "request_id_reused") {
         attempts.current.delete(template.id);
         setError("This request conflicts with a saved operation. Choose the template again.");

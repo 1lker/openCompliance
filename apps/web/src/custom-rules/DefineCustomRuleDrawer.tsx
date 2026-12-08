@@ -2,15 +2,17 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { CUSTOM_RULE_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { CADENCE_MAX_HOURS, isRuleId, RULE_ID_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS, type NewCustomRule } from "./transport";
+import { CADENCE_MAX_HOURS, isRuleId, type NewCustomRule } from "./transport";
 
 type Field = "id" | "title" | "description" | "passesWhen" | "failsWhen" | "cadenceHours";
 
 function textProblem(field: Field, value: string, max: number, message: string): FieldProblem<Field> | null {
   const trimmed = value.trim();
-  return !trimmed || [...trimmed].length > max ? { field, message } : null;
+  return !trimmed || codePointLength(trimmed) > max ? { field, message } : null;
 }
 
 /** `rejected`: the field holds typed text it refused, so the hours behind it are not the ones shown. */
@@ -60,12 +62,12 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
   const checks: Record<Field, () => FieldProblem<Field> | null> = {
     id: () => isRuleId(id.trim()) ? null : {
       field: "id",
-      message: `Use lowercase letters and digits, in words joined by dots or hyphens, up to ${RULE_ID_MAX_CHARS} characters.`,
+      message: `Use lowercase letters and digits, in words joined by dots or hyphens, up to ${CUSTOM_RULE_ID_MAX} characters.`,
     },
-    title: () => textProblem("title", title, TITLE_MAX_CHARS, `Enter a title of up to ${TITLE_MAX_CHARS} characters.`),
-    description: () => textProblem("description", description, TEXT_MAX_CHARS, `Say what the rule checks, in up to ${TEXT_MAX_CHARS} characters.`),
-    passesWhen: () => textProblem("passesWhen", passesWhen, TEXT_MAX_CHARS, `Say when it passes, in up to ${TEXT_MAX_CHARS} characters.`),
-    failsWhen: () => textProblem("failsWhen", failsWhen, TEXT_MAX_CHARS, `Say when it fails, in up to ${TEXT_MAX_CHARS} characters.`),
+    title: () => textProblem("title", title, TITLE_MAX, `Enter a title of up to ${TITLE_MAX} characters.`),
+    description: () => textProblem("description", description, TEXT_MAX, `Say what the rule checks, in up to ${TEXT_MAX} characters.`),
+    passesWhen: () => textProblem("passesWhen", passesWhen, TEXT_MAX, `Say when it passes, in up to ${TEXT_MAX} characters.`),
+    failsWhen: () => textProblem("failsWhen", failsWhen, TEXT_MAX, `Say when it fails, in up to ${TEXT_MAX} characters.`),
     cadenceHours: () => cadenceProblem(cadenceHours, cadenceRejected),
   };
   /** DESIGN.md 1.6: a field that holds input is checked when it loses focus; an empty one waits for submit. */

@@ -5,7 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { type ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -21,7 +22,6 @@ import {
   ChangeScopeError,
   approveChangeRecord,
   closeChangeRecord,
-  newChangeRequestId,
   rejectChangeRecord,
   submitChangeForApproval,
   updateChangeSettings,
@@ -56,7 +56,7 @@ function handleActionFailure(
   fallback: string,
   mapDomain?: (error: ChangeApiError) => string,
 ): string | null {
-  if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+  if (isAuthError(failure)) {
     onAccessChange(failure);
     return null;
   }
@@ -84,7 +84,7 @@ export function SubmitForApprovalDialog({
 }: ChangeActionDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function SubmitForApprovalDialog({
     }
     setBusy(false);
     setError("");
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -118,7 +118,7 @@ export function SubmitForApprovalDialog({
     try {
       const updated = await submitChangeForApproval(access, record.id, requestIdRef.current, controller.signal);
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       onSaved(
         updated,
         updated.changeType === "standard"
@@ -133,7 +133,7 @@ export function SubmitForApprovalDialog({
         "Could not submit the change for approval. Try again.",
         (domain) => {
           if (domain.code === "request_id_reused") {
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
             return "This submission request could not be reused. Try again.";
           }
           if (domain.code === "invalid_state_transition") {
@@ -193,7 +193,7 @@ export function ApproveChangeDialog({
   const [error, setError] = useState("");
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export function ApproveChangeDialog({
     setBusy(false);
     setError("");
     setFocusTick(0);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -243,7 +243,7 @@ export function ApproveChangeDialog({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       onSaved(
         updated,
         isEmergencyPostHoc
@@ -261,7 +261,7 @@ export function ApproveChangeDialog({
             return "The requester cannot approve their own change. Ask another operator with approval rights to approve it.";
           }
           if (domain.code === "request_id_reused") {
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
             return "This approval request could not be reused. Try again.";
           }
           if (domain.code === "invalid_state_transition") {
@@ -343,7 +343,7 @@ export function ApproveChangeDialog({
           onChange={(next) => {
             setNote(next);
             setNoteError(null);
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
           onBlur={() => setNoteError(noteValidationError(note))}
           status={noteError ? { type: "error", message: noteError } : undefined}
@@ -371,7 +371,7 @@ export function RejectChangeDialog({
   const [error, setError] = useState("");
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -385,7 +385,7 @@ export function RejectChangeDialog({
     setBusy(false);
     setError("");
     setFocusTick(0);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -430,7 +430,7 @@ export function RejectChangeDialog({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       onSaved(updated, `${updated.title} rejected.`);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -447,7 +447,7 @@ export function RejectChangeDialog({
             return "";
           }
           if (domain.code === "request_id_reused") {
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
             return "This rejection request could not be reused. Try again.";
           }
           if (domain.code === "invalid_state_transition") {
@@ -495,7 +495,7 @@ export function RejectChangeDialog({
             setReason(next);
             setTouched(true);
             setReasonError(null);
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
           onBlur={() => {
             if (touched || reasonError !== null) setReasonError(validateReason(reason));
@@ -524,7 +524,7 @@ export function CloseChangeDialog({
   const [error, setError] = useState("");
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -537,7 +537,7 @@ export function CloseChangeDialog({
     setBusy(false);
     setError("");
     setFocusTick(0);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -573,7 +573,7 @@ export function CloseChangeDialog({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       onSaved(updated, `${updated.title} closed.`);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -586,7 +586,7 @@ export function CloseChangeDialog({
             return "Approve this emergency change before closing it so both implementation and approval times are recorded.";
           }
           if (domain.code === "request_id_reused") {
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
             return "This close request could not be reused. Try again.";
           }
           if (domain.code === "invalid_state_transition") {
@@ -640,7 +640,7 @@ export function CloseChangeDialog({
           onChange={(next) => {
             setNote(next);
             setNoteError(null);
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
           onBlur={() => setNoteError(noteValidationError(note))}
           status={noteError ? { type: "error", message: noteError } : undefined}

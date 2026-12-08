@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PolicyControlLink } from "./linksTransport";
 
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */
@@ -63,7 +65,7 @@ export function useLinkQuery<T>(
 
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => read(bounded(signal)),
+    queryFn: ({ signal }) => read(withRequestTimeout(signal)),
     enabled: enabled && !unavailable,
   });
 
