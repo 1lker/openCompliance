@@ -1676,16 +1676,19 @@ pub fn result(
             finished_at,
         );
         if waiting_for_setting {
-            result = result.undecided(vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: format!(
-                    "{} is not set (or empty), and the verdict depends on it. Choose at least one required feature on this test's page.",
-                    REQUIRED_FEATURES.label
-                ),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: finished_at,
-            }]);
+            result = result.undecided_for(
+                [REQUIRED_FEATURES.key],
+                vec![Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "{} is not set (or empty), and the verdict depends on it. Choose at least one required feature on this test's page.",
+                        REQUIRED_FEATURES.label
+                    ),
+                    source: "Open Compliance test settings".to_owned(),
+                    observed_at: finished_at,
+                }],
+            );
         }
         result.with_judged(judged).with_settings(settings.clone())
     };

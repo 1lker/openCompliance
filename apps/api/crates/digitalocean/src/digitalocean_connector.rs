@@ -611,7 +611,9 @@ pub(crate) async fn store_collected_run(
             && !cov.reasons().iter().all(|r| {
                 matches!(
                     r,
-                    CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+                    CoverageReason::OutOfLicence
+                        | CoverageReason::UnconfirmedRoster
+                        | CoverageReason::SettingNotSet
                 ) || (minimal_starting_scope && *r == CoverageReason::MissingPermission)
             })
         {
