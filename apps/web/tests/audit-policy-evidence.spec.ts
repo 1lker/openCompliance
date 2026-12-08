@@ -390,8 +390,12 @@ test("operator queries policy timeline on a date and during a period and inspect
 
     await drawer.getByRole("button", { name: "Export CSV", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv"]);
+    await expect(notifications(page).getByText("Exported revision 1 roster as CSV.", { exact: true })).toBeVisible();
     await drawer.getByRole("button", { name: "Export JSON", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
+    await expect(notifications(page).getByText("Exported revision 1 roster as JSON.", { exact: true })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
+    await drawer.getByRole("button", { name: "Export JSON", exact: true }).focus();
 
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
@@ -755,8 +759,11 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
 
     await rosterDrawer.getByRole("button", { name: "Export CSV", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv"]);
+    await expect(notifications(page).getByText("Roster exported as CSV", { exact: true })).toBeVisible();
     await rosterDrawer.getByRole("button", { name: "Export JSON", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
+    await expect(notifications(page).getByText("Roster exported as JSON", { exact: true })).toBeVisible();
+    await expect(rosterDrawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
 
     await rosterDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
