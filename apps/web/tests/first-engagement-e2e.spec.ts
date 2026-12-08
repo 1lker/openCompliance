@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
+import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { chosenPerson } from "./support/personPicker";
 
@@ -585,9 +586,8 @@ test(
       await fillDate(engagementDrawer, "Audit period end", periodEndUtc);
       await fillDate(engagementDrawer, "Access starts", todayUtc);
       await fillDate(engagementDrawer, "Access ends", nextYearUtc);
-      await engagementDrawer.getByRole("button", { name: "Choose statement", exact: true }).click();
-      await engagementDrawer.getByRole("button", { name: new RegExp(`^Review ${statementTitle}`) }).click();
-      await engagementDrawer.getByRole("button", { name: "Pin statement", exact: true }).click();
+      await chooseEvidenceTypes(page, ["Applicability statement"], engagementDrawer);
+      await engagementDrawer.getByRole("checkbox", { name: statementTitle, exact: true }).check();
       await engagementDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: engagementTitle, exact: true })).toBeVisible();
 
