@@ -10,6 +10,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -20,6 +21,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -116,6 +118,7 @@ function PageNotice({
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
   const headingId = useId();
   const toast = useActionToast();
+  const narrow = useIsNarrow();
 
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState("");
@@ -596,20 +599,28 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           </Facts>
         )}
         <Rows aria-label="Bitbucket Cloud access">
-          {view.requiredScopes.map((scope) => (
-            <ListItem
-              key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.reason}
-              endContent={(
-                <Text type="supporting" color="secondary">
-                  {scope.scope === "read:pullrequest:bitbucket"
-                    ? "GET only (scope permits PR comments)"
-                    : "Read-only"}
-                </Text>
-              )}
-            />
-          ))}
+          {view.requiredScopes.map((scope) => {
+            const accessMode = (
+              <Text type="supporting" color="secondary">
+                {scope.scope === "read:pullrequest:bitbucket"
+                  ? "GET only (scope permits PR comments)"
+                  : "Read-only"}
+              </Text>
+            );
+            return (
+              <ListItem
+                key={scope.scope}
+                label={<MachineText>{scope.scope}</MachineText>}
+                description={(
+                  <TightStack>
+                    <Text color="secondary">{scope.reason}</Text>
+                    {narrow && accessMode}
+                  </TightStack>
+                )}
+                endContent={narrow ? undefined : accessMode}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </Page>
