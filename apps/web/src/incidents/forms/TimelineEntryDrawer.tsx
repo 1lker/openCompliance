@@ -24,7 +24,7 @@ import {
 } from "../types";
 import {
   focusFirstInvalid,
-  isValidText,
+  isValidIncidentText,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
   trimText,
@@ -187,13 +187,13 @@ export function TimelineEntryDrawer({
   }
 
   function validateSummary(): FieldProblem<TimelineField> | null {
-    return isValidText(summary, MAX_TITLE_CHARS)
+    return isValidIncidentText(summary, MAX_TITLE_CHARS)
       ? null
       : { field: "summary", message: `Enter a summary of up to ${MAX_TITLE_CHARS} characters.` };
   }
 
   function validateBody(): FieldProblem<TimelineField> | null {
-    return isValidText(body, MAX_TEXT_CHARS)
+    return isValidIncidentText(body, MAX_TEXT_CHARS)
       ? null
       : { field: "body", message: `Enter details of up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }

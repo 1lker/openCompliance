@@ -1,6 +1,7 @@
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
 import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
 
 export type ActivityPageData = {

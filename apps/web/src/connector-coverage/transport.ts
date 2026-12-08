@@ -1,7 +1,7 @@
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
-import { withRequestTimeout } from "../requestTimeout";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type ConnectorCoverage = components["schemas"]["ConnectorCoverageView"];
 export type CoverageConnector = components["schemas"]["ConnectorCoverageViewConnector"];

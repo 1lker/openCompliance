@@ -1,5 +1,8 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import { defaultDueDateForSeverity, MANAGEMENT_REVIEW_INPUTS } from "./constants";
 import {
@@ -83,7 +86,7 @@ function nullableNumber(value: unknown): number | null {
 
 function decodeRevisionCursor(value: unknown): string | null {
   if (typeof value === "string" && value.length > 0) return value;
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+  if (isPositiveSafeInteger(value)) return String(value);
   return null;
 }
 
@@ -110,7 +113,7 @@ function decodePersonFor(value: unknown, memberId: string | null): PersonRecord 
 }
 
 function decodeTotal(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+  return isNonNegativeSafeInteger(value) ? value : fallback;
 }
 
 function appendPinnedParams(base: string, pinned?: PinnedGovernanceRead): string {
@@ -122,11 +125,16 @@ function appendPinnedParams(base: string, pinned?: PinnedGovernanceRead): string
 }
 
 function requireAccess(payload: unknown, access: WorkspaceAccess): Record<string, unknown> {
-  if (!isRecord(payload) || !isRecord(payload.access)) throw new GovernanceScopeError();
   if (
-    payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== access.role
+    !isRecord(payload)
+    || !isRecord(payload.access)
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || (payload.access.role !== "operator" && payload.access.role !== "reviewer" && payload.access.role !== "tester")
+    || !sameMemberScope(
+      { workspaceId: payload.access.workspaceId, memberId: payload.access.memberId, role: payload.access.role },
+      access,
+    )
   ) {
     throw new GovernanceScopeError();
   }
@@ -152,9 +160,9 @@ function decodeMissingInputKeys(raw: unknown): ManagementReviewInputKey[] {
 
 async function requestJson(path: string, init: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...init, cache: "no-store" });
-  const payload: unknown = await response.json().catch(() => undefined);
+  const payload = await readErrorPayload(response);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
+    const code = errorCodeFromPayload(payload);
     const conflicts = isRecord(payload) ? decodeConflictControls(payload.conflictedControls) : [];
     const missing = isRecord(payload) ? decodeMissingInputKeys(payload.missingInputKeys) : [];
     throw new GovernanceApiError(response.status, code, conflicts, missing);

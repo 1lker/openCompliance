@@ -5,7 +5,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
-import { trimProgramText } from "../program-scope/transport";
+import { isValidText, trimProgramText } from "../shared/decoders";
+import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -21,13 +22,12 @@ const TITLE_ERROR = "Enter a title of up to 160 characters.";
 const RATIONALE_ERROR = "Keep each statement rationale to 1,000 characters or fewer.";
 
 function isValidTitle(raw: string) {
-  const trimmed = trimProgramText(raw);
-  return trimmed.length > 0 && !trimmed.includes("\0") && [...trimmed].length <= 160;
+  return isValidText(trimProgramText(raw), TITLE_MAX);
 }
 
 function isValidRationale(raw: string) {
   const trimmed = trimProgramText(raw);
-  return trimmed.length === 0 || (!trimmed.includes("\0") && [...trimmed].length <= 1000);
+  return trimmed.length === 0 || isValidText(trimmed, SHORT_REASON_MAX);
 }
 
 export default function StatementForm({

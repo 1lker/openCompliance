@@ -9,7 +9,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError } from "../shared/apiError";
+import { CONTROL_IMPORT_MAX_BYTES } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import {
   Actions,
@@ -33,7 +35,6 @@ import {
   ChangeApiError,
   ChangeScopeError,
   commitChangeCsvImport,
-  newChangeRequestId,
   previewChangeCsvImport,
 } from "./transport";
 import type {
@@ -46,7 +47,7 @@ type CsvField = "sourceName" | "csv";
 type InputMode = "upload" | "paste";
 type PreviewTableRow = { [K in keyof CsvImportPreviewRow]: CsvImportPreviewRow[K] } & { id: string };
 
-const MAX_CSV_BYTES = 2 * 1024 * 1024;
+const MAX_CSV_BYTES = CONTROL_IMPORT_MAX_BYTES;
 
 const TEMPLATE_CSV = [
   "title,category,change_type,external_ref,description,system,planned_at,actual_at,approved_at,outcome,risk_impact_note,testing_note,rollback_plan,linked_ticket_ref",
@@ -130,7 +131,7 @@ export function ChangeCsvImportDrawer({
   const [focusTick, setFocusTick] = useState(0);
 
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
   const fileReadSeqRef = useRef(0);
 
@@ -148,7 +149,7 @@ export function ChangeCsvImportDrawer({
     setProblem(null);
     setErrorText("");
     setBusy(false);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -269,7 +270,7 @@ export function ChangeCsvImportDrawer({
     setFile(chosen);
     setPreview(null);
     setErrorText("");
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
     if (!chosen) {
       setCsvText("");
       return;
@@ -329,7 +330,7 @@ export function ChangeCsvImportDrawer({
     try {
       const result = await previewChangeCsvImport(access, sourceName.trim(), csvText, controller.signal);
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       setPreview(result);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -372,7 +373,7 @@ export function ChangeCsvImportDrawer({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       const dupWord = result.duplicateCount === 1 ? "duplicate" : "duplicates";
       const changeWord = result.createdCount === 1 ? "change" : "changes";
       const message = result.createdCount === 0
@@ -393,7 +394,7 @@ export function ChangeCsvImportDrawer({
       }
       if (failure instanceof ChangeApiError) {
         if (failure.code === "request_id_reused") {
-          requestIdRef.current = newChangeRequestId();
+          requestIdRef.current = createRequestId();
         }
         setErrorText(errorMessageForCode(failure, "commit"));
       } else {
@@ -442,7 +443,7 @@ export function ChangeCsvImportDrawer({
           onClick={() => {
             setPreview(null);
             setErrorText("");
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
         />
       ) : undefined}
@@ -458,7 +459,7 @@ export function ChangeCsvImportDrawer({
             onChange={(next) => {
               setSourceName(next);
               setProblem((current) => (current?.field === "sourceName" ? null : current));
-              requestIdRef.current = newChangeRequestId();
+              requestIdRef.current = createRequestId();
             }}
             onBlur={() => {
               const next = validateSourceName(sourceName);
@@ -501,7 +502,7 @@ export function ChangeCsvImportDrawer({
                 setCsvText(next);
                 setFile(null);
                 setProblem((current) => (current?.field === "csv" ? null : current));
-                requestIdRef.current = newChangeRequestId();
+                requestIdRef.current = createRequestId();
               }}
               onBlur={() => {
                 if (csvText !== "") {

@@ -11,16 +11,17 @@ import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { evidenceLabel } from "../controls/evidenceType";
-import { ControlApiError } from "../controls/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { packKeys, packsQuery } from "../framework-packs/queries";
-import { activatePacks, newRequestId, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
+import { activatePacks, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
@@ -131,7 +132,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   /** The frameworks the open confirmation is about, kept as they were when it opened: they are active once it succeeds. */
   const [confirming, setConfirming] = useState<string[]>();
   const [created, setCreated] = useState<Created>();
-  const requestId = useRef(newRequestId());
+  const requestId = useRef(createRequestId());
   const updateRequestIds = useRef(new Map<string, string>());
   const activationRequestIds = useRef(new Map<string, string>());
   const seeded = useRef(false);
@@ -184,7 +185,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     setPacks(chosen);
     setInitialPacks(chosen);
     if (entryId && offeredEntries(library, chosen).some((entry) => entry.id === entryId)) {
-      requestId.current = newRequestId();
+      requestId.current = createRequestId();
       setEntryIds([entryId]);
       setInitialEntryIds([entryId]);
     }
@@ -220,7 +221,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   }, [isOpen, step]);
 
   function changed() {
-    requestId.current = newRequestId();
+    requestId.current = createRequestId();
     setError("");
   }
 
@@ -270,7 +271,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   /** The frameworks just activated go into the pack list; the library derives which are active from the same change. */
   const activate = useMutation({
-    mutationFn: (chosen: LibraryPackChoice[]) => activatePacks(access, chosen, activationRequestIds.current, bounded(new AbortController().signal)),
+    mutationFn: (chosen: LibraryPackChoice[]) => activatePacks(access, chosen, activationRequestIds.current, withRequestTimeout()),
     onSuccess: async (activated) => {
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => activated.find((pack) => packKey(pack) === packKey(candidate)) ?? candidate));
@@ -307,7 +308,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     mutationFn: () => adopt(access, {
       libraryVersion: library!.version, packs, entryIds: selectedIds, ownerMemberId: owner, requestId: requestId.current,
       shownEntryIds: entryId === undefined ? undefined : offered.map((entry) => entry.id),
-    }, bounded(new AbortController().signal)),
+    }, withRequestTimeout()),
     onSuccess: (adoption) => {
       setCreated({ count: adoption.created.length, packKeys: [...packs], controlIds: adoption.created.map((control) => control.controlId) });
       refreshAfterCreating();
@@ -315,9 +316,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     },
     onError: (failure) => {
       if (rejectScope(failure)) return;
-      const stale = failure instanceof ControlApiError && failure.status === 409 && failure.code ? staleSelection[failure.code] : undefined;
+      const stale = failure instanceof ApiError && failure.status === 409 && failure.code ? staleSelection[failure.code] : undefined;
       if (stale) {
-        requestId.current = newRequestId();
+        requestId.current = createRequestId();
         void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
         goTo("frameworks");
         setError(stale);
@@ -333,14 +334,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       let added = 0;
       try {
         for (const update of chosen) {
-          const id = updateRequestIds.current.get(update.controlId) ?? newRequestId();
+          const id = updateRequestIds.current.get(update.controlId) ?? createRequestId();
           updateRequestIds.current.set(update.controlId, id);
           try {
             await applyMappingUpdate(access, update, {
               libraryVersion: library!.version, requirements: update.requirements, requestId: id,
-            }, bounded(new AbortController().signal));
+            }, withRequestTimeout());
           } catch (failure) {
-            if (failure instanceof ControlApiError && failure.status === 409) updateRequestIds.current.delete(update.controlId);
+            if (failure instanceof ApiError && failure.status === 409) updateRequestIds.current.delete(update.controlId);
             throw failure;
           }
           updateRequestIds.current.delete(update.controlId);
@@ -369,11 +370,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const runImport = useMutation({
     mutationFn: async () => importControlList(access, {
       format, content: await file!.text(), ownerMemberId: owner, requestId: requestId.current,
-    }, bounded(new AbortController().signal)),
+    }, withRequestTimeout()),
     onSuccess: (result) => {
       if ("problems" in result) {
         setProblems(result.problems);
-        requestId.current = newRequestId();
+        requestId.current = createRequestId();
         return;
       }
       toast.done(`${result.adoption.created.length} controls imported.`, { href: workspaceHref("controls") });
@@ -382,7 +383,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     },
     onError: (failure) => {
       if (rejectScope(failure)) return;
-      setError(failure instanceof ControlApiError && failure.status === 413
+      setError(failure instanceof ApiError && failure.status === 413
         ? "The file is larger than this server accepts. Nothing was imported. Split it into smaller files."
         : "Could not import the list. Nothing was created. Try again.");
     },

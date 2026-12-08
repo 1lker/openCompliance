@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 
 /** Query keys for platform migrations, all scoped to the signed-in session. */
 export const migrationKeys = {

@@ -1,6 +1,15 @@
-import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type RipplingConnection = components["schemas"]["RipplingConnection"];
 export type RipplingRun = components["schemas"]["RipplingRun"];
@@ -22,39 +31,19 @@ const standings = new Set([
 const coverages = new Set(["complete", "partial", "unknown"]);
 const personStatuses = new Set(["active", "not_started", "leaver", "other"]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 function isNullableDay(value: unknown): value is string | null {
   return value === null || isControlDate(value);
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
 function isDevice(value: unknown): value is RipplingDevice {
   return isRecord(value) && typeof value.deviceId === "string" && isNullableString(value.serialNumber)
     && isNullableString(value.platform) && isNullableString(value.workerEmail)
-    && isNullableTime(value.lastMdmSyncAt) && isNullableTime(value.lastCheckinAt)
+    && isNullableTimestamp(value.lastMdmSyncAt) && isNullableTimestamp(value.lastCheckinAt)
     && typeof value.standing === "string" && standings.has(value.standing);
 }
 
 function isRun(value: unknown): value is RipplingRun {
-  if (!isRecord(value) || !isTime(value.startedAt) || !isTime(value.finishedAt)
+  if (!isRecord(value) || !isTimestamp(value.startedAt) || !isTimestamp(value.finishedAt)
     || (value.trigger !== "manual" && value.trigger !== "scheduled")
     || typeof value.outcome !== "string" || !outcomes.has(value.outcome)
     || !(value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
@@ -62,9 +51,10 @@ function isRun(value: unknown): value is RipplingRun {
   const { assessment } = value;
   return typeof assessment.outcome === "string" && outcomes.has(assessment.outcome)
     && typeof assessment.coverage === "string" && coverages.has(assessment.coverage)
-    && isCoverageReasons(assessment.coverageReasons) && isStrings(assessment.missingParameters)
-    && isCount(assessment.inScope) && isCount(assessment.encrypted) && isCount(assessment.notEncrypted)
-    && isCount(assessment.undecided)
+    && isCoverageReasons(assessment.coverageReasons) && isStringArray(assessment.missingParameters)
+    && isNonNegativeSafeInteger(assessment.inScope) && isNonNegativeSafeInteger(assessment.encrypted)
+    && isNonNegativeSafeInteger(assessment.notEncrypted)
+    && isNonNegativeSafeInteger(assessment.undecided)
     && Array.isArray(assessment.devices) && assessment.devices.every(isDevice);
 }
 
@@ -86,20 +76,20 @@ function isParameters(value: unknown): boolean {
   return isRecord(value)
     && (value.platforms === null || (Array.isArray(value.platforms)
       && value.platforms.every((platform) => typeof platform === "string" && platforms.has(platform))))
-    && (value.maxDaysSinceMdmSync === null || isCount(value.maxDaysSinceMdmSync));
+    && (value.maxDaysSinceMdmSync === null || isNonNegativeSafeInteger(value.maxDaysSinceMdmSync));
 }
 
 function decodeConnection(payload: unknown): RipplingConnection {
   if (!isRecord(payload) || typeof payload.configured !== "boolean" || typeof payload.running !== "boolean"
     || typeof payload.disconnected !== "boolean"
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
-    || !isSchedule(payload.schedule) || !isNullableTime(payload.nextRunAt)
+    || !isSchedule(payload.schedule) || !isNullableTimestamp(payload.nextRunAt)
     || !Array.isArray(payload.scopes) || !payload.scopes.every((scope) => isRecord(scope)
       && typeof scope.scope === "string" && typeof scope.purpose === "string"
-      && (scope.granted === null || typeof scope.granted === "boolean"))
+      && isNullableBoolean(scope.granted))
     || !isParameters(payload.parameters)
     || !(payload.latestRun === null || isRun(payload.latestRun))
-    || !(payload.roster === null || (isRecord(payload.roster) && isTime(payload.roster.asOf)
+    || !(payload.roster === null || (isRecord(payload.roster) && isTimestamp(payload.roster.asOf)
       && typeof payload.roster.complete === "boolean"
       && Array.isArray(payload.roster.people) && payload.roster.people.every(isPerson)))) {
     throw new Error("Invalid Rippling connection");

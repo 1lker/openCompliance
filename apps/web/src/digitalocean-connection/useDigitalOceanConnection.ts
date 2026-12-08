@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import {
   connectErrorMessage,
@@ -27,11 +27,6 @@ import {
 } from "./transport";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
-
-/** 401 and 403 flow through the shared query session scope to sign-in or refusal. */
-function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
 
 /** Owns DigitalOcean connection queries, mutations, and dialog/notice state. */
 export function useDigitalOceanConnection(access: WorkspaceAccess) {
@@ -108,9 +103,9 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         toast.done(mode === "plan" ? "Plan saved" : mode === "reconnect" ? "DigitalOcean reconnected" : "DigitalOcean connected");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         setConnectError(connectErrorMessage(error));
-        if (error instanceof ControlApiError && error.status === 404) refresh();
+        if (error instanceof ApiError && error.status === 404) refresh();
       },
     });
   }, [connectMode, mutateConnect, query.data?.connection, refresh, setConnection, toast]);
@@ -124,7 +119,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         toast.done("DigitalOcean connection verified");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         const mismatch = extractTargetMismatch(error);
         if (mismatch) {
           setTargetMismatch(mismatch);
@@ -145,14 +140,14 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         toast.done("DigitalOcean tests ran");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         const mismatch = extractTargetMismatch(error);
         if (mismatch) {
           setTargetMismatch(mismatch);
           refresh();
           return;
         }
-        if (error instanceof ControlApiError && (error.status === 409 || error.status === 404)) {
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
           toast.failed(runErrorMessage(error));
           refresh();
         } else {
@@ -182,11 +177,11 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         const message = scheduleErrorMessage(error);
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
-        if (error instanceof ControlApiError && (error.status === 409 || error.status === 404)) refresh();
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) refresh();
       },
     });
   }, [mutateSchedule, refresh, setConnection, toast]);
@@ -213,9 +208,9 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         toast.done("DigitalOcean is disconnected.");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         setDisconnectError(disconnectErrorMessage(error));
-        if (error instanceof ControlApiError && error.status === 404) refresh();
+        if (error instanceof ApiError && error.status === 404) refresh();
       },
     });
   }, [mutateDisconnect, refresh, setConnection, toast]);

@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 
 /** Query keys of the risk register, all scoped to the signed-in session. */
 export const riskRegisterKeys = {

@@ -6,10 +6,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -178,7 +179,7 @@ export default function RecordedGitHubCoverage({
           : undefined;
         return { kind: "loading", previous: matchesScope(carried, access) };
       });
-      void readRecordedCoverage(access, bounded(signal))
+      void readRecordedCoverage(access, withRequestTimeout(signal))
         .then(
           (nextResult) => {
             if (!signal.aborted) {
@@ -192,7 +193,7 @@ export default function RecordedGitHubCoverage({
               (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
             ) {
               setState({ kind: "unavailable" });
-              if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+              if (isAuthError(failure)) {
                 onAccessChange(failure);
               }
             } else {
