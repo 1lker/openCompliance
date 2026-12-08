@@ -4910,12 +4910,11 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     let mut unrestricted: usize = 0;
     let mut undecided: usize = 0;
     for svc in &in_scope {
-        let env_state: Option<LevelInboundState> = match svc.environment_id.as_deref() {
-            None => None,
-            Some(id) => Some(env_map.get(id).map_or(LevelInboundState::Omitted, |env| {
+        let env_state: Option<LevelInboundState> = svc.environment_id.as_deref().map(|id| {
+            env_map.get(id).map_or(LevelInboundState::Omitted, |env| {
                 level_inbound_state(env.ip_allow_list.as_deref())
-            })),
-        };
+            })
+        });
         let svc_state = level_inbound_state(svc.ip_allow_list.as_deref());
         let env_label = env_state.map_or("n/a", LevelInboundState::label);
         let applicable_levels = [Some(owner_state), env_state, Some(svc_state)];
