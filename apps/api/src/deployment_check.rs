@@ -366,77 +366,83 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (
-        entra,
-        okta,
-        rippling,
-        jumpcloud,
-        supabase,
-        vercel,
-        cloudflare,
-        netlify,
-        intune,
-        jamf_pro,
-    ) = match runtime_access_configuration() {
-        Ok(runtime) if runtime.seed_example => (
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-        ),
-        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
-                tokio::join!(
-                    OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
-                    OptionalConfiguration::okta(crate::okta_connector::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                    OptionalConfiguration::rippling(crate::rippling::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                    OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                    OptionalConfiguration::token_connector(
-                        crate::supabase::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
-                        |raw| crate::supabase::client::Token::new(raw).is_some(),
-                    ),
-                    OptionalConfiguration::token_connector(
-                        crate::vercel::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
-                        |raw| crate::vercel::client::Token::new(raw).is_some(),
-                    ),
-                    OptionalConfiguration::token_connector(
-                        crate::cloudflare::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
-                        |raw| crate::cloudflare::client::Token::new(raw).is_some(),
-                    ),
-                    OptionalConfiguration::token_connector(
-                        crate::netlify::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
-                        |raw| crate::netlify::client::Token::new(raw).is_some(),
-                    ),
-                    OptionalConfiguration::intune(crate::intune::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                    OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                )
-            }
+    let (entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, intune, jamf_pro) =
+        match runtime_access_configuration() {
+            Ok(runtime) if runtime.seed_example => (
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+            ),
+            Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+                Ok(mode) => {
+                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    tokio::join!(
+                        OptionalConfiguration::entra(crate::entra::Config::load(
+                            &runtime.policy,
+                            oidc
+                        )),
+                        OptionalConfiguration::okta(crate::okta_connector::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::rippling(crate::rippling::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::token_connector(
+                            crate::supabase::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::supabase::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::vercel::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::vercel::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::cloudflare::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::cloudflare::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::netlify::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::netlify::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::intune(crate::intune::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                    )
+                }
+                Err(_) => (
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                ),
+            },
             Err(_) => (
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
@@ -449,20 +455,7 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
             ),
-        },
-        Err(_) => (
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-        ),
-    };
+        };
     let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
             OptionalConfiguration::Disabled,

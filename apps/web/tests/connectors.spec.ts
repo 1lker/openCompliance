@@ -642,12 +642,14 @@ test("Microsoft Intune and Jamf Pro are listed from the inventory, never from th
     await dialog.getByRole("button", { name: "Disconnect" }).click();
     await expect(dialog).toBeHidden();
     await expect(connectorRow(page, label)).toContainText("Priya Shah");
+    await dismissToasts(page);
 
     await openMenu(page, label);
     await page.getByRole("menuitem", { name: "Reconnect" }).click();
     await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
     expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
     expect(posted).toContain(`/api/connectors/inventory/${provider}/reconnect`);
+    await dismissToasts(page);
   }
   expect(ownReads).toBe(0);
 });
