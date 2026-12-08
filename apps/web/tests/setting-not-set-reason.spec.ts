@@ -17,6 +17,12 @@ type IntuneConnection = components["schemas"]["IntuneConnection"];
 type JamfProConnection = components["schemas"]["JamfProConnection"];
 type TestCatalog = components["schemas"]["TestCatalog"];
 
+const workspaceAdmin: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+};
+
 const complianceManager: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: "priya-shah",
@@ -595,7 +601,7 @@ test("test record shows the Settings link on Runs and Details tabs and omits it 
   await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
   await expect(settingsLinks).toHaveCount(1);
 
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   await expect(settingsLinks).toHaveCount(1);
 
@@ -641,7 +647,7 @@ test("multi-scope test record renders a single Settings link across all unset sc
 
 test("Rippling tests table names missing settings on both catalog-backed and run-backed rows", async ({ page }) => {
   const ripplingConnection: RipplingConnection = {
-    access: complianceManager,
+    access: workspaceAdmin,
     configured: true,
     health: "verified",
     disconnected: false,
@@ -676,7 +682,7 @@ test("Rippling tests table names missing settings on both catalog-backed and run
     roster: { asOf: CONNECTOR_FINISHED_AT, complete: true, people: [] },
   };
   const catalog: TestCatalog = {
-    access: complianceManager,
+    access: workspaceAdmin,
     entries: [
       connectorCatalogEntry({
         ruleId: "rippling.device-disk-encryption",
@@ -708,7 +714,7 @@ test("Rippling tests table names missing settings on both catalog-backed and run
     unknown: [],
   };
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await page.route("**/api/connectors/rippling", (route) => route.fulfill({ json: ripplingConnection }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
@@ -724,7 +730,7 @@ test("Rippling tests table names missing settings on both catalog-backed and run
 
 test("Intune tests table names missing settings on both run-backed and catalog-backed rows", async ({ page }) => {
   const intuneConnection: IntuneConnection = {
-    access: complianceManager,
+    access: workspaceAdmin,
     configured: true,
     tenantId: INTUNE_TENANT_ID,
     clientId: "12345678-90ab-cdef-1234-567890abcdef",
@@ -832,7 +838,7 @@ test("Intune tests table names missing settings on both run-backed and catalog-b
     },
   };
   const catalog: TestCatalog = {
-    access: complianceManager,
+    access: workspaceAdmin,
     entries: [
       connectorCatalogEntry({
         ruleId: "microsoft-intune.disk-encryption",
@@ -876,7 +882,7 @@ test("Intune tests table names missing settings on both run-backed and catalog-b
     unknown: [],
   };
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await page.route("**/api/connectors/intune", (route) => route.fulfill({ json: intuneConnection }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
@@ -892,7 +898,7 @@ test("Intune tests table names missing settings on both run-backed and catalog-b
 
 test("Jamf Pro tests table names missing settings on both run-backed and catalog-backed rows", async ({ page }) => {
   const jamfConnection: JamfProConnection = {
-    access: complianceManager,
+    access: workspaceAdmin,
     configured: true,
     serverHost: JAMF_SERVER_HOST,
     health: "verified",
@@ -949,7 +955,7 @@ test("Jamf Pro tests table names missing settings on both run-backed and catalog
     },
   };
   const catalog: TestCatalog = {
-    access: complianceManager,
+    access: workspaceAdmin,
     entries: [
       connectorCatalogEntry({
         ruleId: "jamf-pro.filevault-enabled",
@@ -981,7 +987,7 @@ test("Jamf Pro tests table names missing settings on both run-backed and catalog
     unknown: [],
   };
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await page.route("**/api/connectors/jamf-pro", (route) => route.fulfill({ json: jamfConnection }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));

@@ -844,6 +844,18 @@ async fn pre_pr_connector_checks_keep_identical_evidence_revision_digest_after_u
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO review_mutation_requests
+             (workspace_id, check_id, member_id, request_id, evidence_revision_digest,
+              action_digest, adds_history)
+         VALUES ($1, 'pre-pr-passed', 'auditor', 'pre-pr-accept-1', $2, $3, true)",
+    )
+    .bind(&workspace)
+    .bind(passed_digest)
+    .bind([0u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let (status, review) = call(&app, "/api/checks/pre-pr-passed/review", &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{review}");
