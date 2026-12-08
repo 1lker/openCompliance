@@ -1,17 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect } from "react";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -31,13 +28,6 @@ import {
   type IncidentSummary,
 } from "./types";
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-}
-
 export interface IncidentPeekProps {
   isOpen: boolean;
   incidentId: string | null;
@@ -49,10 +39,9 @@ export interface IncidentPeekProps {
   notFound: boolean;
   canManage: boolean;
   returnQuery: string | null;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onRetry: () => void;
   onEdit: (incident: IncidentDetail) => void;
@@ -64,7 +53,7 @@ export interface IncidentPeekProps {
 
 /**
  * Heavy-record side peek over the incidents register (DESIGN.md 1.2, 1.3 & Pattern 1).
- * Uses `InfoDrawer` (src/ui/overlay) with Previous/Next (`K`/`J`), `MoreMenu`, <= 5 vertical
+ * Uses `PeekPanel` (src/ui/overlay) with Previous/Next (`K`/`J`), `MoreMenu`, <= 5 vertical
  * facts, tab links with counts, and `Open full record` + primary action in the footer.
  */
 export default function IncidentPeek({
@@ -78,8 +67,7 @@ export default function IncidentPeek({
   notFound,
   canManage,
   returnQuery,
-  hasPrevious,
-  hasNext,
+  hasNavigation,
   onPrevious,
   onNext,
   onClose,
@@ -91,26 +79,6 @@ export default function IncidentPeek({
   onSingleFact,
 }: IncidentPeekProps) {
   const record = detail ?? summary;
-
-  useEffect(() => {
-    if (!isOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
-      if (event.key === "j" || event.key === "J") {
-        if (hasNext) {
-          event.preventDefault();
-          onNext();
-        }
-      } else if (event.key === "k" || event.key === "K") {
-        if (hasPrevious) {
-          event.preventDefault();
-          onPrevious();
-        }
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasNext, hasPrevious, isOpen, onNext, onPrevious]);
 
   const subtitle = record
     ? [record.reference, INCIDENT_KIND_LABELS[record.kind], record.isExercise ? "Exercise" : null]
@@ -169,47 +137,26 @@ export default function IncidentPeek({
     : (record ? record.affectedSystemsCount + record.openFollowUpCount : 0);
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={record?.title ?? "Incident"}
       subtitle={subtitle}
       isOpen={isOpen && incidentId !== null}
       onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      headerEndContent={record && menuItems.length > 0 ? (
+        <MoreMenu
+          label={`More actions for ${record.title}`}
+          alignment="end"
+          items={menuItems}
+        />
+      ) : undefined}
       footer={footer}
+      focusKey={incidentId}
     >
       <ContentStack>
-        {(hasPrevious || hasNext || record) && (
-          <InlineRow justify={record ? "between" : "end"}>
-            {record && <IncidentStateText state={record.state} />}
-            <Actions align="end">
-              <IconButton
-                label="Previous incident"
-                tooltip="Previous incident (K)"
-                icon={<Icon icon="chevronLeft" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasPrevious}
-                onClick={onPrevious}
-              />
-              <IconButton
-                label="Next incident"
-                tooltip="Next incident (J)"
-                icon={<Icon icon="chevronRight" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasNext}
-                onClick={onNext}
-              />
-              {menuItems.length > 0 && (
-                <MoreMenu
-                  label={`More actions for ${record?.title ?? "incident"}`}
-                  alignment="end"
-                  size="sm"
-                  items={menuItems}
-                />
-              )}
-            </Actions>
-          </InlineRow>
-        )}
+        {!notFound && record && <IncidentStateText state={record.state} />}
 
         {isError && (
           <Banner
@@ -320,6 +267,6 @@ export default function IncidentPeek({
           </PeekBlock>
         </>
       )}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

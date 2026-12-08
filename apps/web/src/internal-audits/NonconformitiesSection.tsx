@@ -24,13 +24,15 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { NONCONFORMITY_SOURCE_LABELS, NONCONFORMITY_STATUS_LABELS, SEVERITY_LABELS } from "./constants";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
@@ -62,6 +64,9 @@ function NonconformityPeek({
   access,
   nonconformityId,
   canManageProgram,
+  hasNavigation,
+  onPrevious,
+  onNext,
   onClose,
   onOpenFull,
   onReviewEffectiveness,
@@ -70,6 +75,9 @@ function NonconformityPeek({
   access: WorkspaceAccess;
   nonconformityId: string;
   canManageProgram: boolean;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
@@ -86,10 +94,14 @@ function NonconformityPeek({
   const fullHref = nonconformityHref(nonconformityId);
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={nc?.title ?? "Corrective action"}
       subtitle={nc ? `NC-${nc.id} · Revision ${nc.revision}` : undefined}
       isOpen
+      focusKey={nonconformityId}
+      hasNavigation={hasNavigation}
+      onPrevious={onPrevious}
+      onNext={onNext}
       onClose={onClose}
       footer={nc ? (
         <>
@@ -98,6 +110,7 @@ function NonconformityPeek({
             variant="secondary"
             href={fullHref}
             onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
               event.preventDefault();
               onOpenFull(nc.id);
             }}
@@ -156,7 +169,14 @@ function NonconformityPeek({
           )}
           <PeekBlock>
             <TightStack>
-              <Link href={nonconformityHref(nc.id, "details")} onClick={(event) => { event.preventDefault(); onOpenFull(nc.id); }}>
+              <Link
+                href={nonconformityHref(nc.id, "details")}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onOpenFull(nc.id);
+                }}
+              >
                 Details and root cause
               </Link>
               <Link href={nonconformityHref(nc.id, "effectiveness")}>
@@ -169,7 +189,7 @@ function NonconformityPeek({
           </PeekBlock>
         </>
       ) : null}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }
 
@@ -179,6 +199,7 @@ export default function NonconformitiesSection({
   route,
   canManageProgram,
   canReadProgramRecords,
+  hasOpenDrawer,
   onNavigate,
   onRecordNonconformity,
   onReviewEffectiveness,
@@ -188,7 +209,8 @@ export default function NonconformitiesSection({
   route: GovernanceRoute;
   canManageProgram: boolean;
   canReadProgramRecords: boolean;
-  onNavigate: (next: Partial<GovernanceRoute>, replace?: boolean) => void;
+  hasOpenDrawer: boolean;
+  onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onRecordNonconformity: () => void;
   onReviewEffectiveness: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -217,12 +239,15 @@ export default function NonconformitiesSection({
   });
 
   const peekId = route.peek?.kind === "nonconformity" ? route.peek.id : null;
+  const peekIndex = peekId ? list.items.findIndex((nc) => nc.id === peekId) : -1;
+  const previousNc = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
+  const nextNc = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
 
   function openRow(nc: Nonconformity) {
     if (narrow) {
       onNavigate({ nonconformityId: nc.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
-      onNavigate({ peek: { kind: "nonconformity", id: nc.id } });
+      onNavigate({ peek: { kind: "nonconformity", id: nc.id } }, { replace: peekId !== null, settled: true });
     }
   }
 
@@ -235,9 +260,17 @@ export default function NonconformitiesSection({
         <ItemLines
           lead={(
             <Link
-              href={governanceHref({ section: "corrective-actions", peek: { kind: "nonconformity", id: nc.id } })}
+              href={governanceHref({
+                ...route,
+                section: route.section,
+                auditId: null,
+                reviewId: null,
+                nonconformityId: null,
+                peek: { kind: "nonconformity", id: nc.id },
+              })}
               aria-current={peekId === nc.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 openRow(nc);
               }}
@@ -289,7 +322,9 @@ export default function NonconformitiesSection({
           lead={(
             <Link
               href={nonconformityHref(nc.id)}
+              aria-current={peekId === nc.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 openRow(nc);
               }}
@@ -433,15 +468,22 @@ export default function NonconformitiesSection({
         </>
       )}
 
-      {peekId && (
+      {peekId && !hasOpenDrawer && (
         <NonconformityPeek
           access={access}
           nonconformityId={peekId}
           canManageProgram={canManageProgram}
-          onClose={() => onNavigate({ peek: null })}
+          hasNavigation={previousNc !== null || nextNc !== null}
+          onPrevious={previousNc
+            ? () => onNavigate({ peek: { kind: "nonconformity", id: previousNc.id } }, { replace: true, settled: true })
+            : undefined}
+          onNext={nextNc
+            ? () => onNavigate({ peek: { kind: "nonconformity", id: nextNc.id } }, { replace: true, settled: true })
+            : undefined}
+          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
           onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onReviewEffectiveness={(id) => {
-            onNavigate({ peek: null }, true);
+            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
             onReviewEffectiveness(id);
           }}
           onAccessChange={onAccessChange}

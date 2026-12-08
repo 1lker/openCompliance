@@ -90,9 +90,14 @@ test("only src/ui/overlay may import Astryx's Drawer, and FormDrawer and InfoDra
   expect(await errors("src/main.tsx")).toBeGreaterThan(0);
   expect(await errors("src/handoff-package/Anything.tsx")).toBeGreaterThan(0);
 
-  const results = await eslint.lintFiles(["src/ui/overlay/FormDrawer.tsx", "src/ui/overlay/InfoDrawer.tsx"]);
+  const results = await eslint.lintFiles([
+    "src/ui/overlay/FormDrawer.tsx",
+    "src/ui/overlay/InfoDrawer.tsx",
+    "src/ui/overlay/PeekPanel.tsx",
+  ]);
   expect(results.map(({ filePath, errorCount }) => [relative(webRoot, filePath).replaceAll("\\", "/"), errorCount])).toEqual([
     ["src/ui/overlay/FormDrawer.tsx", 0],
     ["src/ui/overlay/InfoDrawer.tsx", 0],
+    ["src/ui/overlay/PeekPanel.tsx", 0],
   ]);
 });

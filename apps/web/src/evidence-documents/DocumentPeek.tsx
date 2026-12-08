@@ -12,8 +12,8 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, Facts, Rows, TightStack } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { ThroughApiToken } from "./ThroughApiToken";
 import { classificationLabels, downloadHref, formatBytes, type DocumentDetail } from "./transport";
@@ -127,21 +127,29 @@ function DocumentPeekBody({
 export function DocumentPeek({
   detail,
   isOpen,
+  focusKey,
   isStorageSetUp,
   isRetrying,
   isLoadingMoreVersions,
   onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onRetry,
   onLoadMoreVersions,
   onNewVersion,
 }: {
   detail: DetailState;
   isOpen: boolean;
+  focusKey?: string | null;
   /** False while private storage is not set up: no version can be added or downloaded. */
   isStorageSetUp: boolean;
   isRetrying: boolean;
   isLoadingMoreVersions: boolean;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
   onNewVersion: (documentId: string, title: string) => void;
@@ -161,7 +169,17 @@ export function DocumentPeek({
   ) : undefined;
 
   return (
-    <InfoDrawer title={title} subtitle={subtitle} isOpen={isOpen} onClose={onClose} footer={footer}>
+    <PeekPanel
+      title={title}
+      subtitle={subtitle}
+      isOpen={isOpen}
+      focusKey={focusKey}
+      onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      footer={footer}
+    >
       {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
       {detail.kind === "error" && (
         <Banner
@@ -184,6 +202,6 @@ export function DocumentPeek({
           onLoadMoreVersions={onLoadMoreVersions}
         />
       )}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

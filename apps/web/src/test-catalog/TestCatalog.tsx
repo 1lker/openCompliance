@@ -246,7 +246,7 @@ function CatalogList({
   );
 
   const closePeek = useCallback(() => {
-    onNavigateSearch(buildCatalogSearch(filters, null), { replace: true, settled: true });
+    onNavigateSearch(buildCatalogSearch(filters, null), { unwindPeek: true, settled: true });
   }, [filters, onNavigateSearch]);
 
   if (catalog.status === "unavailable") {
@@ -285,7 +285,11 @@ function CatalogList({
         <ItemLines
           lead={(
             <Mark kind="connector" id={entry.provider}>
-              <Link href={testRecordHref(entry.ruleId, "runs", filters)} hasUnderline>
+              <Link
+                href={testRecordHref(entry.ruleId, "runs", filters)}
+                hasUnderline
+                aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
+              >
                 {entry.title}
               </Link>
             </Mark>
@@ -330,7 +334,7 @@ function CatalogList({
                     if (!isPlainLinkClick(event)) return;
                     event.preventDefault();
                     // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
-                    openPeek(entry.ruleId, peekEntry !== null);
+                    openPeek(entry.ruleId, peekRuleId !== null);
                   }}
                 >
                   {entry.title}
@@ -466,7 +470,7 @@ function CatalogList({
       onClose={closePeek}
       onPrevious={onPrevious}
       onNext={onNext}
-      hasNavigation={pageRows.length > 1}
+      hasNavigation={peekIndex >= 0 && pageRows.length > 1}
       onAccessChange={onAccessChange}
     />
   ) : undefined;

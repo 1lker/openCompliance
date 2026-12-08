@@ -91,6 +91,7 @@ export function useWorkspaceSession() {
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
+    access?.role,
   );
   const view = requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
