@@ -538,6 +538,33 @@ pub fn checks_for_catalog_rule(rule_id: &str) -> Vec<&'static ProwlerCatalogEntr
         .collect()
 }
 
+/// Historical pre-IAN-549 AWS catalog rule mappings for the four checks unmapped in F-22,
+/// retained strictly for offline replay of pre-existing `open-compliance.prowler-finding.v1`
+/// receipts.
+pub(crate) fn legacy_f22_catalog_rule(
+    prowler_check_id: &str,
+) -> Option<(&'static str, &'static str)> {
+    match prowler_check_id {
+        "s3_account_level_public_access_blocks" => Some((
+            "aws-s3-account-public-access-block",
+            "aws-s3-account-public-access-block@1",
+        )),
+        "s3_bucket_object_lock" => Some((
+            "aws-s3-object-lock-compliance",
+            "aws-s3-object-lock-compliance@1",
+        )),
+        "cloudtrail_multi_region_enabled" => Some((
+            "aws-cloudtrail-all-regions",
+            "aws-cloudtrail-all-regions@1",
+        )),
+        "backup_vaults_lock_enabled" => Some((
+            "aws-backup-vault-lock-immutability",
+            "aws-backup-vault-lock-immutability@1",
+        )),
+        _ => None,
+    }
+}
+
 /// The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags
 /// as operator-confirmable suggestions.
 #[derive(

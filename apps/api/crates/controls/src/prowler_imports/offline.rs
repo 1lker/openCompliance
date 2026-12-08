@@ -132,7 +132,6 @@ fn verify_receipt(
         || finding.observed_at != target.observed_at
         || finding.raw_status_code != target.raw_status_code
         || finding.scanner_suppressed != target.scanner_suppressed
-        || finding.reported_verdict != target.reported_verdict
     {
         return Err(io::Error::other(
             "Prowler finding differs from verification receipt",
@@ -141,16 +140,38 @@ fn verify_receipt(
 
     let computed_check_id = check_identity::check_id_for_parsed(&parsed, finding)
         .map_err(|err| io::Error::other(format!("Failed to compute Prowler check ID: {err}")))?;
-    if computed_check_id != target.check_id {
-        return Err(io::Error::other(
-            "Prowler check ID differs from verification receipt",
-        ));
-    }
+    let legacy_candidate = check_identity::legacy_pre_ian549_identity_for_parsed(&parsed, finding)
+        .map_err(|err| io::Error::other(format!("Failed to compute Prowler check ID: {err}")))?;
+
+    let (verified_verdict, verified_check_id) =
+        if target.reported_verdict == finding.reported_verdict
+            && target.check_id == computed_check_id
+        {
+            (finding.reported_verdict, computed_check_id)
+        } else if let Some((legacy_verdict, legacy_check_id)) = legacy_candidate.as_ref()
+            && target.reported_verdict == *legacy_verdict
+            && target.check_id == *legacy_check_id
+        {
+            (*legacy_verdict, legacy_check_id.clone())
+        } else {
+            let verdict_allowed = target.reported_verdict == finding.reported_verdict
+                || legacy_candidate
+                    .as_ref()
+                    .is_some_and(|(legacy_verdict, _)| target.reported_verdict == *legacy_verdict);
+            if !verdict_allowed {
+                return Err(io::Error::other(
+                    "Prowler finding differs from verification receipt",
+                ));
+            }
+            return Err(io::Error::other(
+                "Prowler check ID differs from verification receipt",
+            ));
+        };
 
     Ok(json!({
         "sourceVerified": true,
         "format": VERIFICATION_FORMAT_V1,
-        "checkId": computed_check_id,
+        "checkId": verified_check_id,
         "findingIndex": target.finding_index,
         "findingUid": finding.finding_uid,
         "prowlerCheckId": finding.prowler_check_id,
@@ -163,7 +184,7 @@ fn verify_receipt(
         "observedAt": finding.observed_at,
         "rawStatusCode": finding.raw_status_code,
         "scannerSuppressed": finding.scanner_suppressed,
-        "reportedVerdict": finding.reported_verdict.as_str(),
+        "reportedVerdict": verified_verdict.as_str(),
     }))
 }
 
@@ -682,6 +703,286 @@ mod tests {
             assert_eq!(verified["rawStatusCode"], raw_code);
             assert_eq!(verified["scannerSuppressed"], true);
             assert_eq!(verified["reportedVerdict"], expected_verdict);
+
+            // New-format receipt tampered to legacy "fail" verdict must fail because checkId disagrees.
+            let mut tampered_verdict = receipt_value.clone();
+            tampered_verdict["finding"]["reportedVerdict"] = json!("fail");
+            assert!(
+                verify_value(&tampered_verdict, &mut Cursor::new(report_bytes.as_slice())).is_err(),
+                "new muted {raw_code} receipt with tampered verdict must be rejected"
+            );
+
+            // Tampered checkId on new-format receipt must also fail.
+            let mut tampered_id = receipt_value;
+            tampered_id["finding"]["checkId"] = json!(format!("prowler-{}", "f".repeat(64)));
+            assert!(
+                verify_value(&tampered_id, &mut Cursor::new(report_bytes.as_slice())).is_err(),
+                "new muted {raw_code} receipt with tampered checkId must be rejected"
+            );
+        }
+
+        // Pinned pre-PR-#347 (commit 70baf547) receipts for all 4 newly unmapped F-22 checks,
+        // legacy muted PASS/MANUAL rows with reportedVerdict="fail", and a combined F-22 + muted
+        // PASS row must still verify offline against their original OCSF report.
+        let legacy_rows = [
+            finding_json(
+                "s3_account_level_public_access_blocks",
+                "s3",
+                "us-east-1",
+                "arn:aws:s3:us-east-1:111122223333:account",
+                false,
+                "PASS",
+                SAMPLE_EPOCH,
+            ),
+            finding_json(
+                "s3_bucket_object_lock",
+                "s3",
+                "us-east-1",
+                "arn:aws:s3:::archive-bucket",
+                false,
+                "PASS",
+                SAMPLE_EPOCH + 10,
+            ),
+            finding_json(
+                "backup_vaults_lock_enabled",
+                "backup",
+                "us-east-1",
+                "arn:aws:backup:us-east-1:111122223333:backup-vault:prod",
+                false,
+                "PASS",
+                SAMPLE_EPOCH + 20,
+            ),
+            finding_json(
+                "cloudtrail_multi_region_enabled",
+                "cloudtrail",
+                "us-east-1",
+                "arn:aws:cloudtrail:us-east-1:111122223333:trail/main",
+                false,
+                "PASS",
+                SAMPLE_EPOCH + 30,
+            ),
+            finding_json(
+                "ec2_ebs_default_encryption",
+                "ec2",
+                "us-east-1",
+                "arn:aws:ec2:us-east-1:111122223333:account",
+                true,
+                "PASS",
+                SAMPLE_EPOCH + 40,
+            ),
+            finding_json(
+                "rds_instance_storage_encrypted",
+                "rds",
+                "eu-west-1",
+                "arn:aws:rds:eu-west-1:111122223333:db:prod-db",
+                true,
+                "MANUAL",
+                SAMPLE_EPOCH + 50,
+            ),
+            finding_json(
+                "s3_account_level_public_access_blocks",
+                "s3",
+                "us-west-2",
+                "arn:aws:s3:us-west-2:111122223333:account",
+                true,
+                "PASS",
+                SAMPLE_EPOCH + 60,
+            ),
+        ];
+        let legacy_report_bytes = serde_json::to_vec(&legacy_rows).expect("serialize legacy rows");
+        let pinned_source_digest =
+            "sha256:214d34da868bbf3e896a9b73112c6b79d8c5b1156e48c8ae9930fdfecb2d1ba1";
+        assert_eq!(
+            format!("sha256:{:x}", Sha256::digest(&legacy_report_bytes)),
+            pinned_source_digest
+        );
+
+        let pinned_pre_pr_fixtures = [
+            (
+                0_i32,
+                "s3_account_level_public_access_blocks",
+                "s3",
+                "us-east-1",
+                "arn:aws:s3:us-east-1:111122223333:account",
+                SAMPLE_EPOCH,
+                "2026-01-01T00:00:00Z",
+                "PASS",
+                false,
+                "pass",
+                "fail",
+                "prowler-638dff236138a864a652fade15a2ac083dbccd6449355e3716652ccf8fcff771",
+            ),
+            (
+                1_i32,
+                "s3_bucket_object_lock",
+                "s3",
+                "us-east-1",
+                "arn:aws:s3:::archive-bucket",
+                SAMPLE_EPOCH + 10,
+                "2026-01-01T00:00:10Z",
+                "PASS",
+                false,
+                "pass",
+                "fail",
+                "prowler-e0e467dde8382f2049807a415a1f6e0431ad0d14aee2128a3709d0aeb962e868",
+            ),
+            (
+                2_i32,
+                "backup_vaults_lock_enabled",
+                "backup",
+                "us-east-1",
+                "arn:aws:backup:us-east-1:111122223333:backup-vault:prod",
+                SAMPLE_EPOCH + 20,
+                "2026-01-01T00:00:20Z",
+                "PASS",
+                false,
+                "pass",
+                "fail",
+                "prowler-c94ba16423b76b6bdc55e6150b96d00d9b944a7e41f5b79f9538223b6c70b79a",
+            ),
+            (
+                3_i32,
+                "cloudtrail_multi_region_enabled",
+                "cloudtrail",
+                "us-east-1",
+                "arn:aws:cloudtrail:us-east-1:111122223333:trail/main",
+                SAMPLE_EPOCH + 30,
+                "2026-01-01T00:00:30Z",
+                "PASS",
+                false,
+                "pass",
+                "fail",
+                "prowler-72530e9c0806f1af3165aa5c11f070eced240c8f1a218071583ded96d5d7de52",
+            ),
+            (
+                4_i32,
+                "ec2_ebs_default_encryption",
+                "ec2",
+                "us-east-1",
+                "arn:aws:ec2:us-east-1:111122223333:account",
+                SAMPLE_EPOCH + 40,
+                "2026-01-01T00:00:40Z",
+                "PASS",
+                true,
+                "fail",
+                "pass",
+                "prowler-35fecba5da5c1f5e64cb00f11bc3f8f0421cf0d964a5320e5662c7a8dd1b3c8b",
+            ),
+            (
+                5_i32,
+                "rds_instance_storage_encrypted",
+                "rds",
+                "eu-west-1",
+                "arn:aws:rds:eu-west-1:111122223333:db:prod-db",
+                SAMPLE_EPOCH + 50,
+                "2026-01-01T00:00:50Z",
+                "MANUAL",
+                true,
+                "fail",
+                "insufficient_evidence",
+                "prowler-0e190c323a48f7bfe910a65a880fb1f6fa71f5e4d18a6fde7edfc803fc9ed318",
+            ),
+            (
+                6_i32,
+                "s3_account_level_public_access_blocks",
+                "s3",
+                "us-west-2",
+                "arn:aws:s3:us-west-2:111122223333:account",
+                SAMPLE_EPOCH + 60,
+                "2026-01-01T00:01:00Z",
+                "PASS",
+                true,
+                "fail",
+                "pass",
+                "prowler-72a463c790814c88e06fe5368a0915a5ab2622a044ed4e2ef92c279e954a8837",
+            ),
+        ];
+
+        for (
+            finding_index,
+            prowler_check_id,
+            service,
+            region,
+            resource_id,
+            time_sec,
+            observed_at,
+            raw_status_code,
+            scanner_suppressed,
+            expected_verdict,
+            tampered_verdict_value,
+            pinned_check_id,
+        ) in pinned_pre_pr_fixtures
+        {
+            let receipt_value = json!({
+                "format": VERIFICATION_FORMAT_V1,
+                "finding": {
+                    "sourceDigest": pinned_source_digest,
+                    "findingIndex": finding_index,
+                    "findingUid": format!("prowler-aws-{prowler_check_id}-{ACCOUNT}-{region}-{time_sec}"),
+                    "scannerVersion": "5.54.0",
+                    "ocsfSchemaVersion": OCSF_SCHEMA_VERSION,
+                    "accountId": ACCOUNT,
+                    "prowlerCheckId": prowler_check_id,
+                    "region": region,
+                    "service": service,
+                    "resourceId": resource_id,
+                    "observedAt": observed_at,
+                    "rawStatusCode": raw_status_code,
+                    "scannerSuppressed": scanner_suppressed,
+                    "reportedVerdict": expected_verdict,
+                    "checkId": pinned_check_id,
+                }
+            });
+
+            let verified = verify_value(
+                &receipt_value,
+                &mut Cursor::new(legacy_report_bytes.as_slice()),
+            )
+            .unwrap_or_else(|err| {
+                panic!("pre-PR fixture #{finding_index} ({prowler_check_id}) must verify: {err}")
+            });
+            assert_eq!(verified["sourceVerified"], true);
+            assert_eq!(verified["checkId"], pinned_check_id);
+            assert_eq!(verified["reportedVerdict"], expected_verdict);
+
+            let receipt_bytes = serde_json::to_vec(&receipt_value).expect("encode pinned receipt");
+            let dispatched = dispatch_offline::verify_json(
+                Cursor::new(receipt_bytes.as_slice()),
+                Cursor::new(legacy_report_bytes.as_slice()),
+            )
+            .expect("verify_json dispatch must verify pinned pre-PR receipt");
+            assert_eq!(dispatched, verified);
+
+            // Tampering the verdict on a pinned pre-PR receipt must be rejected.
+            let mut tampered_verdict = receipt_value.clone();
+            tampered_verdict["finding"]["reportedVerdict"] = json!(tampered_verdict_value);
+            assert!(
+                verify_value(
+                    &tampered_verdict,
+                    &mut Cursor::new(legacy_report_bytes.as_slice()),
+                )
+                .is_err(),
+                "tampered verdict on pre-PR fixture #{finding_index} must fail"
+            );
+
+            // Tampering checkId on a pinned pre-PR receipt must be rejected.
+            let mut tampered_check_id = receipt_value;
+            let flipped_last = if pinned_check_id.ends_with('0') {
+                '1'
+            } else {
+                '0'
+            };
+            let mut bad_check_id = pinned_check_id[..pinned_check_id.len() - 1].to_owned();
+            bad_check_id.push(flipped_last);
+            tampered_check_id["finding"]["checkId"] = json!(bad_check_id);
+            assert!(
+                verify_value(
+                    &tampered_check_id,
+                    &mut Cursor::new(legacy_report_bytes.as_slice()),
+                )
+                .is_err(),
+                "tampered checkId on pre-PR fixture #{finding_index} must fail"
+            );
         }
     }
 }

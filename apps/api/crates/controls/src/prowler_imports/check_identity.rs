@@ -8,7 +8,10 @@ use sha2::{Digest, Sha256};
 
 use super::{
     catalog,
-    parser::{ParsedFinding, ParsedReport, ReportedVerdict, suppression_note_for},
+    parser::{
+        ParsedFinding, ParsedReport, ReportedVerdict, legacy_suppression_note_for,
+        suppression_note_for,
+    },
 };
 use crate::{
     connector_contract::{
@@ -101,22 +104,53 @@ pub fn bounded_target_name(
 
 /// Builds the deterministic [`ImportedCheckResult`] for one Prowler finding.
 pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
-    let (rule_id, rule_version) = bounded_rule_identity(input.prowler_check_id);
-    let (title, statement) = match catalog::find_check(input.prowler_check_id)
-        .and_then(|entry| entry.catalog_rule_id)
-        .and_then(|rule_id| test_catalog::find(test_catalog::SHIPPED, rule_id))
+    build_check_result_with_rule_override(input, None)
+}
+
+fn build_check_result_with_rule_override(
+    input: &FindingIdentityInput<'_>,
+    legacy_rule: Option<(&'static str, &'static str)>,
+) -> ImportedCheckResult {
+    let (rule_id, rule_version, title, statement) = if let Some((legacy_id, legacy_version)) =
+        legacy_rule
     {
-        Some(catalog_rule) => (
-            catalog_rule.rule.title.to_owned(),
-            catalog_rule.rule.statement.to_owned(),
-        ),
-        None => (
-            bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
-            format!(
-                "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
-                input.prowler_check_id
+        let (title, statement) = match test_catalog::replayable_rules()
+            .find(|rule| rule.version == legacy_version)
+        {
+            Some(rule) => (rule.title.to_owned(), rule.statement.to_owned()),
+            None => (
+                bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
+                format!(
+                    "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
+                    input.prowler_check_id
+                ),
             ),
-        ),
+        };
+        (
+            legacy_id.to_owned(),
+            legacy_version.to_owned(),
+            title,
+            statement,
+        )
+    } else {
+        let (rule_id, rule_version) = bounded_rule_identity(input.prowler_check_id);
+        let (title, statement) = match catalog::find_check(input.prowler_check_id)
+            .and_then(|entry| entry.catalog_rule_id)
+            .and_then(|rule_id| test_catalog::find(test_catalog::SHIPPED, rule_id))
+        {
+            Some(catalog_rule) => (
+                catalog_rule.rule.title.to_owned(),
+                catalog_rule.rule.statement.to_owned(),
+            ),
+            None => (
+                bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
+                format!(
+                    "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
+                    input.prowler_check_id
+                ),
+            ),
+        };
+        (rule_id, rule_version, title, statement)
     };
 
     let rule = ImportedRuleIdentity {
@@ -251,6 +285,51 @@ pub fn check_id_for_parsed(
     finding: &ParsedFinding,
 ) -> Result<String, serde_json::Error> {
     build_check_result_for_parsed(report, finding).check_id()
+}
+
+/// Computes the pre-IAN-549 `(reported_verdict, check_id)` for `finding` when pre-IAN-549
+/// semantics differ from current semantics (either one of the four F-22 checks that previously
+/// mapped to stricter AWS catalog rules, or a scanner-suppressed `PASS`/`MANUAL` finding that
+/// previously persisted `reported_verdict = fail` with the legacy suppression note).
+pub(crate) fn legacy_pre_ian549_identity_for_parsed(
+    report: &ParsedReport,
+    finding: &ParsedFinding,
+) -> Result<Option<(ReportedVerdict, String)>, serde_json::Error> {
+    let legacy_f22 = catalog::legacy_f22_catalog_rule(&finding.prowler_check_id);
+    let legacy_muted = finding.scanner_suppressed
+        && matches!(finding.raw_status_code.as_str(), "PASS" | "MANUAL");
+    if legacy_f22.is_none() && !legacy_muted {
+        return Ok(None);
+    }
+
+    let legacy_verdict = if finding.scanner_suppressed {
+        ReportedVerdict::Fail
+    } else {
+        finding.reported_verdict
+    };
+    let legacy_note = finding
+        .scanner_suppressed
+        .then(|| legacy_suppression_note_for(&finding.raw_status_code));
+    let source_digest = report.source_digest();
+    let input = FindingIdentityInput {
+        scanner_version: report.scanner_version,
+        source_digest: &source_digest,
+        account_id: &report.account_id,
+        finding_index: finding.finding_index,
+        finding_uid: &finding.finding_uid,
+        prowler_check_id: &finding.prowler_check_id,
+        region: &finding.region,
+        service: &finding.service,
+        resource_id: &finding.resource_id,
+        check_title: &finding.check_title,
+        observed_at: finding.observed_at,
+        raw_status_code: &finding.raw_status_code,
+        scanner_suppressed: finding.scanner_suppressed,
+        suppression_note: legacy_note.as_deref(),
+        reported_verdict: legacy_verdict,
+    };
+    let check_id = build_check_result_with_rule_override(&input, legacy_f22).check_id()?;
+    Ok(Some((legacy_verdict, check_id)))
 }
 
 fn bound_with_sha256(raw: &str, max_chars: usize, hash_hex_len: usize) -> String {

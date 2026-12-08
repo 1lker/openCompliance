@@ -61,10 +61,17 @@ pub fn suppression_note_for(raw_status_code: &str) -> String {
     match raw_status_code {
         "PASS" => "Muted in Prowler scan (raw status_code: PASS); the underlying Prowler check passed, and scanner muting is recorded for transparency.".to_owned(),
         "MANUAL" => "Muted in Prowler scan (raw status_code: MANUAL); Prowler requires manual verification, so this finding is recorded as insufficient evidence.".to_owned(),
-        _ => format!(
-            "Muted in Prowler scan (raw status_code: {raw_status_code}); scanner suppression does not waive this failure without an approved Open Compliance exception."
-        ),
+        _ => legacy_suppression_note_for(raw_status_code),
     }
+}
+
+/// Pre-IAN-549 scanner-suppression explanation retained for offline verification of historical
+/// `open-compliance.prowler-finding.v1` receipts produced before muted `PASS`/`MANUAL` findings
+/// preserved their underlying verdicts.
+pub(crate) fn legacy_suppression_note_for(raw_status_code: &str) -> String {
+    format!(
+        "Muted in Prowler scan (raw status_code: {raw_status_code}); scanner suppression does not waive this failure without an approved Open Compliance exception."
+    )
 }
 
 /// One deduplicated SOC 2, ISO 27001, or GDPR suggestion per scan requirement extracted from
