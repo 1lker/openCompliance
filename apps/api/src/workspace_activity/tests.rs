@@ -1392,12 +1392,8 @@ async fn activity_filters_and_exports_custom_rule_by_slug() {
     let numeric_event_id = numeric_event_id.to_string();
     let dotted_filter = "recordType=custom_rule&recordId=backup.verified";
 
-    let (status, dotted_page) = get(
-        &app,
-        &format!("{ACTIVITY}?{dotted_filter}"),
-        Some(&owner),
-    )
-    .await;
+    let (status, dotted_page) =
+        get(&app, &format!("{ACTIVITY}?{dotted_filter}"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{dotted_page}");
     let dotted_events = dotted_page["events"].as_array().unwrap();
     assert_eq!(dotted_events.len(), 1, "{dotted_page}");
@@ -1418,7 +1414,10 @@ async fn activity_filters_and_exports_custom_rule_by_slug() {
     assert_eq!(numeric_events[0]["id"], numeric_event_id);
     assert_eq!(numeric_events[0]["kind"], "custom_rule_created");
     assert_eq!(numeric_events[0]["customRuleId"], "42");
-    assert_eq!(numeric_events[0]["customRuleTitle"], "Numeric rule forty two");
+    assert_eq!(
+        numeric_events[0]["customRuleTitle"],
+        "Numeric rule forty two"
+    );
 
     let (status, headers, json_bytes) = get_raw(
         &app,
@@ -1462,7 +1461,11 @@ async fn activity_filters_and_exports_custom_rule_by_slug() {
     assert_eq!(lines.len(), 2, "header + 1 matching row: {csv}");
     let columns: Vec<&str> = lines[0].split(',').collect();
     let fields: Vec<&str> = lines[1].split(',').collect();
-    assert_eq!(fields.len(), columns.len(), "csv row width must match header: {csv}");
+    assert_eq!(
+        fields.len(),
+        columns.len(),
+        "csv row width must match header: {csv}"
+    );
     let csv_field = |name: &str| {
         let index = columns
             .iter()
@@ -1609,7 +1612,12 @@ async fn activity_splits_governance_record_types_without_cross_table_id_collisio
     .unwrap();
 
     assert_eq!(
-        get(&app, &format!("{ACTIVITY}?recordType=governance"), Some(&owner)).await,
+        get(
+            &app,
+            &format!("{ACTIVITY}?recordType=governance"),
+            Some(&owner)
+        )
+        .await,
         (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
     );
 
@@ -1729,8 +1737,12 @@ async fn activity_includes_null_target_document_and_vulnerability_events_for_typ
     .await
     .unwrap();
 
-    let (status, doc_all) =
-        get(&app, &format!("{ACTIVITY}?recordType=document"), Some(&owner)).await;
+    let (status, doc_all) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=document"),
+        Some(&owner),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{doc_all}");
     let doc_all_kinds: Vec<&str> = doc_all["events"]
         .as_array()
@@ -1738,7 +1750,10 @@ async fn activity_includes_null_target_document_and_vulnerability_events_for_typ
         .iter()
         .map(|e| e["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(doc_all_kinds, vec!["document_access_denied", "document_uploaded"]);
+    assert_eq!(
+        doc_all_kinds,
+        vec!["document_access_denied", "document_uploaded"]
+    );
 
     let (status, doc_one) = get(
         &app,
@@ -2029,8 +2044,12 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
         vec!["review_disposition_recorded"]
     );
     let access_event_id = access_event_id.to_string();
-    let (status, by_event_id) =
-        get(&app, &format!("{ACTIVITY}?q={access_event_id}"), Some(&owner)).await;
+    let (status, by_event_id) = get(
+        &app,
+        &format!("{ACTIVITY}?q={access_event_id}"),
+        Some(&owner),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{by_event_id}");
     assert!(
         by_event_id["events"]
@@ -2394,7 +2413,10 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
         .await;
         assert_eq!(status, StatusCode::OK);
         let text = String::from_utf8(bytes).unwrap();
-        assert!(text.contains("Second Workspace Secret Control"), "{format}: {text}");
+        assert!(
+            text.contains("Second Workspace Secret Control"),
+            "{format}: {text}"
+        );
         assert!(!text.contains("Acme Cloud"), "{format}: {text}");
         assert!(!text.contains("SOC 2 Type II"), "{format}: {text}");
         assert!(!text.contains(&first), "{format}: {text}");

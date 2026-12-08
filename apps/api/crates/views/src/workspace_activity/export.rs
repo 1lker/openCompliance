@@ -293,11 +293,8 @@ impl<'a> ActivityExportEncoder<'a> {
                     }
                     envelope
                 } else {
-                    let envelope = serialize_json_envelope(
-                        self.workspace_id,
-                        self.filters,
-                        self.event_count,
-                    )?;
+                    let envelope =
+                        serialize_json_envelope(self.workspace_id, self.filters, self.event_count)?;
                     let prefix = envelope
                         .strip_suffix(b"]\n}")
                         .ok_or_else(|| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -930,7 +927,10 @@ mod tests {
         assert_eq!(row1[12], "FY26 SOC 2");
 
         let row2: Vec<&str> = lines[2].split(',').collect();
-        assert_eq!(row2[3], "Sign-in sessions ended by identity provider policy change");
+        assert_eq!(
+            row2[3],
+            "Sign-in sessions ended by identity provider policy change"
+        );
         assert_eq!(row2[4], "system");
         assert_eq!(row2[5], "System");
         assert_eq!(row2[6], "system");
