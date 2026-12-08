@@ -26,7 +26,7 @@ use super::{
     },
 };
 use crate::{
-    AppError, AppState, ErrorCode, access,
+    AppState, ErrorCode, access,
     collection_catch_up::{CatchUpSettings, Resume, RunBudget, Step, WindowCollector, catch_up},
     connector_contract::{
         CheckResult, CoverageState, Provider,
@@ -1142,8 +1142,7 @@ async fn claim_manual_lease(
     // connector locks or mutating `claim_fence`/`lease_until` (325-65).
     if let Err(failure) = access::require_same_member(&mut tx, state, headers, member).await {
         let _ = tx.rollback().await;
-        let app_err = AppError::from(failure);
-        return Err(RunError::Refused(app_err.status(), app_err.code()));
+        return Err(RunError::Refused(failure.status(), failure.code()));
     }
     if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Gitlab).await? {
         let _ = tx.rollback().await;
@@ -1554,8 +1553,7 @@ async fn collect_workspace_claimed(
             if let Err(failure) = access::require_same_member(&mut tx, state, headers, member).await
             {
                 let _ = tx.rollback().await;
-                let app_err = AppError::from(failure);
-                return Err(RunError::Refused(app_err.status(), app_err.code()));
+                return Err(RunError::Refused(failure.status(), failure.code()));
             }
             ("manual", Some(member.member_id.as_str()))
         }

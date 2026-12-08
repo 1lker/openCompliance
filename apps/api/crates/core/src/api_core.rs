@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use crate::{access::AccessPolicy, evidence_store::EvidenceStore, oidc_provider};
 
 pub use crate::{
-    errors::{ApiError, ApiFailure, AppError, ErrorCode, api_error},
+    errors::{ApiError, AppError, ErrorCode},
     validation::valid_id,
 };
 

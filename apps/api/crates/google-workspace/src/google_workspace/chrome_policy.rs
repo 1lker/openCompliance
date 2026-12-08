@@ -29,7 +29,7 @@ use super::{
         SCHEMA_EXTENSION_SETTINGS, SCHEMA_SAFE_BROWSING_ENABLED,
         SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, SCHEMA_SITE_PER_PROCESS,
     },
-    post_json_with, valid_id,
+    post_json_with, valid_directory_id,
 };
 
 /// Maximum response body size for OrgUnits and Chrome Policy pages.
@@ -202,7 +202,7 @@ pub fn schema_filters_for(extra_policy_schemas: &[String]) -> Vec<String> {
 
 fn normalize_org_unit_id(raw: &str) -> Option<String> {
     let id = raw.trim().strip_prefix("id:").unwrap_or(raw.trim());
-    if valid_id(id) {
+    if valid_directory_id(id) {
         Some(id.to_owned())
     } else {
         None

@@ -19,7 +19,7 @@ use super::{
     store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppError, AppState, ErrorCode, access,
+    AppState, ErrorCode, access,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -439,10 +439,7 @@ async fn run_claimed_body(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|error| {
-                    let error = AppError::from(error);
-                    RunError::Refused(error.status(), error.code())
-                })?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
             (RunTrigger::Manual, Some(member.member_id.as_str()))
         }
     };
@@ -517,10 +514,7 @@ pub(crate) async fn run_tests(
         {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|error| {
-                    let error = AppError::from(error);
-                    RunError::Refused(error.status(), error.code())
-                })?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
         }
         let disconnected =
             connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;
