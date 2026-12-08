@@ -1358,7 +1358,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
 
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });
   await expect(pinned).toBeVisible();
-  await expect(pinned.getByText(pinnedProwlerCheck902.title)).toBeVisible();
+  await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("arn:aws:s3:us-west-2:111122223333:bucket/prod-logs")).toBeVisible();
   await expect(pinned.locator('a[href="/prowler-scans/71"]')).toBeVisible();
   await expectAccessible(page);
@@ -1413,7 +1413,7 @@ test("assigned reviewer reads pinned full-scan Prowler checks and legacy project
   await page.goto("/?view=engagements&engagement=audit-prowler-1");
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });
   await expect(pinned).toBeVisible();
-  await expect(pinned.getByText(pinnedProwlerCheck902.title)).toBeVisible();
+  await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("Muted in Prowler allowlist; still counts as a failure in openCompliance.")).toBeVisible();
   await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toBeVisible();
   await expect(pinned.getByText(truncateMiddle(digestA), { exact: true }).first()).toBeVisible();

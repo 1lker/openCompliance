@@ -1098,11 +1098,11 @@ test("handles 401, 403, 404, and 409 responses on control Prowler findings and v
   sessionStatus = 200;
   findingsStatus = 404;
   await page.goto(`/controls/${control.id}`);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
 
   findingsStatus = 403;
   await page.goto(`/controls/${control.id}`);
-  await expect(page.getByRole("alert").or(page.getByRole("heading", { name: /Sign in|unavailable/i })).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert").or(page.getByRole("heading", { level: 1, name: /Sign in|unavailable/i })).first()).toBeVisible();
 });
 
 test("role-gates Prowler import actions by workspace capability and blocks non-owner attachments and demo requests", async ({ page }) => {
@@ -1165,6 +1165,6 @@ test("role-gates Prowler import actions by workspace capability and blocks non-o
   const callsBeforeDemo = prowlerRequests;
   currentAccess = { workspaceId: "demo", memberId: "demo-op", role: "operator" };
   await page.goto(`/controls/${control.id}`);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   expect(prowlerRequests).toBe(callsBeforeDemo);
 });
