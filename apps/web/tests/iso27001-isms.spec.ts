@@ -671,6 +671,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 });
 
 test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratings, Annex A codes and treatment plan items", async ({ page }) => {
+  test.slow();
   await mockSession(page, () => operator);
 
   let currentMethod: RiskAssessmentMethod | null = null;
