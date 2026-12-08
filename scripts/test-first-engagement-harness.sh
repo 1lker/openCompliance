@@ -416,7 +416,11 @@ echo "ok: API stopped and reaped before plain DROP DATABASE & exit code preserve
 # 7. SIGTERM sent while Playwright runs reaches cleanup promptly and exits 143 (339-5)
 c=$(make_case_dir sigterm_during_pw)
 write_stubs "$c" 0.1 0 30 0
-run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres" &
+PSQL="$c/fake-psql" \
+BINARY="$c/fake-api" \
+WEB_DIST="$dist_dir" \
+PLAYWRIGHT="$c/fake-playwright" \
+    sh "$harness" "postgres://u:p@127.0.0.1:5432/postgres" &
 harness_pid=$!
 waited=0
 while [ ! -f "$c/pw.ready" ] && [ "$waited" -lt 100 ]; do
