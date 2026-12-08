@@ -197,13 +197,16 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(row).toBeFocused();
 
-  // Exact-ID forged check digests match only their own digest: they never mark a valid in-period
-  // table row and never shadow the current revision's real outside-period refusal.
+  // Exact-ID forged check digests match only their own digest: when a check has both its table row
+  // and a refused exact-ID digest, the refused exact-ID digest never marks a valid in-period table
+  // row and never hides the current revision's real outside-period refusal.
   const inPeriodTableRow = pickerTable.getByRole("row").filter({
     has: page.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }),
   });
   await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
   await expect(inPeriodTableRow).not.toContainText("Refused on submit");
+  await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
+  await expect(trayCount(drawer)).toHaveText("2 of 50 selected");
 
   await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
   const exactEntry = drawer.locator("#engagement-exact-id-entry");
@@ -217,28 +220,9 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await checkInput.fill(githubCheck.id);
   await fingerprintInput.fill(digestForged);
   await addExact.click();
+  await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
 
   const submitButton = drawer.getByRole("button", { name: "Create engagement" });
-  await submitButton.click();
-  await expect(page.getByRole("alert").filter({ hasText: "3 selected records cannot be included." })).toBeVisible();
-  await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
-  await expect(inPeriodTableRow).not.toContainText("Refused on submit");
-  await expect(inPeriodTableRow).not.toContainText("Not available");
-  await expect(checkTableRow).toContainText("Merged 2 Nov 2025 · outside period");
-  await expect(checkTableRow).toContainText("Refused on submit");
-  await expect(checkTableRow).not.toContainText("Not available");
-  await expect(page.locator("[data-refused-row]")).toHaveCount(3);
-
-  // Selecting the in-period check from the table (current digest) alongside its refused exact-ID digest
-  // still keeps its table row unrefused.
-  await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
-  await expect(trayCount(drawer)).toHaveText("2 of 50 selected");
-  await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
-  await expect(trayCount(drawer)).toHaveText("3 of 50 selected");
-  await checkInput.fill(inPeriodCheck.id);
-  await fingerprintInput.fill(digestForged);
-  await addExact.click();
-  await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
   await expect(page.getByRole("alert").filter({ hasText: "3 selected records cannot be included." })).toBeVisible();
