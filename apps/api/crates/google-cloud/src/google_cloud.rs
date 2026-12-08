@@ -15,7 +15,28 @@ pub mod source;
 
 use std::{io, sync::Arc};
 
-use crate::{access, config::setting};
+use crate::{
+    access,
+    config::setting,
+    connector_contract::{RuleIdentity, portable::Judge},
+    test_settings::RuleParameters,
+};
+
+/// Historical `@1` rule identities for Google Cloud Essential Eight rules bumped to `@2`,
+/// kept replayable offline for previously recorded checks.
+pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
+    &essential_eight::V1_RULES
+}
+
+/// Workspace test parameters for Google Cloud Essential Eight rules.
+pub fn rule_parameters() -> &'static [RuleParameters] {
+    &essential_eight::PARAMETERS
+}
+
+/// Offline replay judges for parameterized `@2` Google Cloud Essential Eight rules.
+pub fn replay_judges() -> &'static [Judge] {
+    &essential_eight::JUDGES
+}
 
 /// Google's project ID format: 6 to 30 lowercase letters, digits or hyphens, starting
 /// with a letter and not ending with a hyphen.
@@ -76,9 +97,8 @@ pub enum Scope {
     Organization(String),
 }
 
-/// Operator parameters of the tests. Baseline parameters carry their research defaults;
-/// Essential Eight parameters whose ISM controls state no fixed number default to `None`
-/// (unset -> `insufficient_evidence`).
+/// Operator parameters of the baseline and critical tests. Essential Eight organisation-specific
+/// parameters are configured per workspace on each test's Settings page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameters {
     pub max_key_age_days: i64,
@@ -102,33 +122,6 @@ pub struct Parameters {
     pub functions_non_public_ingress: Vec<String>,
     /// Optional minimum number of retained Cloud SQL automated backups.
     pub min_retained_sql_backups: Option<u32>,
-    /// Approved backup administrator IAM principals (ISM-1705/1706/1707/1812/1813/1814).
-    pub approved_backup_admin_principals: Option<Vec<String>>,
-    /// Designated VM Manager OS Policy Assignment IDs enforcing application control (ISM-1490/1656).
-    pub app_control_policy_assignment_ids: Option<Vec<String>>,
-    /// Operator-configured vendor-supported N/N-1 OS releases (`<shortName>:<version>`) (ISM-1407/1501).
-    pub supported_os_releases: Option<Vec<String>>,
-    /// Operator-configured vendor-unsupported or older-than-N-1 OS releases (ISM-1407/1501).
-    pub unsupported_os_releases: Option<Vec<String>>,
-    /// Minimum backup retention period in days for Backup and DR plans (ISM-1511) and optional
-    /// floor for BackupVault / Cloud Storage immutability locks (ISM-1708).
-    pub min_backup_retention_days: Option<u32>,
-    /// Maximum age in hours of the latest successful Backup and DR backup (ISM-1511).
-    pub max_backup_age_hours: Option<u32>,
-    /// Maximum interval in days between completed Backup and DR restore operations (ISM-1515).
-    pub restore_test_interval_days: Option<u32>,
-    /// Whether BackupVaults must use Customer-Managed Encryption Keys (CMEK) (ISM-1811).
-    pub require_backup_vault_cmek: Option<bool>,
-    /// Allowed Google Cloud locations for BackupVault resilience/isolation (ISM-1811).
-    pub allowed_backup_vault_locations: Option<Vec<String>>,
-    /// Lookback window in hours for centralised application control logs in Cloud Logging (ISM-1660).
-    pub app_control_log_window_hours: Option<u32>,
-    /// Designated backup Cloud Storage bucket names that must enforce Bucket Lock (ISM-1708).
-    pub backup_buckets: Option<Vec<String>>,
-    /// Operator-configured supported Cloud Functions, App Engine, and GKE runtimes (ISM-1905).
-    pub supported_online_service_runtimes: Option<Vec<String>>,
-    /// Operator-configured unsupported Cloud Functions, App Engine, and GKE runtimes (ISM-1905).
-    pub unsupported_online_service_runtimes: Option<Vec<String>>,
 }
 
 impl Default for Parameters {
@@ -160,19 +153,6 @@ impl Default for Parameters {
                 .map(|ingress| (*ingress).to_owned())
                 .collect(),
             min_retained_sql_backups: None,
-            approved_backup_admin_principals: None,
-            app_control_policy_assignment_ids: None,
-            supported_os_releases: None,
-            unsupported_os_releases: None,
-            min_backup_retention_days: None,
-            max_backup_age_hours: None,
-            restore_test_interval_days: None,
-            require_backup_vault_cmek: None,
-            allowed_backup_vault_locations: None,
-            app_control_log_window_hours: None,
-            backup_buckets: None,
-            supported_online_service_runtimes: None,
-            unsupported_online_service_runtimes: None,
         }
     }
 }
@@ -193,16 +173,6 @@ fn list(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn non_empty_normalized_list(value: &str, key: &str) -> io::Result<Vec<String>> {
-    let items = essential_eight_constants::normalize_list_lower(&list(value));
-    if items.is_empty() {
-        return Err(io::Error::other(format!(
-            "OPEN_COMPLIANCE_GCP_{key} must list at least one value"
-        )));
-    }
-    Ok(items)
-}
-
 fn positive_u32(value: &str, key: &str, unit: &str) -> io::Result<u32> {
     value
         .trim()
@@ -214,16 +184,6 @@ fn positive_u32(value: &str, key: &str, unit: &str) -> io::Result<u32> {
                 "OPEN_COMPLIANCE_GCP_{key} must be a positive number of {unit}"
             ))
         })
-}
-
-fn parse_bool(value: &str, key: &str) -> io::Result<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(io::Error::other(format!(
-            "OPEN_COMPLIANCE_GCP_{key} must be true or false"
-        ))),
-    }
 }
 
 fn non_empty_enum_list(value: &str, key: &str, allowed: &[&str]) -> io::Result<Vec<String>> {
@@ -397,22 +357,6 @@ impl Config {
             "SQL_MIN_RETAINED_BACKUPS",
         ]
         .map(&read);
-        let e8_optional = [
-            "APPROVED_BACKUP_ADMIN_PRINCIPALS",
-            "APP_CONTROL_POLICY_ASSIGNMENT_IDS",
-            "SUPPORTED_OS_RELEASES",
-            "UNSUPPORTED_OS_RELEASES",
-            "MIN_BACKUP_RETENTION_DAYS",
-            "MAX_BACKUP_AGE_HOURS",
-            "RESTORE_TEST_INTERVAL_DAYS",
-            "REQUIRE_BACKUP_VAULT_CMEK",
-            "ALLOWED_BACKUP_VAULT_LOCATIONS",
-            "APP_CONTROL_LOG_WINDOW_HOURS",
-            "BACKUP_BUCKETS",
-            "SUPPORTED_ONLINE_SERVICE_RUNTIMES",
-            "UNSUPPORTED_ONLINE_SERVICE_RUNTIMES",
-        ]
-        .map(&read);
         if [
             &workspace,
             &projects,
@@ -423,7 +367,6 @@ impl Config {
         .into_iter()
         .chain(optional.iter())
         .chain(critical_optional.iter())
-        .chain(e8_optional.iter())
         .all(Option::is_none)
         {
             return Ok(None);
@@ -499,21 +442,6 @@ impl Config {
             functions_non_public_ingress,
             sql_min_retained_backups,
         ] = critical_optional;
-        let [
-            approved_backup_admins,
-            app_control_assignments,
-            supported_os,
-            unsupported_os,
-            min_backup_retention,
-            max_backup_age,
-            restore_test_interval,
-            require_cmek,
-            allowed_vault_locations,
-            app_control_log_window,
-            backup_buckets,
-            supported_runtimes,
-            unsupported_runtimes,
-        ] = e8_optional;
         let mut parameters = Parameters::default();
         if let Some(days) = max_age {
             parameters.max_key_age_days = days
@@ -580,75 +508,6 @@ impl Config {
                 &backups,
                 "SQL_MIN_RETAINED_BACKUPS",
                 "backups",
-            )?);
-        }
-        if let Some(principals) = approved_backup_admins {
-            parameters.approved_backup_admin_principals = Some(non_empty_normalized_list(
-                &principals,
-                "APPROVED_BACKUP_ADMIN_PRINCIPALS",
-            )?);
-        }
-        if let Some(assignments) = app_control_assignments {
-            parameters.app_control_policy_assignment_ids = Some(non_empty_normalized_list(
-                &assignments,
-                "APP_CONTROL_POLICY_ASSIGNMENT_IDS",
-            )?);
-        }
-        if let Some(releases) = supported_os {
-            parameters.supported_os_releases = Some(non_empty_normalized_list(
-                &releases,
-                "SUPPORTED_OS_RELEASES",
-            )?);
-        }
-        if let Some(releases) = unsupported_os {
-            parameters.unsupported_os_releases = Some(non_empty_normalized_list(
-                &releases,
-                "UNSUPPORTED_OS_RELEASES",
-            )?);
-        }
-        if let Some(days) = min_backup_retention {
-            parameters.min_backup_retention_days =
-                Some(positive_u32(&days, "MIN_BACKUP_RETENTION_DAYS", "days")?);
-        }
-        if let Some(hours) = max_backup_age {
-            parameters.max_backup_age_hours =
-                Some(positive_u32(&hours, "MAX_BACKUP_AGE_HOURS", "hours")?);
-        }
-        if let Some(days) = restore_test_interval {
-            parameters.restore_test_interval_days =
-                Some(positive_u32(&days, "RESTORE_TEST_INTERVAL_DAYS", "days")?);
-        }
-        if let Some(flag) = require_cmek {
-            parameters.require_backup_vault_cmek =
-                Some(parse_bool(&flag, "REQUIRE_BACKUP_VAULT_CMEK")?);
-        }
-        if let Some(locations) = allowed_vault_locations {
-            parameters.allowed_backup_vault_locations = Some(non_empty_normalized_list(
-                &locations,
-                "ALLOWED_BACKUP_VAULT_LOCATIONS",
-            )?);
-        }
-        if let Some(hours) = app_control_log_window {
-            parameters.app_control_log_window_hours = Some(positive_u32(
-                &hours,
-                "APP_CONTROL_LOG_WINDOW_HOURS",
-                "hours",
-            )?);
-        }
-        if let Some(buckets) = backup_buckets {
-            parameters.backup_buckets =
-                Some(non_empty_normalized_list(&buckets, "BACKUP_BUCKETS")?);
-        }
-        if let Some(runtimes) = supported_runtimes {
-            parameters.supported_online_service_runtimes = Some(non_empty_normalized_list(
-                &runtimes,
-                "SUPPORTED_ONLINE_SERVICE_RUNTIMES",
-            )?);
-        }
-        if let Some(runtimes) = unsupported_runtimes {
-            parameters.unsupported_online_service_runtimes = Some(non_empty_normalized_list(
-                &runtimes,
-                "UNSUPPORTED_ONLINE_SERVICE_RUNTIMES",
             )?);
         }
         Ok(Some(Arc::new(Self {

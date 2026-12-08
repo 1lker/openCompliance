@@ -12,16 +12,20 @@ pub use critical::{
     RBAC_OWNER_COUNT_MAX, SQL_AUDITING_ENABLED, SQL_TDE_ENABLED,
 };
 pub use essential_eight::{
-    BACKUP_COVERAGE_AND_JOBS, BACKUP_RESTORE_JOBS, BACKUP_VAULT_IMMUTABILITY_LOCK,
-    BACKUP_VAULT_RBAC_CONTROLS, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    BACKUP_COVERAGE_AND_JOBS, BACKUP_COVERAGE_AND_JOBS_V1, BACKUP_RESTORE_JOBS,
+    BACKUP_RESTORE_JOBS_V1, BACKUP_VAULT_IMMUTABILITY_LOCK, BACKUP_VAULT_IMMUTABILITY_LOCK_V1,
+    BACKUP_VAULT_RBAC_CONTROLS, BACKUP_VAULT_RBAC_CONTROLS_V1,
+    BACKUP_VAULT_SECURITY_AND_RESILIENCE, BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1,
     CATALOG_BACKUP_COVERAGE_AND_JOBS, CATALOG_BACKUP_RESTORE_JOBS,
     CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK, CATALOG_BACKUP_VAULT_RBAC_CONTROLS,
     CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE, CATALOG_DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
     CATALOG_DEFENDER_VULNERABILITY_SLA, CATALOG_MACHINE_CONFIG_WINDOWS_HARDENING,
     CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING, CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     CATALOG_VM_OS_VERSION_AND_EOL, DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
-    DEFENDER_VULNERABILITY_SLA, MACHINE_CONFIG_WINDOWS_HARDENING,
-    MONITOR_DCR_WINDOWS_EVENT_LOGGING, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+    DEFENDER_VULNERABILITY_SLA, EssentialEightSettings, JUDGES, MACHINE_CONFIG_WINDOWS_HARDENING,
+    MACHINE_CONFIG_WINDOWS_HARDENING_V1, MONITOR_DCR_WINDOWS_EVENT_LOGGING, PARAMETER_INPUTS,
+    PARAMETERS, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
+    V1_RULES, VM_OS_VERSION_AND_EOL, VM_OS_VERSION_AND_EOL_V1,
 };
 
 use chrono::{DateTime, Utc};
@@ -32,11 +36,14 @@ use super::{
     collect::{Snapshot, resource_name},
     source::{Listing, SourceError},
 };
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-    Provider, RuleIdentity, Target,
-    catalog::{CatalogRule, RuleVersion},
-    portable,
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        Provider, RuleIdentity, Target,
+        catalog::{CatalogRule, RuleVersion},
+        portable,
+    },
+    test_settings::{self, Parameter, Settings},
 };
 
 const COLLECTOR_VERSION: &str = "azure-resource-manager-collector@1";
@@ -391,6 +398,10 @@ pub(super) struct Evaluation {
     /// exceed one portable export. Rules append higher-priority rows (such as failures) before
     /// undecided rows.
     pub(super) trimmable: Vec<(String, String, String)>,
+    /// Resolved workspace test settings attached for `@2` judged rules.
+    pub(super) settings: Option<Settings>,
+    /// Recorded judged inputs attached for offline replay of `@2` judged rules.
+    pub(super) judged: Option<Value>,
 }
 
 impl Evaluation {
@@ -400,6 +411,8 @@ impl Evaluation {
             coverage: Coverage::complete(),
             facts: Vec::new(),
             trimmable: Vec::new(),
+            settings: None,
+            judged: None,
         }
     }
 
@@ -479,6 +492,32 @@ impl Evaluation {
             format!("parameter-{name}"),
             "Parameter not set",
             format!("The operator parameter {name} is not set, so the test cannot decide."),
+        );
+    }
+
+    pub(super) fn missing_setting(&mut self, parameter: &Parameter) {
+        self.undecided();
+        self.fact(
+            format!("missing-setting-{}", parameter.key),
+            "Setting not set",
+            test_settings::missing_setting_detail(parameter),
+        );
+    }
+
+    pub(super) fn missing_setting_or_none(&mut self, parameter: &Parameter, is_none: bool) {
+        self.undecided();
+        let detail = if is_none {
+            format!(
+                "{} ({}) is set to none, so this test cannot decide. Add at least one value on this test's Settings page.",
+                parameter.label, parameter.key
+            )
+        } else {
+            test_settings::missing_setting_detail(parameter)
+        };
+        self.fact(
+            format!("missing-setting-{}", parameter.key),
+            "Setting not set",
+            detail,
         );
     }
 }
@@ -1044,6 +1083,7 @@ fn evaluate(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
     parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     as_of: DateTime<Utc>,
 ) -> Evaluation {
     if let Some(refusal) = &snapshot.refusal {
@@ -1059,9 +1099,13 @@ fn evaluate(
             "Subscription not read",
             refusal.describe(),
         );
+        if let Some((settings, judged)) = essential_eight::unreadable_replay(rule, e8_settings) {
+            eval.settings = Some(settings);
+            eval.judged = Some(judged);
+        }
         return eval;
     }
-    if let Some(eval) = essential_eight::evaluate(rule, snapshot, parameters, as_of) {
+    if let Some(eval) = essential_eight::evaluate(rule, snapshot, e8_settings, as_of) {
         return eval;
     }
     if let Some(eval) = critical::evaluate(rule, snapshot, parameters) {
@@ -1168,6 +1212,7 @@ pub(crate) fn results(
     workspace: &str,
     snapshot: &Snapshot,
     parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
@@ -1176,7 +1221,7 @@ pub(crate) fn results(
     RULES
         .iter()
         .map(|rule| {
-            let eval = evaluate(rule, snapshot, parameters, finished_at);
+            let eval = evaluate(rule, snapshot, parameters, e8_settings, finished_at);
             let fixed = build_observations(eval.facts, &source, finished_at);
             let trimmable = build_observations(eval.trimmable, &source, finished_at);
             let collection = Collection {
@@ -1200,10 +1245,24 @@ pub(crate) fn results(
                 rule.title, subscription.name
             );
             let outcome = eval.outcome;
+            let settings = eval.settings;
+            let judged = eval.judged;
             fit_observations(
                 workspace,
                 |observations| {
-                    CheckResult::new(collection.clone(), outcome, observations, summary.clone())
+                    let mut result = CheckResult::new(
+                        collection.clone(),
+                        outcome,
+                        observations,
+                        summary.clone(),
+                    );
+                    if let Some(settings) = &settings {
+                        result = result.with_settings(settings.clone());
+                    }
+                    if let Some(judged) = &judged {
+                        result = result.with_judged(judged.clone());
+                    }
+                    result
                 },
                 fixed,
                 trimmable,

@@ -17,7 +17,7 @@ use super::{
     collect::{self, PERMISSIONS_API},
     groups::{GroupDirectory, GroupMemberKind, GroupResolutionError},
     routes::{SubscriptionAccess, action_matches, missing_permissions, verify_with},
-    rules::{self, RULES},
+    rules::{self, EssentialEightSettings, RULES},
     run,
     source::{Fetch, GRAPH, RESOURCE_MANAGER, SourceError},
 };
@@ -651,18 +651,24 @@ fn parameters() -> Parameters {
         rdp_ports: vec![3389],
         ssh_ports: vec![22],
         activity_log_categories: vec!["Administrative".into(), "Security".into()],
-        approved_backup_admin_principals: Some(vec![BACKUP_ADMIN.into()]),
-        required_machine_config_packages: Some(vec!["e8-windows-hardening".into()]),
-        supported_vm_os_releases: Some(vec!["windows server 2025".into()]),
-        backup_min_retention_days: Some(30),
-        backup_max_age_hours: Some(24),
-        backup_restore_test_interval_days: Some(30),
-        backup_job_history_days: Some(30),
-        backup_required_redundancy: Some(vec!["GeoRedundant".into()]),
-        backup_soft_delete_min_days: Some(14),
-        supported_online_runtimes: Some(vec!["node|22-lts".into(), "aks:1.34".into()]),
         ..Parameters::default()
     }
+}
+
+/// Workspace Essential Eight test settings matching the compliant fixture.
+fn essential_eight_settings() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[BACKUP_ADMIN])
+        .with_machine_config_packages(&["e8-windows-hardening"])
+        .with_supported_vm_os_releases(&["windows server 2025"])
+        .with_backup_min_retention_days(30)
+        .with_backup_max_age_hours("24")
+        .with_backup_restore_test_interval_days(30)
+        .with_backup_job_history_days(30)
+        .with_backup_required_redundancy(&["GeoRedundant"])
+        .with_backup_soft_delete_min_days(14)
+        .with_require_backup_mua(false)
+        .with_supported_online_runtimes(&["node|22-lts", "aks:1.34"])
 }
 
 fn config(parameters: Parameters) -> Config {
@@ -676,9 +682,14 @@ fn config(parameters: Parameters) -> Config {
 }
 
 async fn results(recorded: &Recorded, parameters: Parameters) -> Vec<CheckResult> {
-    run::collect(recorded, &config(parameters), None)
-        .await
-        .unwrap()
+    run::collect_with_settings(
+        recorded,
+        &config(parameters),
+        &essential_eight_settings(),
+        None,
+    )
+    .await
+    .unwrap()
 }
 
 fn of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -1271,7 +1282,13 @@ async fn a_subscription_of_another_tenant_is_refused_and_named() {
     for result in &found {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
-        assert_eq!(result.observations()[0].key, "subscription");
+        let non_setting: Vec<_> = result
+            .observations()
+            .iter()
+            .filter(|obs| !obs.key.starts_with("setting-"))
+            .collect();
+        assert_eq!(non_setting.len(), 1, "{}", result.collection().rule.id);
+        assert_eq!(non_setting[0].key, "subscription");
     }
     // Nothing of the other tenant's subscription is read past its identity.
     assert_eq!(recorded.requested.lock().unwrap().len(), 1);
@@ -2193,7 +2210,7 @@ mod routes {
         BACKUP_ADMIN, BACKUP_GROUP_ID, NESTED_BACKUP_GROUP_ID, NSGS, OTHER_SUBSCRIPTION,
         OTHER_TENANT, OWNER_ROLE_GUID, OWNER_USER, RSV_ID, Recorded, RecordedEntraFetch, SQL,
         SQL_SERVER_ID, STORAGE, SUBSCRIPTION, TENANT, UNAPPROVED_MEMBER, compliant, config,
-        parameters,
+        essential_eight_settings, parameters,
     };
     use crate::{
         ApiFailure, AppState,
@@ -2460,7 +2477,10 @@ mod routes {
                 .unwrap()
                 .is_none()
         );
-        let results = run::collect(&compliant(), &settings, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &settings, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         let summary = run::record_run(&pool, &settings, &claim, &results, false)
             .await
             .unwrap();
@@ -2912,9 +2932,14 @@ mod routes {
             pool: &pool,
             claim: &second,
         };
-        let complete = run::collect(&compliant(), &settings, Some(lease))
-            .await
-            .unwrap();
+        let complete = run::collect_with_settings(
+            &compliant(),
+            &settings,
+            &essential_eight_settings(),
+            Some(lease),
+        )
+        .await
+        .unwrap();
         run::record_run(&pool, &settings, &second, &complete, false)
             .await
             .unwrap();
@@ -3339,10 +3364,11 @@ mod routes {
             .await
             .unwrap();
         // The download replays offline, as `verify-connector-check` replays it.
-        let replayed = crate::connector_contract::portable::verify(
+        let replayed = crate::connector_contract::portable::verify_judged(
             &bytes[..],
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap();
         assert_eq!(replayed.check_id, check_id);
@@ -3506,11 +3532,36 @@ mod routes {
         let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
             .await
             .unwrap();
-        let replayed =
-            portable::verify(&bytes[..], &digest, crate::test_catalog::replayable_rules()).unwrap();
+        let replayed = portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
         assert_eq!(replayed.check_id, check_id);
         let raw = String::from_utf8(bytes.to_vec()).unwrap();
         (replayed, raw)
+    }
+
+    async fn seed_approved_backup_admin(pool: &PgPool, workspace: &str) {
+        let mut tx = pool.begin().await.unwrap();
+        open_compliance_connectors::test_settings::change(
+            &mut tx,
+            workspace,
+            BACKUP_VAULT_RBAC_CONTROLS.id,
+            &crate::azure::rules::essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS,
+            open_compliance_connectors::test_settings::Change::Operator {
+                value: open_compliance_connectors::test_settings::Value::Names {
+                    names: vec![BACKUP_ADMIN.to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn set_entra_connected(pool: &PgPool, workspace: &str, connected: bool) {
@@ -3851,6 +3902,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
             let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
             let page2 = format!("{page1}&$skiptoken=page2");
@@ -3917,6 +3969,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -3982,6 +4035,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             run_via_route(
@@ -4014,6 +4068,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
             set_entra_connected(&pool, &workspace, false).await;
 
@@ -4067,6 +4122,7 @@ mod routes {
             let workspace = access::random_token().unwrap();
             let other_workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -4115,6 +4171,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -4173,6 +4230,7 @@ mod routes {
         ] {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -4314,5 +4372,140 @@ mod routes {
         let count = test_result(&seen, RBAC_OWNER_COUNT_MAX.id);
         assert_eq!(count["result"], "passed");
         assert_eq!(count["coverage"], "complete");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn azure_workspace_e8_settings_in_postgres_isolate_workspaces_and_keep_offline_replay_stable()
+     {
+        use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+        use crate::azure::rules::essential_eight::{
+            BACKUP_REQUIRED_REDUNDANCY, BACKUP_SOFT_DELETE_MIN_DAYS,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        };
+
+        let (pool, state) = setup().await;
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        let op_a = session(&pool, &ws_a, "priya", Role::Operator).await;
+        let op_b = session(&pool, &ws_b, "sam", Role::Operator).await;
+        let settings_a = settings_for(&ws_a);
+        let settings_b = settings_for(&ws_b);
+
+        // Configure workspace A for azure-backup-vault-security-and-resilience; leave workspace B unset.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_SOFT_DELETE_MIN_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 14 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_REQUIRED_REDUNDANCY,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["GeoRedundant".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        run_via_route(&state, settings_a.clone(), None, &op_a, compliant()).await;
+        run_via_route(&state, settings_b.clone(), None, &op_b, compliant()).await;
+
+        let seen_a = view(&state, &settings_a, &op_a).await;
+        let seen_b = view(&state, &settings_b, &op_b).await;
+
+        let resilience_a = test_result(&seen_a, BACKUP_VAULT_SECURITY_AND_RESILIENCE.id);
+        let resilience_b = test_result(&seen_b, BACKUP_VAULT_SECURITY_AND_RESILIENCE.id);
+        assert_eq!(resilience_a["result"], "passed");
+        assert_eq!(resilience_b["result"], "insufficient_evidence");
+
+        // Workspace B's receipt names the unset parameters and Settings page.
+        let (replayed_b, raw_b) = export_and_replay(
+            &state,
+            &ws_b,
+            &op_b,
+            resilience_b["checkId"].as_str().unwrap(),
+        )
+        .await;
+        assert_eq!(replayed_b.outcome, Outcome::InsufficientEvidence);
+        let lower_b = raw_b.to_ascii_lowercase();
+        assert!(
+            lower_b.contains("backup_soft_delete_min_days")
+                && lower_b.contains("backup_required_redundancy")
+                && lower_b.contains("settings"),
+            "unset Azure E8 receipt must name unset parameters and Settings page"
+        );
+
+        // Export workspace A's check bytes & digest BEFORE mutating Postgres settings.
+        let check_a = resilience_a["checkId"].as_str().unwrap().to_owned();
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": ws_a })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_a.clone()),
+                op_a.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|err| err.status())
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest_a = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes_a = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        // Tighten workspace A's soft delete minimum to 180 days AFTER the run (which would fail
+        // the 14-day vault on a new run) and prove offline replay of the earlier bundle still passes.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_SOFT_DELETE_MIN_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 180 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let replayed_a = portable::verify_judged(
+            &bytes_a[..],
+            &digest_a,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed_a.check_id, check_a);
+        assert_eq!(replayed_a.outcome, Outcome::Passed);
     }
 }

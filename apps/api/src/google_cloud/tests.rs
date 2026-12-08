@@ -13,7 +13,7 @@ use super::{
     Parameters, Scope,
     collect::{self, AncestorPolicies, Project},
     routes::{verified_health, verify_with, verify_with_parameters},
-    rules::{self, RULES},
+    rules::{self, EssentialEightSettings, RULES},
     source::{Fetch, Request, SourceError, TokenScope, list_all},
 };
 use crate::{
@@ -138,33 +138,19 @@ fn now() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap()
 }
 
-fn full_parameters() -> Parameters {
-    Parameters {
-        approved_backup_admin_principals: Some(vec![
-            "group:backup-admins@northwind.example".to_owned(),
-        ]),
-        app_control_policy_assignment_ids: Some(vec!["e8-app-control".to_owned()]),
-        supported_os_releases: Some(vec!["debian:12".to_owned(), "windows:2022".to_owned()]),
-        unsupported_os_releases: Some(vec!["debian:10".to_owned(), "windows:2012-r2".to_owned()]),
-        min_backup_retention_days: Some(30),
-        max_backup_age_hours: Some(24),
-        restore_test_interval_days: Some(90),
-        require_backup_vault_cmek: Some(true),
-        allowed_backup_vault_locations: Some(vec![LOCATION.to_owned()]),
-        app_control_log_window_hours: Some(24),
-        backup_buckets: Some(vec!["northwind-invoices".to_owned()]),
-        supported_online_service_runtimes: Some(vec![
-            "python312".to_owned(),
-            "nodejs22".to_owned(),
-            "gke:1.33".to_owned(),
-        ]),
-        unsupported_online_service_runtimes: Some(vec![
-            "python38".to_owned(),
-            "nodejs16".to_owned(),
-            "gke:1.29".to_owned(),
-        ]),
-        ..Parameters::default()
-    }
+fn full_e8_settings() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&["group:backup-admins@northwind.example"])
+        .with_app_control_policy_assignment_ids(&["e8-app-control"])
+        .with_plan_min_backup_retention_days(30)
+        .with_max_backup_age_hours(24)
+        .with_restore_test_interval_days(90)
+        .with_vault_min_backup_retention_days(30)
+        .with_require_backup_vault_cmek(true)
+        .with_allowed_backup_vault_locations(&[LOCATION])
+        .with_app_control_log_window_hours(24)
+        .with_backup_buckets(&["northwind-invoices"])
+        .with_bucket_min_backup_retention_days(30)
 }
 
 /// A project where every test passes at `reference`.
@@ -607,7 +593,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
         Ok(json!({ "clusters": [{
             "name": "prod-gke",
-            "currentMasterVersion": "1.33.2-gke.1100",
+            "currentMasterVersion": "1.35.2-gke.1100",
             "releaseChannel": { "channel": "REGULAR" }
         }] })),
     );
@@ -717,23 +703,31 @@ async fn read_project(source: &Recorded, project: &Project) -> Vec<CheckResult> 
         source,
         project.clone(),
         &mut AncestorPolicies::default(),
-        &Parameters::default(),
+        None,
         now(),
     )
     .await;
     rules::results(&snapshot, &Parameters::default(), now(), now())
 }
 
-async fn run(source: &Recorded, parameters: &Parameters) -> Vec<CheckResult> {
+async fn run_with_e8(
+    source: &Recorded,
+    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
+) -> Vec<CheckResult> {
     let snapshot = collect::snapshot(
         source,
         project(),
         &mut AncestorPolicies::default(),
-        parameters,
+        e8_settings.app_control_log_window_hours(),
         now(),
     )
     .await;
-    rules::results(&snapshot, parameters, now(), now())
+    rules::results_with_settings(&snapshot, parameters, e8_settings, now(), now())
+}
+
+async fn run(source: &Recorded, parameters: &Parameters) -> Vec<CheckResult> {
+    run_with_e8(source, parameters, &EssentialEightSettings::defaults()).await
 }
 
 fn outcome_of(
@@ -768,7 +762,7 @@ fn insufficient(results: &[CheckResult], rule: RuleIdentity, reason: CoverageRea
 
 #[tokio::test]
 async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
-    let results = run(&compliant(), &full_parameters()).await;
+    let results = run_with_e8(&compliant(), &Parameters::default(), &full_e8_settings()).await;
     assert_eq!(results.len(), RULES.len());
     for rule in RULES {
         assert!(passed(&results, *rule), "{} did not pass", rule.id);
@@ -779,24 +773,34 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         assert_eq!(result.collection().target.id, PROJECT);
         assert_eq!(result.collection().target.name, "Northwind production");
     }
-    // Under default parameters, org-specific Essential Eight parameters remain unset so
-    // their rules read insufficient evidence rather than inventing defaults.
+    // Under default (unset) Essential Eight test settings, the 8 non-EOL parameterized rules read
+    // insufficient evidence rather than inventing defaults, while the 2 EOL rules evaluate against
+    // the shipped lifecycle catalog by default.
     let defaults = run(&compliant(), &Parameters::default()).await;
     for rule in [
         rules::BACKUPDR_VAULT_IAM_CONTROLS,
         rules::OSCONFIG_APP_CONTROL_POLICIES,
-        rules::VM_OS_VERSION_AND_EOL,
         rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS,
         rules::BACKUPDR_RESTORE_OPERATIONS,
+        rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK,
         rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
         rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
         rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
-        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ] {
         assert_eq!(
             outcome_of(&defaults, rule).0,
             Outcome::InsufficientEvidence,
-            "{} must read insufficient_evidence with unset default parameters",
+            "{} must read insufficient_evidence with unset default settings",
+            rule.id
+        );
+    }
+    for rule in [
+        rules::VM_OS_VERSION_AND_EOL,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        assert!(
+            passed(&defaults, rule),
+            "{} must pass via the shipped lifecycle catalog when overrides are unset",
             rule.id
         );
     }
@@ -1437,14 +1441,7 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     assert_eq!(listed.projects.len(), 2);
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        collect::snapshot(
-            &source,
-            project,
-            &mut ancestors,
-            &Parameters::default(),
-            now(),
-        )
-        .await;
+        collect::snapshot(&source, project, &mut ancestors, None, now()).await;
     }
     let reads = |resource: &str| {
         source
@@ -1477,14 +1474,7 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(
-            &source,
-            project,
-            &mut ancestors,
-            &Parameters::default(),
-            now(),
-        )
-        .await;
+        let snapshot = collect::snapshot(&source, project, &mut ancestors, None, now()).await;
         let results = rules::results(&snapshot, &Parameters::default(), now(), now());
         assert!(insufficient(
             &results,
@@ -1813,16 +1803,13 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
     // When opt-in app_control_log_window_hours IS configured but logging.logEntries.list is not
     // granted on the default role, Verify probes and reports the opt-in permission as missing,
     // yet connector health remains Verified (never Degraded).
-    let opt_in_params = Parameters {
-        app_control_log_window_hours: Some(24),
-        ..Parameters::default()
-    };
+    let opt_in_e8 = EssentialEightSettings::defaults().with_app_control_log_window_hours(24);
     let opt_in_fetch = DefaultRoleIamFetch {
         inner: compliant(),
         granted: granted.clone(),
     };
     let (opt_in_projects, opt_in_complete) =
-        verify_with_parameters(&opt_in_fetch, &project_scope, &opt_in_params).await;
+        verify_with_parameters(&opt_in_fetch, &project_scope, &opt_in_e8).await;
     assert!(opt_in_complete);
     let opt_in_value = serde_json::to_value(&opt_in_projects).unwrap();
     assert_eq!(opt_in_value[0]["reachable"], true);
@@ -1849,7 +1836,12 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
         format!("projects/{PROJECT}"),
         Err(SourceError::PermissionDenied),
     );
-    let denied_results = run(&log_entries_denied, &full_parameters()).await;
+    let denied_results = run_with_e8(
+        &log_entries_denied,
+        &Parameters::default(),
+        &full_e8_settings(),
+    )
+    .await;
     assert!(insufficient(
         &denied_results,
         rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
@@ -3624,7 +3616,12 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
             }
         ] })),
     );
-    let usage_results = run(&api_off_via_usage, &full_parameters()).await;
+    let usage_results = run_with_e8(
+        &api_off_via_usage,
+        &Parameters::default(),
+        &full_e8_settings(),
+    )
+    .await;
     assert!(insufficient(
         &usage_results,
         rules::FUNCTIONS_NO_PUBLIC_INVOKER,
@@ -4385,7 +4382,7 @@ async fn critical_bq_dataset_not_public_does_not_shadow_cross_project_or_duplica
         &duplicate_fetch,
         project(),
         &mut AncestorPolicies::default(),
-        &Parameters::default(),
+        None,
         now(),
     )
     .await;
@@ -4750,7 +4747,7 @@ async fn critical_collectors_accept_project_id_and_own_project_number_and_reject
 
 #[tokio::test]
 async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() {
-    let pass_results = run(&compliant(), &full_parameters()).await;
+    let pass_results = run_with_e8(&compliant(), &Parameters::default(), &full_e8_settings()).await;
     assert_eq!(pass_results.len(), RULES.len());
 
     // Build a failing fixture where all 8 critical rules fail.
@@ -4845,7 +4842,7 @@ async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() 
             "access": [{ "role": "READER", "specialGroup": "allAuthenticatedUsers" }]
         })),
     );
-    let fail_results = run(&failing, &full_parameters()).await;
+    let fail_results = run_with_e8(&failing, &Parameters::default(), &full_e8_settings()).await;
     for rule in [
         rules::AUDIT_LOGS_DATA_ACCESS,
         rules::IAM_SA_NO_ADMIN_ROLES,
@@ -4875,10 +4872,11 @@ async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() 
         let bundle = crate::connector_contract::portable::export("northwind", result).unwrap();
         let bytes = serde_json::to_vec(&bundle).unwrap();
         let digest = open_compliance_google_workspace::portable::digest(&bytes);
-        let verified = crate::connector_contract::portable::verify(
+        let verified = crate::connector_contract::portable::verify_judged(
             bytes.as_slice(),
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap();
         assert_eq!(verified.check_id, bundle.check_id);
@@ -5645,15 +5643,17 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         let google = super::source::Google::new(client.clone(), tokens);
         let (verify_projects, _) =
             verify_with(&google, &Scope::Projects(vec![PROJECT.into()])).await;
+        let e8 = full_e8_settings();
         let snapshot = collect::snapshot(
             &google,
             project(),
             &mut AncestorPolicies::default(),
-            &full_parameters(),
+            e8.app_control_log_window_hours(),
             now(),
         )
         .await;
-        let pass_results = rules::results(&snapshot, &full_parameters(), now(), now());
+        let pass_results =
+            rules::results_with_settings(&snapshot, &Parameters::default(), &e8, now(), now());
 
         // An unallowlisted host must be refused without sending any token.
         assert_eq!(
@@ -5970,7 +5970,7 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{PROJECT, RM, Recorded, compliant_now, full_parameters, organization, unreadable};
+    use super::{LOCATION, PROJECT, RM, Recorded, compliant_now, organization, unreadable};
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},
@@ -6016,6 +6016,103 @@ mod routes {
         headers
     }
 
+    async fn seed_e8_settings(pool: &PgPool, workspace: &str) {
+        use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+        let mut tx = pool.begin().await.unwrap();
+        let params = crate::google_cloud::rule_parameters();
+        let updates: [(&str, &str, SettingValue); 11] = [
+            (
+                crate::google_cloud::rules::BACKUPDR_VAULT_IAM_CONTROLS.id,
+                "approved_backup_admin_principals",
+                SettingValue::Names {
+                    names: vec!["group:backup-admins@northwind.example".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::OSCONFIG_APP_CONTROL_POLICIES.id,
+                "app_control_policy_assignment_ids",
+                SettingValue::Names {
+                    names: vec!["e8-app-control".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+                "min_backup_retention_days",
+                SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+                "max_backup_age_hours",
+                SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_RESTORE_OPERATIONS.id,
+                "restore_test_interval_days",
+                SettingValue::Days { days: 90 },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+                "min_backup_retention_days",
+                SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+                "require_backup_vault_cmek",
+                SettingValue::Label {
+                    label: "true".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+                "allowed_backup_vault_locations",
+                SettingValue::Names {
+                    names: vec![LOCATION.to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+                "app_control_log_window_hours",
+                SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+                "backup_buckets",
+                SettingValue::Names {
+                    names: vec!["northwind-invoices".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+                "min_backup_retention_days",
+                SettingValue::Days { days: 30 },
+            ),
+        ];
+        for (rule_id, key, value) in updates {
+            let parameter = params
+                .iter()
+                .find(|rp| rp.rule_id == rule_id)
+                .and_then(|rp| rp.parameters.iter().find(|p| p.key == key))
+                .expect("seeded Google Cloud Essential Eight parameter must exist");
+            let changed = test_settings::change(
+                &mut tx,
+                workspace,
+                rule_id,
+                parameter,
+                Change::Operator { value },
+                "priya",
+            )
+            .await
+            .unwrap();
+            assert!(changed.is_ok(), "{rule_id}.{key} must accept seeded value");
+        }
+        tx.commit().await.unwrap();
+    }
+
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_project() {
@@ -6040,11 +6137,12 @@ mod routes {
         let tester = session(&pool, &workspace, "lena", Role::Tester).await;
         let participant = session(&pool, &workspace, "noah", Role::Participant).await;
         let foreign = session(&pool, &other, "sam", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = Arc::new(Config {
             workspace: workspace.clone(),
             scope: Scope::Projects(vec![PROJECT.into()]),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         });
         let with = || Some(Extension(config.clone()));
         let schedule_body = |interval_hours: i32| {
@@ -6265,7 +6363,7 @@ mod routes {
                     workspace: workspace.clone(),
                     scope: Scope::Projects(vec![PROJECT.into(), "northwind-retired-9".into()]),
                     credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                    parameters: full_parameters(),
+                    parameters: Parameters::default(),
                 };
                 run::collect_and_record(&pool, &wider, &compliant_now(), None)
                     .await
@@ -6323,11 +6421,12 @@ mod routes {
         };
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = Arc::new(Config {
             workspace: workspace.clone(),
             scope: Scope::Organization("1234".into()),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         });
         let results = || async {
             let view = serde_json::to_value(
@@ -6419,7 +6518,7 @@ mod routes {
             workspace: workspace.to_owned(),
             scope: Scope::Organization("1234".into()),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         })
     }
 
@@ -6481,6 +6580,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
         let mut readable = compliant_now();
         organization(&mut readable);
@@ -6984,12 +7084,13 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let reading = |projects: &[&str]| {
             Arc::new(Config {
                 workspace: workspace.clone(),
                 scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
                 credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                parameters: full_parameters(),
+                parameters: Parameters::default(),
             })
         };
 
@@ -7033,12 +7134,13 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let reading = |projects: &[&str]| {
             Arc::new(Config {
                 workspace: workspace.clone(),
                 scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
                 credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                parameters: full_parameters(),
+                parameters: Parameters::default(),
             })
         };
         let first = reading(&[PROJECT]);
@@ -7075,6 +7177,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
         let counts = |view: &serde_json::Value| -> Vec<bool> {
             view["tests"]
@@ -7175,6 +7278,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
 
         // A walk that listed every project, and a run that read the project whole.
@@ -7257,11 +7361,12 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = Arc::new(Config {
             workspace: workspace.clone(),
             scope: Scope::Projects(vec![PROJECT.into()]),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         });
         let summary = run::collect_and_record(&pool, &config, &compliant_now(), None)
             .await
@@ -7317,10 +7422,11 @@ mod routes {
             assert!(!exported_text.contains("private_key"));
             assert!(!exported_text.contains("BEGIN PRIVATE KEY"));
             // The download replays offline, as `verify-connector-check` replays it.
-            let replayed = crate::connector_contract::portable::verify(
+            let replayed = crate::connector_contract::portable::verify_judged(
                 &bytes[..],
                 &digest,
                 crate::test_catalog::replayable_rules(),
+                &crate::test_catalog::replay_judges(),
             )
             .unwrap();
             assert_eq!(replayed.check_id, check_id);
@@ -7343,6 +7449,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
 
         let directory = tempfile::tempdir().unwrap();
         let pem = super::fake_google::rsa_private_key_pem();
@@ -7356,7 +7463,7 @@ mod routes {
             workspace: workspace.clone(),
             scope: Scope::Projects(vec![PROJECT.into()]),
             credentials: Credentials::KeyFile(key_file.clone()),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         });
 
         let sink = super::fake_google::Sink::default();
@@ -7486,7 +7593,7 @@ mod routes {
             workspace: workspace.clone(),
             scope: Scope::Projects(vec![PROJECT.into()]),
             credentials: Credentials::KeyFile(verify_key_file),
-            parameters: full_parameters(),
+            parameters: Parameters::default(),
         });
         let verify_resp = crate::route_guard_app::serving(
             &state.access,
@@ -7592,5 +7699,438 @@ mod routes {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn gcp_verify_probes_log_entries_list_only_when_workspace_setting_is_set_in_postgres() {
+        use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+        use crate::google_cloud::{
+            essential_eight::EssentialEightSettings, routes::verify_with_parameters, rules,
+            source::Request,
+        };
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        for ws in [&ws_a, &ws_b] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let param = crate::google_cloud::rule_parameters()
+            .iter()
+            .find(|rp| rp.rule_id == rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id)
+            .and_then(|rp| {
+                rp.parameters
+                    .iter()
+                    .find(|p| p.key == "app_control_log_window_hours")
+            })
+            .expect("app_control_log_window_hours parameter must exist");
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+            param,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let e8_a = EssentialEightSettings::resolve_cloud_logging(&mut conn, &ws_a)
+            .await
+            .unwrap();
+        let e8_b = EssentialEightSettings::resolve_cloud_logging(&mut conn, &ws_b)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let scope = Scope::Projects(vec![PROJECT.into()]);
+        assert!(
+            rules::permissions_for(&scope, &e8_a).contains(&"logging.logEntries.list"),
+            "workspace A with app_control_log_window_hours must require logging.logEntries.list"
+        );
+        assert!(
+            !rules::permissions_for(&scope, &e8_b).contains(&"logging.logEntries.list"),
+            "workspace B without app_control_log_window_hours must not require logging.logEntries.list"
+        );
+
+        let source_a = compliant_now();
+        verify_with_parameters(&source_a, &scope, &e8_a).await;
+        let probed_a = source_a.sent().iter().any(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => {
+                body["permissions"]
+                    .as_array()
+                    .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list"))
+            }
+            _ => false,
+        });
+        assert!(
+            probed_a,
+            "workspace A verify must send logging.logEntries.list in testIamPermissions"
+        );
+
+        let source_b = compliant_now();
+        verify_with_parameters(&source_b, &scope, &e8_b).await;
+        let probed_b = source_b.sent().iter().any(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => {
+                body["permissions"]
+                    .as_array()
+                    .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list"))
+            }
+            _ => false,
+        });
+        assert!(
+            !probed_b,
+            "workspace B verify must not probe logging.logEntries.list when setting is unset"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn gcp_workspace_support_date_overrides_isolate_workspaces_and_keep_offline_replay_stable()
+     {
+        use open_compliance_connectors::{
+            lifecycle_catalog,
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        use crate::{connector_contract::Outcome, google_cloud::rules};
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        let op_a = session(&pool, &ws_a, "priya", Role::Operator).await;
+        let op_b = session(&pool, &ws_b, "sam", Role::Operator).await;
+
+        let find_override_param = |rule_id: &str| {
+            crate::google_cloud::rule_parameters()
+                .iter()
+                .find(|rp| rp.rule_id == rule_id)
+                .and_then(|rp| {
+                    rp.parameters
+                        .iter()
+                        .find(|p| p.key == "support_date_overrides")
+                })
+                .unwrap_or_else(|| panic!("{rule_id} missing support_date_overrides parameter"))
+        };
+
+        // Workspace A overrides Debian 12 and Cloud Functions python312 to an expired date;
+        // workspace B leaves overrides unset so it evaluates from the shipped lifecycle catalog.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::VM_OS_VERSION_AND_EOL.id,
+            find_override_param(rules::VM_OS_VERSION_AND_EOL.id),
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["debian:12=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+            find_override_param(rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id),
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["cloud-functions:python312=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        for ws in [&ws_a, &ws_b] {
+            let config = Arc::new(Config {
+                workspace: ws.clone(),
+                scope: Scope::Projects(vec![PROJECT.into()]),
+                credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+                parameters: Parameters::default(),
+            });
+            let summary = run::collect_and_record(&pool, &config, &compliant_now(), None)
+                .await
+                .unwrap();
+            assert!(summary.complete());
+        }
+
+        let export_rule = |ws: String, headers: HeaderMap, rule_id: &'static str| {
+            let state = state.clone();
+            let pool = pool.clone();
+            async move {
+                let check_id: String = sqlx::query_scalar(
+                    "SELECT check_id FROM connector_check_records
+                     WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+                     ORDER BY check_id LIMIT 1",
+                )
+                .bind(&ws)
+                .bind(rule_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                let payload: crate::checks::export::ExportRequest =
+                    serde_json::from_value(json!({ "workspaceId": ws })).unwrap();
+                let exported = crate::route_guard_app::serving(
+                    &state.access,
+                    axum::http::Method::POST,
+                    "/checks/{id}/connector-record",
+                    crate::connector_record::export(
+                        State(state.clone()),
+                        axum::extract::Path(check_id.clone()),
+                        headers,
+                        Ok(Json(payload)),
+                    ),
+                )
+                .await
+                .map_err(|err| err.status())
+                .unwrap();
+                assert_eq!(exported.status(), StatusCode::OK);
+                let digest = exported.headers()["x-content-sha256"]
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (check_id, digest, bytes)
+            }
+        };
+
+        let shipped_version = &lifecycle_catalog::shipped().catalog_version;
+        let mut workspace_a_exports = Vec::new();
+
+        for rule_id in [
+            rules::VM_OS_VERSION_AND_EOL.id,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        ] {
+            let (check_a, digest_a, bytes_a) =
+                export_rule(ws_a.clone(), op_a.clone(), rule_id).await;
+            let raw_a = String::from_utf8_lossy(&bytes_a).to_ascii_lowercase();
+            assert!(
+                raw_a.contains("workspace override") && raw_a.contains("2025-01-01"),
+                "{rule_id} workspace A receipt must record workspace override provenance"
+            );
+            workspace_a_exports.push((rule_id, check_a, digest_a, bytes_a));
+
+            let (check_b, digest_b, bytes_b) =
+                export_rule(ws_b.clone(), op_b.clone(), rule_id).await;
+            let raw_b = String::from_utf8_lossy(&bytes_b);
+            assert!(
+                raw_b.to_ascii_lowercase().contains("lifecycle catalog")
+                    && raw_b.contains(shipped_version),
+                "{rule_id} workspace B receipt must record shipped lifecycle catalog v{shipped_version}"
+            );
+            let replayed_b = crate::connector_contract::portable::verify_judged(
+                &bytes_b[..],
+                &digest_b,
+                crate::test_catalog::replayable_rules(),
+                &crate::test_catalog::replay_judges(),
+            )
+            .unwrap();
+            assert_eq!(replayed_b.check_id, check_b);
+            assert_eq!(replayed_b.outcome, Outcome::Passed, "{rule_id} workspace B");
+        }
+
+        // Clear workspace A's overrides in Postgres AFTER the run and prove earlier exported
+        // bundles still replay identically as Failed.
+        let mut tx = pool.begin().await.unwrap();
+        for rule_id in [
+            rules::VM_OS_VERSION_AND_EOL.id,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        ] {
+            test_settings::change(
+                &mut tx,
+                &ws_a,
+                rule_id,
+                find_override_param(rule_id),
+                Change::Cleared,
+                "priya",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+
+        for (rule_id, check_a, digest_a, bytes_a) in workspace_a_exports {
+            let replayed_a = crate::connector_contract::portable::verify_judged(
+                &bytes_a[..],
+                &digest_a,
+                crate::test_catalog::replayable_rules(),
+                &crate::test_catalog::replay_judges(),
+            )
+            .unwrap();
+            assert_eq!(replayed_a.check_id, check_a);
+            assert_eq!(
+                replayed_a.outcome,
+                Outcome::Failed,
+                "{rule_id} workspace A earlier export must keep Failed after settings are cleared"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn osconfig_app_control_multiple_non_compliant_policies_record_and_replay_offline() {
+        use std::collections::BTreeSet;
+
+        use super::{OS_CONFIG, ZONE};
+        use crate::{connector_contract::Outcome, google_cloud::rules};
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
+
+        let mut source = compliant_now();
+        let assignment =
+            format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1");
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"
+            ),
+            Ok(json!({ "osPolicyAssignmentReports": [
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/osPolicyAssignments/e8-app-control/report"),
+                    "instance": "1001",
+                    "osPolicyAssignment": assignment,
+                    "osPolicyCompliances": [
+                        { "osPolicyId": "wdac-enforce", "complianceState": "NON_COMPLIANT" },
+                        { "osPolicyId": "applocker-enforce", "complianceState": "NON_COMPLIANT" }
+                    ]
+                },
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/osPolicyAssignments/e8-app-control/report"),
+                    "instance": "1002",
+                    "osPolicyAssignment": assignment,
+                    "osPolicyCompliances": [
+                        { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                    ]
+                }
+            ] })),
+        );
+
+        let config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+            parameters: Parameters::default(),
+        });
+        let summary = run::collect_and_record(&pool, &config, &source, None)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+
+        let check_id: String = sqlx::query_scalar(
+            "SELECT check_id FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+             ORDER BY check_id LIMIT 1",
+        )
+        .bind(&workspace)
+        .bind(rules::OSCONFIG_APP_CONTROL_POLICIES.id)
+        .fetch_one(&pool)
+        .await
+        .expect("check with two non-compliant policies must be stored, not dropped");
+
+        let stored_obs: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, detail FROM observations
+             WHERE workspace_id = $1 AND check_id = $2
+             ORDER BY id",
+        )
+        .bind(&workspace)
+        .bind(&check_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let ids: BTreeSet<&str> = stored_obs.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids.len(), stored_obs.len());
+        let wdac_id = stored_obs
+            .iter()
+            .find(|(_, detail)| detail.contains("wdac-enforce"))
+            .map(|(id, _)| id.as_str())
+            .expect("wdac-enforce observation must be stored in Postgres");
+        let applocker_id = stored_obs
+            .iter()
+            .find(|(_, detail)| detail.contains("applocker-enforce"))
+            .map(|(id, _)| id.as_str())
+            .expect("applocker-enforce observation must be stored in Postgres");
+        assert_ne!(wdac_id, applocker_id);
+
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+        let exported = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator,
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|err| err.status())
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed = crate::connector_contract::portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed.check_id, check_id);
+        assert_eq!(replayed.outcome, Outcome::Failed);
     }
 }

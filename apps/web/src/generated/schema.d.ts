@@ -7800,6 +7800,11 @@ export interface components {
             schedule: null | components["schemas"]["AwsSchedule"];
             tests: components["schemas"]["AwsTest"][];
         };
+        AwsNotCheckedPermission: {
+            action: string;
+            /** @description Why this opt-in permission has not been checked yet. */
+            reason: string;
+        };
         AwsOperatorRequest: {
             memberId: string;
             workspaceId: string;
@@ -7865,8 +7870,14 @@ export interface components {
             access: components["schemas"]["Member"];
             accountId: string;
             health: components["schemas"]["ConnectorHealth"];
-            /** @description Actions the role is missing; empty when every test can read. */
+            /** @description Actions the role is missing; empty when every probed test can read. */
             missing: string[];
+            /**
+             * @description Opt-in actions not checked yet because their workspace setting or configured resource
+             *     is unset or unreadable; never listed in `missing`.
+             */
+            notChecked: components["schemas"]["AwsNotCheckedPermission"][];
+            /** @description Actions probed during this verification. */
             permissions: components["schemas"]["AwsPermission"][];
             /** @description The Regions a run reads. */
             regions: string[];
@@ -20945,6 +20956,18 @@ export interface components {
             ruleVersion: string;
             title: string;
         };
+        /** @description Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter. */
+        TestParameterBounds: {
+            /** Format: int32 */
+            max?: number | null;
+            /** Format: int32 */
+            min: number;
+        };
+        /**
+         * @description Semantic input control a client renders for a parameter.
+         * @enum {string}
+         */
+        TestParameterControl: "days" | "hours" | "boolean" | "choice" | "multi_choice" | "support_date_overrides" | "names" | "range" | "label";
         /**
          * @description The type of a parameter.
          * @enum {string}
@@ -21094,6 +21117,12 @@ export interface components {
             key: string;
             label: string;
         };
+        /**
+         * @description Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]
+         *     (`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]
+         *     (`invalid_request`) when the request body is malformed or rejected before validation.
+         */
+        TestSettingBadRequest: components["schemas"]["TestSettingInvalidError"] | components["schemas"]["ApiError"];
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
             /** @enum {string} */
@@ -21111,6 +21140,12 @@ export interface components {
             source: string;
             value: components["schemas"]["TestParameterValue"];
             version: string;
+        };
+        /** @description Structured refusal body when a setting value does not fit its parameter. */
+        TestSettingInvalidError: {
+            detail: string;
+            error: components["schemas"]["ErrorCode"];
+            parameter: string;
         };
         /** @description Where a parameter's value comes from, as a result records it and the test's page shows it. */
         TestSettingState: {
@@ -21132,6 +21167,9 @@ export interface components {
         };
         /** @description One parameter of a test, with its current state. */
         TestSettingView: {
+            bounds?: null | components["schemas"]["TestParameterBounds"];
+            /** @description Semantic input control the client renders for this parameter. */
+            control: components["schemas"]["TestParameterControl"];
             /** @description The state runs judge with from now on. */
             current: components["schemas"]["TestSettingState"];
             default: null | components["schemas"]["TestSettingDefault"];
@@ -21141,6 +21179,8 @@ export interface components {
             label: string;
             /** @description What one name of a list is, such as "Google Directory user ID"; empty for other kinds. */
             nameHint: string;
+            /** @description Allowed values for `choice` and `multi_choice` controls. */
+            options?: string[];
             /** Format: date-time */
             setAt: string | null;
             setBy: null | components["schemas"]["PersonRef"];
@@ -55186,13 +55226,13 @@ export interface operations {
                     "application/json": components["schemas"]["TestSettings"];
                 };
             };
-            /** @description The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list */
+            /** @description The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["TestSettingBadRequest"];
                 };
             };
             /** @description Sign-in required; or a current session is required */

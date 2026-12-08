@@ -8,6 +8,7 @@ use super::{
     Config, Scope,
     auth::{self, AuthError},
     collect::{self, AncestorPolicies, Project},
+    essential_eight::EssentialEightSettings,
     rules, schedule,
     source::{Fetch, Google, SourceError},
 };
@@ -79,6 +80,14 @@ fn auth_reason(error: AuthError) -> SourceError {
     }
 }
 
+async fn resolve_e8_settings(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<EssentialEightSettings, sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    EssentialEightSettings::resolve(&mut connection, workspace).await
+}
+
 /// Reads every project with the given source and records the checks. A run that has a record
 /// keeps its lease with each project it records, so another instance can tell it is still
 /// alive; it stops once the run was closed.
@@ -89,6 +98,10 @@ pub async fn collect_and_record(
     run: Option<i64>,
 ) -> Result<Summary, RunError> {
     let started_at = Utc::now();
+    // Resolve per-workspace Essential Eight test settings once before network I/O so the DB
+    // connection is returned to the pool before calling Google APIs.
+    let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
+    let log_window_hours = e8_settings.app_control_log_window_hours();
     let listed = collect::projects(fetch, &config.scope).await;
     let first_gap = listed.gaps.first().map(|gap| gap.reason());
     let mut summary = Summary {
@@ -105,16 +118,16 @@ pub async fn collect_and_record(
         .collect();
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(
-            fetch,
-            project,
-            &mut ancestors,
-            &config.parameters,
-            started_at,
-        )
-        .await;
+        let snapshot =
+            collect::snapshot(fetch, project, &mut ancestors, log_window_hours, started_at).await;
         let opt_in_log_entries_denied = snapshot.only_opt_in_log_entries_denied();
-        let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
+        let results = rules::results_with_settings(
+            &snapshot,
+            &config.parameters,
+            &e8_settings,
+            started_at,
+            Utc::now(),
+        );
         record(
             pool,
             &config.workspace,
@@ -136,7 +149,16 @@ pub async fn collect_and_record(
                 .unwrap_or(SourceError::NotFound);
             summary.gap.get_or_insert(reason.reason());
             summary.health_gap.get_or_insert(reason.reason());
-            record_unread(pool, &config.workspace, run, &read, reason, &mut summary).await?;
+            record_unread(
+                pool,
+                &config.workspace,
+                run,
+                &read,
+                reason,
+                &e8_settings,
+                &mut summary,
+            )
+            .await?;
         } else {
             summary.listed = Some(read);
         }
@@ -152,6 +174,7 @@ async fn record_unread(
     run: Option<i64>,
     read: &[String],
     reason: SourceError,
+    e8_settings: &EssentialEightSettings,
     summary: &mut Summary,
 ) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
@@ -173,7 +196,7 @@ async fn record_unread(
             number: None,
             ancestors: None,
         };
-        let results = rules::unread(&project, reason, now, now);
+        let results = rules::unread_with_settings(&project, reason, e8_settings, now, now);
         record(pool, workspace, run, &results, false, summary).await?;
     }
     Ok(recorded.len())
@@ -239,6 +262,7 @@ pub async fn execute(
         }
         Err(error) => {
             let reason = auth_reason(error);
+            let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
             let mut summary = Summary {
                 projects: 0,
                 gap: Some(reason.reason()),
@@ -257,7 +281,8 @@ pub async fn execute(
                             number: None,
                             ancestors: None,
                         };
-                        let results = rules::unread(&project, reason, now, now);
+                        let results =
+                            rules::unread_with_settings(&project, reason, &e8_settings, now, now);
                         record(
                             pool,
                             &config.workspace,
@@ -276,6 +301,7 @@ pub async fn execute(
                         Some(run_id),
                         &[],
                         reason,
+                        &e8_settings,
                         &mut summary,
                     )
                     .await?;

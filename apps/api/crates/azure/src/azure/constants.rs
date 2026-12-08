@@ -116,9 +116,10 @@ pub const APPLOCKER_MSI_SCRIPT_BLOCKED_EVENT_IDS: &[&str] = &["8006", "8007"];
 pub const APPLOCKER_PACKAGED_ALLOWED_EVENT_IDS: &[&str] = &["8020"];
 pub const APPLOCKER_PACKAGED_BLOCKED_EVENT_IDS: &[&str] = &["8021", "8022"];
 
-/// Storage redundancy values accepted for the `OPEN_COMPLIANCE_AZURE_BACKUP_REDUNDANCY` operator
-/// parameter (Azure Backup Recovery Services & Data Protection REST APIs; ISM-1811 states no
-/// single fixed redundancy tier, so the parameter itself stays unset until configured).
+/// Storage redundancy values accepted for the `backup_required_redundancy` test setting
+/// (Azure Backup Recovery Services & Data Protection REST APIs; ISM-1811 states no
+/// single fixed redundancy tier, so the setting starts unset until configured on the test's
+/// Settings page).
 pub const BACKUP_REDUNDANCY_TIERS: &[&str] = &[
     "GeoRedundant",
     "ZoneRedundant",

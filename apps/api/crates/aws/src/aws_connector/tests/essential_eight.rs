@@ -13,16 +13,22 @@ use super::{
     ACCOUNT, Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, CallError,
     CoverageReason, CoverageState, EU, Ec2Instance, Fake, InspectorAccountStatus,
     InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogGroup, ManagedInstance,
-    Outcome, ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubRuntimeFinding,
-    SsmAssociation, SsmComplianceItem, StandardStatus, US, healthy, inline, page, principal, rules,
-    settled, settled_with,
+    Outcome, PasswordStandard, ProtectedResource, RestoreJob, RuleIdentity, S3Bucket,
+    S3ObjectLockRead, SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem, StandardStatus,
+    US, collect, details, failing, healthy, inline, lease, page, principal, regions, replayed,
+    rules, settled, settled_with,
 };
-use crate::aws_connector::{
-    Config, ConfigError,
-    essential_eight_constants::{BackupResilienceMode, EssentialEightParameters},
-    source::{
-        BackupPlanRule, LogEventsPage, RecoveryPoint, S3ObjectLock, SecurityHubControlStatus,
+use crate::{
+    aws_connector::{
+        Config, ConfigError,
+        essential_eight_settings::{self, EssentialEightSettings},
+        replay_judges, replayable_v1_rules, rule_parameters,
+        source::{
+            BackupPlanRule, LogEventsPage, RecoveryPoint, S3ObjectLock, SecurityHubControlStatus,
+        },
     },
+    connector_contract::portable,
+    test_settings::Value as SettingValue,
 };
 
 const VAULT: &str = "Default";
@@ -61,29 +67,46 @@ fn fixed_now() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
 }
 
-/// Complete operator-configured Essential Eight parameters used by the healthy-account tests.
-pub(super) fn healthy_params() -> EssentialEightParameters {
-    EssentialEightParameters {
-        backup_admin_principals: Some(vec![format!("arn:aws:iam::{ACCOUNT}:user/priya")]),
-        app_control_compliance_type: Some(APP_CONTROL_COMPLIANCE.to_owned()),
-        app_control_association: Some(APP_CONTROL_ASSOC.to_owned()),
-        supported_os_versions: Some(vec![
-            "microsoft windows server 2022 standard:10.0.20348".to_owned(),
-            "amazon linux:2023".to_owned(),
-        ]),
-        unsupported_os_versions: Some(vec![
-            "microsoft windows server 2012 r2 standard:6.3.9600".to_owned(),
-        ]),
-        backup_min_retention_days: Some(30),
-        backup_max_job_age_days: Some(7),
-        restore_test_interval_days: Some(30),
-        backup_resilience_mode: Some(BackupResilienceMode::CrossRegion),
-        backup_require_cmk: Some(true),
-        cw_app_control_parameter: Some(CW_AGENT_PARAM.to_owned()),
-        cw_app_control_event_window_hours: Some(24),
-        s3_backup_buckets: Some(vec![BACKUP_BUCKET.to_owned()]),
-        s3_object_lock_min_retention_days: Some(30),
-    }
+/// Complete workspace test settings used by the healthy-account tests.
+/// `ssm_os_eol` stays unset so `aws-ssm-os-version-and-eol` evaluates from the shipped catalog.
+pub(super) fn healthy_settings() -> EssentialEightSettings {
+    let admin_arn = format!("arn:aws:iam::{ACCOUNT}:user/priya");
+    EssentialEightSettings::defaults()
+        .with_backup_admin_principals(&[&admin_arn])
+        .with_app_control_compliance_type(APP_CONTROL_COMPLIANCE)
+        .with_app_control_association(APP_CONTROL_ASSOC)
+        .with_plan_min_retention_days(30)
+        .with_backup_max_job_age_days(7)
+        .with_vault_lock_min_retention_days(30)
+        .with_restore_test_interval_days(30)
+        .with_backup_resilience_mode("cross-region")
+        .with_backup_require_cmk(true)
+        .with_cw_app_control_parameter(CW_AGENT_PARAM)
+        .with_cw_app_control_event_window_hours(24)
+        .with_s3_backup_buckets(&[BACKUP_BUCKET])
+        .with_s3_object_lock_min_retention_days(30)
+}
+
+async fn evaluated_with(
+    fake: &Fake,
+    rule: RuleIdentity,
+    settings: &EssentialEightSettings,
+) -> (collect::Evaluation, chrono::DateTime<Utc>) {
+    let (evaluations, finished_at) = collect::run_all(
+        fake,
+        &regions(),
+        &PasswordStandard::default(),
+        settings,
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+    let eval = evaluations
+        .into_iter()
+        .find(|(identity, _)| identity.id == rule.id)
+        .unwrap()
+        .1;
+    (eval, finished_at)
 }
 
 fn entry(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -137,7 +160,7 @@ pub(super) fn healthy_account(fake: &mut Fake) {
     );
 }
 
-/// Per-Region Essential Eight fixtures where all 13 rules pass under [`healthy_params`].
+/// Per-Region Essential Eight fixtures where all 13 rules pass under [`healthy_settings`].
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     let now = fixed_now();
     let r = region.to_owned();
@@ -636,67 +659,390 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
 #[tokio::test]
 async fn default_parameters_leave_org_specific_rules_insufficient_and_pass_non_param_rules() {
     let fake = healthy();
-    let defaults = EssentialEightParameters::default();
+    let defaults = EssentialEightSettings::defaults();
 
+    // Non-parameterized E8 rules plus `aws-ssm-os-version-and-eol` (which reads the shipped
+    // lifecycle catalog when `support_date_overrides` is unset) pass under default settings.
     for rule in [
         rules::INSPECTOR_VULNERABILITY_SLA,
         rules::INSPECTOR_SCANNING_COVERAGE,
         rules::SSM_WINDOWS_FEATURE_INVENTORY,
-        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        rules::SSM_OS_VERSION_AND_EOL,
         rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ] {
         assert_eq!(
             settled_with(&fake, rule, &defaults).await,
             (Outcome::Passed, CoverageState::Complete, Vec::new()),
-            "non-param rule {} should pass under default parameters",
+            "rule {} should pass under default settings",
             rule.id
         );
     }
 
-    for rule in [
-        rules::BACKUP_VAULT_ACCESS_CONTROLS,
-        rules::SSM_APP_CONTROL_COMPLIANCE,
-        rules::SSM_OS_VERSION_AND_EOL,
-        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
-        rules::BACKUP_RESTORE_TESTING,
-        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-        rules::S3_OBJECT_LOCK_COMPLIANCE,
-    ] {
+    // All eight other parameterized AWS E8 rules require workspace test settings and must report
+    // InsufficientEvidence naming the unset parameter key(s) and this test's Settings page.
+    let expected_missing: &[(RuleIdentity, &[&str])] = &[
+        (
+            rules::BACKUP_VAULT_ACCESS_CONTROLS,
+            &["backup_admin_principals"],
+        ),
+        (
+            rules::SSM_APP_CONTROL_COMPLIANCE,
+            &["app_control_compliance_type", "app_control_association"],
+        ),
+        (
+            rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+            &["backup_min_retention_days", "backup_max_job_age_days"],
+        ),
+        (
+            rules::BACKUP_RESTORE_TESTING,
+            &["restore_test_interval_days"],
+        ),
+        (
+            rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+            &["backup_min_retention_days"],
+        ),
+        (
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            &["backup_resilience_mode", "backup_require_cmk"],
+        ),
+        (
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            &[
+                "cw_app_control_parameter",
+                "cw_app_control_event_window_hours",
+            ],
+        ),
+        (rules::S3_OBJECT_LOCK_COMPLIANCE, &["s3_backup_buckets"]),
+    ];
+    for &(rule, param_keys) in expected_missing {
+        let (eval, _finished_at) = evaluated_with(&fake, rule, &defaults).await;
         assert_eq!(
             settled_with(&fake, rule, &defaults).await.0,
             Outcome::InsufficientEvidence,
-            "org-parameter rule {} must return InsufficientEvidence when unset",
+            "parameterized rule {} must return InsufficientEvidence when unset",
             rule.id
         );
+        let text = details(&eval);
+        assert!(
+            text.contains("Settings"),
+            "{} unset detail must point to Settings page: {text}",
+            rule.id
+        );
+        for key in param_keys {
+            assert!(
+                text.contains(key),
+                "{} unset detail must name parameter {key}: {text}",
+                rule.id
+            );
+        }
     }
 }
 
-#[tokio::test]
-async fn whitespace_only_parameter_lists_and_strings_never_bypass_insufficient_evidence() {
-    let fake = healthy();
-    let blank = EssentialEightParameters {
-        backup_admin_principals: Some(vec!["  ".to_owned()]),
-        app_control_compliance_type: Some("   ".to_owned()),
-        app_control_association: Some("\t".to_owned()),
-        supported_os_versions: Some(vec![" ".to_owned()]),
-        unsupported_os_versions: Some(Vec::new()),
-        cw_app_control_parameter: Some("   ".to_owned()),
-        s3_backup_buckets: Some(vec!["  ".to_owned()]),
-        ..EssentialEightParameters::default()
-    };
-    for rule in [
-        rules::BACKUP_VAULT_ACCESS_CONTROLS,
-        rules::SSM_APP_CONTROL_COMPLIANCE,
-        rules::SSM_OS_VERSION_AND_EOL,
-        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-        rules::S3_OBJECT_LOCK_COMPLIANCE,
+#[test]
+fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
+    // Every AWS Essential Eight parameter must have default: None (no invented defaults).
+    for group in &rules::PARAMETERS {
+        for param in group.parameters {
+            assert!(
+                param.default.is_none(),
+                "{}.{} must have default: None",
+                group.rule_id,
+                param.key
+            );
+        }
+    }
+
+    // backup_admin_principals
+    assert!(
+        essential_eight_settings::BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+            names: vec![format!("arn:aws:iam::{ACCOUNT}:user/priya")],
+        })
+    );
+    assert!(
+        !essential_eight_settings::BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+            names: vec!["   ".to_owned()],
+        })
+    );
+    assert!(
+        !essential_eight_settings::BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+            names: vec!["role with spaces".to_owned()],
+        })
+    );
+    assert!(
+        !essential_eight_settings::BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+            names: vec!["a".repeat(2049)],
+        })
+    );
+
+    // app_control_compliance_type
+    for good in ["Custom:AppControl", "Association", "Custom:_WDAC_1", "-A"] {
+        assert!(
+            essential_eight_settings::APP_CONTROL_COMPLIANCE_TYPE.accepts(&SettingValue::Label {
+                label: good.to_owned(),
+            }),
+            "expected compliance type {good} to be accepted"
+        );
+    }
+    for bad in [
+        "",
+        "   ",
+        "A",
+        "Custom:A",
+        "custom:AppControl",
+        "Custom:App-Control",
+        &"A".repeat(101),
     ] {
-        assert_eq!(
-            settled_with(&fake, rule, &blank).await.0,
-            Outcome::InsufficientEvidence,
-            "blank parameter must not bypass InsufficientEvidence on {}",
-            rule.id
+        assert!(
+            !essential_eight_settings::APP_CONTROL_COMPLIANCE_TYPE.accepts(&SettingValue::Label {
+                label: bad.to_owned(),
+            }),
+            "expected compliance type {bad:?} to be rejected"
+        );
+    }
+
+    // app_control_association
+    for good in ["Custom-AuditAppControl", "abc", "Doc.v1_prod"] {
+        assert!(
+            essential_eight_settings::APP_CONTROL_ASSOCIATION.accepts(&SettingValue::Label {
+                label: good.to_owned(),
+            }),
+            "expected document name {good} to be accepted"
+        );
+    }
+    for bad in [
+        "ab",
+        "   ",
+        "arn:aws:ssm:us-east-1:111122223333:document/Custom-Audit",
+        "bad/slash",
+        &"a".repeat(129),
+    ] {
+        assert!(
+            !essential_eight_settings::APP_CONTROL_ASSOCIATION.accepts(&SettingValue::Label {
+                label: bad.to_owned(),
+            }),
+            "expected document name {bad:?} to be rejected"
+        );
+    }
+
+    // support_date_overrides
+    assert!(
+        essential_eight_settings::SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:20.04=2030-04-30".to_owned(),
+                "Amazon Linux:2023=2029-06-30".to_owned(),
+            ],
+        })
+    );
+    for bad in [
+        "Ubuntu 20.04=2030-04-30",
+        "Ubuntu:=2030-04-30",
+        ":20.04=2030-04-30",
+        "Ubuntu:20.04=2026-02-30",
+        "Ubuntu:20.04 = 2030-04-30",
+        "Ubuntu:20.04:extra=2030-04-30",
+    ] {
+        assert!(
+            !essential_eight_settings::SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()],
+            }),
+            "expected override {bad:?} to be rejected"
+        );
+    }
+    assert!(
+        !essential_eight_settings::SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:20.04=2030-04-30".to_owned(),
+                "ubuntu:20.04=2031-04-30".to_owned(),
+            ],
+        }),
+        "case-insensitive duplicate override keys must be rejected"
+    );
+
+    // backup_min_retention_days (plan + vault lock) & s3_object_lock_min_retention_days: 1..=36500
+    for param in [
+        essential_eight_settings::PLAN_BACKUP_MIN_RETENTION_DAYS,
+        essential_eight_settings::VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS,
+        essential_eight_settings::S3_OBJECT_LOCK_MIN_RETENTION_DAYS,
+    ] {
+        assert!(param.accepts(&SettingValue::Days { days: 1 }));
+        assert!(param.accepts(&SettingValue::Days { days: 36_500 }));
+        assert!(!param.accepts(&SettingValue::Days { days: 0 }));
+        assert!(!param.accepts(&SettingValue::Days { days: 36_501 }));
+    }
+
+    // backup_max_job_age_days: 1..=30
+    assert!(
+        essential_eight_settings::BACKUP_MAX_JOB_AGE_DAYS.accepts(&SettingValue::Days { days: 1 })
+    );
+    assert!(
+        essential_eight_settings::BACKUP_MAX_JOB_AGE_DAYS.accepts(&SettingValue::Days { days: 30 })
+    );
+    assert!(
+        !essential_eight_settings::BACKUP_MAX_JOB_AGE_DAYS.accepts(&SettingValue::Days { days: 0 })
+    );
+    assert!(
+        !essential_eight_settings::BACKUP_MAX_JOB_AGE_DAYS
+            .accepts(&SettingValue::Days { days: 31 })
+    );
+
+    // restore_test_interval_days: >= 1 (no invented ceiling)
+    assert!(
+        essential_eight_settings::RESTORE_TEST_INTERVAL_DAYS
+            .accepts(&SettingValue::Days { days: 1 })
+    );
+    assert!(
+        essential_eight_settings::RESTORE_TEST_INTERVAL_DAYS
+            .accepts(&SettingValue::Days { days: u16::MAX })
+    );
+    assert!(
+        !essential_eight_settings::RESTORE_TEST_INTERVAL_DAYS
+            .accepts(&SettingValue::Days { days: 0 })
+    );
+
+    // backup_resilience_mode: canonical hyphenated modes only (reject underscores)
+    for good in [
+        "cross-region",
+        "CROSS-ACCOUNT",
+        "Air-Gapped",
+        "cross-region-or-account",
+    ] {
+        assert!(
+            essential_eight_settings::BACKUP_RESILIENCE_MODE.accepts(&SettingValue::Label {
+                label: good.to_owned(),
+            }),
+            "expected resilience mode {good} to be accepted"
+        );
+    }
+    for bad in [
+        "cross_region",
+        "cross_account",
+        "air_gapped",
+        "cross_region_or_account",
+        "same-region",
+        " ",
+    ] {
+        assert!(
+            !essential_eight_settings::BACKUP_RESILIENCE_MODE.accepts(&SettingValue::Label {
+                label: bad.to_owned(),
+            }),
+            "expected resilience mode {bad:?} to be rejected"
+        );
+    }
+
+    // backup_require_cmk: strict true/false
+    for good in ["true", "FALSE", "True", "false"] {
+        assert!(
+            essential_eight_settings::BACKUP_REQUIRE_CMK.accepts(&SettingValue::Label {
+                label: good.to_owned(),
+            })
+        );
+    }
+    for bad in ["maybe", "yes", "no", "1", "0", ""] {
+        assert!(
+            !essential_eight_settings::BACKUP_REQUIRE_CMK.accepts(&SettingValue::Label {
+                label: bad.to_owned(),
+            }),
+            "expected bool label {bad:?} to be rejected"
+        );
+    }
+
+    // cw_app_control_parameter: SSM parameter name or ARN (ARN scoped to its own Region)
+    let cw_param_desc = essential_eight_settings::CW_APP_CONTROL_PARAMETER
+        .description
+        .to_ascii_lowercase();
+    assert!(
+        cw_param_desc.contains("region") && cw_param_desc.contains("plain"),
+        "cw_app_control_parameter description must clarify ARN Region scope and plain names: {cw_param_desc}"
+    );
+    for good in [
+        "/open-compliance/cw-agent-app-control",
+        "AmazonCloudWatch-linux",
+        "arn:aws:ssm:us-east-1:111122223333:parameter/open-compliance/cw-agent",
+        "arn:aws-us-gov:ssm:us-gov-west-1:111122223333:parameter/cw-agent",
+        "/l1/l2/l3/l4/l5/l6/l7/l8/l9/l10/l11/l12/l13/l14/l15",
+    ] {
+        assert!(
+            essential_eight_settings::CW_APP_CONTROL_PARAMETER.accepts(&SettingValue::Label {
+                label: good.to_owned(),
+            }),
+            "expected SSM parameter {good} to be accepted"
+        );
+    }
+    for bad in [
+        "",
+        "   ",
+        "aws-agent",
+        "SSM-agent",
+        "/aws/service/agent",
+        "/ssm/agent",
+        "a/b",
+        "/a//b",
+        "/a/b/",
+        "/",
+        "/l1/l2/l3/l4/l5/l6/l7/l8/l9/l10/l11/l12/l13/l14/l15/l16",
+        "arn:aws:ssm:us-east-1:111122223333:parameter/aws/bad",
+        "arn:aws:ssm:us-east-1:111122223333:parameter/ssm/bad",
+        "arn:aws:ssm:us-east-1:123:parameter/good",
+        "arn:aws:ssm:us-east-1:111122223333:parameter/",
+    ] {
+        assert!(
+            !essential_eight_settings::CW_APP_CONTROL_PARAMETER.accepts(&SettingValue::Label {
+                label: bad.to_owned(),
+            }),
+            "expected SSM parameter {bad:?} to be rejected"
+        );
+    }
+
+    // cw_app_control_event_window_hours: positive whole hours (no leading zeros)
+    for good in ["1", "24", "168"] {
+        assert!(
+            essential_eight_settings::CW_APP_CONTROL_EVENT_WINDOW_HOURS.accepts(
+                &SettingValue::Label {
+                    label: good.to_owned(),
+                }
+            )
+        );
+    }
+    for bad in ["0", "-1", "01", "24h", "abc", ""] {
+        assert!(
+            !essential_eight_settings::CW_APP_CONTROL_EVENT_WINDOW_HOURS.accepts(
+                &SettingValue::Label {
+                    label: bad.to_owned(),
+                }
+            ),
+            "expected hours label {bad:?} to be rejected"
+        );
+    }
+
+    // s3_backup_buckets: S3 bucket naming rules (lowercase-only, ignore_case: false)
+    let upper_bucket = SettingValue::Names {
+        names: vec!["Bad-Bucket".to_owned()],
+    };
+    let normalized = essential_eight_settings::S3_BACKUP_BUCKETS.normalized(upper_bucket);
+    assert!(
+        !essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&normalized),
+        "uppercase bucket names must not be silently lowercased before validation"
+    );
+    assert!(
+        essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&SettingValue::Names {
+            names: vec!["northwind-immutable-backups".to_owned(), "a.b-1".to_owned()],
+        })
+    );
+    for bad in [
+        "ab",
+        "Bad-Bucket",
+        "bad..bucket",
+        "192.168.1.1",
+        "-bad-bucket",
+        "bad-bucket-",
+        "bad_bucket",
+        &"a".repeat(64),
+    ] {
+        assert!(
+            !essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()],
+            }),
+            "expected bucket name {bad:?} to be rejected"
         );
     }
 }
@@ -740,7 +1086,7 @@ fn deploy_role_template_and_cli_script_include_backup_restore_reads_and_keep_opt
 }
 
 #[test]
-fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters() {
+fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_env_vars_remain() {
     let base = || {
         HashMap::from([
             ("OPEN_COMPLIANCE_AWS_WORKSPACE", "northwind"),
@@ -756,102 +1102,40 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
         Config::from_settings(|key| map.get(key).map(|v| (*v).to_owned()), false, true)
     };
 
-    let mut full = base();
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS",
-        " arn:aws:iam::111122223333:role/BackupAdmin , arn:aws:iam::111122223333:role/BackupAdmin ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE",
-        " Custom:AppControl ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION",
-        " Audit-AppControl ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
-        " Amazon Linux:2023 , amazon linux:2023 ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
-        " Ubuntu:18.04 ",
-    );
-    full.insert("OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS", "35");
-    full.insert("OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS", "30");
-    full.insert("OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS", "90");
-    full.insert("OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE", "cross-region");
-    full.insert("OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK", "true");
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER",
-        " /cw/appcontrol ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS",
-        "24",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS",
-        " Backup-A , backup-a , Backup-B ",
-    );
-    full.insert(
-        "OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS",
-        "90",
-    );
-
-    let cfg = load(&full).unwrap().unwrap();
-    let e8 = &cfg.essential_eight;
-    assert_eq!(
-        e8.backup_admin_principals.as_deref(),
-        Some(&["arn:aws:iam::111122223333:role/BackupAdmin".to_owned()][..])
-    );
-    assert_eq!(
-        e8.app_control_compliance_type.as_deref(),
-        Some("Custom:AppControl")
-    );
-    assert_eq!(
-        e8.app_control_association.as_deref(),
-        Some("Audit-AppControl")
-    );
-    assert_eq!(
-        e8.supported_os_versions.as_deref(),
-        Some(&["amazon linux:2023".to_owned()][..])
-    );
-    assert_eq!(
-        e8.unsupported_os_versions.as_deref(),
-        Some(&["ubuntu:18.04".to_owned()][..])
-    );
-    assert_eq!(e8.backup_min_retention_days, Some(35));
-    assert_eq!(e8.backup_max_job_age_days, Some(30));
-    assert_eq!(e8.restore_test_interval_days, Some(90));
-    assert_eq!(
-        e8.backup_resilience_mode,
-        Some(BackupResilienceMode::CrossRegion)
-    );
-    assert_eq!(e8.backup_require_cmk, Some(true));
-    assert_eq!(
-        e8.cw_app_control_parameter.as_deref(),
-        Some("/cw/appcontrol")
-    );
-    assert_eq!(e8.cw_app_control_event_window_hours, Some(24));
-    assert_eq!(
-        e8.s3_backup_buckets.as_deref(),
-        Some(&["backup-a".to_owned(), "backup-b".to_owned()][..])
-    );
-    assert_eq!(e8.s3_object_lock_min_retention_days, Some(90));
-
-    // Invalid values are rejected with the exact setting name.
-    for (key, bad_value) in [
-        ("OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS", "31"),
-        ("OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS", "0"),
+    // Setting all 14 removed AWS Essential Eight env vars — even with formerly-rejected values —
+    // must be ignored cleanly by Config::from_settings now that test settings live in Postgres.
+    let mut with_removed = base();
+    for (key, value) in [
+        ("OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS", "   "),
+        ("OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE", "   "),
+        ("OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION", "   "),
+        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", ":"),
+        (
+            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
+            "ubuntu 20.04",
+        ),
         ("OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS", "0"),
+        ("OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS", "31"),
         ("OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS", "abc"),
         ("OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE", "same_region"),
         ("OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK", "maybe"),
-        ("OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS", " ,  , "),
         ("OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER", "   "),
-        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", " , , "),
-        ("OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS", " , , "),
+        ("OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS", "0"),
+        ("OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS", " , , "),
+        ("OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS", "0"),
+    ] {
+        with_removed.insert(key, value);
+    }
+    assert!(
+        load(&with_removed).unwrap().is_some(),
+        "removed Essential Eight env vars must no longer be parsed or fail startup"
+    );
+
+    // Non-E8 baseline password policy env vars remain active and validated.
+    for (key, bad_value) in [
+        ("OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH", "0"),
+        ("OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION", "0"),
+        ("OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS", "0"),
     ] {
         let mut invalid = base();
         invalid.insert(key, bad_value);
@@ -861,59 +1145,19 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
             "{key}={bad_value}"
         );
     }
-
-    // Malformed OS version entries (<platform>:<version>) fail startup naming both setting and entry (281-17).
-    for (key, raw, bad_entry) in [
-        (
-            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
-            "ubuntu 20.04,windows server 2012 r2",
-            "ubuntu 20.04",
-        ),
-        (
-            "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
-            "amazon linux:2023,ubuntu 24.04",
-            "ubuntu 24.04",
-        ),
-        (
-            "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
-            "ubuntu:",
-            "ubuntu:",
-        ),
-        (
-            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
-            ":20.04",
-            ":20.04",
-        ),
-        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", ":", ":"),
-    ] {
-        let mut invalid = base();
-        invalid.insert(key, raw);
-        let err = load(&invalid).unwrap_err();
-        assert_eq!(
-            err,
-            ConfigError::InvalidEntry {
-                setting: key,
-                entry: bad_entry.to_owned(),
-            },
-            "{key}={raw}"
-        );
-        let msg = err.to_string();
-        assert!(msg.contains(key), "error message must name setting: {msg}");
-        assert!(
-            msg.contains(bad_entry),
-            "error message must name malformed entry: {msg}"
-        );
-    }
 }
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     assert_eq!(rules::ALL.len(), 55);
-    let exports = [
+    let unparameterized = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
-        rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
         rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ];
+    let parameterized = [
+        rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
         rules::CATALOG_SSM_APP_CONTROL_COMPLIANCE,
         rules::CATALOG_SSM_OS_VERSION_AND_EOL,
         rules::CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS,
@@ -922,17 +1166,82 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         rules::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
-        rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ];
-    for exported in exports {
+    for exported in unparameterized {
         assert!(
             rules::ALL.iter().any(|r| r.id == exported.rule.id),
             "{} must be registered in rules::ALL",
             exported.rule.id
         );
         assert!(exported.rule.version.ends_with("@1"));
-        assert!(!exported.versions.is_empty());
+        assert_eq!(exported.versions.len(), 1);
         assert!(!exported.how_to_fix.is_empty());
+    }
+    for exported in parameterized {
+        assert!(
+            rules::ALL.iter().any(|r| r.id == exported.rule.id),
+            "{} must be registered in rules::ALL",
+            exported.rule.id
+        );
+        assert!(
+            exported.rule.version.ends_with("@2"),
+            "{} must be @2",
+            exported.rule.id
+        );
+        assert_eq!(
+            exported.versions.len(),
+            2,
+            "{} must carry @2 and @1 versions",
+            exported.rule.id
+        );
+        assert!(exported.versions[0].version.ends_with("@2"));
+        assert!(exported.versions[1].version.ends_with("@1"));
+        assert!(!exported.how_to_fix.is_empty());
+        assert!(
+            !exported.how_to_fix.contains("OPEN_COMPLIANCE_AWS_"),
+            "{} how_to_fix must not reference removed env vars",
+            exported.rule.id
+        );
+        for (field, text) in [
+            ("checks", exported.versions[0].checks),
+            ("passes_when", exported.versions[0].passes_when),
+            ("fails_when", exported.versions[0].fails_when),
+            ("insufficient_when", exported.versions[0].insufficient_when),
+        ] {
+            assert!(
+                !text.contains("OPEN_COMPLIANCE_AWS_"),
+                "{} @2 {field} must not reference removed env vars",
+                exported.rule.id
+            );
+        }
+    }
+
+    assert_eq!(replayable_v1_rules().len(), 9);
+    assert_eq!(rule_parameters().len(), 9);
+    assert_eq!(replay_judges().len(), 9);
+    for exported in parameterized {
+        assert!(
+            replayable_v1_rules()
+                .iter()
+                .any(|v1| v1.id == exported.rule.id && v1.version.ends_with("@1")),
+            "missing @1 replayable identity for {}",
+            exported.rule.id
+        );
+        assert!(
+            rule_parameters()
+                .iter()
+                .any(|params| params.rule_id == exported.rule.id),
+            "missing RuleParameters for {}",
+            exported.rule.id
+        );
+        assert!(
+            replay_judges()
+                .iter()
+                .any(|judge| judge.rule_id == exported.rule.id
+                    && judge.rule_version == exported.rule.version),
+            "missing Judge for {}@2",
+            exported.rule.id
+        );
     }
 }
 
@@ -1291,30 +1600,27 @@ async fn backup_vault_access_controls_checks_iam_effective_access_and_vault_deni
             vec![inline("backup-access", backup_all_policy)],
         )));
     }
-    let mut wrong_account_params = healthy_params();
-    wrong_account_params.backup_admin_principals = Some(vec![
-        format!("arn:aws:iam::{ACCOUNT}:user/priya"),
-        "arn:aws:iam::999988887777:role/backup-admin".to_owned(),
-    ]);
+    let priya_arn = format!("arn:aws:iam::{ACCOUNT}:user/priya");
+    let wrong_account_settings = healthy_settings()
+        .with_backup_admin_principals(&[&priya_arn, "arn:aws:iam::999988887777:role/backup-admin"]);
     assert_eq!(
         settled_with(
             &cross_acct_arn,
             rules::BACKUP_VAULT_ACCESS_CONTROLS,
-            &wrong_account_params
+            &wrong_account_settings
         )
         .await
         .0,
         Outcome::Failed
     );
-    wrong_account_params.backup_admin_principals = Some(vec![
-        format!("arn:aws:iam::{ACCOUNT}:user/priya"),
-        format!("arn:aws-us-gov:iam::{ACCOUNT}:role/service-role/backup-admin"),
-    ]);
+    let gov_admin_arn = format!("arn:aws-us-gov:iam::{ACCOUNT}:role/service-role/backup-admin");
+    let same_account_settings =
+        healthy_settings().with_backup_admin_principals(&[&priya_arn, &gov_admin_arn]);
     assert_eq!(
         settled_with(
             &cross_acct_arn,
             rules::BACKUP_VAULT_ACCESS_CONTROLS,
-            &wrong_account_params
+            &same_account_settings
         )
         .await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
@@ -1597,8 +1903,8 @@ async fn ssm_app_control_compliance_verifies_association_and_per_server_items() 
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn ssm_os_version_and_eol_requires_catalog_and_flags_unknown_or_unsupported_os() {
-    // OS absent from both supported and unsupported catalogs -> InsufficientEvidence.
+async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance() {
+    // Unmapped OS absent from the shipped lifecycle catalog -> InsufficientEvidence (never Pass).
     let mut unknown_os = healthy();
     unknown_os.managed_instances.insert(
         (US.to_owned(), None),
@@ -1606,8 +1912,8 @@ async fn ssm_os_version_and_eol_requires_catalog_and_flags_unknown_or_unsupporte
             ManagedInstance {
                 id: LINUX_INSTANCE_ID.to_owned(),
                 platform_type: Some("Linux".to_owned()),
-                platform_name: Some("Debian".to_owned()),
-                platform_version: Some("12".to_owned()),
+                platform_name: Some("CustomLinux".to_owned()),
+                platform_version: Some("1.0".to_owned()),
                 ping_status: Some("Online".to_owned()),
             },
             ManagedInstance {
@@ -1619,12 +1925,20 @@ async fn ssm_os_version_and_eol_requires_catalog_and_flags_unknown_or_unsupporte
             },
         ]),
     );
-    assert_eq!(
-        settled(&unknown_os, rules::SSM_OS_VERSION_AND_EOL).await.0,
-        Outcome::InsufficientEvidence
+    let (unknown_eval, _) = evaluated_with(
+        &unknown_os,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
+    assert_eq!(unknown_eval.outcome, Outcome::InsufficientEvidence);
+    let unknown_text = details(&unknown_eval);
+    assert!(
+        unknown_text.contains("support_date_overrides") && unknown_text.contains("Settings"),
+        "unmapped OS must point to support_date_overrides on Settings page: {unknown_text}"
     );
 
-    // Extra whitespace / mixed case normalizes cleanly and passes.
+    // Extra whitespace / mixed case normalizes cleanly and passes via shipped lifecycle catalog.
     let mut messy_case = healthy();
     messy_case.managed_instances.insert(
         (US.to_owned(), None),
@@ -1645,45 +1959,244 @@ async fn ssm_os_version_and_eol_requires_catalog_and_flags_unknown_or_unsupporte
             },
         ]),
     );
-    assert_eq!(
-        settled(&messy_case, rules::SSM_OS_VERSION_AND_EOL).await,
-        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    let (messy_eval, _) = evaluated_with(
+        &messy_case,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
+    assert_eq!(messy_eval.outcome, Outcome::Passed);
+    let messy_text = details(&messy_eval);
+    assert!(
+        messy_text.contains("lifecycle catalog")
+            && messy_text.contains("aws-ssm-amazon-linux-2023"),
+        "passing observation must include catalog provenance: {messy_text}"
     );
 
-    // Operator catalog entries with extra whitespace around `:` normalize to match SSM output.
-    let mut messy_catalog = healthy_params();
-    messy_catalog.supported_os_versions = Some(vec![
-        "  Microsoft   Windows Server 2022 Standard :  10.0.20348 ".to_owned(),
-        "  Amazon  Linux  :  2023  ".to_owned(),
-    ]);
-    assert_eq!(
-        settled_with(&healthy(), rules::SSM_OS_VERSION_AND_EOL, &messy_catalog).await,
-        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    // Date-boundary test on shipped Ubuntu 22.04 entry (EOS 2027-05-31):
+    // run_date < eos -> Passed, run_date == eos -> Passed, run_date > eos -> Failed.
+    let mut ubuntu_2204 = healthy();
+    ubuntu_2204.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Ubuntu".to_owned()),
+                platform_version: Some("22.04".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
     );
-
-    // Only unsupported_os_versions set with zero servers must return InsufficientEvidence (not Pass).
-    let mut no_servers = healthy();
-    for region in [EU, US] {
-        no_servers
-            .ec2_instances
-            .insert((region.to_owned(), None), page(Vec::new()));
-        no_servers
-            .managed_instances
-            .insert((region.to_owned(), None), page(Vec::new()));
-    }
-    let only_unsupported = EssentialEightParameters {
-        unsupported_os_versions: Some(vec!["ubuntu:18.04".to_owned()]),
-        ..EssentialEightParameters::default()
-    };
-    assert_eq!(
-        settled_with(
-            &no_servers,
+    for (year, month, day, expected) in [
+        (2027, 5, 30, Outcome::Passed),
+        (2027, 5, 31, Outcome::Passed),
+        (2027, 6, 1, Outcome::Failed),
+    ] {
+        ubuntu_2204.now_utc = Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap();
+        let (eval, finished_at) = evaluated_with(
+            &ubuntu_2204,
             rules::SSM_OS_VERSION_AND_EOL,
-            &only_unsupported
+            &healthy_settings(),
         )
-        .await
-        .0,
+        .await;
+        assert_eq!(
+            eval.outcome, expected,
+            "Ubuntu 22.04 on {year}-{month:02}-{day:02}"
+        );
+        let text = details(&eval);
+        assert!(
+            text.contains("aws-ssm-ubuntu-22-04"),
+            "observation must record catalog entry provenance: {text}"
+        );
+        let check = collect::result(
+            ACCOUNT,
+            &regions(),
+            rules::SSM_OS_VERSION_AND_EOL,
+            eval,
+            ubuntu_2204.now_utc,
+            finished_at,
+        );
+        let verified = replayed(
+            serde_json::to_value(&check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap();
+        assert_eq!(verified.outcome, expected);
+    }
+
+    // Workspace override extending an EOL OS (Ubuntu 20.04, shipped EOS 2025-05-29).
+    let mut ubuntu_2004 = healthy();
+    ubuntu_2004.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Ubuntu".to_owned()),
+                platform_version: Some("20.04".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
+    );
+    assert_eq!(
+        settled(&ubuntu_2004, rules::SSM_OS_VERSION_AND_EOL).await.0,
+        Outcome::Failed
+    );
+    let extended = healthy_settings().with_support_date_overrides(&["Ubuntu:20.04=2028-01-01"]);
+    let (ext_eval, ext_finished) =
+        evaluated_with(&ubuntu_2004, rules::SSM_OS_VERSION_AND_EOL, &extended).await;
+    assert_eq!(ext_eval.outcome, Outcome::Passed);
+    let ext_text = details(&ext_eval);
+    assert!(
+        ext_text.contains("workspace override") && ext_text.contains("support_date_overrides"),
+        "override provenance must be recorded: {ext_text}"
+    );
+    let ext_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_VERSION_AND_EOL,
+        ext_eval,
+        ubuntu_2004.now_utc,
+        ext_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&ext_check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
+    // Workspace override tightening a supported OS (Amazon Linux 2023, shipped EOS 2029-06-30).
+    let tightened =
+        healthy_settings().with_support_date_overrides(&["Amazon Linux:2023=2026-01-01"]);
+    let (tight_eval, tight_finished) =
+        evaluated_with(&healthy(), rules::SSM_OS_VERSION_AND_EOL, &tightened).await;
+    assert_eq!(tight_eval.outcome, Outcome::Failed);
+    let tight_text = details(&tight_eval);
+    assert!(
+        tight_text.contains("workspace override") && tight_text.contains("support_date_overrides"),
+        "tightened override provenance must be recorded: {tight_text}"
+    );
+    let tight_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_VERSION_AND_EOL,
+        tight_eval,
+        fixed_now(),
+        tight_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&tight_check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Failed
+    );
+
+    // Platform with no published end-of-support date (macOS 15) -> InsufficientEvidence (never
+    // Passed); alongside an EOL server -> Failed; with a workspace override -> Passed.
+    let mut macos_host = healthy();
+    macos_host.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("MacOS".to_owned()),
+                platform_name: Some("macOS".to_owned()),
+                platform_version: Some("15.2".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
+    );
+    let (mac_eval, mac_finished) = evaluated_with(
+        &macos_host,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
+    assert_eq!(mac_eval.outcome, Outcome::InsufficientEvidence);
+    let mac_text = details(&mac_eval);
+    assert!(
+        mac_text.contains("aws-ssm-macos-15")
+            && mac_text.contains("support_date_overrides")
+            && mac_text.contains("Settings"),
+        "no-published-end-date observation must cite catalog entry and override setting: {mac_text}"
+    );
+    let mac_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_VERSION_AND_EOL,
+        mac_eval,
+        macos_host.now_utc,
+        mac_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&mac_check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap()
+        .outcome,
         Outcome::InsufficientEvidence
+    );
+
+    // macOS 15 + workspace override -> Passed.
+    let mac_override = healthy_settings().with_support_date_overrides(&["macOS:15=2028-01-01"]);
+    assert_eq!(
+        settled_with(&macos_host, rules::SSM_OS_VERSION_AND_EOL, &mac_override).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // macOS 15 alongside an EOL Ubuntu 20.04 server -> Failed (fail precedes insufficient).
+    macos_host.managed_instances.insert(
+        (EU.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Ubuntu".to_owned()),
+                platform_version: Some("20.04".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
+    );
+    assert_eq!(
+        settled(&macos_host, rules::SSM_OS_VERSION_AND_EOL).await.0,
+        Outcome::Failed
     );
 }
 
@@ -1855,7 +2368,8 @@ async fn backup_restore_testing_checks_interval_validation_and_in_progress_state
 async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gapped_vaults() {
     let now = fixed_now();
 
-    // AVAILABLE logically air-gapped vault passes even with default parameters.
+    // AVAILABLE logically air-gapped vault returns InsufficientEvidence when
+    // backup_min_retention_days is unset, and passes once configured.
     let mut air_gapped = healthy();
     air_gapped.backup_vault_details.insert(
         (US.to_owned(), VAULT.to_owned()),
@@ -1870,17 +2384,26 @@ async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gappe
             encryption_key_type: Some("CUSTOMER_MANAGED_KMS_KEY".to_owned()),
         }),
     );
+    let (unset_lock_eval, _) = evaluated_with(
+        &air_gapped,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        &EssentialEightSettings::defaults(),
+    )
+    .await;
+    assert_eq!(unset_lock_eval.outcome, Outcome::InsufficientEvidence);
+    let unset_lock_text = details(&unset_lock_eval);
+    assert!(
+        unset_lock_text.contains("backup_min_retention_days")
+            && unset_lock_text.contains("Settings"),
+        "unset vault lock retention must name parameter and Settings page: {unset_lock_text}"
+    );
     assert_eq!(
-        settled_with(
-            &air_gapped,
-            rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
-            &EssentialEightParameters::default()
-        )
-        .await,
+        settled(&air_gapped, rules::BACKUP_VAULT_LOCK_IMMUTABILITY).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
 
-    // Compliance lock still inside changeable grace period (lock_date > now) -> Failed.
+    // Compliance lock still inside changeable grace period (lock_date > now) -> Failed even when
+    // backup_min_retention_days is unset.
     let mut grace = healthy();
     grace.backup_vault_details.insert(
         (US.to_owned(), VAULT.to_owned()),
@@ -1901,8 +2424,18 @@ async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gappe
             .0,
         Outcome::Failed
     );
+    assert_eq!(
+        settled_with(
+            &grace,
+            rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+            &EssentialEightSettings::defaults()
+        )
+        .await
+        .0,
+        Outcome::Failed
+    );
 
-    // Unlocked vault -> Failed.
+    // Unlocked vault -> Failed even when backup_min_retention_days is unset.
     let mut unlocked = healthy();
     unlocked.backup_vault_details.insert(
         (US.to_owned(), VAULT.to_owned()),
@@ -1923,6 +2456,16 @@ async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gappe
             .0,
         Outcome::Failed
     );
+    assert_eq!(
+        settled_with(
+            &unlocked,
+            rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+            &EssentialEightSettings::defaults()
+        )
+        .await
+        .0,
+        Outcome::Failed
+    );
 
     // Zero backup vaults -> InsufficientEvidence.
     let mut empty = healthy();
@@ -1937,6 +2480,97 @@ async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gappe
             .0,
         Outcome::InsufficientEvidence
     );
+}
+
+#[tokio::test]
+async fn backup_vault_lock_fails_compliance_vault_without_min_retention_and_replays() {
+    let now = fixed_now();
+    let mut no_min_vault = healthy();
+    no_min_vault.backup_vault_details.insert(
+        (US.to_owned(), VAULT.to_owned()),
+        Ok(BackupVaultDetails {
+            name: VAULT.to_owned(),
+            vault_type: Some("BACKUP_VAULT".to_owned()),
+            vault_state: Some("AVAILABLE".to_owned()),
+            locked: Some(true),
+            lock_date: Some(now - ChronoDuration::days(15)),
+            min_retention_days: None,
+            encryption_key_arn: Some(KMS_KEY_ARN.to_owned()),
+            encryption_key_type: Some("CUSTOMER_MANAGED_KMS_KEY".to_owned()),
+        }),
+    );
+
+    // When backup_min_retention_days is configured, a Compliance-mode vault lock with no
+    // MinRetentionDays enforces no minimum and must FAIL (not InsufficientEvidence), and offline
+    // replay must reproduce Failed while rejecting tampering to insufficient_evidence or passed.
+    let configured = healthy_settings();
+    let (fail_eval, fail_finished) = evaluated_with(
+        &no_min_vault,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        &configured,
+    )
+    .await;
+    assert_eq!(fail_eval.outcome, Outcome::Failed);
+    let fail_text = details(&fail_eval).to_ascii_lowercase();
+    assert!(
+        fail_text.contains("no minimum retention"),
+        "missing MinRetentionDays failure must state the vault lock enforces no minimum retention: {fail_text}"
+    );
+    let region_list = regions();
+    let fail_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        fail_eval,
+        no_min_vault.now_utc,
+        fail_finished,
+    );
+    let fail_record = serde_json::to_value(&fail_check).unwrap();
+    let fail_replayed = replayed(
+        fail_record.clone(),
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix,
+    )
+    .unwrap();
+    assert_eq!(fail_replayed.outcome, Outcome::Failed);
+    for forged in ["insufficient_evidence", "passed"] {
+        let mut tampered = fail_record.clone();
+        tampered["outcome"] = serde_json::json!(forged);
+        assert!(
+            replayed(tampered, rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix).is_err(),
+            "offline judge must reject tampering outcome to {forged}"
+        );
+    }
+
+    // When backup_min_retention_days is unset, the same Compliance-mode vault returns
+    // InsufficientEvidence naming backup_min_retention_days and the Settings page, and replays.
+    let (unset_eval, unset_finished) = evaluated_with(
+        &no_min_vault,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        &EssentialEightSettings::defaults(),
+    )
+    .await;
+    assert_eq!(unset_eval.outcome, Outcome::InsufficientEvidence);
+    let unset_text = details(&unset_eval);
+    assert!(
+        unset_text.contains("backup_min_retention_days") && unset_text.contains("Settings"),
+        "unset backup_min_retention_days must name parameter and Settings page: {unset_text}"
+    );
+    let unset_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        unset_eval,
+        no_min_vault.now_utc,
+        unset_finished,
+    );
+    let unset_replayed = replayed(
+        serde_json::to_value(&unset_check).unwrap(),
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix,
+    )
+    .unwrap();
+    assert_eq!(unset_replayed.outcome, Outcome::InsufficientEvidence);
 }
 
 // ---------------------------------------------------------------------------
@@ -1959,14 +2593,49 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
         settled_with(
             &unencrypted,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &EssentialEightParameters::default()
+            &EssentialEightSettings::defaults()
         )
         .await
         .0,
         Outcome::Failed
     );
 
-    // AWS-owned KMS key fails when backup_require_cmk == Some(true).
+    // Unset backup_require_cmk returns InsufficientEvidence even when backup_resilience_mode is
+    // set, naming backup_require_cmk and Settings (no invented false default), and replays.
+    let mode_only = EssentialEightSettings::defaults().with_backup_resilience_mode("cross-region");
+    let healthy_fake = healthy();
+    let (unset_cmk_eval, unset_cmk_finished) = evaluated_with(
+        &healthy_fake,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        &mode_only,
+    )
+    .await;
+    assert_eq!(unset_cmk_eval.outcome, Outcome::InsufficientEvidence);
+    let unset_cmk_text = details(&unset_cmk_eval);
+    assert!(
+        unset_cmk_text.contains("backup_require_cmk") && unset_cmk_text.contains("Settings"),
+        "unset backup_require_cmk must name parameter and Settings page: {unset_cmk_text}"
+    );
+    let unset_cmk_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        unset_cmk_eval,
+        healthy_fake.now_utc,
+        unset_cmk_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&unset_cmk_check).unwrap(),
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // AWS-owned KMS key fails when backup_require_cmk == true and passes when explicitly false.
     let mut aws_key = healthy();
     aws_key.backup_vault_details.insert(
         (US.to_owned(), VAULT.to_owned()),
@@ -1987,16 +2656,24 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
             .0,
         Outcome::Failed
     );
+    assert_eq!(
+        settled_with(
+            &aws_key,
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            &healthy_settings().with_backup_require_cmk(false)
+        )
+        .await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
 
     // CrossAccount mode fails on same-account cross-Region copy and passes on cross-account copy.
-    let mut cross_acct_params = healthy_params();
-    cross_acct_params.backup_resilience_mode = Some(BackupResilienceMode::CrossAccount);
+    let cross_acct_settings = healthy_settings().with_backup_resilience_mode("cross-account");
     let mut cross_acct = healthy();
     assert_eq!(
         settled_with(
             &cross_acct,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &cross_acct_params
+            &cross_acct_settings
         )
         .await
         .0,
@@ -2023,15 +2700,14 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
         settled_with(
             &cross_acct,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &cross_acct_params
+            &cross_acct_settings
         )
         .await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
 
     // Cross-Region air-gapped vault copy satisfies AirGapped mode (keyed by (region, vault)).
-    let mut air_gapped_params = healthy_params();
-    air_gapped_params.backup_resilience_mode = Some(BackupResilienceMode::AirGapped);
+    let air_gapped_settings = healthy_settings().with_backup_resilience_mode("air-gapped");
     let mut air_copy = healthy();
     air_copy.backup_vaults.insert(
         (EU.to_owned(), None),
@@ -2075,7 +2751,7 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
         settled_with(
             &air_copy,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &air_gapped_params
+            &air_gapped_settings
         )
         .await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
@@ -2176,18 +2852,32 @@ async fn cloudwatch_app_control_logging_checks_channels_retention_and_opt_in_per
         )
     );
 
-    // Unset event recency window -> InsufficientEvidence.
-    let mut no_window_params = healthy_params();
-    no_window_params.cw_app_control_event_window_hours = None;
+    // Unset event recency window -> InsufficientEvidence naming the setting and Settings page,
+    // while real failures (e.g., missing retention) still fail.
+    let no_window_settings =
+        EssentialEightSettings::defaults().with_cw_app_control_parameter(CW_AGENT_PARAM);
+    let (no_window_eval, _) = evaluated_with(
+        &healthy(),
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        &no_window_settings,
+    )
+    .await;
+    assert_eq!(no_window_eval.outcome, Outcome::InsufficientEvidence);
+    let no_window_text = details(&no_window_eval);
+    assert!(
+        no_window_text.contains("cw_app_control_event_window_hours")
+            && no_window_text.contains("Settings"),
+        "unset event window must name parameter and Settings page: {no_window_text}"
+    );
     assert_eq!(
         settled_with(
-            &healthy(),
+            &no_retention,
             rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-            &no_window_params
+            &no_window_settings
         )
         .await
         .0,
-        Outcome::InsufficientEvidence
+        Outcome::Failed
     );
 }
 
@@ -2197,7 +2887,8 @@ async fn cloudwatch_app_control_logging_checks_channels_retention_and_opt_in_per
 
 #[tokio::test]
 async fn s3_object_lock_compliance_checks_mode_retention_and_missing_bucket() {
-    // Years-based COMPLIANCE retention passes even without min_retention_days configured.
+    // Years-based COMPLIANCE retention returns InsufficientEvidence when
+    // s3_object_lock_min_retention_days is unset, and passes once configured.
     let mut years_ok = healthy();
     years_ok.s3_object_lock.insert(
         BACKUP_BUCKET.to_owned(),
@@ -2208,14 +2899,45 @@ async fn s3_object_lock_compliance_checks_mode_retention_and_missing_bucket() {
             years: Some(1),
         })),
     );
-    let mut no_min_params = healthy_params();
-    no_min_params.s3_object_lock_min_retention_days = None;
+    let no_min_settings =
+        EssentialEightSettings::defaults().with_s3_backup_buckets(&[BACKUP_BUCKET]);
+    let (no_min_eval, no_min_finished) = evaluated_with(
+        &years_ok,
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        &no_min_settings,
+    )
+    .await;
+    assert_eq!(no_min_eval.outcome, Outcome::InsufficientEvidence);
+    let no_min_text = details(&no_min_eval);
+    assert!(
+        no_min_text.contains("s3_object_lock_min_retention_days")
+            && no_min_text.contains("Settings"),
+        "unset S3 min retention must name parameter and Settings page: {no_min_text}"
+    );
+    let no_min_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        no_min_eval,
+        years_ok.now_utc,
+        no_min_finished,
+    );
     assert_eq!(
-        settled_with(&years_ok, rules::S3_OBJECT_LOCK_COMPLIANCE, &no_min_params).await,
+        replayed(
+            serde_json::to_value(&no_min_check).unwrap(),
+            rules::S3_OBJECT_LOCK_COMPLIANCE.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        settled(&years_ok, rules::S3_OBJECT_LOCK_COMPLIANCE).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
     );
 
-    // NotConfigured -> Failed.
+    // NotConfigured -> Failed even when s3_object_lock_min_retention_days is unset.
     let mut not_configured = healthy();
     not_configured.s3_object_lock.insert(
         BACKUP_BUCKET.to_owned(),
@@ -2225,6 +2947,16 @@ async fn s3_object_lock_compliance_checks_mode_retention_and_missing_bucket() {
         settled(&not_configured, rules::S3_OBJECT_LOCK_COMPLIANCE)
             .await
             .0,
+        Outcome::Failed
+    );
+    assert_eq!(
+        settled_with(
+            &not_configured,
+            rules::S3_OBJECT_LOCK_COMPLIANCE,
+            &no_min_settings
+        )
+        .await
+        .0,
         Outcome::Failed
     );
 
@@ -2379,9 +3111,8 @@ async fn unsupported_online_service_runtimes_evaluates_security_hub_controls() {
 #[tokio::test]
 async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_association() {
     let mut fake = healthy();
-    let mut params = healthy_params();
-    params.app_control_compliance_type = None;
-    params.app_control_association = Some("app-control-wdac".to_owned());
+    let settings =
+        EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
 
     for region in [EU, US] {
         fake.ssm_associations.insert(
@@ -2445,7 +3176,7 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
         ]),
     );
     assert_eq!(
-        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params)
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &settings)
             .await
             .0,
         Outcome::Failed,
@@ -2471,30 +3202,31 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
         ]),
     );
     assert_eq!(
-        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params)
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &settings)
             .await
             .0,
         Outcome::InsufficientEvidence
     );
 
-    // Explicit compliance_type="Association" without app_control_association yields InsufficientEvidence.
-    let mut assoc_type_only = healthy_params();
-    assoc_type_only.app_control_compliance_type = Some("Association".to_owned());
-    assoc_type_only.app_control_association = None;
-    assert_eq!(
-        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &assoc_type_only)
-            .await
-            .0,
-        Outcome::InsufficientEvidence
+    // Explicit compliance_type="Association" without app_control_association yields
+    // InsufficientEvidence naming app_control_association and the Settings page.
+    let assoc_type_only =
+        EssentialEightSettings::defaults().with_app_control_compliance_type("Association");
+    let (assoc_eval, _) =
+        evaluated_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &assoc_type_only).await;
+    assert_eq!(assoc_eval.outcome, Outcome::InsufficientEvidence);
+    let assoc_text = details(&assoc_eval);
+    assert!(
+        assoc_text.contains("app_control_association") && assoc_text.contains("Settings"),
+        "Association without app_control_association must name parameter and Settings page: {assoc_text}"
     );
 }
 
 #[tokio::test]
 async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_compliant_association() {
     let mut fake = healthy();
-    let mut params = healthy_params();
-    params.app_control_compliance_type = None;
-    params.app_control_association = Some("app-control-wdac".to_owned());
+    let settings =
+        EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
 
     for region in [EU, US] {
         fake.ssm_associations.insert(
@@ -2564,7 +3296,7 @@ async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_complia
         ]),
     );
     assert_eq!(
-        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params).await,
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &settings).await,
         (Outcome::Passed, CoverageState::Complete, Vec::new()),
         "unrelated non-compliant Association item must not fail app-control-wdac (281-3)"
     );
@@ -2917,5 +3649,640 @@ async fn p2_281_13_inspector_scanning_coverage_accepts_days_3_and_days_7_ecr_res
             (Outcome::Passed, CoverageState::Complete, Vec::new()),
             "Inspector ECR rescanDuration={duration} must pass (281-13)"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// IAN-441 & IAN-442: State::None semantics, 9-judge offline replay & tampering
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn state_none_semantics_for_backup_admins_s3_buckets_and_os_overrides() {
+    // 1. backup_admin_principals = State::None (confirmed zero approved principals):
+    //    fails while IAM user `priya` holds backup grants without a vault Deny,
+    //    and passes when vaults explicitly deny all principals with no exemption.
+    let no_admins = healthy_settings().with_no_backup_admin_principals();
+    let fake = healthy();
+    let (fail_eval, fail_finished) =
+        evaluated_with(&fake, rules::BACKUP_VAULT_ACCESS_CONTROLS, &no_admins).await;
+    assert_eq!(fail_eval.outcome, Outcome::Failed);
+    let fail_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        fail_eval,
+        fake.now_utc,
+        fail_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&fail_check).unwrap(),
+            rules::BACKUP_VAULT_ACCESS_CONTROLS.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Failed
+    );
+
+    let mut deny_everyone = healthy();
+    let unconditional_deny = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*","Action":"backup:*","Resource":"*"}]}"#;
+    for region in [EU, US] {
+        deny_everyone.backup_vault_access_policy.insert(
+            (region.to_owned(), VAULT.to_owned()),
+            Ok(Some(unconditional_deny.to_owned())),
+        );
+    }
+    let (pass_eval, pass_finished) = evaluated_with(
+        &deny_everyone,
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        &no_admins,
+    )
+    .await;
+    assert_eq!(pass_eval.outcome, Outcome::Passed);
+    let pass_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        pass_eval,
+        deny_everyone.now_utc,
+        pass_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&pass_check).unwrap(),
+            rules::BACKUP_VAULT_ACCESS_CONTROLS.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
+    // 2. s3_backup_buckets = State::None returns Outcome::NotApplicable EVEN WHEN
+    //    s3_object_lock_min_retention_days is unset, and replays cleanly.
+    let no_s3 = EssentialEightSettings::defaults().with_no_s3_backup_buckets();
+    let (na_eval, na_finished) =
+        evaluated_with(&fake, rules::S3_OBJECT_LOCK_COMPLIANCE, &no_s3).await;
+    assert_eq!(na_eval.outcome, Outcome::NotApplicable);
+    let na_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        na_eval,
+        fake.now_utc,
+        na_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&na_check).unwrap(),
+            rules::S3_OBJECT_LOCK_COMPLIANCE.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::NotApplicable
+    );
+
+    // 3. support_date_overrides = State::None applies zero overrides and uses shipped catalog.
+    let no_overrides = healthy_settings().with_no_support_date_overrides();
+    let (os_eval, os_finished) =
+        evaluated_with(&fake, rules::SSM_OS_VERSION_AND_EOL, &no_overrides).await;
+    assert_eq!(os_eval.outcome, Outcome::Passed);
+    let os_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_VERSION_AND_EOL,
+        os_eval,
+        fake.now_utc,
+        os_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&os_check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export() {
+    let judged_rules = [
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+        rules::BACKUP_RESTORE_TESTING,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+    ];
+    let region_list = regions();
+    let healthy_cfg = healthy_settings();
+    let defaults_cfg = EssentialEightSettings::defaults();
+
+    for (label, fake, cfg) in [
+        ("healthy", healthy(), &healthy_cfg),
+        ("failing", failing(), &healthy_cfg),
+        ("defaults", healthy(), &defaults_cfg),
+    ] {
+        let (evaluations, finished_at) = collect::run_all(
+            &fake,
+            &region_list,
+            &PasswordStandard::default(),
+            cfg,
+            fake.now_utc,
+            lease(),
+        )
+        .await;
+        for rule in judged_rules {
+            let eval = evaluations
+                .iter()
+                .find(|(id, _)| id.id == rule.id)
+                .expect("judged rule evaluated")
+                .1
+                .clone();
+            assert!(
+                eval.facts.iter().all(|f| !f.key.starts_with("setting-")),
+                "{label}/{}: evaluation fact keys must not collide with setting-*",
+                rule.id
+            );
+            let check = collect::recorded(
+                "northwind",
+                ACCOUNT,
+                &region_list,
+                rule,
+                eval,
+                fake.now_utc,
+                finished_at,
+            );
+            assert!(
+                portable::fits("northwind", &check),
+                "{label}/{}: recorded export must fit within portable::MAX_BYTES",
+                rule.id
+            );
+            let record = serde_json::to_value(&check).unwrap();
+            let verified = replayed(record.clone(), rule.check_prefix).unwrap();
+            assert_eq!(verified.outcome, check.outcome(), "{label}/{}", rule.id);
+
+            // Tampering outcome (e.g. Failed/InsufficientEvidence -> Passed or Passed -> Failed)
+            // must be rejected by the @2 judge.
+            let mut tampered_outcome = record.clone();
+            tampered_outcome["outcome"] =
+                serde_json::json!(if check.outcome() == Outcome::Passed {
+                    "failed"
+                } else {
+                    "passed"
+                });
+            assert!(
+                replayed(tampered_outcome, rule.check_prefix).is_err(),
+                "{label}/{}: tampered outcome must be rejected",
+                rule.id
+            );
+
+            // Stripping `judged` from a @2 judged rule must be rejected.
+            let mut stripped_judged = record.clone();
+            stripped_judged.as_object_mut().unwrap().remove("judged");
+            assert!(
+                replayed(stripped_judged, rule.check_prefix).is_err(),
+                "{label}/{}: missing judged payload must be rejected",
+                rule.id
+            );
+
+            // Stripping `settings` from a @2 judged rule must be rejected.
+            let mut stripped_settings = record.clone();
+            stripped_settings["settings"] = serde_json::json!([]);
+            assert!(
+                replayed(stripped_settings, rule.check_prefix).is_err(),
+                "{label}/{}: missing settings must be rejected",
+                rule.id
+            );
+
+            // Replacing `judged` with a bogus JSON object must be rejected.
+            let mut bogus_judged = record;
+            bogus_judged["judged"] = serde_json::json!({ "kind": "evaluated", "bogus": true });
+            assert!(
+                replayed(bogus_judged, rule.check_prefix).is_err(),
+                "{label}/{}: malformed judged payload must be rejected",
+                rule.id
+            );
+        }
+    }
+
+    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 9
+    // judged @2 rules and rejects outcome tampering to Passed.
+    let now = fixed_now();
+    for (rule, eval) in
+        collect::not_read(CallError::Unavailable, "EC2 DescribeRegions", &healthy_cfg)
+    {
+        if !judged_rules.iter().any(|r| r.id == rule.id) {
+            continue;
+        }
+        let check = collect::recorded("northwind", ACCOUNT, &[], rule, eval, now, now);
+        assert!(portable::fits("northwind", &check));
+        let record = serde_json::to_value(&check).unwrap();
+        let verified = replayed(record.clone(), rule.check_prefix).unwrap();
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+
+        let mut tampered = record;
+        tampered["outcome"] = serde_json::json!("passed");
+        assert!(
+            replayed(tampered, rule.check_prefix).is_err(),
+            "not_read/{}: tampered outcome must be rejected",
+            rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn backup_judges_reject_stripped_fields_and_inconsistent_restore_payloads() {
+    fn judge_for(rule: RuleIdentity) -> fn(&portable::Judged<'_>) -> Option<Outcome> {
+        replay_judges()
+            .iter()
+            .find(|j| j.rule_id == rule.id && j.rule_version == rule.version)
+            .expect("judge registered")
+            .judge
+    }
+
+    fn assert_replay_rejects(
+        record: &serde_json::Value,
+        rule: RuleIdentity,
+        forged: serde_json::Value,
+        label: &str,
+    ) {
+        let mut tampered = record.clone();
+        tampered["outcome"] = serde_json::json!("passed");
+        tampered["judged"] = forged;
+        assert!(
+            replayed(tampered, rule.check_prefix).is_err(),
+            "{label}: forged judged payload must be rejected by offline replay"
+        );
+    }
+
+    let finished_at = Utc.with_ymd_and_hms(2026, 12, 7, 0, 0, 0).unwrap();
+    let cfg = healthy_settings();
+    let fake = healthy();
+    let region_list = regions();
+    let (evaluations, run_finished) = collect::run_all(
+        &fake,
+        &region_list,
+        &PasswordStandard::default(),
+        &cfg,
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+    let record_for = |rule: RuleIdentity| {
+        let eval = evaluations
+            .iter()
+            .find(|(id, _)| id.id == rule.id)
+            .expect("rule evaluated")
+            .1
+            .clone();
+        let check = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &region_list,
+            rule,
+            eval,
+            fake.now_utc,
+            run_finished,
+        );
+        serde_json::to_value(&check).unwrap()
+    };
+
+    // B-5 Variant A: totalProtected > 0 with stripped protectedTypes and unproven = false.
+    let restore_judge = judge_for(rules::BACKUP_RESTORE_TESTING);
+    let restore_record = record_for(rules::BACKUP_RESTORE_TESTING);
+    let b5_missing_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 1,
+        "anyListError": false,
+        "regions": [{ "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_missing_types,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &restore_record,
+        rules::BACKUP_RESTORE_TESTING,
+        b5_missing_types,
+        "B-5 variant A (stripped protectedTypes)",
+    );
+
+    // Same shape with protectedTypes restored parses cleanly and fails without restore jobs.
+    let b5_with_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 1,
+        "anyListError": false,
+        "regions": [{ "protectedTypes": ["ebs"], "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_with_types,
+            finished_at,
+        }),
+        Some(Outcome::Failed)
+    );
+
+    // Reverse inconsistency: totalProtected == 0 with non-empty protectedTypes must reject.
+    let b5_zero_with_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": false,
+        "regions": [{ "protectedTypes": ["ebs"], "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_zero_with_types,
+            finished_at,
+        }),
+        None
+    );
+
+    // B-5 Variant B: totalProtected == 0 with anyListError == true and unproven == false.
+    let b5_list_error_forged = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": true,
+        "regions": [{ "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_list_error_forged,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &restore_record,
+        rules::BACKUP_RESTORE_TESTING,
+        b5_list_error_forged,
+        "B-5 variant B (anyListError with unproven=false)",
+    );
+
+    // Legitimate anyListError == true with region unproven == true yields InsufficientEvidence.
+    let b5_list_error_valid = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": true,
+        "regions": [{ "jobsRead": true, "unproven": true }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_list_error_valid,
+            finished_at,
+        }),
+        Some(Outcome::InsufficientEvidence)
+    );
+
+    // B-6: stripping oldestCompletedJob when totalProtected > 0 and no gaps or failures.
+    let plan_judge = judge_for(rules::BACKUP_PLAN_COVERAGE_AND_JOBS);
+    let plan_record = record_for(rules::BACKUP_PLAN_COVERAGE_AND_JOBS);
+    let b6_omitted_job = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalPlans": 1,
+        "totalProtected": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "minFiniteRetentionDays": 30
+    });
+    assert_eq!(
+        plan_judge(&portable::Judged {
+            settings: cfg.backup_plan_coverage.clone(),
+            judged: &b6_omitted_job,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &plan_record,
+        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+        b6_omitted_job,
+        "B-6 (stripped oldestCompletedJob)",
+    );
+
+    // Same payload with a recent oldestCompletedJob parses cleanly and passes.
+    let b6_with_job = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalPlans": 1,
+        "totalProtected": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "minFiniteRetentionDays": 30,
+        "oldestCompletedJob": "2026-12-06T00:00:00Z"
+    });
+    assert_eq!(
+        plan_judge(&portable::Judged {
+            settings: cfg.backup_plan_coverage.clone(),
+            judged: &b6_with_job,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+
+    // B-7: stripping minVaultRetentionDays when totalVaults > 0 and lock grace has passed.
+    let lock_judge = judge_for(rules::BACKUP_VAULT_LOCK_IMMUTABILITY);
+    let lock_record = record_for(rules::BACKUP_VAULT_LOCK_IMMUTABILITY);
+    let b7_omitted_retention = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2026-01-01T00:00:00Z",
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_omitted_retention,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &lock_record,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        b7_omitted_retention,
+        "B-7 (stripped minVaultRetentionDays)",
+    );
+
+    // Same payload with minVaultRetentionDays restored passes; future lock grace fails validly.
+    let b7_with_retention = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2026-01-01T00:00:00Z",
+        "minVaultRetentionDays": 30,
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_with_retention,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+    let b7_in_grace = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2027-01-01T00:00:00Z",
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_in_grace,
+            finished_at,
+        }),
+        Some(Outcome::Failed)
+    );
+
+    // B-8: stripping ruleProfiles when totalPlans > 0 and no list error, gap, or empty plan.
+    let resilience_judge = judge_for(rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let resilience_record = record_for(rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let b8_omitted_profiles = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "totalPlans": 1,
+        "anyListError": false,
+        "anyGap": false,
+        "unencryptedVaults": 0,
+        "unencryptedRecoveryPoints": 0,
+        "nonCmkVaults": 0,
+        "missingKeyTypeVaults": 0,
+        "emptyPlans": 0
+    });
+    assert_eq!(
+        resilience_judge(&portable::Judged {
+            settings: cfg.backup_vault_resilience.clone(),
+            judged: &b8_omitted_profiles,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &resilience_record,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        b8_omitted_profiles,
+        "B-8 (stripped ruleProfiles)",
+    );
+
+    // Same payload with a cross-region ruleProfile restored passes.
+    let b8_with_profile = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "totalPlans": 1,
+        "anyListError": false,
+        "anyGap": false,
+        "unencryptedVaults": 0,
+        "unencryptedRecoveryPoints": 0,
+        "nonCmkVaults": 0,
+        "missingKeyTypeVaults": 0,
+        "emptyPlans": 0,
+        "ruleProfiles": [{
+            "targetAirGapped": false,
+            "hasCrossRegion": true,
+            "hasCrossAccount": false,
+            "hasAirGappedCopy": false,
+            "hasUnverifiedAirGappedCopy": false,
+            "hasBadArn": false
+        }]
+    });
+    assert_eq!(
+        resilience_judge(&portable::Judged {
+            settings: cfg.backup_vault_resilience.clone(),
+            judged: &b8_with_profile,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+}
+
+#[tokio::test]
+async fn cloudwatch_large_event_window_hours_clamps_start_time_to_unix_epoch_zero() {
+    let normal_fake = healthy();
+    let expected_end = normal_fake.now_utc.timestamp_millis();
+    let normal_settings = healthy_settings().with_cw_app_control_event_window_hours(24);
+    let (normal_eval, _) = evaluated_with(
+        &normal_fake,
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        &normal_settings,
+    )
+    .await;
+    assert_eq!(normal_eval.outcome, Outcome::Passed);
+    let normal_windows = normal_fake.log_event_windows.lock().unwrap().clone();
+    assert!(!normal_windows.is_empty());
+    for (start_ms, end_ms) in normal_windows {
+        assert_eq!(end_ms, expected_end);
+        assert_eq!(start_ms, expected_end - 24 * 3_600 * 1_000);
+        assert!(start_ms > 0);
+    }
+
+    for hours in [500_000_u32, 2_500_000_000_u32, u32::MAX] {
+        let fake = healthy();
+        let cw_settings = healthy_settings().with_cw_app_control_event_window_hours(hours);
+        let (eval, finished_at) = evaluated_with(
+            &fake,
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            &cw_settings,
+        )
+        .await;
+        assert_eq!(eval.outcome, Outcome::Passed, "window_hours={hours}");
+        let windows = fake.log_event_windows.lock().unwrap().clone();
+        assert!(
+            !windows.is_empty(),
+            "FilterLogEvents must run for window_hours={hours}"
+        );
+        for (start_ms, end_ms) in windows {
+            assert_eq!(
+                start_ms, 0,
+                "startTime must clamp to epoch 0 for window_hours={hours}"
+            );
+            assert_eq!(end_ms, expected_end);
+            assert!(start_ms <= end_ms);
+        }
+
+        let check = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &regions(),
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            eval,
+            fake.now_utc,
+            finished_at,
+        );
+        let verified = replayed(
+            serde_json::to_value(&check).unwrap(),
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.check_prefix,
+        )
+        .unwrap();
+        assert_eq!(verified.outcome, Outcome::Passed, "replay hours={hours}");
     }
 }

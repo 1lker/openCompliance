@@ -4,14 +4,17 @@
 //! Every numeric constant below comes directly from the Australian Signals Directorate (ASD)
 //! Information Security Manual (ISM) pack `au-essential-eight-2023-11-ism-2026.09.4` and the
 //! IAN-387 research (`strategies.json`). Where the ISM specifies no fixed number (for example
-//! backup retention days, restore-test intervals, log lookback windows, or OS/runtime lifecycle
-//! catalogs), no constant or default is defined here: the corresponding parameter on
-//! [`super::Parameters`] defaults to `None` and the test returns `insufficient_evidence`.
+//! backup retention days, restore-test intervals, log lookback windows, or workspace lifecycle
+//! overrides), no constant or default is defined here: the corresponding per-workspace test
+//! setting starts unset and the test returns `insufficient_evidence` (or reads the shipped
+//! lifecycle catalog for OS and runtime EOL checks).
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
+
+use crate::test_settings;
 
 pub(crate) const SECONDS_PER_HOUR: i64 = 3_600;
 pub(crate) const SECONDS_PER_DAY: i64 = 86_400;
@@ -82,6 +85,24 @@ pub(crate) fn hours_to_seconds(hours: i64) -> Option<i64> {
         return None;
     }
     hours.checked_mul(SECONDS_PER_HOUR)
+}
+
+/// Computes whole-second `[cutoff, window_end]` UTC bounds for a Cloud Logging lookback window of
+/// `window_hours` ending at `reference_time`, clamping `cutoff` to Unix epoch
+/// (`1970-01-01T00:00:00Z`) so large valid `u32` hour values never emit negative-year RFC 3339
+/// timestamps or fail due to `DateTime::MIN_UTC` underflow.
+pub(crate) fn log_window_bounds(
+    reference_time: DateTime<Utc>,
+    window_hours: u32,
+) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let window_secs = hours_to_seconds(i64::from(window_hours))?;
+    let window_end = DateTime::from_timestamp(reference_time.timestamp(), 0)?;
+    let cutoff = TimeDelta::try_seconds(window_secs)
+        .and_then(|delta| window_end.checked_sub_signed(delta))
+        .filter(|&dt| dt >= DateTime::UNIX_EPOCH)
+        .unwrap_or(DateTime::UNIX_EPOCH)
+        .min(window_end);
+    Some((cutoff, window_end))
 }
 
 /// Parses a Google API protobuf `Duration` string (e.g. `"2592000s"` or `"86400.5s"`) into
@@ -219,14 +240,179 @@ pub(crate) fn extract_zone(raw: &str) -> Option<String> {
 }
 
 /// Extracts the OS Policy Assignment ID from a full resource name such as
-/// `"projects/p/locations/us-central1-a/osPolicyAssignments/app-control@rev-1"`.
+/// `"projects/p/locations/us-central1-a/osPolicyAssignments/app-control@rev-1"`, matching
+/// `/osPolicyAssignments/` ASCII case-insensitively so lowercased stored full paths match
+/// observed assignments.
 pub(crate) fn extract_os_policy_assignment_id(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    let tail = if let Some((_, after)) = trimmed.rsplit_once("/osPolicyAssignments/") {
+    let lower = raw.trim().to_ascii_lowercase();
+    let tail = if let Some((_, after)) = lower.rsplit_once("/ospolicyassignments/") {
         after.split('/').next().unwrap_or(after)
     } else {
-        trimmed
+        lower.as_str()
     };
-    let without_revision = tail.split('@').next().unwrap_or(tail);
-    normalize_token_lower(without_revision)
+    let without_revision = tail.split('@').next().unwrap_or(tail).trim();
+    (!without_revision.is_empty()).then(|| without_revision.to_owned())
+}
+
+/// Validates a Google Cloud IAM principal identifier for `approved_backup_admin_principals`
+/// (`user:...`, `group:...`, `serviceAccount:...`, `domain:...`, `principal://...`, or
+/// `principalSet://...`), rejecting whitespace, control characters, and public principals:
+/// https://cloud.google.com/iam/docs/principal-identifiers
+pub(crate) fn valid_gcp_iam_principal(value: &str) -> bool {
+    if value.is_empty()
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    let lower = value.to_ascii_lowercase();
+    for prefix in [
+        "user:",
+        "group:",
+        "serviceaccount:",
+        "domain:",
+        "principal://",
+        "principalset://",
+    ] {
+        if let Some(rest) = lower.strip_prefix(prefix) {
+            return !rest.is_empty();
+        }
+    }
+    false
+}
+
+/// Validates a Google Cloud location ID (1-63 ASCII letters, digits, or hyphens, starting and
+/// ending alphanumeric; stored lowercased via `ignore_case: true`):
+/// https://cloud.google.com/about/locations
+pub(crate) fn valid_gcp_location_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=63).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
+
+fn valid_rfc1035_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=63).contains(&bytes.len())
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[bytes.len() - 1] != b'-'
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
+
+/// Validates a VM Manager OS Policy Assignment ID (RFC 1035: 1-63 `[a-z0-9-]`, starting with a
+/// letter and not ending with `-`) or full
+/// `projects/<project>/locations/<location>/osPolicyAssignments/<id>` resource name:
+/// https://cloud.google.com/compute/docs/osconfig/rest/v1/projects.locations.osPolicyAssignments/create
+pub(crate) fn valid_os_policy_assignment_id_or_path(value: &str) -> bool {
+    if value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    if !value.contains('/') {
+        return valid_rfc1035_id(value);
+    }
+    let parts: Vec<&str> = value.split('/').collect();
+    if parts.len() != 6 {
+        return false;
+    }
+    let project = parts[1];
+    let project_ok = (1..=63).contains(&project.len())
+        && project
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    parts[0].eq_ignore_ascii_case("projects")
+        && project_ok
+        && parts[2].eq_ignore_ascii_case("locations")
+        && valid_gcp_location_id(parts[3])
+        && parts[4].eq_ignore_ascii_case("ospolicyassignments")
+        && valid_rfc1035_id(parts[5])
+}
+
+/// Validates a Cloud Storage bucket name against Google Cloud's documented bucket naming rules:
+/// 3-63 chars (or up to 222 with dots where every dot-separated label is 1-63 chars),
+/// `[a-z0-9._-]` (ASCII case-insensitive on input, stored lowercase), starting and ending with a
+/// letter or digit, no `..`, not formatted as dotted-decimal IPv4, not starting with `goog`, and
+/// not containing `google` or `g00gle`:
+/// https://cloud.google.com/storage/docs/buckets#naming
+pub(crate) fn valid_gcs_bucket_name(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() < 3 {
+        return false;
+    }
+    let has_dot = bytes.contains(&b'.');
+    let max_len = if has_dot { 222 } else { 63 };
+    if bytes.len() > max_len
+        || !bytes[0].is_ascii_alphanumeric()
+        || !bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'.' | b'_' | b'-'))
+    {
+        return false;
+    }
+    if has_dot {
+        let labels: Vec<&str> = value.split('.').collect();
+        if labels
+            .iter()
+            .any(|label| label.is_empty() || label.len() > 63)
+        {
+            return false;
+        }
+        let is_ipv4 = labels.len() == 4
+            && labels.iter().all(|label| {
+                label.bytes().all(|b| b.is_ascii_digit()) && label.parse::<u8>().is_ok()
+            });
+        if is_ipv4 {
+            return false;
+        }
+    }
+    let lower = value.to_ascii_lowercase();
+    !lower.starts_with("goog") && !lower.contains("google") && !lower.contains("g00gle")
+}
+
+/// Validates a Google Cloud VM OS `support_date_overrides` entry (`<shortName>:<version>=<YYYY-MM-DD>`
+/// or `<licenseToken>=<YYYY-MM-DD>`): at most one `:`, no spaces in `<shortName>` or
+/// `<licenseToken>`, and a strict 10-char ISO calendar date.
+pub(crate) fn valid_gcp_vm_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    match key.split_once(':') {
+        Some((short_name, version)) => {
+            !short_name.is_empty()
+                && !short_name.contains(' ')
+                && !version.is_empty()
+                && !version.contains(':')
+        }
+        None => !key.contains(' '),
+    }
+}
+
+/// Validates a Google Cloud online-service runtime `support_date_overrides` entry
+/// (`<service>:<runtime>=<YYYY-MM-DD>` where `<service>` is `cloud-functions`, `app-engine`, or
+/// `gke`, or unqualified `<runtime>=<YYYY-MM-DD>`): no spaces, at most one `:`, and a strict
+/// 10-char ISO calendar date.
+pub(crate) fn valid_gcp_runtime_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    if key.contains(' ') {
+        return false;
+    }
+    match key.split_once(':') {
+        Some((service, runtime)) => {
+            matches!(service, "cloud-functions" | "app-engine" | "gke")
+                && !runtime.is_empty()
+                && !runtime.contains(':')
+        }
+        None => true,
+    }
 }

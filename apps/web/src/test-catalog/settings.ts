@@ -1,12 +1,19 @@
 import { isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 
 type Schemas = components["schemas"];
 
 /** The type of a test's parameter. */
 export type ParameterKind = Schemas["TestParameterKind"];
+
+/** The semantic input control a client renders for a parameter. */
+export type ParameterControl = Schemas["TestParameterControl"];
+
+/** Inclusive provider-documented numeric bounds for a numeric parameter. */
+export type ParameterBounds = Schemas["TestParameterBounds"];
 
 export type ParameterValue = Schemas["TestParameterValue"];
 
@@ -22,13 +29,60 @@ export type TestSetting = Schemas["TestSettingView"];
 /** What a change asks for: a value, none for a list, or back to the default (or not set). */
 export type SettingChange = Schemas["TestSettingChange"];
 
+/** Structured HTTP 400 refusal naming the parameter and server-provided validation detail. */
+export type InvalidTestSettingError = {
+  parameter: string;
+  detail: string;
+};
+
 /** The most a whole-number parameter holds (days, or the bounds of a count): the API stores each as a 16-bit whole number. */
 export const MAX_WHOLE_NUMBER = 65535;
 
+/** Largest whole number of hours the API's 32-bit unsigned parser accepts (`u32::MAX`). */
+export const MAX_HOURS = 0xffffffff;
+
 const kinds: ReadonlySet<string> = new Set(["days", "names", "range", "label"]);
+
+const controlKind: ReadonlyMap<string, ParameterKind> = new Map([
+  ["days", "days"],
+  ["hours", "label"],
+  ["boolean", "label"],
+  ["choice", "label"],
+  ["multi_choice", "names"],
+  ["support_date_overrides", "names"],
+  ["names", "names"],
+  ["range", "range"],
+  ["label", "label"],
+]);
+
+const ISO_CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const wholeNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_WHOLE_NUMBER;
+
+/** Whether `value` is a real Gregorian calendar date in `YYYY-MM-DD` form. */
+export function isIsoCalendarDate(value: string): boolean {
+  if (!ISO_CALENDAR_DATE.test(value) || value.startsWith("0000")) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(`${value}T`);
+}
+
+/** Splits one `<identifier>=<YYYY-MM-DD>` support-date override entry into its identifier and ISO date. */
+export function parseSupportDateOverride(entry: string): { identifier: string; date: string } | null {
+  const separator = entry.indexOf("=");
+  if (separator <= 0) return null;
+  const identifier = entry.slice(0, separator).trim();
+  const date = entry.slice(separator + 1).trim();
+  if (!identifier || !isIsoCalendarDate(date)) return null;
+  return { identifier, date };
+}
+
+/** Matches a stored option value to its API-declared canonical spelling (case-insensitive). */
+export function canonicalOption(raw: string, options?: readonly string[]): string {
+  if (!options || options.length === 0) return raw;
+  const lower = raw.toLowerCase();
+  return options.find((option) => option.toLowerCase() === lower) ?? raw;
+}
 
 export function decodeValue(value: unknown): ParameterValue {
   if (!isRecord(value)) throw new Error("Invalid test setting");
@@ -64,13 +118,68 @@ function decodePerson(value: unknown): PersonRecord | null {
   return { id: value.id, displayName: value.displayName, ...(typeof value.active === "boolean" ? { active: value.active } : {}) };
 }
 
+function boundsCeiling(control: ParameterControl): number | null {
+  switch (control) {
+    case "days":
+    case "range":
+      return MAX_WHOLE_NUMBER;
+    case "hours":
+      return MAX_HOURS;
+    default:
+      return null;
+  }
+}
+
+function decodeBounds(value: unknown, control: ParameterControl): ParameterBounds | undefined {
+  if (value === undefined || value === null) return undefined;
+  const ceiling = boundsCeiling(control);
+  if (
+    !isRecord(value)
+    || typeof value.min !== "number"
+    || !Number.isSafeInteger(value.min)
+    || value.min < 0
+    || (ceiling !== null && value.min > ceiling)
+  ) {
+    throw new Error("Invalid test setting");
+  }
+  if (value.max !== undefined && value.max !== null) {
+    if (
+      typeof value.max !== "number"
+      || !Number.isSafeInteger(value.max)
+      || value.max < value.min
+      || (ceiling !== null && value.max > ceiling)
+    ) {
+      throw new Error("Invalid test setting");
+    }
+    return { min: value.min, max: value.max };
+  }
+  return { min: value.min };
+}
+
+function decodeOptions(value: unknown, control: ParameterControl): string[] | undefined {
+  const required = control === "choice" || control === "multi_choice";
+  if (value === undefined) {
+    if (required) throw new Error("Invalid test setting");
+    return undefined;
+  }
+  if (!Array.isArray(value) || !value.every((option) => typeof option === "string" && option.trim().length > 0)) {
+    throw new Error("Invalid test setting");
+  }
+  if (required && value.length === 0) throw new Error("Invalid test setting");
+  return value.length > 0 ? (value as string[]) : undefined;
+}
+
 export function decodeSettings(value: unknown): TestSetting[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Invalid test settings");
   return value.map((setting: unknown) => {
     if (!isRecord(setting) || typeof setting.key !== "string" || typeof setting.label !== "string"
       || typeof setting.description !== "string" || typeof setting.kind !== "string" || !kinds.has(setting.kind)
+      || typeof setting.control !== "string" || controlKind.get(setting.control) !== setting.kind
       || typeof setting.nameHint !== "string") throw new Error("Invalid test setting");
+    const control = setting.control as ParameterControl;
+    const bounds = decodeBounds(setting.bounds, control);
+    const options = decodeOptions(setting.options, control);
     const fallback = setting.default;
     if (fallback !== null && !(isRecord(fallback) && typeof fallback.source === "string" && typeof fallback.version === "string")) {
       throw new Error("Invalid test setting");
@@ -80,6 +189,9 @@ export function decodeSettings(value: unknown): TestSetting[] {
       label: setting.label,
       description: setting.description,
       kind: setting.kind as ParameterKind,
+      control,
+      ...(bounds !== undefined ? { bounds } : {}),
+      ...(options !== undefined ? { options } : {}),
       nameHint: setting.nameHint,
       current: decodeState(setting.current),
       default: fallback === null ? null : { value: decodeValue(fallback.value), source: fallback.source as string, version: fallback.version as string },
@@ -99,13 +211,65 @@ export function valueText(value: ParameterValue): string {
   }
 }
 
+function formatSettingValue(
+  value: ParameterValue,
+  setting?: Pick<TestSetting, "control" | "options">,
+): string {
+  if (!setting) return valueText(value);
+  switch (setting.control) {
+    case "hours":
+      if (value.kind === "label") {
+        const label = value.label.trim();
+        return label === "1" ? "1 hour" : `${label} hours`;
+      }
+      return valueText(value);
+    case "boolean":
+      if (value.kind === "label") {
+        const lower = value.label.trim().toLowerCase();
+        if (lower === "true") return "True";
+        if (lower === "false") return "False";
+        return value.label;
+      }
+      return valueText(value);
+    case "choice":
+      if (value.kind === "label") {
+        return canonicalOption(value.label.trim(), setting.options);
+      }
+      return valueText(value);
+    case "multi_choice":
+      if (value.kind === "names") {
+        return value.names.length === 0
+          ? "None"
+          : value.names.map((name) => canonicalOption(name.trim(), setting.options)).join(", ");
+      }
+      return valueText(value);
+    case "support_date_overrides":
+      if (value.kind === "names") {
+        if (value.names.length === 0) return "None";
+        return value.names.map((entry) => {
+          const parsed = parseSupportDateOverride(entry);
+          return parsed ? `${parsed.identifier}: ${formatDate(parsed.date)}` : entry;
+        }).join(", ");
+      }
+      return valueText(value);
+    case "days":
+    case "range":
+    case "names":
+    case "label":
+      return valueText(value);
+  }
+}
+
 /** A state as one short phrase: the value, or what stands in for it. */
-export function stateValueText(state: SettingState): string {
+export function stateValueText(
+  state: SettingState,
+  setting?: Pick<TestSetting, "control" | "options">,
+): string {
   switch (state.state) {
-    case "unset": return "Not set";
+    case "unset": return "Not set yet";
     case "none": return "None";
     case "operator":
-    case "default": return valueText(state.value);
+    case "default": return formatSettingValue(state.value, setting);
   }
 }
 
@@ -117,6 +281,25 @@ export function originText(state: SettingState): string {
     case "operator": return "Set by operator";
     case "default": return `Default (${state.source}, ${state.version})`;
   }
+}
+
+/**
+ * Extracts a structured HTTP 400 `invalid_test_setting` refusal naming the parameter and its
+ * server-provided validation detail; returns null for generic 400s or other errors.
+ */
+export function invalidSettingError(error: unknown): InvalidTestSettingError | null {
+  if (!(error instanceof ControlApiError) || error.status !== 400 || !isRecord(error.payload)) {
+    return null;
+  }
+  const { error: code, parameter, detail } = error.payload;
+  if (
+    code !== "invalid_test_setting"
+    || typeof parameter !== "string" || parameter.trim().length === 0
+    || typeof detail !== "string" || detail.trim().length === 0
+  ) {
+    return null;
+  }
+  return { parameter, detail };
 }
 
 /** Changes one setting of a test and returns the test's settings after it. */
@@ -140,7 +323,11 @@ export async function changeSetting(
   );
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+    throw new ControlApiError(
+      response.status,
+      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
+      payload,
+    );
   }
   if (!isRecord(payload) || payload.ruleId !== ruleId) throw new ControlScopeError();
   return decodeSettings(payload.settings);
