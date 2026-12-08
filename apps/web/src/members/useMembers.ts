@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { memberKeys } from "./queries";
@@ -77,9 +77,9 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
   }, []);
 
   const rejectScope = useCallback((error: unknown) => {
-    if (!(error instanceof ControlScopeError) && !isAuthFailure(error)) return false;
+    if (!(error instanceof ControlScopeError) && !isAuthError(error)) return false;
     withdraw();
-    if (isAuthFailure(error)) onAccessChange(error);
+    if (isAuthError(error)) onAccessChange(error);
     return true;
   }, [onAccessChange, withdraw]);
 

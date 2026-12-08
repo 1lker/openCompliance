@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
-import { apiErrorCode, type ApiError } from "../shared/apiError";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { loadSigningKeys, rotateSigningKey, type SigningKeys } from "./transport";
 
@@ -55,7 +55,7 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
     } catch (err) {
       if (isScopeFailure(err)) {
         withdraw();
-        if (isAuthFailure(err)) onAccessChange(err);
+        if (isAuthError(err)) onAccessChange(err);
         return "";
       }
       const code = apiErrorCode(err);

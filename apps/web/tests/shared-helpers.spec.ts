@@ -78,6 +78,11 @@ test.describe("shared decoders", () => {
     expect(isTimestamp("2026-12-08")).toBe(true);
     expect(isIsoTimestamp("2026-12-08")).toBe(false);
 
+    // Strings matching the RFC 3339 pattern that are not real calendar instants fail Date.parse.
+    expect(isIsoTimestamp("2026-13-99T99:99:99Z")).toBe(false);
+    expect(isIsoTimestamp("2026-02-32T10:15:30Z")).toBe(false);
+    expect(isTimestamp("2026-13-99T99:99:99Z")).toBe(false);
+
     expect(isNullableTimestamp(null)).toBe(true);
     expect(isNullableTimestamp("2026-12-08T10:15:30Z")).toBe(true);
     expect(isNullableTimestamp("not-a-date")).toBe(false);
@@ -125,11 +130,26 @@ test.describe("shared decoders", () => {
     expect(isBoundedText("tab\tvalue", 64)).toBe(false);
     expect(isBoundedText("", 64)).toBe(false);
 
+    // Empty strings and non-strings are rejected by both isValidText and isTrimmedText.
+    for (const invalid of ["", null, undefined, 42, {}]) {
+      expect(isValidText(invalid, 64)).toBe(false);
+      expect(isTrimmedText(invalid, 64)).toBe(false);
+    }
+
+    // Exact maxCodePoints boundary vs one code point over the limit (ASCII and surrogate-pair emoji).
+    expect(isValidText("a".repeat(64), 64)).toBe(true);
+    expect(isValidText("a".repeat(65), 64)).toBe(false);
+    expect(isTrimmedText("a".repeat(64), 64)).toBe(true);
+    expect(isTrimmedText("a".repeat(65), 64)).toBe(false);
+
     // Surrogate-pair emoji is 1 Unicode code point but 2 UTF-16 code units.
     expect(codePointLength("🎉")).toBe(1);
     expect(isBoundedText("🎉", 1)).toBe(false);
     expect(isBoundedText("🎉", 2)).toBe(true);
     expect(isValidText("🎉", 1)).toBe(true);
+    expect(isValidText("🎉🎉", 1)).toBe(false);
+    expect(isTrimmedText("🎉", 1)).toBe(true);
+    expect(isTrimmedText("🎉🎉", 1)).toBe(false);
 
     // Multiline user text is accepted by isValidText/isTrimmedText and NUL bytes are rejected.
     expect(isValidText("line 1\nline 2", 64)).toBe(true);
@@ -194,6 +214,7 @@ test.describe("shared access comparison", () => {
     expect(sameMemberScope(fullOperator, envelopeAccess)).toBe(true);
     expect(sameMemberScope(fullOperator, { ...envelopeAccess, role: "reviewer" })).toBe(false);
     expect(sameMemberScope(fullOperator, { ...envelopeAccess, workspaceId: "other" })).toBe(false);
+    expect(sameMemberScope(fullOperator, { ...envelopeAccess, memberId: "other" })).toBe(false);
   });
 });
 
@@ -210,9 +231,13 @@ test.describe("shared request IDs", () => {
     expect(prefixed).toMatch(/^eng-[a-f0-9]{32}$/);
     expect(isValidId(prefixed)).toBe(true);
 
-    const sanitized = createRequestId("Audit/Scope!VeryLongPrefixName");
+    // Prefix longer than 31 chars would exceed ID_MAX (64) once "-<32hex>" is appended unless truncated.
+    const longPrefix = "Audit/Scope!VeryLongPrefixNameExceedingLimit";
+    expect(longPrefix.length + 1 + 32).toBeGreaterThan(ID_MAX);
+    const sanitized = createRequestId(longPrefix);
     expect(isValidId(sanitized)).toBe(true);
     expect(sanitized.length).toBeLessThanOrEqual(ID_MAX);
+    expect(sanitized).toMatch(/^audit-scope-very-[a-f0-9]{32}$/);
 
     const emptyPrefix = createRequestId("");
     expect(emptyPrefix).toMatch(/^req-[a-f0-9]{32}$/);

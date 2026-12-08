@@ -56,8 +56,6 @@ export const OIDC_SUBJECT_MAX_BYTES = 255;
 export const FRAMEWORK_EDITION_MAX = 32;
 /** Longest program scope entry name, in characters (`CreateScopeEntry.name` `maxLength: 120`, `apps/api/crates/controls/src/control_register/program_scope.rs:28` `NAME_LIMIT`). */
 export const SCOPE_NAME_MAX = 120;
-/** Longest vulnerability scanner name, in characters (`apps/api/crates/controls/src/vulnerabilities/constants.rs:43` `SCANNER_NAME_MAX = program_scope::NAME_LIMIT`). */
-export const SCANNER_NAME_MAX = SCOPE_NAME_MAX;
 /** Longest program scope description, in characters (`CreateScopeEntry.description` `maxLength: 1000`, `apps/api/crates/controls/src/control_register/program_scope.rs:29` `DESCRIPTION_LIMIT`). */
 export const SCOPE_DESCRIPTION_MAX = 1000;
 /** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */
@@ -71,6 +69,8 @@ export const LINKED_ITEMS_MAX = 30;
 
 // --- API Rust constants not yet mirrored in `openapi.json` `x-api-limits` / `maxLength` ---
 
+/** Longest vulnerability scanner name, in characters (`apps/api/crates/controls/src/vulnerabilities/constants.rs:43` `SCANNER_NAME_MAX = program_scope::NAME_LIMIT`). */
+export const SCANNER_NAME_MAX = SCOPE_NAME_MAX;
 /** Per-control Prowler report byte limit (`apps/api/crates/controls/src/control_register/prowler/report.rs` `MAX_REPORT_BYTES = 256 * 1024`). */
 export const PROWLER_MAX_REPORT_BYTES = BODY_LIMIT_256K;
 /** Evidence object / workspace Prowler scan import / statement export byte limit (`apps/api/crates/core/src/evidence_store.rs` `MAX_OBJECT_BYTES = 8 * 1024 * 1024`). */
@@ -85,7 +85,5 @@ export const SHORT_REASON_MAX = 1000;
 export const CUSTOM_RULE_ID_MAX = 128;
 /** DNS domain name limit, in characters (`apps/api/crates/email-domain/src/email_domain/records.rs` `DOMAIN_MAX = 253`, RFC 1035). */
 export const DOMAIN_MAX = 253;
-/** Uploaded document and scan report file name limit, in characters (`apps/api/crates/controls/src/evidence_documents.rs` `FILE_NAME_LIMIT = 255`). */
-export const FILE_NAME_MAX = 255;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;

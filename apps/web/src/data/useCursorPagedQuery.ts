@@ -1,6 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 
@@ -20,11 +19,6 @@ export type CursorPagedQueryOptions<T> = {
   /** Optional cleanup invoked synchronously when cached pages are withdrawn (e.g. aborting mutation signals). */
   onWithdraw?: () => void;
 };
-
-/** Whether a failure is an authentication or role refusal that the session boundary must handle. */
-export function isAuthFailure(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
 
 type KeptPage<T> = {
   scope: string;

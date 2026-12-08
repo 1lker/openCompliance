@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import * as sharedDecoders from "../src/shared/decoders";
+import * as sharedLimits from "../src/shared/limits";
 import {
   API_LIMITS,
   BODY_LIMIT,
@@ -18,7 +21,6 @@ import {
   EMAIL_MAX,
   EVIDENCE_OBJECT_MAX_BYTES,
   EXTERNAL_CODE_MAX,
-  FILE_NAME_MAX,
   FRAMEWORK_EDITION_MAX,
   GOOGLE_EXPORT_MAX_BYTES,
   ID_MAX,
@@ -41,7 +43,7 @@ const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const repoRoot = join(webRoot, "..", "..");
 const srcRoot = join(webRoot, "src");
 
-type SourceFile = { rel: string; lines: string[] };
+type SourceFile = { rel: string; lines: string[]; ast: ts.SourceFile };
 
 function collectSourceFiles(dir: string, out: SourceFile[] = []): SourceFile[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -51,59 +53,252 @@ function collectSourceFiles(dir: string, out: SourceFile[] = []): SourceFile[] {
       if (rel === "generated" || rel.startsWith("generated/")) continue;
       collectSourceFiles(full, out);
     } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) {
-      out.push({ rel: `src/${rel}`, lines: readFileSync(full, "utf8").split("\n") });
+      const text = readFileSync(full, "utf8");
+      const ast = ts.createSourceFile(
+        `src/${rel}`,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+        entry.name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+      out.push({ rel: `src/${rel}`, lines: text.split("\n"), ast });
     }
   }
   return out.sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
-function isCommentLine(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*");
+function walkAst(node: ts.Node, visit: (node: ts.Node) => void): void {
+  visit(node);
+  ts.forEachChild(node, (child) => walkAst(child, visit));
 }
 
-function findCodeMatches(files: readonly SourceFile[], pattern: RegExp): string[] {
-  const hits: string[] = [];
-  for (const file of files) {
-    for (let index = 0; index < file.lines.length; index += 1) {
-      const line = file.lines[index] ?? "";
-      if (isCommentLine(line)) continue;
-      if (pattern.test(line)) {
-        hits.push(`${file.rel}:${index + 1}: ${line.trim()}`);
-      }
-    }
+function formatHit(file: SourceFile, node: ts.Node): string {
+  const line = file.ast.getLineAndCharacterOfPosition(node.getStart(file.ast)).line + 1;
+  return `${file.rel}:${line}: ${(file.lines[line - 1] ?? "").trim()}`;
+}
+
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (
+    ts.isParenthesizedExpression(current)
+    || ts.isAsExpression(current)
+    || ts.isTypeAssertionExpression(current)
+    || ts.isSatisfiesExpression(current)
+    || ts.isNonNullExpression(current)
+  ) {
+    current = current.expression;
   }
-  return hits;
+  return current;
 }
 
-function matchedFiles(files: readonly SourceFile[], pattern: RegExp): string[] {
+function isFunctionLikeInitializer(expr: ts.Expression): boolean {
+  const inner = unwrapExpression(expr);
+  return ts.isArrowFunction(inner) || ts.isFunctionExpression(inner);
+}
+
+function filesDefiningFunction(files: readonly SourceFile[], names: ReadonlySet<string>): string[] {
   const found = new Set<string>();
   for (const file of files) {
-    for (const line of file.lines) {
-      if (isCommentLine(line)) continue;
-      if (pattern.test(line)) {
+    walkAst(file.ast, (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)) {
         found.add(file.rel);
-        break;
+        return;
       }
-    }
+      if (
+        ts.isVariableDeclaration(node)
+        && ts.isIdentifier(node.name)
+        && names.has(node.name.text)
+        && node.initializer !== undefined
+        && isFunctionLikeInitializer(node.initializer)
+      ) {
+        found.add(file.rel);
+      }
+    });
   }
   return [...found].sort();
 }
 
-function parseRustUsizeConst(relativePath: string, constName: string): number {
+function filesDefiningVariable(files: readonly SourceFile[], names: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  for (const file of files) {
+    walkAst(file.ast, (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && names.has(node.name.text)) {
+        found.add(file.rel);
+      }
+    });
+  }
+  return [...found].sort();
+}
+
+function classNameOf(node: ts.ClassLikeDeclaration): string | undefined {
+  if (node.name) return node.name.text;
+  if (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) {
+    return node.parent.name.text;
+  }
+  return undefined;
+}
+
+function findClassesNamed(files: readonly SourceFile[], className: string): string[] {
+  const found = new Set<string>();
+  for (const file of files) {
+    walkAst(file.ast, (node) => {
+      if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && classNameOf(node) === className) {
+        found.add(file.rel);
+      }
+    });
+  }
+  return [...found].sort();
+}
+
+function findClassesExtending(
+  files: readonly SourceFile[],
+  baseName: string,
+  classNamePattern?: RegExp,
+): string[] {
+  const found: string[] = [];
+  for (const file of files) {
+    walkAst(file.ast, (node) => {
+      if (!ts.isClassDeclaration(node) && !ts.isClassExpression(node)) return;
+      const extendsClause = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
+      if (!extendsClause) return;
+      const extendsBase = extendsClause.types.some((typeNode) => {
+        const expr = typeNode.expression;
+        return ts.isIdentifier(expr) ? expr.text === baseName : expr.getText(file.ast) === baseName;
+      });
+      if (!extendsBase) return;
+      const name = classNameOf(node);
+      if (classNamePattern && (!name || !classNamePattern.test(name))) return;
+      found.push(`${file.rel}:${name ?? "<anonymous>"}`);
+    });
+  }
+  return found.sort();
+}
+
+function filesCalling(
+  files: readonly SourceFile[],
+  predicate: (callee: ts.LeftHandSideExpression) => boolean,
+): string[] {
+  const found = new Set<string>();
+  for (const file of files) {
+    walkAst(file.ast, (node) => {
+      if (ts.isCallExpression(node) && predicate(node.expression)) {
+        found.add(file.rel);
+      }
+    });
+  }
+  return [...found].sort();
+}
+
+function evaluateNumericLiteralExpr(expr: ts.Expression): number | null {
+  const inner = unwrapExpression(expr);
+  if (ts.isNumericLiteral(inner)) {
+    const value = Number(inner.text);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (
+    ts.isBinaryExpression(inner)
+    && (inner.operatorToken.kind === ts.SyntaxKind.AsteriskToken
+      || inner.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken)
+  ) {
+    const left = evaluateNumericLiteralExpr(inner.left);
+    const right = evaluateNumericLiteralExpr(inner.right);
+    if (left === null || right === null) return null;
+    const result = inner.operatorToken.kind === ts.SyntaxKind.AsteriskToken ? left * right : left ** right;
+    return Number.isSafeInteger(result) ? result : null;
+  }
+  return null;
+}
+
+function isCodePointLengthExpr(expr: ts.Expression): boolean {
+  const inner = unwrapExpression(expr);
+  if (
+    ts.isCallExpression(inner)
+    && ts.isIdentifier(inner.expression)
+    && inner.expression.text === "codePointLength"
+  ) {
+    return true;
+  }
+  if (ts.isPropertyAccessExpression(inner) && inner.name.text === "length") {
+    const target = unwrapExpression(inner.expression);
+    if (
+      ts.isArrayLiteralExpression(target)
+      && target.elements.length === 1
+      && target.elements[0] !== undefined
+      && ts.isSpreadElement(target.elements[0])
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const COMPARISON_OPERATORS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
+const TEXT_VALIDATOR_CALLEES = new Set(["isValidText", "isTrimmedText", "isBoundedText", "validText"]);
+
+// Derive every numeric limit value directly from apps/web/src/shared/limits.ts.
+const SHARED_LIMIT_VALUES = new Set<number>(
+  Object.values(sharedLimits).flatMap((value) => {
+    if (typeof value === "number") return [value];
+    if (typeof value === "object" && value !== null) {
+      return Object.values(value).filter((nested): nested is number => typeof nested === "number");
+    }
+    return [];
+  }),
+);
+
+// Non-API-limit constants whose numeric value happens to coincide with an entry in src/shared/limits.ts.
+const ALLOWED_NON_LIMIT_NUMERIC_CONSTS = new Set([
+  "src/controls/prowlerEvidenceTransport.ts:WIRE_NOTE_MAX", // 1024-char Prowler wire metadata note cap (not BODY_LIMIT_1K)
+  "src/evidence-documents/transport.ts:KIB", // 1024-byte display unit divisor for formatBytes
+  "src/google-workspace/transport.ts:MAX_ID_LENGTH", // 128-char Google Directory entity ID cap (not CUSTOM_RULE_ID_MAX)
+  "src/scoped-control-evidence/navigationState.ts:maxRestoreDepth", // 50-entry client navigation restore depth (not SELECTION_LIST_MAX)
+  "src/ui/breakpoints.ts:COMPACT_BREAKPOINT_PX", // 1024 px layout breakpoint (not BODY_LIMIT_1K)
+]);
+
+type RustConstAliasTarget = { relativePath: string; constName: string };
+
+function evaluateRustUsizeExpr(rawExpr: string, context: string): number {
+  const trimmed = rawExpr.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`Empty usize expression for ${context}`);
+  }
+  let product = 1;
+  for (const part of trimmed.split("*")) {
+    const normalized = part.trim().replaceAll("_", "");
+    if (!/^\d+$/.test(normalized)) {
+      throw new Error(`Unsupported usize expression "${trimmed}" (factor "${part.trim()}") for ${context}`);
+    }
+    const factor = Number(normalized);
+    if (!Number.isSafeInteger(factor) || !Number.isSafeInteger(product * factor)) {
+      throw new Error(`Unsafe integer in usize expression "${trimmed}" for ${context}`);
+    }
+    product *= factor;
+  }
+  return product;
+}
+
+function parseRustUsizeConst(
+  relativePath: string,
+  constName: string,
+  aliases?: Readonly<Record<string, RustConstAliasTarget>>,
+): number {
   const source = readFileSync(join(repoRoot, relativePath), "utf8");
-  const match = new RegExp(`const\\s+${constName}\\s*:\\s*usize\\s*=\\s*([^;]+);`).exec(source);
+  const match = new RegExp(`\\bconst\\s+${constName}\\s*:\\s*usize\\s*=\\s*([^;]+);`).exec(source);
   if (!match?.[1]) {
     throw new Error(`Could not locate \`const ${constName}: usize\` in ${relativePath}`);
   }
-  const factors = match[1].replaceAll("_", "").split("*").map((part) => {
-    const parsed = Number.parseInt(part.trim(), 10);
-    if (!Number.isSafeInteger(parsed)) {
-      throw new Error(`Non-integer factor "${part}" for ${constName} in ${relativePath}`);
-    }
-    return parsed;
-  });
-  return factors.reduce((product, factor) => product * factor, 1);
+  const rawExpr = match[1].trim();
+  const aliasTarget = aliases?.[rawExpr];
+  if (aliasTarget) {
+    return parseRustUsizeConst(aliasTarget.relativePath, aliasTarget.constName);
+  }
+  return evaluateRustUsizeExpr(rawExpr, `${constName} in ${relativePath}`);
 }
 
 type OpenApiProperty = {
@@ -126,94 +321,226 @@ test.describe("shared web helpers structural and contract guards", () => {
   const sourceFiles = collectSourceFiles(srcRoot);
 
   test("each shared helper lives once in apps/web/src/shared/*", () => {
-    expect(
-      matchedFiles(sourceFiles, /\b(?:function\s+isRecord|const\s+isRecord\s*=\s*\(|function\s+isPlainRecord|function\s+isStateRecord)\b/),
-    ).toEqual(["src/shared/decoders.ts"]);
+    const exportedDecoderNames = Object.keys(sharedDecoders).sort();
+    expect(exportedDecoderNames).toEqual([
+      "codePointLength",
+      "isBoundedText",
+      "isIsoTimestamp",
+      "isNonBlankString",
+      "isNonEmptyString",
+      "isNonNegativeSafeInteger",
+      "isNullableBoolean",
+      "isNullableString",
+      "isNullableTimestamp",
+      "isOneOf",
+      "isOptionalString",
+      "isPositiveSafeInteger",
+      "isRecord",
+      "isStringArray",
+      "isTimestamp",
+      "isTrimmedText",
+      "isValidId",
+      "isValidText",
+      "trimProgramText",
+    ]);
+
+    const decoderNamesAndAliases = new Set<string>([
+      ...exportedDecoderNames,
+      "isPlainRecord",
+      "isStateRecord",
+      "isNonNegativeSafeInt",
+      "isNonNegativeInt",
+      "isTime",
+      "isValidTimestamp",
+      "isNullableTime",
+      "isOptionalTime",
+      "isOptionalTimestamp",
+      "isValidMemberId",
+    ]);
+    expect(filesDefiningFunction(sourceFiles, decoderNamesAndAliases)).toEqual(["src/shared/decoders.ts"]);
 
     expect(
-      matchedFiles(sourceFiles, /\bfunction\s+(?:isNonNegativeSafeInteger|isPositiveSafeInteger|isNonNegativeSafeInt|isNonNegativeInt)\b/),
-    ).toEqual(["src/shared/decoders.ts"]);
-
-    expect(
-      matchedFiles(sourceFiles, /\bfunction\s+(?:isTimestamp|isIsoTimestamp|isNullableTimestamp|isTime|isValidTimestamp|isNullableTime|isOptionalTime|isOptionalTimestamp)\b/),
-    ).toEqual(["src/shared/decoders.ts"]);
-
-    expect(
-      matchedFiles(sourceFiles, /\bfunction\s+(?:isBoundedText|isValidText|isTrimmedText|trimProgramText|codePointLength|isValidId|isValidMemberId)\b/),
-    ).toEqual(["src/shared/decoders.ts"]);
-
-    expect(
-      matchedFiles(sourceFiles, /\b(?:function|const)\s+(?:sameAccess|sameMemberScope|sessionScopeKey)\b/),
+      filesDefiningFunction(sourceFiles, new Set(["sameAccess", "sameMemberScope", "sessionScopeKey", "isOtherScope"])),
     ).toEqual(["src/shared/access.ts"]);
 
     expect(
-      matchedFiles(sourceFiles, /\b(?:function|const)\s+(?:createRequestId|newRequestId|newMigrationRequestId|dsrRequestId|newChangeRequestId|riskRequestId|vulnerabilityRequestId|newSuggestionRequestId|createProwlerRequestId|createReviewRequestId|createAssignmentRequestId)\b/),
+      filesDefiningFunction(
+        sourceFiles,
+        new Set([
+          "createRequestId",
+          "newRequestId",
+          "newMigrationRequestId",
+          "dsrRequestId",
+          "newChangeRequestId",
+          "riskRequestId",
+          "vulnerabilityRequestId",
+          "newSuggestionRequestId",
+          "createProwlerRequestId",
+          "createReviewRequestId",
+          "createAssignmentRequestId",
+        ]),
+      ),
     ).toEqual(["src/shared/requestId.ts"]);
 
+    expect(findClassesNamed(sourceFiles, "ApiError")).toEqual(["src/shared/apiError.ts"]);
+
     expect(
-      matchedFiles(sourceFiles, /\bclass\s+ApiError\b/),
+      filesDefiningFunction(
+        sourceFiles,
+        new Set([
+          "errorCodeFromPayload",
+          "readErrorPayload",
+          "readErrorCode",
+          "readApiError",
+          "readErrorReason",
+          "isAuthError",
+          "isAuthFailure",
+          "isNotFoundError",
+          "apiErrorCode",
+        ]),
+      ),
     ).toEqual(["src/shared/apiError.ts"]);
 
     expect(
-      matchedFiles(sourceFiles, /\bfunction\s+(?:errorCodeFromPayload|readErrorPayload|readErrorCode|readApiError|readErrorReason|isAuthError|isNotFoundError|apiErrorCode)\b/),
-    ).toEqual(["src/shared/apiError.ts"]);
+      filesDefiningFunction(sourceFiles, new Set(["withRequestTimeout"])),
+    ).toEqual(["src/shared/timeouts.ts"]);
 
     expect(
-      matchedFiles(sourceFiles, /\bconst\s+(?:SESSION_TIMEOUT_MS|REMEDIATION_LOOKUP_TIMEOUT_MS|REQUEST_TIMEOUT_MS|EXTENDED_REQUEST_TIMEOUT_MS|EXPORT_TIMEOUT_MS|VERIFICATION_TIMEOUT_MS|CONTROL_REQUEST_TIMEOUT_MS|READ_TIMEOUT_MS|PACKAGE_DOWNLOAD_TIMEOUT_MS)\b/),
+      filesDefiningVariable(
+        sourceFiles,
+        new Set([
+          "SESSION_TIMEOUT_MS",
+          "REMEDIATION_LOOKUP_TIMEOUT_MS",
+          "REQUEST_TIMEOUT_MS",
+          "EXTENDED_REQUEST_TIMEOUT_MS",
+          "EXPORT_TIMEOUT_MS",
+          "VERIFICATION_TIMEOUT_MS",
+          "CONTROL_REQUEST_TIMEOUT_MS",
+          "READ_TIMEOUT_MS",
+          "PACKAGE_DOWNLOAD_TIMEOUT_MS",
+        ]),
+      ),
     ).toEqual(["src/shared/timeouts.ts"]);
 
     // Only domain ApiError subclasses carrying extra typed fields may subclass ApiError;
     // every pure (status, code/reason?, payload?) error uses ApiError directly.
-    const apiErrorSubclasses = findCodeMatches(sourceFiles, /\bclass\s+\w+\s+extends\s+ApiError\b/)
-      .map((hit) => hit.replace(/:\d+:.*$/, ""));
-    expect(apiErrorSubclasses.sort()).toEqual([
-      "src/audit-engagements/types.ts",
-      "src/github-connection/verification.ts",
-      "src/internal-audits/types.ts",
-      "src/prowler-scans/prowlerRegisterTransport.ts",
-      "src/vulnerabilities/transport.ts",
+    expect(findClassesExtending(sourceFiles, "ApiError")).toEqual([
+      "src/audit-engagements/types.ts:EngagementApiError",
+      "src/github-connection/verification.ts:VerificationProviderError",
+      "src/internal-audits/types.ts:GovernanceApiError",
+      "src/prowler-scans/prowlerRegisterTransport.ts:ProwlerRegisterApiError",
+      "src/vulnerabilities/transport.ts:VulnerabilityApiError",
+    ]);
+
+    // No local *ApiError class may extend Error directly outside shared/apiError.ts
+    // (except ChangeApiError, which intentionally does not trigger session expiry on 401/403).
+    expect(findClassesExtending(sourceFiles, "Error", /ApiError$/)).toEqual([
+      "src/change-records/transport.ts:ChangeApiError",
+      "src/shared/apiError.ts:ApiError",
     ]);
   });
 
   test("zero AbortSignal.timeout(...) literals or inline request-ID generators remain outside shared helpers", () => {
-    expect(matchedFiles(sourceFiles, /\bAbortSignal\.timeout\s*\(/)).toEqual([
-      "src/shared/timeouts.ts",
-    ]);
+    expect(
+      filesCalling(
+        sourceFiles,
+        (callee) =>
+          ts.isPropertyAccessExpression(callee)
+          && ts.isIdentifier(callee.expression)
+          && callee.expression.text === "AbortSignal"
+          && callee.name.text === "timeout",
+      ),
+    ).toEqual(["src/shared/timeouts.ts"]);
 
-    expect(matchedFiles(sourceFiles, /\bcrypto\.getRandomValues\s*\(/)).toEqual([
-      "src/shared/requestId.ts",
-    ]);
+    expect(
+      filesCalling(
+        sourceFiles,
+        (callee) =>
+          ts.isPropertyAccessExpression(callee)
+          && ts.isIdentifier(callee.expression)
+          && callee.expression.text === "crypto"
+          && callee.name.text === "getRandomValues",
+      ),
+    ).toEqual(["src/shared/requestId.ts"]);
 
     // Only the OAuth CSRF state nonce in GitHub App manifest creation uses crypto.randomUUID directly.
-    expect(matchedFiles(sourceFiles, /\brandomUUID\s*\(/)).toEqual([
-      "src/github-connection/appManifest.ts",
-    ]);
+    expect(
+      filesCalling(
+        sourceFiles,
+        (callee) =>
+          (ts.isIdentifier(callee) && callee.text === "randomUUID")
+          || (ts.isPropertyAccessExpression(callee) && callee.name.text === "randomUUID"),
+      ),
+    ).toEqual(["src/github-connection/appManifest.ts"]);
   });
 
   test("zero literal text or upload size limits remain outside src/shared/limits.ts", () => {
     const outsideLimits = sourceFiles.filter((file) => file.rel !== "src/shared/limits.ts");
+    expect(SHARED_LIMIT_VALUES.has(REGISTER_PAGE_SIZE)).toBe(true);
+    expect(SHARED_LIMIT_VALUES.has(BODY_LIMIT_1K)).toBe(true);
+    expect(SHARED_LIMIT_VALUES.has(TITLE_MAX)).toBe(true);
 
-    expect(
-      findCodeMatches(outsideLimits, /\bmaxLength\s*=\s*\{\s*\d[\d_]*\s*\}/),
-    ).toEqual([]);
+    const jsxLiteralMaxLength: string[] = [];
+    const literalTextValidatorCalls: string[] = [];
+    const literalCodePointComparisons: string[] = [];
+    const literalLimitConsts: string[] = [];
 
-    expect(
-      findCodeMatches(outsideLimits, /\b(?:isValidText|isTrimmedText|validText)\s*\([^)]*,\s*\d[\d_]*\s*\)/),
-    ).toEqual([]);
+    for (const file of outsideLimits) {
+      walkAst(file.ast, (node) => {
+        if (
+          ts.isJsxAttribute(node)
+          && ts.isIdentifier(node.name)
+          && node.name.text === "maxLength"
+          && node.initializer !== undefined
+          && ts.isJsxExpression(node.initializer)
+          && node.initializer.expression !== undefined
+          && evaluateNumericLiteralExpr(node.initializer.expression) !== null
+        ) {
+          jsxLiteralMaxLength.push(formatHit(file, node));
+          return;
+        }
 
-    expect(
-      findCodeMatches(
-        outsideLimits,
-        /(?:codePointLength\([^)]*\)|\[\.\.\.[^]]+\]\.length)\s*(?:<=|>=|<|>)\s*(?:32|64|120|128|160|253|254|255|1000|1_000|2000|2_000|16000|16_000)\b/,
-      ),
-    ).toEqual([]);
+        if (ts.isCallExpression(node) && node.arguments.length >= 2) {
+          const calleeName = ts.isIdentifier(node.expression)
+            ? node.expression.text
+            : ts.isPropertyAccessExpression(node.expression)
+              ? node.expression.name.text
+              : "";
+          const limitArg = node.arguments[1];
+          if (TEXT_VALIDATOR_CALLEES.has(calleeName) && limitArg !== undefined && evaluateNumericLiteralExpr(limitArg) !== null) {
+            literalTextValidatorCalls.push(formatHit(file, node));
+            return;
+          }
+        }
 
-    expect(
-      findCodeMatches(
-        outsideLimits,
-        /\bconst\s+[A-Z][A-Z0-9_]*(?:MAX|LIMIT|CHARS|BYTES)\w*\s*=\s*(?:160|2000|2_000|1000|1_000|254|255|253|120|128|16_000|16000|256\s*\*\s*1024|64\s*\*\s*1024|2\s*\*\s*1024\s*\*\s*1024|8\s*\*\s*1024\s*\*\s*1024)\b/,
-      ),
-    ).toEqual([]);
+        if (ts.isBinaryExpression(node) && COMPARISON_OPERATORS.has(node.operatorToken.kind)) {
+          const leftVal = evaluateNumericLiteralExpr(node.left);
+          const rightVal = evaluateNumericLiteralExpr(node.right);
+          const comparesCodePointsToSharedLimit =
+            (isCodePointLengthExpr(node.left) && rightVal !== null && SHARED_LIMIT_VALUES.has(rightVal))
+            || (isCodePointLengthExpr(node.right) && leftVal !== null && SHARED_LIMIT_VALUES.has(leftVal));
+          if (comparesCodePointsToSharedLimit) {
+            literalCodePointComparisons.push(formatHit(file, node));
+            return;
+          }
+        }
+
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+          const numericValue = evaluateNumericLiteralExpr(node.initializer);
+          if (numericValue !== null && SHARED_LIMIT_VALUES.has(numericValue)) {
+            const key = `${file.rel}:${node.name.text}`;
+            if (!ALLOWED_NON_LIMIT_NUMERIC_CONSTS.has(key)) {
+              literalLimitConsts.push(formatHit(file, node));
+            }
+          }
+        }
+      });
+    }
+
+    expect(jsxLiteralMaxLength).toEqual([]);
+    expect(literalTextValidatorCalls).toEqual([]);
+    expect(literalCodePointComparisons).toEqual([]);
+    expect(literalLimitConsts).toEqual([]);
   });
 
   test("shared web limits match apps/web/openapi.json x-api-limits and schema constraints", () => {
@@ -275,6 +602,22 @@ test.describe("shared web helpers structural and contract guards", () => {
   });
 
   test("shared web limits not yet in openapi.json match their Rust API constants", () => {
+    // Reject any Rust expression the parser does not fully understand rather than truncating via parseInt.
+    expect(() => evaluateRustUsizeExpr("256 * 1024 + 2048", "test")).toThrow(/Unsupported usize expression/);
+    expect(() => evaluateRustUsizeExpr("8 * 1024 * 1024 + 1", "test")).toThrow(/Unsupported usize expression/);
+    expect(() => evaluateRustUsizeExpr("120usize", "test")).toThrow(/Unsupported usize expression/);
+    expect(() => evaluateRustUsizeExpr("crate::control_register::TITLE_MAX", "test")).toThrow(
+      /Unsupported usize expression/,
+    );
+
+    expect(SCANNER_NAME_MAX).toBe(
+      parseRustUsizeConst("apps/api/crates/controls/src/vulnerabilities/constants.rs", "SCANNER_NAME_MAX", {
+        "crate::control_register::program_scope::NAME_LIMIT": {
+          relativePath: "apps/api/crates/controls/src/control_register/program_scope.rs",
+          constName: "NAME_LIMIT",
+        },
+      }),
+    );
     expect(PROWLER_MAX_REPORT_BYTES).toBe(
       parseRustUsizeConst("apps/api/crates/controls/src/control_register/prowler/report.rs", "MAX_REPORT_BYTES"),
     );
@@ -305,14 +648,8 @@ test.describe("shared web helpers structural and contract guards", () => {
     expect(DOMAIN_MAX).toBe(
       parseRustUsizeConst("apps/api/crates/email-domain/src/email_domain/records.rs", "DOMAIN_MAX"),
     );
-    expect(FILE_NAME_MAX).toBe(
-      parseRustUsizeConst("apps/api/crates/controls/src/evidence_documents.rs", "FILE_NAME_LIMIT"),
-    );
     expect(REGISTER_PAGE_SIZE).toBe(
       parseRustUsizeConst("apps/api/crates/controls/src/evidence_documents.rs", "PAGE_SIZE"),
-    );
-    expect(SCANNER_NAME_MAX).toBe(
-      parseRustUsizeConst("apps/api/crates/controls/src/control_register/program_scope.rs", "NAME_LIMIT"),
     );
   });
 });

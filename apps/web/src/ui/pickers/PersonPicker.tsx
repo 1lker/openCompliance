@@ -12,7 +12,8 @@ import {
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { listAssignmentMembers, type AssignmentMember, type AssignmentRole, type MemberPage } from "../../assignment-members/transport";
+import { listAssignmentMembers, type AssignmentMember, type AssignmentRole } from "../../assignment-members/transport";
+import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { roleLabels } from "../../workspace-nav";
 import { UNKNOWN_MEMBER_LABEL, UNNAMED_PERSON_LABEL, type PersonRecord } from "../Person";
@@ -65,11 +66,6 @@ const EVERY_RESULT = Number.POSITIVE_INFINITY;
 
 function isScopeFailure(failure: unknown): failure is ApiError {
   return failure instanceof ApiError && (failure.status === 401 || failure.status === 403 || failure.status === 404);
-}
-
-function isOtherScope(page: MemberPage, access: WorkspaceAccess): boolean {
-  return page.access.workspaceId !== access.workspaceId || page.access.memberId !== access.memberId
-    || page.access.role !== access.role;
 }
 
 /** The name a server page gives a member: the display name it sent, or `Unknown member` when it sent no person for the ID. */
@@ -212,7 +208,7 @@ export function PersonPicker(props: PersonPickerProps) {
           ...(search !== "" ? { prefix: search } : {}),
         }, withRequestTimeout(own.signal));
         if (own.signal.aborted) return [];
-        if (isOtherScope(page, current.access)) {
+        if (!sameMemberScope(page.access, current.access)) {
           current.onAuthFailure?.();
           return [];
         }
@@ -275,7 +271,7 @@ export function PersonPicker(props: PersonPickerProps) {
     }, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
-        if (current.access && isOtherScope(page, current.access)) {
+        if (current.access && !sameMemberScope(page.access, current.access)) {
           current.onAuthFailure?.();
           return;
         }
