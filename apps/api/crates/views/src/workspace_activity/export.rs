@@ -18,7 +18,7 @@ fn slice_is_empty<T>(items: &&[T]) -> bool {
     items.is_empty()
 }
 
-pub struct RenderedActivityExport {
+pub(crate) struct RenderedActivityExport {
     pub bytes: Vec<u8>,
     pub content_digest: String,
     pub filename: String,
@@ -55,7 +55,7 @@ struct ActivityExportDocument<'a> {
     events: &'a [ActivityEvent],
 }
 
-pub fn render_export(
+pub(crate) fn render_export(
     workspace_id: &str,
     format: ActivityExportFormat,
     filters: &ParsedActivityFilters,

@@ -24,7 +24,7 @@ pub mod labels;
 
 pub use filters::{
     ActivityExportFormat, ActivityExportQuery, ActivityQuery, ActivityReadFilter,
-    ActivityRecordType, ParsedActivityFilters,
+    ActivityRecordType, ParsedActivityFilters, RawActivityFilterParams,
 };
 pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
@@ -579,16 +579,16 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let filters = ParsedActivityFilters::parse(
-        query.actor.as_deref(),
-        query.record_type.as_deref(),
-        query.record_id.as_deref(),
-        query.kind.as_deref(),
-        query.from.as_deref(),
-        query.to.as_deref(),
-        query.reads,
-        query.q.as_deref(),
-    )?;
+    let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        actor: query.actor.as_deref(),
+        record_type: query.record_type.as_deref(),
+        record_id: query.record_id.as_deref(),
+        kind: query.kind.as_deref(),
+        from: query.from.as_deref(),
+        to: query.to.as_deref(),
+        reads: query.reads,
+        q: query.q.as_deref(),
+    })?;
 
     let mut events = fetch_activity_batch(
         &mut tx,
@@ -632,16 +632,16 @@ pub async fn export(
 ) -> Result<Attachment, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
-    let filters = ParsedActivityFilters::parse(
-        query.actor.as_deref(),
-        query.record_type.as_deref(),
-        query.record_id.as_deref(),
-        query.kind.as_deref(),
-        query.from.as_deref(),
-        query.to.as_deref(),
-        query.reads,
-        query.q.as_deref(),
-    )?;
+    let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        actor: query.actor.as_deref(),
+        record_type: query.record_type.as_deref(),
+        record_id: query.record_id.as_deref(),
+        kind: query.kind.as_deref(),
+        from: query.from.as_deref(),
+        to: query.to.as_deref(),
+        reads: query.reads,
+        q: query.q.as_deref(),
+    })?;
 
     let mut all_events = Vec::new();
     let mut cursor: Option<i64> = None;

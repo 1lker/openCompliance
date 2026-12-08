@@ -121,7 +121,6 @@ test("reads activity only after authorization and retries history by exact curso
   initialUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
 
-  const table = activityTable(page);
   const rows = activityRows(page);
   const row = rows.filter({ hasText: "Access revoked" });
   await expect(row).toContainText("Unknown member");
@@ -207,7 +206,6 @@ test("shows control and policy revision targets alongside legacy activity", { ta
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const table = activityTable(page);
   const rows = activityRows(page);
   await expect(rows).toHaveCount(14);
   for (const [, label, revision] of kinds) {
@@ -495,7 +493,6 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const table = activityTable(page);
   const rows = activityRows(page);
   await expect(rows).toHaveCount(3);
   for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {

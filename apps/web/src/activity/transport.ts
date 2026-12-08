@@ -609,14 +609,7 @@ export async function exportActivity(
   });
   signal.throwIfAborted();
   if (!response.ok) {
-    let code: string | undefined;
-    try {
-      const payload = await response.json() as { error?: unknown };
-      if (typeof payload.error === "string") code = payload.error;
-    } catch {
-      // Ignore malformed error body and surface status.
-    }
-    throw new ApiError(response.status, code);
+    throw new ApiError(response.status);
   }
   const blob = await response.blob();
   signal.throwIfAborted();

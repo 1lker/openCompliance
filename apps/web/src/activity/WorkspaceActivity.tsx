@@ -55,7 +55,6 @@ import {
   recordTypeSupportsRecordId,
   type ActivityFilters,
   type ActivityReadFilter,
-  type ActivityRecordType,
 } from "./filters";
 import type { ActivityEvent } from "./transport";
 import {
@@ -176,6 +175,8 @@ export default function WorkspaceActivity({
 }) {
   const narrow = useIsNarrow();
   const [exportOpen, setExportOpen] = useState(false);
+  const [actorMenuOpen, setActorMenuOpen] = useState(false);
+  const [eventTypeMenuOpen, setEventTypeMenuOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState<string | null>(null);
   const activeSearch = onNavigateSearch ? search : (localSearch ?? search);
   const parsed = useMemo(() => parseActivitySearch(activeSearch, ALL_ACTIVITY_EVENT_KINDS), [activeSearch]);
@@ -203,6 +204,20 @@ export default function WorkspaceActivity({
     [actorChoices],
   );
   const recordChoices = useActivityRecordChoices(access, parsed.recordType, parsed.recordId, events);
+  const visibleActorOptions = useMemo(
+    () => (actorMenuOpen
+      ? actorChoices
+      : actorChoices.filter((choice) => parsed.actors.includes(choice.value))),
+    [actorChoices, actorMenuOpen, parsed.actors],
+  );
+  const visibleEventTypeOptions = useMemo(
+    () => (eventTypeMenuOpen
+      ? activityEventTypeOptions.map((option) => ({ value: option.value, label: option.label }))
+      : activityEventTypeOptions
+          .filter((option) => parsed.kinds.includes(option.value))
+          .map((option) => ({ value: option.value, label: option.label }))),
+    [eventTypeMenuOpen, parsed.kinds],
+  );
   const selectedRecordLabel = useMemo(
     () => (parsed.recordId
       ? (recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label ?? parsed.recordId)
@@ -284,8 +299,11 @@ export default function WorkspaceActivity({
         isLabelHidden
         placeholder="All actors"
         hasClear
+        hasSearch
+        searchPlaceholder="Search actors"
         value={parsed.actors}
-        options={actorChoices}
+        options={visibleActorOptions}
+        onOpenChange={setActorMenuOpen}
         onChange={(values) => updateFilters({ actors: values, peekId: null })}
       />
       <Selector
@@ -319,8 +337,11 @@ export default function WorkspaceActivity({
         isLabelHidden
         placeholder="All event types"
         hasClear
+        hasSearch
+        searchPlaceholder="Search event types"
         value={parsed.kinds}
-        options={activityEventTypeOptions.map((option) => ({ value: option.value, label: option.label }))}
+        options={visibleEventTypeOptions}
+        onOpenChange={setEventTypeMenuOpen}
         onChange={(values) => updateFilters({ kinds: values, peekId: null })}
       />
       <DateField

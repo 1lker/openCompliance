@@ -228,10 +228,24 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
     "/evidence?section=documents&document=14",
   );
   await expect(rows.nth(4)).toContainText("Trust Center settings updated");
-  await expect(rows.nth(4).getByRole("link", { name: "Trust Center" })).toHaveAttribute("href", "/trust-center");
+  await expect(rows.nth(4).getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute("href", "/trust-center");
 
   // Deleted/missing record still renders cleanly and says it no longer exists.
   await expect(rows.nth(5)).toContainText("No longer exists");
+
+  // Open the interactive Event type picker (at wide viewports where it is directly visible)
+  // and verify Sign-in throttled can be selected from the filter control itself.
+  const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
+  if (await eventTypeTrigger.isVisible()) {
+    await eventTypeTrigger.click();
+    const searchBox = page.getByPlaceholder("Search event types");
+    await expect(searchBox).toBeVisible();
+    await searchBox.fill("Sign-in throttled");
+    await page.getByRole("option", { name: "Sign-in throttled", exact: true }).click();
+    await expect(page).toHaveURL(/kind=sign_in_throttled/);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.nth(0)).toContainText("Sign-in throttled");
+  }
 
   // Selecting both IAN-463 event kinds via URL filter works and shows only those two rows.
   await page.goto("/activity?kind=sign_in_throttled,oidc_policy_invalidated");

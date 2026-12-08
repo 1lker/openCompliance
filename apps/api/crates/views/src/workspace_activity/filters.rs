@@ -240,17 +240,31 @@ pub struct ParsedActivityFilters {
     pub search: Option<String>,
 }
 
+/// Raw query parameters fed into [`ParsedActivityFilters::parse`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RawActivityFilterParams<'a> {
+    pub actor: Option<&'a str>,
+    pub record_type: Option<&'a str>,
+    pub record_id: Option<&'a str>,
+    pub kind: Option<&'a str>,
+    pub from: Option<&'a str>,
+    pub to: Option<&'a str>,
+    pub reads: Option<ActivityReadFilter>,
+    pub q: Option<&'a str>,
+}
+
 impl ParsedActivityFilters {
-    pub fn parse(
-        actor: Option<&str>,
-        record_type: Option<&str>,
-        record_id: Option<&str>,
-        kind: Option<&str>,
-        from: Option<&str>,
-        to: Option<&str>,
-        reads: Option<ActivityReadFilter>,
-        q: Option<&str>,
-    ) -> Result<Self, AppError> {
+    pub fn parse(raw: RawActivityFilterParams<'_>) -> Result<Self, AppError> {
+        let RawActivityFilterParams {
+            actor,
+            record_type,
+            record_id,
+            kind,
+            from,
+            to,
+            reads,
+            q,
+        } = raw;
         let actors = parse_csv_tokens(actor, |token| {
             if valid_id(token) {
                 Ok(token.to_owned())
@@ -667,33 +681,22 @@ mod tests {
 
     #[test]
     fn default_reads_excludes_views_unless_explicit_kinds_are_requested() {
-        let default = ParsedActivityFilters::parse(None, None, None, None, None, None, None, None)
+        let default = ParsedActivityFilters::parse(RawActivityFilterParams::default())
             .expect("empty filters");
         assert_eq!(default.effective_reads(), ActivityReadFilter::Exclude);
 
-        let with_kind = ParsedActivityFilters::parse(
-            None,
-            None,
-            None,
-            Some("audit_vendor_read"),
-            None,
-            None,
-            None,
-            None,
-        )
+        let with_kind = ParsedActivityFilters::parse(RawActivityFilterParams {
+            kind: Some("audit_vendor_read"),
+            ..Default::default()
+        })
         .expect("explicit read kind");
         assert_eq!(with_kind.effective_reads(), ActivityReadFilter::Include);
 
-        let explicit_exclude = ParsedActivityFilters::parse(
-            None,
-            None,
-            None,
-            Some("audit_vendor_read"),
-            None,
-            None,
-            Some(ActivityReadFilter::Exclude),
-            None,
-        )
+        let explicit_exclude = ParsedActivityFilters::parse(RawActivityFilterParams {
+            kind: Some("audit_vendor_read"),
+            reads: Some(ActivityReadFilter::Exclude),
+            ..Default::default()
+        })
         .expect("explicit exclude");
         assert_eq!(
             explicit_exclude.effective_reads(),
@@ -704,99 +707,66 @@ mod tests {
     #[test]
     fn rejects_invalid_filters_and_inverted_date_ranges() {
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                None,
-                Some("12"),
-                None,
-                None,
-                None,
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_id: Some("12"),
+                ..Default::default()
+            })
             .is_err(),
             "recordId without recordType must be rejected"
         );
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                Some("control,policy"),
-                Some("12"),
-                None,
-                None,
-                None,
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_type: Some("control,policy"),
+                record_id: Some("12"),
+                ..Default::default()
+            })
             .is_err(),
             "recordId with multiple recordTypes must be rejected"
         );
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                Some("control"),
-                Some("not-a-number"),
-                None,
-                None,
-                None,
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_type: Some("control"),
+                record_id: Some("not-a-number"),
+                ..Default::default()
+            })
             .is_err()
         );
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                None,
-                None,
-                Some("not_a_real_event_kind"),
-                None,
-                None,
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                kind: Some("not_a_real_event_kind"),
+                ..Default::default()
+            })
             .is_err()
         );
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                None,
-                None,
-                None,
-                Some("2026-12-10"),
-                Some("2026-12-09"),
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                from: Some("2026-12-10"),
+                to: Some("2026-12-09"),
+                ..Default::default()
+            })
             .is_err()
         );
         assert!(
-            ParsedActivityFilters::parse(
-                None,
-                None,
-                None,
-                None,
-                Some("2026-13-01"),
-                None,
-                None,
-                None
-            )
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                from: Some("2026-13-01"),
+                ..Default::default()
+            })
             .is_err()
         );
     }
 
     #[test]
     fn accepts_throttling_oidc_and_trust_center_kinds() {
-        let parsed = ParsedActivityFilters::parse(
-            Some("system,priya"),
-            Some("control"),
-            Some("42"),
-            Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated"),
-            Some("2026-12-01"),
-            Some("2026-12-31"),
-            Some(ActivityReadFilter::Include),
-            Some("access"),
-        )
+        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+            actor: Some("system,priya"),
+            record_type: Some("control"),
+            record_id: Some("42"),
+            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated"),
+            from: Some("2026-12-01"),
+            to: Some("2026-12-31"),
+            reads: Some(ActivityReadFilter::Include),
+            q: Some("access"),
+        })
         .expect("valid filters");
         assert_eq!(parsed.actors, vec!["priya", "system"]);
         assert_eq!(parsed.kinds.len(), 5);

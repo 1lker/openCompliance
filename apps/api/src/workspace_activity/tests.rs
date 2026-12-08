@@ -815,13 +815,13 @@ async fn activity_filters_by_reads_actor_record_kind_date_range_and_search() {
         .unwrap();
     sqlx::query(
         "INSERT INTO access_events
-            (workspace_id,member_id,actor_member_id,kind,control_id,control_revision,occurred_at)
-         VALUES ($1,'priya',NULL,'control_created',$2,1,'2026-12-01T10:00:00Z'),
-                ($1,'omar',NULL,'control_revised',$2,2,'2026-12-03T12:00:00Z'),
-                ($1,'omar',NULL,'control_created',$3,1,'2026-12-04T09:00:00Z'),
-                ($1,'omar','priya','member_added',NULL,NULL,'2026-12-05T15:00:00Z'),
-                ($1,'priya',NULL,'evidence_read',NULL,NULL,'2026-12-06T08:00:00Z'),
-                ($1,'omar',NULL,'review_read',NULL,NULL,'2026-12-06T09:00:00Z')",
+            (workspace_id,member_id,actor_member_id,role,kind,control_id,control_revision,occurred_at)
+         VALUES ($1,'priya',NULL,NULL,'control_created',$2,1,'2026-12-01T10:00:00Z'),
+                ($1,'omar',NULL,NULL,'control_revised',$2,2,'2026-12-03T12:00:00Z'),
+                ($1,'omar',NULL,NULL,'control_created',$3,1,'2026-12-04T09:00:00Z'),
+                ($1,'omar','priya','operator','member_added',NULL,NULL,'2026-12-05T15:00:00Z'),
+                ($1,'priya',NULL,NULL,'evidence_read',NULL,NULL,'2026-12-06T08:00:00Z'),
+                ($1,'omar',NULL,NULL,'review_read',NULL,NULL,'2026-12-06T09:00:00Z')",
     )
     .bind(&workspace)
     .bind(control_a)
@@ -1156,7 +1156,7 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     let digest = "a".repeat(64);
     sqlx::query(
         "INSERT INTO evidence_document_versions
-            (workspace_id,document_id,version,file_name,media_type,byte_size,content_digest,uploaded_by_member_id,request_id)
+            (workspace_id,document_id,version,file_name,content_type,size_bytes,content_digest,uploaded_by_member_id,request_id)
          VALUES ($1,$2,1,'soc2.pdf','application/pdf',1024,$3,'owner','tc-doc-v1')",
     )
     .bind(&workspace)
