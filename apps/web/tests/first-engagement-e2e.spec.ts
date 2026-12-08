@@ -156,8 +156,12 @@ async function signInUi(page: Page, path: string, code: string) {
   await input.press("Enter");
 }
 
-async function selectOption(page: Page, scope: Page | Locator, comboboxName: RegExp, optionName?: RegExp | string) {
-  await scope.getByRole("combobox", { name: comboboxName }).click();
+async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp, optionName?: RegExp | string) {
+  const trigger = scope
+    .getByRole("combobox", { name: fieldName })
+    .or(scope.getByRole("button", { name: fieldName }))
+    .first();
+  await trigger.click();
   const option = optionName
     ? page.getByRole("option", { name: optionName })
     : page.getByRole("option").first();
@@ -346,7 +350,7 @@ test(
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Controls", exact: true }).click();
+      await page.getByRole("button", { name: "Controls", exact: true }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
@@ -398,7 +402,7 @@ test(
 
       // Upload a real PDF through Evidence -> Documents.
       await navigateTo(page, "Evidence", /\/evidence$/);
-      await page.getByRole("tab", { name: "Documents", exact: true }).click();
+      await page.getByRole("link", { name: "Documents", exact: true }).click();
       await expect(page).toHaveURL(/\/evidence\?section=documents/);
       await page.getByRole("button", { name: "Upload document", exact: true }).click();
       const uploadDrawer = page.getByRole("dialog", { name: "Upload document", exact: true });
@@ -432,7 +436,7 @@ test(
       await clickStageAction(page, "People", /\/policies$/);
       await page.getByRole("button", { name: policyTitle, exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
-      await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+      await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
       await page.getByRole("button", { name: "View acknowledgements", exact: true }).click();
       await page.getByRole("button", { name: "Assign acknowledgement", exact: true }).click();
       await selectOption(page, page, /^Participant/);
