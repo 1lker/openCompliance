@@ -1,12 +1,21 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { normalizeFrameworkCitation } from "../controls/frameworkReferenceTransport";
 import { isRevisionNumber } from "../controls/controlChoices";
+import { normalizeFrameworkCitation } from "../controls/frameworkReferenceTransport";
 import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
 import type { paths } from "../generated/schema";
-import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
-import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
+import {
+  LINKED_ITEMS_MAX,
+  REGISTER_PAGE_SIZE,
+  SHORT_REASON_MAX,
+  STATEMENT_ENTRIES_MAX,
+  TEXT_MAX,
+  TITLE_MAX,
+} from "../shared/limits";
+import type { FieldProblem } from "../ui/feedback";
 
 type Collection = paths["/api/program/applicability-statements"];
 type Detail = paths["/api/program/applicability-statements/{id}"];
@@ -19,7 +28,7 @@ export type StatementEntry = Detail["get"]["responses"][200]["content"]["applica
 export type StatementInput = Pick<Create, "title" | "entries">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
 export type DraftEntry = { control: Control; rationale: string; implementationStatus: Implementation | null };
-export const statementLimit = 250;
+export const statementLimit = STATEMENT_ENTRIES_MAX;
 export const implementationLabels: Record<Implementation, string> = {
   not_implemented: "Not implemented", in_progress: "In progress", implemented: "Implemented",
 };
@@ -32,22 +41,17 @@ export function isImplementation(value: unknown): value is Implementation {
   return typeof value === "string" && Object.hasOwn(implementationLabels, value);
 }
 
-function validText(value: unknown, max: number): value is string {
-  return typeof value === "string" && value.length > 0 && value === trimProgramText(value)
-    && !value.includes("\0") && [...value].length <= max;
-}
-
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 export function decodeStatement(value: unknown): Statement {
   const raw = record(value);
   const { id, title, createdAt, createdByMemberId, entryCount } = raw;
   const people = peopleOf(raw, { createdBy: "createdByMemberId" });
-  if (!isProgramRecordId(id) || !validText(title, 160) || !isValidMemberId(createdByMemberId)
-    || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
+  if (!isProgramRecordId(id) || !isTrimmedText(title, TITLE_MAX) || !isValidMemberId(createdByMemberId)
+    || !isTimestamp(createdAt)
     || typeof entryCount !== "number" || !Number.isInteger(entryCount) || entryCount < 1 || entryCount > statementLimit) {
     throw new ControlScopeError();
   }
@@ -56,7 +60,7 @@ export function decodeStatement(value: unknown): Statement {
 }
 
 function decodeCitations(value: unknown) {
-  if (!Array.isArray(value) || value.length > 30) throw new ControlScopeError();
+  if (!Array.isArray(value) || value.length > LINKED_ITEMS_MAX) throw new ControlScopeError();
   let previous = 0n;
   return value.map((raw: unknown) => {
     const fields = record(raw);
@@ -75,10 +79,10 @@ function decodeEntry(value: unknown): StatementEntry & { id: string } {
     controlId, controlRevision, controlTitle, controlScope, applicability, controlApplicabilityRationale, rationale, implementationStatus,
     frameworkCitations,
   } = record(value);
-  if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision) || !validText(controlTitle, 160) || !validText(controlScope, 2000)
+  if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision) || !isTrimmedText(controlTitle, TITLE_MAX) || !isTrimmedText(controlScope, TEXT_MAX)
     || (applicability !== "applicable" && applicability !== "excluded")
-    || (controlApplicabilityRationale !== null && !validText(controlApplicabilityRationale, 2000))
-    || (rationale !== null && !validText(rationale, 1000)) || (implementationStatus !== null && !isImplementation(implementationStatus))) {
+    || (controlApplicabilityRationale !== null && !isTrimmedText(controlApplicabilityRationale, TEXT_MAX))
+    || (rationale !== null && !isTrimmedText(rationale, SHORT_REASON_MAX)) || (implementationStatus !== null && !isImplementation(implementationStatus))) {
     throw new ControlScopeError();
   }
   return {
@@ -143,14 +147,14 @@ export function normalizeStatement(
   rawTitle: string, selected: readonly DraftEntry[],
 ): { value: StatementInput } | { error: FieldProblem<StatementField> } {
   const title = trimProgramText(rawTitle);
-  if (!validText(title, 160)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
+  if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
   if (!selected.length || selected.length > statementLimit) {
     return { error: { field: "entries", message: "Select between 1 and 250 control revisions." } };
   }
   const entries = selected.map(({ control, rationale, implementationStatus }) => ({
     controlId: control.id, controlRevision: control.revision, rationale: trimProgramText(rationale) || null, implementationStatus,
   }));
-  const tooLong = entries.find(({ rationale }) => rationale !== null && !validText(rationale, 1000));
+  const tooLong = entries.find(({ rationale }) => rationale !== null && !isTrimmedText(rationale, SHORT_REASON_MAX));
   if (tooLong) {
     return { error: { field: `rationale:${tooLong.controlId}`, message: "Keep each statement rationale to 1,000 characters or fewer." } };
   }
@@ -187,7 +191,7 @@ export async function readStatementDetailPage(
 export function decodeStatementControlPage(payload: unknown, selected: Statement, before: string | null, acceptedBefore: number) {
   const { statement, entries, nextBefore } = record(payload);
   if (!sameStatement(decodeStatement(statement), selected)
-    || !Array.isArray(entries) || entries.length > 30) {
+    || !Array.isArray(entries) || entries.length > REGISTER_PAGE_SIZE) {
     throw new ControlScopeError();
   }
   const total = acceptedBefore + entries.length;

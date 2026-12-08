@@ -1,10 +1,12 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { trimProgramText } from "../program-scope/transport";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
 
@@ -39,7 +41,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")
     ? several ? "Enter the reason for reassigning these requests." : "Enter the reason for reassigning this request."
-    : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
+    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
 
   function submit() {
     setSubmitted(true);

@@ -1,4 +1,4 @@
-import { isNonNegativeSafeInteger, isRecord } from "../api";
+import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import type { components } from "../generated/schema";
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];

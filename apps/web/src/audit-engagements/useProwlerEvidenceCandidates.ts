@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import {
   listControlProwlerFindings,
   listProwlerEvidence,
@@ -17,12 +17,12 @@ import {
   type ProwlerScanImportSummary,
 } from "../controls/prowlerEvidenceTransport";
 import { ControlScopeError, listControls, type Control, type ControlPage } from "../controls/transport";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { isAuthError } from "./helpers";
 import { loadOperatorCheckReview } from "./transport";
 import type { AuditSelection } from "./types";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
 export type ProwlerControlsState =
   | { kind: "demo_workspace" }
@@ -182,7 +182,7 @@ export function useProwlerEvidenceCandidates(
       }
 
       try {
-        const page = await listControls(stableAccess, before, bounded(signal));
+        const page = await listControls(stableAccess, before, withRequestTimeout(signal));
         if (signal.aborted || controlsSeq.current !== seq) return;
         setControlsState((current) => {
           if (before !== null && current.kind === "ready") {
@@ -246,7 +246,7 @@ export function useProwlerEvidenceCandidates(
       }
 
       try {
-        const page = await listProwlerEvidence(stableAccess, control.id, before, bounded(signal));
+        const page = await listProwlerEvidence(stableAccess, control.id, before, withRequestTimeout(signal));
         if (signal.aborted || recordsSeq.current !== seq) return;
         setRecordsState((current) => {
           if (before !== null && current.kind === "ready" && current.control.id === control.id) {
@@ -324,7 +324,7 @@ export function useProwlerEvidenceCandidates(
           stableAccess,
           control.id,
           { after },
-          bounded(signal),
+          withRequestTimeout(signal),
         );
         if (signal.aborted || controlFindingsSeq.current !== seq) return;
         setControlFindingsState((current) => {
@@ -414,7 +414,7 @@ export function useProwlerEvidenceCandidates(
       }
 
       try {
-        const page = await listProwlerScanImports(stableAccess, after, bounded(signal));
+        const page = await listProwlerScanImports(stableAccess, after, withRequestTimeout(signal));
         if (signal.aborted || scansSeq.current !== seq) return;
         setScansState((current) => {
           if (after !== null && current.kind === "ready") {
@@ -470,7 +470,7 @@ export function useProwlerEvidenceCandidates(
       }
 
       try {
-        const page = await listProwlerScanFindings(stableAccess, scan.id, { after }, bounded(signal));
+        const page = await listProwlerScanFindings(stableAccess, scan.id, { after }, withRequestTimeout(signal));
         if (signal.aborted || scanFindingsSeq.current !== seq) return;
         setScanFindingsState((current) => {
           if (after !== null && current.kind === "ready" && current.scan.id === scan.id) {
@@ -543,7 +543,7 @@ export function useProwlerEvidenceCandidates(
           stableAccess,
           finding.scanId,
           finding.id,
-          bounded(signal),
+          withRequestTimeout(signal),
         );
         if (signal.aborted || receiptSeq.current !== seq) return;
         setReceiptState({ kind: "ready", findingId: finding.id, receipt });
@@ -576,15 +576,11 @@ export function useProwlerEvidenceCandidates(
       setResolvingFindingId(finding.id);
 
       try {
-        const review = await loadOperatorCheckReview(finding.checkId, bounded(signal));
+        const review = await loadOperatorCheckReview(finding.checkId, withRequestTimeout(signal));
         if (signal.aborted || resolveSeq.current !== seq) {
           return { ok: false, message: "" };
         }
-        if (
-          review.workspaceId !== stableAccess.workspaceId
-          || review.memberId !== stableAccess.memberId
-          || review.role !== stableAccess.role
-        ) {
+        if (!sameMemberScope(review, stableAccess)) {
           handleFatalFailure(new ControlScopeError(), false);
           return { ok: false, message: "" };
         }

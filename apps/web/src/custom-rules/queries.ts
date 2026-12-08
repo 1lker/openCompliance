@@ -1,11 +1,14 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { withRequestTimeout } from "../requestTimeout";
-import { readCustomCatalog, readCustomRule, TITLE_MAX_CHARS, type CustomCatalogPage, type CustomRuleDetail } from "./transport";
+import { sessionScopeKey } from "../shared/access";
+import type { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
+import { readCustomCatalog, readCustomRule, type CustomCatalogPage, type CustomRuleDetail } from "./transport";
 
 /** Query keys of the catalog's custom rules, all scoped to the signed-in session. */
 export const customCatalogKeys = {
@@ -83,7 +86,7 @@ export function useCustomCatalog(access: WorkspaceAccess, search: string, onAcce
   const cursors = paging.search === needle ? paging.cursors : [];
   const after = cursors.at(-1) ?? null;
   // No rule's title or identifier is longer than a title may be, so a longer search matches nothing.
-  const searchable = [...needle].length <= TITLE_MAX_CHARS;
+  const searchable = codePointLength(needle) <= TITLE_MAX;
   const page = useKeptPage<SearchedPage>(customCatalogKeys.all(access), customCatalogKeys.page(access, needle, after),
     async (signal) => ({ ...(await readCustomCatalog(access, after, needle, signal)), search: needle }), onAccessChange, searchable);
   const nextAfter = page.current?.nextAfter ?? null;

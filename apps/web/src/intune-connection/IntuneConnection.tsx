@@ -4,11 +4,11 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -45,7 +45,7 @@ type Load =
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") {
       return "Microsoft Intune is disconnected.";
     }
@@ -135,8 +135,8 @@ export default function IntuneConnection({ access }: {
     startRun(undefined, {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && error.status === 409) {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "intune_run_in_progress"
             ? "A run is already in progress."
             : error.code === "connector_disconnected"
@@ -146,7 +146,7 @@ export default function IntuneConnection({ access }: {
                 : "The Microsoft Intune checks could not start right now.";
           toast.failed(message);
           refresh();
-        } else if (error instanceof ControlApiError && (error.status === 404 || error.code === "not_found")) {
+        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("Microsoft Intune is not configured for this workspace.");
           refresh();
         } else {
@@ -170,7 +170,7 @@ export default function IntuneConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         const message = scheduleErrorMessage(error, change.enabled);
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -187,7 +187,7 @@ export default function IntuneConnection({ access }: {
         toast.done("Microsoft Intune is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError("Microsoft Intune could not be disconnected. Try again.");
       },
     });
@@ -197,7 +197,7 @@ export default function IntuneConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("Microsoft Intune is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed("Microsoft Intune could not be reconnected. Try again.");
       },
     });

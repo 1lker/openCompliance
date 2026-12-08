@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import {
   FilterBar,
@@ -211,7 +212,7 @@ export default function ProcessingActivitiesPage({
       await statusMutation.mutateAsync({
         activityId: target.id,
         input: { expectedRevision: target.revision, status: nextStatus },
-        requestId: crypto.randomUUID(),
+        requestId: createRequestId(),
       });
       setOverlay(null);
       toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");

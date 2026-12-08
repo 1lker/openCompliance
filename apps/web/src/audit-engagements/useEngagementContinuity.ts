@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
-import { isAuthError, sameAccess } from "./helpers";
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { readContinuity, type EngagementContinuity } from "./continuityTransport";
 import { auditEngagementKeys } from "./queries";
 
@@ -22,7 +23,7 @@ export function useEngagementContinuity({ access, engagementId, loadedAt, onAuth
   const queryKey = auditEngagementKeys.continuity(access, engagementId);
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => readContinuity(engagementId, bounded(signal)),
+    queryFn: ({ signal }) => readContinuity(engagementId, withRequestTimeout(signal)),
   });
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
@@ -38,7 +39,7 @@ export function useEngagementContinuity({ access, engagementId, loadedAt, onAuth
   }, [loadedAt, queryClient]);
 
   const continuity = query.data;
-  const otherScope = continuity !== undefined && !sameAccess(continuity.access, access);
+  const otherScope = continuity !== undefined && !sameMemberScope(continuity.access, access);
   const failure = query.error;
   useEffect(() => {
     if (otherScope) onAuthFailureRef.current();

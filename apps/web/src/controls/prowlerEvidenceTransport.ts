@@ -2,7 +2,13 @@ import type { Check, WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf } from "../people/personRecord";
-import { ControlApiError, ControlScopeError, requestControlResponse } from "./transport";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isBoundedText, isNonNegativeSafeInteger, isRecord, isTimestamp, isValidId } from "../shared/decoders";
+import { CUSTOM_RULE_ID_MAX, ID_MAX, PROWLER_MAX_REPORT_BYTES, REGISTER_PAGE_SIZE } from "../shared/limits";
+import { ControlScopeError, requestControlResponse } from "./transport";
+
+export { PROWLER_MAX_REPORT_BYTES } from "../shared/limits";
+export { createRequestId as createProwlerRequestId } from "../shared/requestId";
 
 type ProwlerEndpoint = paths["/api/controls/{id}/prowler-evidence"];
 type ControlFindingsEndpoint = paths["/api/controls/{id}/prowler-findings"];
@@ -37,21 +43,19 @@ export type ProwlerFindingsPage =
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
 export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
-/** Matches `MAX_REPORT_BYTES` in `apps/api/src/control_register/prowler/report.rs`. */
-export const PROWLER_MAX_REPORT_BYTES = 256 * 1024;
 export const PROWLER_SCANNER_VERSION = "5.53.0";
 export const PROWLER_CHECK_ID = "s3_account_level_public_access_blocks";
 export const PROWLER_VERIFICATION_FORMAT_V1 = "open-compliance.prowler-finding.v1";
 
 const MAX_INT64 = 9223372036854775807n;
 const MAX_INT32 = 2147483647;
-const PAGE_SIZE = 30;
 const RECORD_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 const AWS_ACCOUNT_ID_PATTERN = /^[0-9]{12}$/;
 const SOURCE_DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
-const CHECK_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-const REQUEST_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+const CHECK_ID_PATTERN = new RegExp(`^[A-Za-z0-9._-]{1,${CUSTOM_RULE_ID_MAX}}$`);
+const WIRE_IDENTIFIER_MAX = 256;
+const WIRE_DETAIL_MAX = 512;
+const WIRE_NOTE_MAX = 1024;
 
 export type DecodedProwlerReportBytes =
   | { ok: true; byteLength: number; report: string }
@@ -77,24 +81,12 @@ export function isValidAwsAccountId(value: unknown): value is string {
   return typeof value === "string" && AWS_ACCOUNT_ID_PATTERN.test(value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isValidTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function isPositiveInt32(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_INT32;
 }
 
 function isNonNegativeInt32(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_INT32;
-}
-
-function isNonNegativeSafeInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isReportedVerdict(value: unknown): value is ReportedVerdict {
@@ -131,10 +123,6 @@ function isReportedCoverage(value: unknown): value is ReportedCoverage {
 
 function isFreshnessAtImport(value: unknown): value is FreshnessAtImport {
   return value === "recent" || value === "stale";
-}
-
-function isBoundedText(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength && !CONTROL_CHAR_PATTERN.test(value);
 }
 
 function isStringList(value: unknown, maxLength: number): value is string[] {
@@ -209,12 +197,6 @@ export function coverageToCollectionComplete(coverage: ReportedCoverage): boolea
   return undefined;
 }
 
-export function createProwlerRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 export function prowlerRetryKey(
   controlId: string,
   expectedRevision: number,
@@ -247,19 +229,19 @@ export function decodeProwlerEvidence(value: unknown): ProwlerEvidence {
   if (
     !isRecordId(id)
     || !isPositiveInt32(controlRevision)
-    || !isBoundedText(scannerVersion, 64)
+    || !isBoundedText(scannerVersion, ID_MAX)
     || !isValidAwsAccountId(accountId)
     || typeof checkId !== "string"
     || !CHECK_ID_PATTERN.test(checkId)
-    || !isBoundedText(resourceId, 256)
-    || !isValidTimestamp(observedAt)
+    || !isBoundedText(resourceId, WIRE_IDENTIFIER_MAX)
+    || !isTimestamp(observedAt)
     || typeof sourceDigest !== "string"
     || !SOURCE_DIGEST_PATTERN.test(sourceDigest)
     || !isReportedVerdict(reportedVerdict)
     || !isReportedCoverage(reportedCoverage)
     || !isFreshnessAtImport(freshnessAtImport)
     || !isValidMemberId(submittedByMemberId)
-    || !isValidTimestamp(recordedAt)
+    || !isTimestamp(recordedAt)
   ) {
     throw new ControlScopeError();
   }
@@ -293,7 +275,7 @@ export function decodeProwlerEvidencePage(
   if (
     (configuredAccountId !== null && !isValidAwsAccountId(configuredAccountId))
     || !Array.isArray(evidence)
-    || evidence.length > PAGE_SIZE
+    || evidence.length > REGISTER_PAGE_SIZE
   ) {
     throw new ControlScopeError();
   }
@@ -353,8 +335,8 @@ export function decodeProwlerScopeAssessment(value: unknown): ProwlerScopeAssess
 
   if (
     !isProwlerScopeItemKind(itemKind)
-    || !isBoundedText(itemKey, 256)
-    || (catalogRuleId !== null && !isBoundedText(catalogRuleId, 256))
+    || !isBoundedText(itemKey, WIRE_IDENTIFIER_MAX)
+    || (catalogRuleId !== null && !isBoundedText(catalogRuleId, WIRE_IDENTIFIER_MAX))
     || !isProwlerAssessmentState(assessmentState)
     || (verdict !== null && !isProwlerScopeVerdict(verdict))
     || (effectiveVerdict !== null && !isProwlerEffectiveVerdict(effectiveVerdict))
@@ -417,27 +399,27 @@ export function decodeProwlerFinding(value: unknown): ProwlerFindingView {
     !isRecordId(id)
     || !isRecordId(scanId)
     || !isNonNegativeInt32(findingIndex)
-    || !isBoundedText(findingUid, 512)
+    || !isBoundedText(findingUid, WIRE_DETAIL_MAX)
     || typeof prowlerCheckId !== "string"
     || !CHECK_ID_PATTERN.test(prowlerCheckId)
-    || (catalogRuleId !== null && !isBoundedText(catalogRuleId, 256))
-    || (catalogRuleVersion !== null && !isBoundedText(catalogRuleVersion, 256))
-    || !isBoundedText(region, 64)
-    || !isBoundedText(service, 128)
-    || !isBoundedText(resourceId, 512)
-    || (resourceType !== null && !isBoundedText(resourceType, 256))
-    || !isBoundedText(checkTitle, 512)
-    || !isValidTimestamp(observedAt)
-    || !isBoundedText(rawStatusCode, 64)
+    || (catalogRuleId !== null && !isBoundedText(catalogRuleId, WIRE_IDENTIFIER_MAX))
+    || (catalogRuleVersion !== null && !isBoundedText(catalogRuleVersion, WIRE_IDENTIFIER_MAX))
+    || !isBoundedText(region, ID_MAX)
+    || !isBoundedText(service, CUSTOM_RULE_ID_MAX)
+    || !isBoundedText(resourceId, WIRE_DETAIL_MAX)
+    || (resourceType !== null && !isBoundedText(resourceType, WIRE_IDENTIFIER_MAX))
+    || !isBoundedText(checkTitle, WIRE_DETAIL_MAX)
+    || !isTimestamp(observedAt)
+    || !isBoundedText(rawStatusCode, ID_MAX)
     || typeof scannerSuppressed !== "boolean"
-    || (suppressionNote !== null && !isBoundedText(suppressionNote, 1024))
+    || (suppressionNote !== null && !isBoundedText(suppressionNote, WIRE_NOTE_MAX))
     || !isProwlerReportedVerdict(reportedVerdict)
     || typeof exceptionActive !== "boolean"
     || !isProwlerEffectiveVerdict(effectiveVerdict)
     || typeof countsAsFailure !== "boolean"
     || typeof superseded !== "boolean"
     || (supersededByScanId !== null && !isRecordId(supersededByScanId))
-    || !isBoundedText(checkId, 256)
+    || !isBoundedText(checkId, WIRE_IDENTIFIER_MAX)
   ) {
     throw new ControlScopeError();
   }
@@ -477,13 +459,13 @@ export function decodeControlProwlerFindings(
   const { controlId, catalogRuleIds, summary, scopeAssessments, findings, nextAfter } = payload;
   if (
     controlId !== expectedControlId
-    || !isStringList(catalogRuleIds, 256)
+    || !isStringList(catalogRuleIds, WIRE_IDENTIFIER_MAX)
     || !isRecord(summary)
-    || !isNonNegativeSafeInt(summary.passingCount)
-    || !isNonNegativeSafeInt(summary.failingCount)
-    || !isNonNegativeSafeInt(summary.exceptedCount)
-    || !isNonNegativeSafeInt(summary.insufficientEvidenceCount)
-    || !isNonNegativeSafeInt(summary.notAssessedCount)
+    || !isNonNegativeSafeInteger(summary.passingCount)
+    || !isNonNegativeSafeInteger(summary.failingCount)
+    || !isNonNegativeSafeInteger(summary.exceptedCount)
+    || !isNonNegativeSafeInteger(summary.insufficientEvidenceCount)
+    || !isNonNegativeSafeInteger(summary.notAssessedCount)
     || typeof summary.hasPassingEvidence !== "boolean"
     || !Array.isArray(scopeAssessments)
     || !Array.isArray(findings)
@@ -542,23 +524,23 @@ export function decodeProwlerScanSummary(value: unknown): ProwlerScanImportSumma
     || typeof sourceDigest !== "string"
     || !SOURCE_DIGEST_PATTERN.test(sourceDigest)
     || !isNonNegativeInt32(sourceSizeBytes)
-    || !isBoundedText(fileName, 256)
-    || !isBoundedText(scannerVersion, 64)
-    || !isBoundedText(ocsfSchemaVersion, 64)
+    || !isBoundedText(fileName, WIRE_IDENTIFIER_MAX)
+    || !isBoundedText(scannerVersion, ID_MAX)
+    || !isBoundedText(ocsfSchemaVersion, ID_MAX)
     || !isValidAwsAccountId(accountId)
     || !isProwlerAccountSource(accountSource)
-    || !isValidTimestamp(observedFrom)
-    || !isValidTimestamp(observedAt)
+    || !isTimestamp(observedFrom)
+    || !isTimestamp(observedAt)
     || !isNonNegativeInt32(findingCount)
     || !isNonNegativeInt32(passedCount)
     || !isNonNegativeInt32(failedCount)
     || !isNonNegativeInt32(mutedCount)
     || !isNonNegativeInt32(insufficientEvidenceCount)
-    || !isStringList(expectedChecks, 256)
-    || !isStringList(expectedRegions, 64)
-    || !isStringList(expectedServices, 128)
+    || !isStringList(expectedChecks, WIRE_IDENTIFIER_MAX)
+    || !isStringList(expectedRegions, ID_MAX)
+    || !isStringList(expectedServices, CUSTOM_RULE_ID_MAX)
     || !isValidMemberId(importedByMemberId)
-    || !isValidTimestamp(importedAt)
+    || !isTimestamp(importedAt)
     || typeof isLatestByObservationTime !== "boolean"
     || (supersededByScanId !== null && !isRecordId(supersededByScanId))
   ) {
@@ -648,20 +630,20 @@ export function decodeFindingVerificationReceipt(value: unknown): FindingVerific
     typeof sourceDigest !== "string"
     || !SOURCE_DIGEST_PATTERN.test(sourceDigest)
     || !isNonNegativeInt32(findingIndex)
-    || !isBoundedText(findingUid, 512)
-    || !isBoundedText(scannerVersion, 64)
-    || !isBoundedText(ocsfSchemaVersion, 64)
+    || !isBoundedText(findingUid, WIRE_DETAIL_MAX)
+    || !isBoundedText(scannerVersion, ID_MAX)
+    || !isBoundedText(ocsfSchemaVersion, ID_MAX)
     || !isValidAwsAccountId(accountId)
     || typeof prowlerCheckId !== "string"
     || !CHECK_ID_PATTERN.test(prowlerCheckId)
-    || !isBoundedText(region, 64)
-    || !isBoundedText(service, 128)
-    || !isBoundedText(resourceId, 512)
-    || !isValidTimestamp(observedAt)
-    || !isBoundedText(rawStatusCode, 64)
+    || !isBoundedText(region, ID_MAX)
+    || !isBoundedText(service, CUSTOM_RULE_ID_MAX)
+    || !isBoundedText(resourceId, WIRE_DETAIL_MAX)
+    || !isTimestamp(observedAt)
+    || !isBoundedText(rawStatusCode, ID_MAX)
     || typeof scannerSuppressed !== "boolean"
     || !isProwlerReportedVerdict(reportedVerdict)
-    || !isBoundedText(checkId, 256)
+    || !isBoundedText(checkId, WIRE_IDENTIFIER_MAX)
   ) {
     throw new ControlScopeError();
   }
@@ -885,11 +867,7 @@ export async function readProwlerFindingVerification(
   );
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(
-      response.status,
-      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
-      payload,
-    );
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   if (response.status !== 200) throw new ControlScopeError();
   return decodeFindingVerificationReceipt(payload);
@@ -930,7 +908,7 @@ export async function attachProwlerEvidence(
     access.role !== "operator"
     || access.workspaceId === "demo"
     || !isPositiveInt32(expectedRevision)
-    || !REQUEST_ID_PATTERN.test(requestId)
+    || !isValidId(requestId)
   ) {
     throw new ControlScopeError();
   }
@@ -971,7 +949,7 @@ export function mapProwlerAttachError(
   configuredAccountId: string | null,
   expectedRevision: number,
 ): ProwlerAttachError {
-  if (failure instanceof ControlApiError) {
+  if (failure instanceof ApiError) {
     if (failure.status === 409) {
       if (failure.code === "revision_changed") {
         return { kind: "revision_changed" };

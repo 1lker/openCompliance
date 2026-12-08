@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
-import { assignmentTargetKey, createAssignmentRequestId } from "./selectors";
+import { createRequestId } from "../shared/requestId";
+import { assignmentTargetKey } from "./selectors";
 
 /**
  * Maintains a stable `requestId` per `(failureRunId, failureCheckId, ownerMemberId)`
@@ -17,7 +18,7 @@ export function useStableAssignmentRequestIds() {
     const key = assignmentTargetKey(failureRunId, failureCheckId, ownerMemberId);
     const existing = pendingByTarget.current.get(key);
     if (existing) return existing;
-    const fresh = createAssignmentRequestId();
+    const fresh = createRequestId("rem");
     pendingByTarget.current.clear();
     pendingByTarget.current.set(key, fresh);
     return fresh;

@@ -8,11 +8,11 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -76,11 +76,11 @@ const FAILURES: Record<JumpcloudRunFailure, { title: string; description: string
 };
 
 function isSessionFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 function connectErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
     }
@@ -107,7 +107,7 @@ function connectErrorMessage(error: unknown): string {
 }
 
 function verifyErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.status === 404) return "JumpCloud is not connected.";
     if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
@@ -308,7 +308,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onError: (error) => {
         if (isSessionFailure(error)) return;
         setConnectError(connectErrorMessage(error));
-        if (error instanceof ControlApiError && error.code === "connector_disconnected") refresh();
+        if (error instanceof ApiError && error.code === "connector_disconnected") refresh();
       },
     });
   }, [connectDrawer, submitConnect, toast, refresh]);
@@ -319,7 +319,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onError: (error) => {
         if (isSessionFailure(error)) return;
         toast.failed(verifyErrorMessage(error));
-        if (error instanceof ControlApiError && (error.status === 404 || error.status === 409)) refresh();
+        if (error instanceof ApiError && (error.status === 404 || error.status === 409)) refresh();
       },
     });
   }, [triggerVerify, toast, refresh]);
@@ -329,7 +329,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onSuccess: () => toast.done("JumpCloud tests ran"),
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        if (error instanceof ControlApiError) {
+        if (error instanceof ApiError) {
           if (error.status === 404) {
             toast.failed("JumpCloud is not connected.");
             refresh();
@@ -365,9 +365,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        const message = error instanceof ControlApiError && error.status === 404
+        const message = error instanceof ApiError && error.status === 404
           ? "JumpCloud is not connected."
-          : error instanceof ControlApiError && error.code === "connector_disconnected"
+          : error instanceof ApiError && error.code === "connector_disconnected"
             ? "JumpCloud is disconnected."
             : "The schedule could not be saved. Try again.";
         if (fromDialog) setScheduleError(message);
@@ -386,13 +386,13 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        if (error instanceof ControlApiError && error.status === 404) {
+        if (error instanceof ApiError && error.status === 404) {
           setConfirmingDisconnect(false);
           toast.failed("JumpCloud is not connected.");
           refresh();
           return;
         }
-        if (error instanceof ControlApiError && error.code === "collection_paused") {
+        if (error instanceof ApiError && error.code === "collection_paused") {
           setDisconnectError("Collection is paused for this workspace.");
           return;
         }

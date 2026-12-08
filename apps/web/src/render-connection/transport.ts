@@ -1,6 +1,7 @@
-import { isConnectorHealth, isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isConnectorHealth, isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 
 export type RenderConnection = components["schemas"]["RenderConnection"];
 export type RenderConnectionDetails = components["schemas"]["RenderConnectionDetails"];
@@ -21,18 +22,6 @@ const plans = new Set<string>(["hobby", "pro", "scale", "enterprise", "unknown"]
 const outcomes = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const failures = new Set<string>(["token_unreadable", "token_refused", "no_scope", "unavailable"]);
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
 
 function isPersonRef(value: unknown): boolean {
   return isRecord(value)
@@ -80,8 +69,8 @@ function isRun(value: unknown): value is RenderRun {
   if (
     !isRecord(value)
     || (value.trigger !== "manual" && value.trigger !== "scheduled")
-    || !isTime(value.startedAt)
-    || !isTime(value.finishedAt)
+    || !isTimestamp(value.startedAt)
+    || !isTimestamp(value.finishedAt)
     || typeof value.complete !== "boolean"
     || !(value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     || !Array.isArray(value.checks) || !value.checks.every(isTestResult)
@@ -103,7 +92,7 @@ function isConnectionDetails(value: unknown): value is RenderConnectionDetails {
     && isNullableString(value.orgId)
     && typeof value.hasOrgAuditToken === "boolean"
     && isRecord(value.parameters)
-    && isTime(value.connectedAt)
+    && isTimestamp(value.connectedAt)
     && isPersonRef(value.connectedBy);
 }
 
@@ -117,7 +106,7 @@ function decodeConnection(payload: unknown): RenderConnection {
     || typeof payload.disconnected !== "boolean"
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !(payload.latestRun === null || isRun(payload.latestRun))

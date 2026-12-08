@@ -1,5 +1,6 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
 import type { PersonRecord } from "../ui/Person";
 
 export type GovernanceSection = "audits" | "reviews" | "corrective-actions";
@@ -491,11 +492,11 @@ export class GovernanceScopeError extends ControlScopeError {
 export class GovernanceApiError extends ApiError {
   constructor(
     status: number,
-    readonly code?: string,
+    code?: string,
     readonly conflictedControls: readonly IndependenceConflictControl[] = [],
     readonly missingInputKeys: readonly ManagementReviewInputKey[] = [],
   ) {
-    super(status);
+    super(status, code);
     this.name = "GovernanceApiError";
   }
 }
