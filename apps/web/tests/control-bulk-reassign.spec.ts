@@ -274,7 +274,7 @@ test("program management reassigns multiple controls, retries with the same requ
   // Prime Home caches for My work and Setup checklist, then navigate in-app to Controls.
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Set up your workspace", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Setup checklist", exact: true })).toBeVisible();
   const myWorkBefore = myWorkReads;
   const checklistBefore = checklistReads;
 
@@ -306,7 +306,7 @@ test("program management reassigns multiple controls, retries with the same requ
   // First attempt fails with 500; retry sends the exact same requestId.
   const submit = dialog.getByRole("button", { name: "Reassign 2 controls", exact: true });
   await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("Nothing was changed");
+  await expect(dialog.getByRole("alert").filter({ hasText: "Nothing was changed" })).toBeVisible();
 
   const readsBeforeSuccess = controlsReads;
   await submit.click();
@@ -333,7 +333,7 @@ test("program management reassigns multiple controls, retries with the same requ
   await page.keyboard.press("Escape");
 
   // Returning to Home re-reads invalidated My work and Setup checklist queries.
-  await (await openNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL("/");
   await expect.poll(() => myWorkReads).toBeGreaterThan(myWorkBefore);
   await expect.poll(() => checklistReads).toBeGreaterThan(checklistBefore);
@@ -424,17 +424,17 @@ test("handles validation and 400, 404, 409 request_id_reused, 403, and 401 failu
 
   // 400 invalid request
   await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("Select up to 30 controls and an active owner.");
+  await expect(dialog.getByRole("alert").filter({ hasText: "Select up to 30 controls and an active owner." })).toBeVisible();
 
   // 404 unknown control or ineligible target owner
   response = { status: 404, json: { error: "not_found" } };
   await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("no longer available");
+  await expect(dialog.getByRole("alert").filter({ hasText: "no longer available" })).toBeVisible();
 
   // 409 request_id_reused
   response = { status: 409, json: { error: "request_id_reused" } };
   await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("already used for another reassignment");
+  await expect(dialog.getByRole("alert").filter({ hasText: "already used for another reassignment" })).toBeVisible();
 
   // 403 triggers session revalidation and drops bulk selection when capabilities narrowed.
   response = { status: 403, json: { error: "forbidden" } };
@@ -454,7 +454,7 @@ test("handles validation and 400, 404, 409 request_id_reused, 403, and 401 failu
   response = { status: 401, json: { error: "sign_in_required" } };
   activeAccess = undefined;
   await dialogAfterReload.getByRole("button", { name: "Reassign 1 control", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /Sign in/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 });
 
 test("hides selection checkboxes and bulk reassign actions for control owners, administrators without program management, and reviewers", async ({ page }) => {
@@ -469,6 +469,7 @@ test("hides selection checkboxes and bulk reassign actions for control owners, a
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await mockBaseWorkspace(page, () => denied, () => initialControls);
     await page.goto("/controls");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), denied.memberId).toBeVisible();
     await expect(page.getByRole("checkbox"), denied.memberId).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Reassign owner", exact: true }), denied.memberId).toHaveCount(0);
   }

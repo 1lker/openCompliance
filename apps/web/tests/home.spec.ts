@@ -1147,3 +1147,44 @@ test("omits setup work items from Needs attention for program management while k
   await expect(connectorRow.getByRole("cell").last().getByRole("link", { name: "Connect a source", exact: true }))
     .toHaveAttribute("href", "/connectors");
 });
+
+test("does not claim a false total in Needs attention when program management has a full noDate page with more items beyond it", async ({ page }) => {
+  const complianceManager: WorkspaceAccess = {
+    ...operator,
+    memberId: "priya-manager",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  const thirtyOwners: WorkItem[] = Array.from({ length: 30 }, (_, index) => item({
+    kind: "control_owner",
+    primaryAction: "assign_owner",
+    id: String(index + 1),
+    revision: 1,
+    title: `Unowned control ${index + 1}`,
+  }));
+
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: { total: 35, items: thirtyOwners, nextCursor: "-|control_owner|30" },
+      },
+    },
+  }));
+  await page.goto("/");
+
+  await expect(queue(page).getByText("Showing 30 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 30" })).toBeVisible();
+});

@@ -197,7 +197,7 @@ export function DecisionRemediation({
         )}
       </InlineRow>
       {sourceKind === "vendor_finding" && item.status === "fixed" && (
-        <Text type="supporting" color="secondary">Fix recorded — verify or send back from My work.</Text>
+        <Text color="secondary">Fix recorded — verify or send back from My work.</Text>
       )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
     </TightStack>

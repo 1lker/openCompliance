@@ -33,21 +33,28 @@ function firstPage(work: MyWork, omitSetup: boolean) {
 }
 
 /**
- * Total items shown in Home's queue. When program management sees the setup checklist directly
- * beneath Needs attention, setup kinds (all in `noDate`, sorting after non-setup kinds by
- * `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the checklist.
+ * Total items shown in Home's queue, and whether that total is exact. When program management sees
+ * the setup checklist directly beneath Needs attention, setup kinds (all in `noDate`, sorting after
+ * non-setup kinds by `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the
+ * checklist. If page 1 of `noDate` holds no setup items yet `nextCursor` is non-null, page 2+ may
+ * mix non-setup and setup items, so the exact non-setup total is unknown and `exact` is `false`.
  */
-function homeQueueTotal(work: MyWork, omitSetup: boolean): number {
-  if (!omitSetup) return workTotal(work.groups);
+function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; exact: boolean } {
+  if (!omitSetup) return { total: workTotal(work.groups), exact: true };
   const { overdue, waiting, dueSoon, upcoming, noDate } = work.groups;
   const visibleNoDate = noDate.items.filter((item) => !isSetupWorkKind(item.kind)).length;
   const omittedNoDate = noDate.items.length - visibleNoDate;
+  const datedAndWaiting = overdue.total + waiting.total + dueSoon.total + upcoming.total;
+  if (omittedNoDate === 0 && noDate.nextCursor !== null) {
+    return { total: datedAndWaiting + visibleNoDate, exact: false };
+  }
   const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : noDate.total;
-  return overdue.total + waiting.total + dueSoon.total + upcoming.total + visibleNoDateTotal;
+  return { total: datedAndWaiting + visibleNoDateTotal, exact: true };
 }
 
-/** How many rows are open and in which order, with the total when the first page holds fewer. */
-function queueMeta(shown: number, total: number) {
+/** How many rows are open and in which order, with the total when known and the first page holds fewer. */
+function queueMeta(shown: number, total: number, exact: boolean) {
+  if (!exact) return `Showing ${shown} open · most urgent first`;
   return `${shown < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
 }
 
@@ -81,14 +88,14 @@ export default function HomeQueue({
   const omitSetup = reachesSection(access, "setupChecklist");
   const rows = data ? firstPage(data, omitSetup) : [];
   const shown = rows.length;
-  const total = data ? homeQueueTotal(data, omitSetup) : 0;
+  const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
     <Region
       title="Needs attention"
       headingId={HEADING_ID}
       meta={data && metaLine([
-        shown > 0 && queueMeta(shown, total),
+        shown > 0 && queueMeta(shown, summary.total, summary.exact),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<Link href={views["my-work"].href} hasUnderline>View all</Link>}
