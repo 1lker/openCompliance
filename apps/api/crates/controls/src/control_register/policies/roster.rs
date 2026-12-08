@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{acknowledgements::revision_digest, revision_number};
+use super::{acknowledgements::revision_digest, revision_number, validate_calendar_date};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -255,6 +255,7 @@ struct RoundRecipientRecord {
     closed_state: Option<String>,
     closed_reason: Option<String>,
     closed_at: Option<DateTime<Utc>>,
+    person_left_on: Option<NaiveDate>,
     person_left_at: Option<DateTime<Utc>>,
 }
 
@@ -273,6 +274,7 @@ struct LegacyAssignmentRow {
     person_id: Option<i64>,
     display_name: String,
     email: Option<String>,
+    person_left_on: Option<NaiveDate>,
     deactivated_at: Option<DateTime<Utc>>,
 }
 
@@ -348,10 +350,9 @@ pub fn compute_roster_digest(
 /// Neutralizes spreadsheet formula injection on untrusted free-text CSV cells by prefixing a
 /// leading `'`.
 pub fn csv_safe_cell(value: &str) -> String {
-    if matches!(
-        value.chars().next(),
-        Some('=' | '+' | '-' | '@' | '\t' | '\r')
-    ) {
+    if matches!(value.chars().next(), Some('\t' | '\r' | '\n'))
+        || matches!(value.trim_start().chars().next(), Some('=' | '+' | '-' | '@'))
+    {
         format!("'{value}")
     } else {
         value.to_owned()
@@ -416,7 +417,7 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
                 as_of_str.as_str(),
                 snapshot.roster_digest.as_str(),
                 row.person_id.as_str(),
-                row.member_id.as_deref().unwrap_or(""),
+                csv_safe_cell(row.member_id.as_deref().unwrap_or("")).as_str(),
                 csv_safe_cell(&row.display_name).as_str(),
                 csv_safe_cell(row.email.as_deref().unwrap_or("")).as_str(),
                 row.source_kind.as_str(),
@@ -501,6 +502,7 @@ pub async fn snapshot_as_of(
     as_of_on: NaiveDate,
     round_id: Option<i64>,
 ) -> Result<RosterSnapshot, AppError> {
+    let as_of_on = validate_calendar_date(as_of_on)?;
     let (title, content, effective_from, superseded_on) =
         load_published_revision(connection, workspace_id, policy_id, revision).await?;
     if as_of_on < effective_from {
@@ -556,6 +558,7 @@ pub async fn snapshot_as_of(
                     r.source_kind, r.source_group_name, r.added_at, r.due_on,
                     r.acknowledged_at, r.acknowledged_revision_digest,
                     r.closed_state, r.closed_reason, r.closed_at,
+                    p.left_on AS person_left_on,
                     p.left_at AS person_left_at
              FROM policy_distribution_recipients r
              JOIN policy_directory_people p
@@ -623,12 +626,14 @@ pub async fn snapshot_as_of(
                         None,
                         r.closed_reason,
                     )
-                } else if r.person_left_at.is_some_and(|ts| ts < cutoff) {
+                } else if r.person_left_on.is_some_and(|day| day <= as_of_on)
+                    || r.person_left_at.is_some_and(|ts| ts < cutoff)
+                {
                     (
                         PolicyRecipientState::NotRequired,
                         None,
                         None,
-                        Some(LEFT_WORKSPACE_REASON.to_owned()),
+                        r.closed_reason.or_else(|| Some(LEFT_WORKSPACE_REASON.to_owned())),
                     )
                 } else if as_of_on > r.due_on {
                     (PolicyRecipientState::Overdue, None, None, None)
@@ -653,7 +658,7 @@ pub async fn snapshot_as_of(
         }
     }
 
-    // Include legacy pre-0164 (round_id IS NULL) assignments recorded before cutoff when not
+    // Include legacy pre-0165 (round_id IS NULL) assignments recorded before cutoff when not
     // scoped to a single explicit round_id.
     if round_id.is_none() {
         let legacy_rows = sqlx::query_as::<_, LegacyAssignmentRow>(
@@ -664,6 +669,7 @@ pub async fn snapshot_as_of(
                     dp.id AS person_id,
                     COALESCE(dp.display_name, prof.display_name, a.recipient_member_id) AS display_name,
                     COALESCE(dp.email, prof.contact_email) AS email,
+                    dp.left_on AS person_left_on,
                     prof.deactivated_at
              FROM policy_acknowledgement_assignments a
              LEFT JOIN policy_acknowledgements ack
@@ -699,7 +705,9 @@ pub async fn snapshot_as_of(
                         Some(leg.revision_digest),
                         None,
                     )
-                } else if leg.deactivated_at.is_some_and(|ts| ts < cutoff) {
+                } else if leg.person_left_on.is_some_and(|day| day <= as_of_on)
+                    || leg.deactivated_at.is_some_and(|ts| ts < cutoff)
+                {
                     (
                         PolicyRecipientState::NotRequired,
                         None,
@@ -796,6 +804,7 @@ pub(crate) async fn snapshot_for_round_live(
                 r.source_kind, r.source_group_name, r.added_at, r.due_on,
                 r.acknowledged_at, r.acknowledged_revision_digest,
                 r.closed_state, r.closed_reason, r.closed_at,
+                p.left_on AS person_left_on,
                 p.left_at AS person_left_at
          FROM policy_distribution_recipients r
          JOIN policy_directory_people p
@@ -1108,8 +1117,16 @@ mod tests {
         assert_eq!(csv_safe_cell("@exec"), "'@exec");
         assert_eq!(csv_safe_cell("\tindented"), "'\tindented");
         assert_eq!(csv_safe_cell("\rlead"), "'\rlead");
+        assert_eq!(csv_safe_cell("\n=cmd"), "'\n=cmd");
+        assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
+        assert_eq!(csv_safe_cell("  +1+1"), "'  +1+1");
         assert_eq!(csv_safe_cell("Normal Name"), "Normal Name");
         assert_eq!(csv_safe_cell(""), "");
+
+        let mut snap = sample_snapshot();
+        snap.rows[0].member_id = Some("-1-1".to_owned());
+        let csv_text = String::from_utf8(render_csv(&snap).unwrap()).unwrap();
+        assert!(csv_text.contains("'-1-1"));
     }
 
     #[test]

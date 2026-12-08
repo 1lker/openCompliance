@@ -299,6 +299,8 @@ export function ReviewerFeedbackForms({
   engagementId,
   selection,
   headingLevel = 3,
+  closeSignal,
+  onOpenDrawer,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
@@ -307,6 +309,8 @@ export function ReviewerFeedbackForms({
   engagementId: string;
   selection: AuditSelection;
   headingLevel?: 2 | 3;
+  closeSignal?: number;
+  onOpenDrawer?: () => void;
   onCommitted: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -317,6 +321,15 @@ export function ReviewerFeedbackForms({
   useEffect(() => {
     setActiveDrawer(null);
   }, [engagementId, item]);
+
+  useEffect(() => {
+    if (closeSignal) setActiveDrawer(null);
+  }, [closeSignal]);
+
+  function openDrawer(kind: Exclude<FeedbackDrawerKind, null>) {
+    onOpenDrawer?.();
+    setActiveDrawer(kind);
+  }
 
   return (
     <Region
@@ -329,12 +342,12 @@ export function ReviewerFeedbackForms({
           <Button
             label="Record disposition"
             variant="secondary"
-            onClick={() => setActiveDrawer("disposition")}
+            onClick={() => openDrawer("disposition")}
           />
           <Button
             label="Open follow-up"
             variant="secondary"
-            onClick={() => setActiveDrawer("follow_up")}
+            onClick={() => openDrawer("follow_up")}
           />
         </Actions>
       )}

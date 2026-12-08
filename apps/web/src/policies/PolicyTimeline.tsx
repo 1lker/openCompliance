@@ -54,13 +54,27 @@ export default function PolicyTimeline({
     (policy.effectiveFrom ?? todayUtcIso()) as ISODateString,
   );
   const [toDate, setToDate] = useState<ISODateString | undefined>(todayUtcIso());
-  const [timeline, setTimeline] = useState<PolicyTimelineResponse | null>(null);
+  const [loadedTimeline, setLoadedTimeline] = useState<{ key: string; data: PolicyTimelineResponse } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const abortRef = useRef<AbortController | null>(null);
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
 
   const invalidPeriod = Boolean(mode === "period" && fromDate && toDate && fromDate > toDate);
   const incompleteQuery =
     (mode === "as_of" && !asOfDate) || (mode === "period" && (!fromDate || !toDate));
+
+  const activeQueryKey =
+    mode === "as_of"
+      ? `${policy.id}:as_of:${asOfDate ?? ""}`
+      : mode === "period"
+        ? `${policy.id}:period:${fromDate ?? ""}:${toDate ?? ""}`
+        : `${policy.id}:all`;
+
+  const timeline =
+    status === "ready" && loadedTimeline && loadedTimeline.key === activeQueryKey
+      ? loadedTimeline.data
+      : null;
 
   const load = useCallback(() => {
     if (invalidPeriod || incompleteQuery) return;
@@ -75,23 +89,24 @@ export default function PolicyTimeline({
         : mode === "period" && fromDate && toDate
           ? { from: fromDate, to: toDate }
           : {};
+    const requestKey = activeQueryKey;
 
     void readPolicyTimeline(access, policy.id, query, bounded(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
-        setTimeline(data);
+        setLoadedTimeline({ key: requestKey, data });
         setStatus("ready");
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
+          onScopeErrorRef.current(failure);
           return;
         }
         setStatus("error");
       },
     );
-  }, [access, asOfDate, fromDate, incompleteQuery, invalidPeriod, mode, onScopeError, policy.id, toDate]);
+  }, [access, activeQueryKey, asOfDate, fromDate, incompleteQuery, invalidPeriod, mode, policy.id, toDate]);
 
   useEffect(() => {
     load();
@@ -260,7 +275,19 @@ export default function PolicyTimeline({
                 ]}
               />
             }
-            body={renderApproval(version)}
+            body={
+              version.approval ? (
+                <InlineFacts
+                  items={[
+                    `Approved by ${version.approval.reviewedBy.displayName}`,
+                    <DateText key="at" value={version.approval.reviewedAt} />,
+                    version.approval.singleOperator ? "Single-operator approval" : false,
+                  ]}
+                />
+              ) : (
+                <Text type="supporting" color="secondary">Not approved</Text>
+              )
+            }
           />
           {renderRosterAction(version)}
         </InlineRow>

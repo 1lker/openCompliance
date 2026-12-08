@@ -328,6 +328,15 @@ function isSourceKind(value: unknown): value is PolicyRosterSourceKind {
   return value === "group" || value === "direct";
 }
 
+function isRosterPersonId(value: unknown): value is string {
+  return (
+    isProgramRecordId(value) ||
+    (typeof value === "string" &&
+      value.startsWith("member:") &&
+      isValidMemberId(value.slice("member:".length)))
+  );
+}
+
 export function isPolicyRecipientState(value: unknown): value is PolicyRecipientState {
   return typeof value === "string" && RECIPIENT_STATES.has(value);
 }
@@ -494,7 +503,7 @@ function decodeRosterRow(value: unknown): PolicyRosterRow {
     reason,
   } = raw;
   if (
-    !isProgramRecordId(personId) ||
+    !isRosterPersonId(personId) ||
     (memberId !== null && !isValidMemberId(memberId)) ||
     typeof displayName !== "string" ||
     !displayName.trim() ||

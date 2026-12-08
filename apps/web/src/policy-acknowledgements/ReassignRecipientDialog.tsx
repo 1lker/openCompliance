@@ -46,6 +46,10 @@ export default function ReassignRecipientDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -68,13 +72,13 @@ export default function ReassignRecipientDialog({
         if (controller.signal.aborted) return;
         setLoadingPeople(false);
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
-          onClose();
+          onScopeErrorRef.current(failure);
+          onCloseRef.current();
         }
       },
     );
     return () => controller.abort();
-  }, [access, isOpen, onClose, onScopeError, recipient.dueOn, recipient.personId]);
+  }, [access, isOpen, recipient.id, recipient.dueOn, recipient.personId]);
 
   const replacementOptions = useMemo(
     () =>

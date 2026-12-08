@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyRevisionResponse, bind_actor,
     record_event, require_current, require_policy, revision, revision_number,
+    validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -219,8 +220,14 @@ pub async fn review(
     )?;
     let reason = text(&input.reason, limits::TEXT_MAX)?;
     let schedule = Schedule {
-        effective_from: input.effective_from,
-        next_review_on: input.next_review_on,
+        effective_from: input
+            .effective_from
+            .map(validate_calendar_date)
+            .transpose()?,
+        next_review_on: input
+            .next_review_on
+            .map(validate_calendar_date)
+            .transpose()?,
     };
     if input.decision != PolicyReviewDecision::Approved
         && (input.single_operator || schedule.effective_from.is_some())
@@ -331,8 +338,14 @@ pub async fn publish(
         &input.request_id,
     )?;
     let schedule = Schedule {
-        effective_from: input.effective_from,
-        next_review_on: input.next_review_on,
+        effective_from: input
+            .effective_from
+            .map(validate_calendar_date)
+            .transpose()?,
+        next_review_on: input
+            .next_review_on
+            .map(validate_calendar_date)
+            .transpose()?,
     };
     require_policy(&mut tx, &member, id, true).await?;
     let saved = sqlx::query_scalar::<_, i32>(
@@ -451,7 +464,7 @@ async fn put_in_force(
         .await
         .map_err(errors::database_unavailable)?;
     if change_class.as_deref() == Some("material") && effective_from <= today {
-        super::distribution::auto_reissue_material_revision_in_tx(
+        let opened = super::distribution::auto_reissue_material_revision_in_tx(
             connection,
             &member.workspace_id,
             &member.member_id,
@@ -460,6 +473,15 @@ async fn put_in_force(
             effective_from,
         )
         .await?;
+        if !opened {
+            super::distribution::close_superseded_open_rounds_for_policy_in_tx(
+                connection,
+                &member.workspace_id,
+                id,
+                number,
+            )
+            .await?;
+        }
     }
     Ok(())
 }

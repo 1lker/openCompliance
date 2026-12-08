@@ -372,6 +372,11 @@ pub async fn list_mine(
         "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2
          AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
          AND (round.id IS NULL OR round.closed_at IS NULL)
+         AND NOT EXISTS (
+             SELECT 1 FROM policy_distribution_recipients rec
+             WHERE (rec.workspace_id,rec.assignment_id)=(assignment.workspace_id,assignment.id)
+               AND rec.closed_state IS NOT NULL
+         )
          AND {IN_FORCE}
          ORDER BY grant_row.assignment_id DESC LIMIT $4",
     ))
@@ -540,6 +545,25 @@ async fn live_assignment(
     id: i64,
     write: bool,
 ) -> Result<LiveAssignment, AppError> {
+    // Standardize lock ordering (`policy_distribution_recipients` before
+    // `policy_acknowledgement_grants`) to avoid AB-BA deadlocks with operator exclusions,
+    // leaver closure, and reassignment.
+    if write {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT r.id
+             FROM policy_distribution_recipients r
+             JOIN policy_acknowledgement_assignments a
+               ON (a.workspace_id,a.id)=(r.workspace_id,r.assignment_id)
+             WHERE r.workspace_id=$1 AND r.assignment_id=$2 AND a.recipient_member_id=$3
+             FOR UPDATE OF r",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&member.member_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let lock = if write { "UPDATE" } else { "SHARE" };
     sqlx::query_as(&format!(
         "SELECT assignment.policy_id,assignment.revision,assignment.revision_digest,
@@ -554,6 +578,11 @@ async fn live_assignment(
                WHERE (rd.workspace_id,rd.id)=(assignment.workspace_id,assignment.round_id)
                  AND rd.closed_at IS NULL
            ))
+           AND NOT EXISTS (
+               SELECT 1 FROM policy_distribution_recipients rec
+               WHERE (rec.workspace_id,rec.assignment_id)=(assignment.workspace_id,assignment.id)
+                 AND rec.closed_state IS NOT NULL
+           )
            AND {IN_FORCE}
          FOR {lock} OF grant_row",
     ))

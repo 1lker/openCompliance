@@ -18,7 +18,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{bind_actor, distribution, record_optional_policy_event, require_policy};
+use super::{
+    MAX_BATCH_IDS, bind_actor, distribution, record_optional_policy_event, require_policy,
+    validate_calendar_date,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{Member, Role},
@@ -781,6 +784,7 @@ async fn close_person_as_leaver_in_tx(
     reason: &str,
     actor_member_id: Option<&str>,
 ) -> Result<i64, AppError> {
+    let left_on = validate_calendar_date(left_on)?;
     let effective_left_at: DateTime<Utc> = sqlx::query_scalar(
         "UPDATE policy_directory_people
          SET active = false,
@@ -796,7 +800,7 @@ async fn close_person_as_leaver_in_tx(
     .bind(left_at)
     .fetch_one(&mut *connection)
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_input)?;
 
     let closed: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
         "UPDATE policy_distribution_recipients r
@@ -1041,6 +1045,7 @@ pub async fn create_person(
     let department = validate_optional_single_line(input.department.as_deref(), limits::TITLE_MAX)?;
     let external_ref =
         validate_optional_single_line(input.external_ref.as_deref(), EXTERNAL_REF_MAX)?;
+    let joined_on = input.joined_on.map(validate_calendar_date).transpose()?;
 
     if let Some(ref ext) = external_ref {
         let dup: bool = sqlx::query_scalar(
@@ -1069,7 +1074,7 @@ pub async fn create_person(
     .bind(&display_name)
     .bind(&email)
     .bind(&department)
-    .bind(input.joined_on)
+    .bind(joined_on)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1192,7 +1197,19 @@ pub async fn sync_people(
     {
         hr_provider = Some(recorded.provider.as_str().to_owned());
         for hr_person in &recorded.roster.people {
-            let ext_ref = format!("{}:{}", recorded.provider.as_str(), hr_person.id);
+            let clean_id: String = hr_person
+                .id
+                .trim()
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .collect();
+            if clean_id.is_empty() {
+                continue;
+            }
+            let ext_ref: String = format!("{}:{clean_id}", recorded.provider.as_str())
+                .chars()
+                .take(EXTERNAL_REF_MAX)
+                .collect();
             let email = hr_person
                 .work_email
                 .as_deref()
@@ -1258,13 +1275,21 @@ pub async fn sync_people(
                         .map_err(errors::database_unavailable)?;
                         updated_count += 1;
                     } else {
-                        let display = email
-                            .clone()
-                            .unwrap_or_else(|| hr_person.id.clone())
+                        let display: String = email
+                            .as_deref()
+                            .unwrap_or(clean_id.as_str())
                             .chars()
                             .take(limits::TITLE_MAX)
-                            .collect::<String>();
-                        let joined = hr_person.start_date.unwrap_or(today);
+                            .collect();
+                        let display = if display.is_empty() {
+                            ext_ref.chars().take(limits::TITLE_MAX).collect()
+                        } else {
+                            display
+                        };
+                        let joined = hr_person
+                            .start_date
+                            .and_then(|day| validate_calendar_date(day).ok())
+                            .unwrap_or(today);
                         sqlx::query(
                             "INSERT INTO policy_directory_people
                                  (workspace_id, external_ref, display_name, email, department, active, joined_on)
@@ -1285,7 +1310,10 @@ pub async fn sync_people(
                 }
                 HrStatus::Leaver => {
                     if let Some((person_id, true)) = matched {
-                        let left_on = hr_person.end_date.unwrap_or(today);
+                        let left_on = hr_person
+                            .end_date
+                            .and_then(|day| validate_calendar_date(day).ok())
+                            .unwrap_or(today);
                         close_person_as_leaver_in_tx(
                             &mut tx,
                             &member.workspace_id,
@@ -1382,6 +1410,7 @@ pub async fn mark_person_left(
         Some(raw) => text(raw, limits::TEXT_MAX)?,
         None => LEFT_WORKSPACE_REASON.to_owned(),
     };
+    let input_left_on = input.left_on.map(validate_calendar_date).transpose()?;
 
     let active: bool = sqlx::query_scalar(
         "SELECT active FROM policy_directory_people
@@ -1395,7 +1424,7 @@ pub async fn mark_person_left(
     .ok_or_else(not_found)?;
 
     let closed_recipients_count = if active {
-        let left_on = match input.left_on {
+        let left_on = match input_left_on {
             Some(day) => day,
             None => sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
                 .fetch_one(&mut *tx)
@@ -1479,6 +1508,9 @@ pub async fn create_group(
     )?;
     let name = validation::single_line_text(&input.name, limits::TITLE_MAX).ok_or_else(invalid)?;
     let description = validation::optional_text(input.description.as_deref(), limits::TEXT_MAX)?;
+    if input.person_ids.len() + input.member_ids.len() > MAX_BATCH_IDS {
+        return Err(invalid());
+    }
 
     let duplicate: bool = sqlx::query_scalar(
         "SELECT EXISTS (
@@ -1581,6 +1613,9 @@ pub async fn add_group_members(
     )?;
     if input.person_ids.is_empty() && input.member_ids.is_empty() {
         return Err(errors::invalid_code(ErrorCode::PolicyAudienceRequired));
+    }
+    if input.person_ids.len() + input.member_ids.len() > MAX_BATCH_IDS {
+        return Err(invalid());
     }
 
     let group_name: String = sqlx::query_scalar(

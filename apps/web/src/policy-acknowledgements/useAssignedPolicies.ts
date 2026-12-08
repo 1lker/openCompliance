@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { ScopePage } from "../program-scope/transport";
@@ -19,7 +19,7 @@ export function useAssignedPolicies(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
   initialAssignmentId?: string | null,
-  onAssignmentChange?: (assignmentId: string | null) => void,
+  onAssignmentChange?: (assignmentId: string | null, options?: { replace?: boolean }) => void,
 ) {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [paging, setPaging] = useState<"loading" | "error">();
@@ -34,6 +34,7 @@ export function useAssignedPolicies(
   screenRef.current = screen;
   const request = useRef<{ id: string; digest: string; nonce: string } | undefined>(undefined);
   const deepLinkRef = useRef<string | null>(initialAssignmentId ?? null);
+  const prevInitialAssignmentIdRef = useRef<string | null>(initialAssignmentId ?? null);
   const onAssignmentChangeRef = useRef(onAssignmentChange);
   onAssignmentChangeRef.current = onAssignmentChange;
 
@@ -103,9 +104,15 @@ export function useAssignedPolicies(
       const items: Assignment[] = [];
       let pages = 0;
       let nextBefore: string | null = null;
+      let firstPageItems: Assignment[] | null = null;
+      let firstPageNextBefore: string | null = null;
       do {
         const page = await listAssignedPolicies(access, nextBefore, pageSignal);
         pageSignal.throwIfAborted();
+        if (pages === 0) {
+          firstPageItems = page.items;
+          firstPageNextBefore = page.nextBefore;
+        }
         items.push(...page.items);
         nextBefore = page.nextBefore;
         pages += 1;
@@ -115,6 +122,15 @@ export function useAssignedPolicies(
         const needsMoreForTarget = Boolean(findAssignmentId) && !foundTarget && pages < 20;
         if (!needsMoreForDepth && !needsMoreForTarget) break;
       } while (nextBefore !== null);
+      const foundTarget = findAssignmentId ? items.some((item) => item.id === findAssignmentId) : true;
+      if (findAssignmentId && !foundTarget && pages > minimum) {
+        // Do not permanently inflate revalidation depth when a deep-link ID is missing or unauthorized.
+        if (minimum === 1 && boundary === undefined && firstPageItems !== null) {
+          oldest.current = firstPageItems.at(-1)?.id;
+          return { items: firstPageItems, nextBefore: firstPageNextBefore };
+        }
+        return { items, nextBefore };
+      }
       depth.current = Math.max(depth.current, pages);
       oldest.current = items.at(-1)?.id;
       return { items, nextBefore };
@@ -142,7 +158,7 @@ export function useAssignedPolicies(
             if (matched) {
               openTarget = { assignment: matched };
             } else {
-              onAssignmentChangeRef.current?.(null);
+              onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({ kind: "list", page });
               toast.failed("This assignment is unavailable.");
               return;
@@ -156,13 +172,16 @@ export function useAssignedPolicies(
           }
           try {
             const detail = await read(openTarget, signal);
-            if (!signal.aborted) show(page, detail);
+            if (!signal.aborted) {
+              show(page, detail);
+              if (notice) toast.failed(notice);
+            }
           } catch (failure) {
             if (signal.aborted || rejectScope(failure)) return;
             if (failure instanceof ApiError && failure.status === 404) {
               target.current = undefined;
               request.current = undefined;
-              onAssignmentChangeRef.current?.(null);
+              onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({
                 kind: "list",
                 page: { ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) },
@@ -232,27 +251,69 @@ export function useAssignedPolicies(
   function unavailable() {
     target.current = undefined;
     request.current = undefined;
-    onAssignmentChangeRef.current?.(null);
+    onAssignmentChangeRef.current?.(null, { replace: true });
     refresh("This assignment is unavailable.");
   }
 
-  function open(page: Page, chosen: Target) {
-    target.current = chosen;
-    setError("");
-    setScreen({ kind: "opening", page, target: chosen });
-    onAssignmentChangeRef.current?.(chosen.assignment.id);
-    run(
-      async (signal) => {
-        const detail = await read(chosen, signal);
-        if (!signal.aborted) show(page, detail);
-      },
-      (failure) => {
-        if (rejectScope(failure)) return;
-        if (failure instanceof ApiError && failure.status === 404) unavailable();
-        else setScreen({ kind: "reading-error", page, target: chosen });
-      },
-    );
-  }
+  const open = useCallback(
+    (page: Page, chosen: Target, updateUrl = true) => {
+      target.current = chosen;
+      setError("");
+      setScreen({ kind: "opening", page, target: chosen });
+      if (updateUrl) onAssignmentChangeRef.current?.(chosen.assignment.id, { replace: false });
+      run(
+        async (signal) => {
+          const detail = await read(chosen, signal);
+          if (!signal.aborted) show(page, detail);
+        },
+        (failure) => {
+          if (rejectScope(failure)) return;
+          if (failure instanceof ApiError && failure.status === 404) {
+            target.current = undefined;
+            request.current = undefined;
+            onAssignmentChangeRef.current?.(null, { replace: true });
+            refresh("This assignment is unavailable.");
+          } else {
+            setScreen({ kind: "reading-error", page, target: chosen });
+          }
+        },
+      );
+    },
+    [read, refresh, rejectScope, run, show],
+  );
+
+  // Sync post-mount URL changes (Browser Back or in-app navigation to `/assigned-policies?assignment=<id>`).
+  useEffect(() => {
+    const nextId = initialAssignmentId ?? null;
+    if (nextId === prevInitialAssignmentIdRef.current) return;
+    prevInitialAssignmentIdRef.current = nextId;
+    if (nextId === null) {
+      if (target.current === undefined) return;
+      target.current = undefined;
+      deepLinkRef.current = null;
+      stop();
+      setError("");
+      const current = screenRef.current;
+      if (current.kind === "detail" || current.kind === "opening" || current.kind === "reading-error") {
+        setScreen({ kind: "list", page: current.page });
+      } else {
+        refresh();
+      }
+      return;
+    }
+    if (target.current?.assignment.id === nextId) return;
+    const current = screenRef.current;
+    if (current.kind === "list" || current.kind === "detail" || current.kind === "opening" || current.kind === "reading-error") {
+      const matched = current.page.items.find((item) => item.id === nextId);
+      if (matched) {
+        open(current.page, { assignment: matched }, false);
+        return;
+      }
+    }
+    target.current = undefined;
+    deepLinkRef.current = nextId;
+    refresh();
+  }, [initialAssignmentId, open, refresh, stop]);
 
   function loadOlder() {
     if (
@@ -313,8 +374,9 @@ export function useAssignedPolicies(
         setSaving(false);
         if (rejectScope(failure)) return;
         if (failure instanceof ApiError && failure.status === 404) unavailable();
-        else if (failure instanceof ControlApiError && failure.status === 409) refresh();
-        else setError("Could not acknowledge the revision. Try again.");
+        else if (failure instanceof ControlApiError && failure.status === 409) {
+          refresh("This policy revision changed or was already acknowledged. Showing the current record.");
+        } else setError("Could not acknowledge the revision. Try again.");
       },
     );
   }
@@ -336,7 +398,7 @@ export function useAssignedPolicies(
     back: () => {
       target.current = undefined;
       deepLinkRef.current = null;
-      onAssignmentChangeRef.current?.(null);
+      onAssignmentChangeRef.current?.(null, { replace: true });
       refresh();
     },
   };

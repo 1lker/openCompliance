@@ -208,6 +208,7 @@ export function EngagementDetailSheet({
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [inlineFeedbackCloseSignal, setInlineFeedbackCloseSignal] = useState(0);
   useEffect(() => {
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
@@ -224,32 +225,31 @@ export function EngagementDetailSheet({
   }, [onRevoked, refreshDetail]);
   const team = useEngagementTeam({ access, engagementId, onChanged: handleTeamChanged, onAuthFailure });
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
-  function clearPolicyDrawers() {
+  function clearPageDrawers() {
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
     setPolicyFeedback(null);
-  }
-  function openPolicyInspect(policy: { policyId: string; revision: number }) {
     setExporting(false);
     setAddingEvidence(false);
     setInviting(false);
     setRaisingException(null);
-    setPolicyFeedback(null);
-    setInspectedPolicyRosterId(null);
+  }
+  function clearActiveDrawers() {
+    clearPageDrawers();
+    setInlineFeedbackCloseSignal((count) => count + 1);
+  }
+  function openPolicyInspect(policy: { policyId: string; revision: number }) {
+    clearActiveDrawers();
     setInspectedPolicy(policy);
   }
   function openPolicyRosterInspect(rosterId: string) {
-    setExporting(false);
-    setAddingEvidence(false);
-    setInviting(false);
-    setRaisingException(null);
-    setPolicyFeedback(null);
-    setInspectedPolicy(null);
+    clearActiveDrawers();
     setInspectedPolicyRosterId(rosterId);
   }
   function inspectFeedbackTarget(target: FeedbackSelection) {
     switch (target.kind) {
       case "manual_evidence":
+        clearActiveDrawers();
         manualInspector.current?.(target);
         break;
       case "policy_version":
@@ -431,14 +431,16 @@ export function EngagementDetailSheet({
   const titles = selectionTitles(selections, detail.manualEvidenceSelections, pinnedPolicies, pinnedPolicyRosters);
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
-      ? [{ label: "Set audit type", onClick: () => setSettingType(true) }] : []),
+      ? [{ label: "Set audit type", onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
     ...(operator && !locked && engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
-    ...((operator || leadReviewer) && !locked ? [{ label: "Complete engagement", onClick: () => setDialog("complete" as const) }] : []),
-    ...(operator && completed && !revoked ? [{ label: "Reopen", onClick: () => setDialog("reopen" as const) }] : []),
+      ? [{ label: "Extend access", onClick: () => { clearActiveDrawers(); setDialog("extend" as const); } }] : []),
+    ...((operator || leadReviewer) && !locked
+      ? [{ label: "Complete engagement", onClick: () => { clearActiveDrawers(); setDialog("complete" as const); } }] : []),
+    ...(operator && completed && !revoked
+      ? [{ label: "Reopen", onClick: () => { clearActiveDrawers(); setDialog("reopen" as const); } }] : []),
     ...(operator && !revoked ? [
       { type: "divider" as const },
-      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => setRevokeOpen(true) },
+      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => { clearActiveDrawers(); setRevokeOpen(true); } },
     ] : []),
   ];
   async function runCommand(name: "release" | "complete" | "reopen" | "access", body?: { reason?: string; accessEndsOn?: string }, done?: string) {
@@ -452,21 +454,21 @@ export function EngagementDetailSheet({
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
   const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
-  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || selections.length > 0
-    || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0;
+  const nonPolicyEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length;
+  const totalEvidenceCount = nonPolicyEvidenceCount + pinnedPolicies.length + pinnedPolicyRosters.length;
+  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || totalEvidenceCount > 0;
   const canAddEvidence = operator && !locked;
   const heldPolicyIds = [...new Set(pinnedPolicies.map((policy) => policy.policyId))];
   const heldFrozenPolicyCount = pinnedPolicies.filter((policy) => policy.frozen).length;
   const heldDynamicPolicyIds = [...new Set(pinnedPolicies.filter((policy) => !policy.frozen).map((policy) => policy.policyId))];
   const heldPolicyCount = heldFrozenPolicyCount + heldDynamicPolicyIds.length;
-  const totalEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length;
   const addEvidence = canAddEvidence ? (
     <Button
       ref={addEvidenceButton}
       label="Add evidence"
       variant="secondary"
       onClick={() => {
-        clearPolicyDrawers();
+        clearActiveDrawers();
         setAddingEvidence(true);
       }}
     />
@@ -477,14 +479,14 @@ export function EngagementDetailSheet({
       label="Release to audit team"
       variant="primary"
       isLoading={team.busy && !dialog}
-      onClick={() => { team.clearError(); setDialog("release"); }}
+      onClick={() => { clearActiveDrawers(); team.clearError(); setDialog("release"); }}
     />
   ) : (
     <Button
       label="Export handoff"
       variant="primary"
       onClick={() => {
-        clearPolicyDrawers();
+        clearActiveDrawers();
         setExporting(true);
       }}
     />
@@ -497,7 +499,7 @@ export function EngagementDetailSheet({
           label="Export handoff"
           variant="secondary"
           onClick={() => {
-            clearPolicyDrawers();
+            clearActiveDrawers();
             setExporting(true);
           }}
         />
@@ -508,7 +510,17 @@ export function EngagementDetailSheet({
     </>
   ) : undefined;
 
-  const showPinnedPanel = evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length));
+  const showPinnedPanel = evidenceShown && (
+    selections.length > 0
+    || isInvalidItem
+    || (
+      !manualSelections.length
+      && !prowlerEvidence.length
+      && !documentVersions.length
+      && !pinnedPolicies.length
+      && !pinnedPolicyRosters.length
+    )
+  );
   const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem;
 
   const hasNotice = Boolean(
@@ -654,7 +666,7 @@ export function EngagementDetailSheet({
           heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
           heldManagementReviewIds={(detail.managementReviews ?? []).map((item) => item.id)}
           heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
-          heldCount={totalEvidenceCount
+          heldCount={nonPolicyEvidenceCount
             + heldPolicyCount + pinnedPolicyRosters.length
             + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
             + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
@@ -745,7 +757,7 @@ export function EngagementDetailSheet({
           onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
           onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
           onViewFollowUpThread={(followUpId) => {
-            clearPolicyDrawers();
+            clearActiveDrawers();
             onOpenFollowUp(followUpId);
           }}
           onEngagementMissing={() => {
@@ -771,7 +783,7 @@ export function EngagementDetailSheet({
           onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
           onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
           onViewFollowUpThread={(followUpId) => {
-            clearPolicyDrawers();
+            clearActiveDrawers();
             onOpenFollowUp(followUpId);
           }}
           onEngagementMissing={() => {
@@ -852,7 +864,7 @@ export function EngagementDetailSheet({
           busy={team.busy}
           inviteButtonRef={inviteButton}
           onInvite={() => {
-            clearPolicyDrawers();
+            clearActiveDrawers();
             team.clearError();
             setInviting(true);
           }}
@@ -874,7 +886,7 @@ export function EngagementDetailSheet({
             actions={addEvidence}
           >
             <ContentStack>
-              {selections.length > 0 && detail.reviewSummary && (
+              {(selections.length > 0 || pinnedPolicies.length > 0 || pinnedPolicyRosters.length > 0) && detail.reviewSummary && (
                 <Facts placement="page" aria-label="Review of checks and reports">
                   <MetadataListItem label="Accepted">
                     <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text>
@@ -943,6 +955,8 @@ export function EngagementDetailSheet({
                   access={access}
                   engagementId={engagement.id}
                   selection={activeSelection}
+                  closeSignal={inlineFeedbackCloseSignal}
+                  onOpenDrawer={clearPageDrawers}
                   onCommitted={() => { refreshLedger(); refreshDetail(); }}
                   onEngagementMissing={refreshDetail}
                   onAuthFailure={onAuthFailure}
@@ -1109,7 +1123,7 @@ export function EngagementDetailSheet({
           onInspectSelection={inspectFeedbackTarget}
           onOpenFollowUp={onOpenFollowUp}
           onRaiseNonconformity={(entry) => {
-            clearPolicyDrawers();
+            clearActiveDrawers();
             setRaisingException(entry);
           }}
         />

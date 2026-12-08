@@ -178,8 +178,11 @@ export default function AssignedPolicies({
 }) {
   const initialAssignmentId = useMemo(() => parseAssignmentParam(search), [search]);
   const handleAssignmentChange = useCallback(
-    (assignmentId: string | null) => {
-      onNavigateSearch?.(buildAssignedPoliciesSearch(assignmentId), { replace: true, settled: true });
+    (assignmentId: string | null, options?: { replace?: boolean }) => {
+      onNavigateSearch?.(buildAssignedPoliciesSearch(assignmentId), {
+        replace: options?.replace ?? true,
+        settled: true,
+      });
     },
     [onNavigateSearch],
   );

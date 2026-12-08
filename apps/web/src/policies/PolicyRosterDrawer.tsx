@@ -58,19 +58,36 @@ export default function PolicyRosterDrawer({
   onScopeError: (failure: unknown) => void;
 }) {
   const toast = useActionToast();
-  const [asOfOn, setAsOfOn] = useState<ISODateString>(() => defaultAsOfDate(effectiveFrom, initialAsOf));
-  const [dateRejected, setDateRejected] = useState(false);
-  const [roster, setRoster] = useState<PolicyRosterResponse | null>(null);
+  const targetKey = `${policyId}:${revision}:${effectiveFrom}:${initialAsOf ?? ""}`;
+  const [asOfOverride, setAsOfOverride] = useState<{ target: string; date: ISODateString } | null>(null);
+  const [dateRejectedState, setDateRejectedState] = useState<{ target: string; rejected: boolean } | null>(null);
+  const [loadedRoster, setLoadedRoster] = useState<{ key: string; data: PolicyRosterResponse } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
+
+  const asOfOn =
+    asOfOverride && asOfOverride.target === targetKey
+      ? asOfOverride.date
+      : defaultAsOfDate(effectiveFrom, initialAsOf);
+  const dateRejected = Boolean(dateRejectedState && dateRejectedState.target === targetKey && dateRejectedState.rejected);
+  const activeRosterKey = `${policyId}:${revision}:${asOfOn}`;
+  const roster =
+    status === "ready" && loadedRoster && loadedRoster.key === activeRosterKey
+      ? loadedRoster.data
+      : null;
 
   useEffect(() => {
-    if (!isOpen) return;
-    setAsOfOn(defaultAsOfDate(effectiveFrom, initialAsOf));
-    setDateRejected(false);
-  }, [effectiveFrom, initialAsOf, isOpen, revision]);
+    if (!isOpen) {
+      setAsOfOverride(null);
+      setDateRejectedState(null);
+    }
+  }, [isOpen]);
 
   const load = useCallback(() => {
     if (!isOpen || dateRejected || !asOfOn) return;
@@ -84,18 +101,19 @@ export default function PolicyRosterDrawer({
     abortRef.current = controller;
     setStatus("loading");
     setErrorMessage("");
+    const requestKey = activeRosterKey;
 
     void readPolicyRevisionRoster(access, policyId, revision, { asOf: asOfOn }, bounded(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
-        setRoster(data);
+        setLoadedRoster({ key: requestKey, data });
         setStatus("ready");
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
-          onClose();
+          onScopeErrorRef.current(failure);
+          onCloseRef.current();
           return;
         }
         setStatus("error");
@@ -106,7 +124,7 @@ export default function PolicyRosterDrawer({
         }
       },
     );
-  }, [access, asOfOn, dateRejected, effectiveFrom, isOpen, onClose, onScopeError, policyId, revision]);
+  }, [access, activeRosterKey, asOfOn, dateRejected, effectiveFrom, isOpen, policyId, revision]);
 
   useEffect(() => {
     load();
@@ -129,8 +147,8 @@ export default function PolicyRosterDrawer({
       toast.done(`Exported revision ${revision} roster as ${format.toUpperCase()}.`);
     } catch (failure: unknown) {
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       toast.failed(`Could not export roster as ${format.toUpperCase()}.`);
@@ -192,6 +210,25 @@ export default function PolicyRosterDrawer({
     },
   ];
 
+  const exportActions = (
+    <Actions>
+      <Button
+        label="Export CSV"
+        variant="secondary"
+        isLoading={exporting === "csv"}
+        isDisabled={!roster || status !== "ready" || exporting !== null}
+        onClick={() => void handleExport("csv")}
+      />
+      <Button
+        label="Export JSON"
+        variant="secondary"
+        isLoading={exporting === "json"}
+        isDisabled={!roster || status !== "ready" || exporting !== null}
+        onClick={() => void handleExport("json")}
+      />
+    </Actions>
+  );
+
   return (
     <InfoDrawer
       title={`Acknowledgement roster · Revision ${revision}`}
@@ -201,7 +238,7 @@ export default function PolicyRosterDrawer({
       isBusy={exporting !== null}
       wholeTimes
     >
-      <PeekBlock title="Roster as of date">
+      <PeekBlock title="Roster as of date" actions={exportActions}>
         <ContentStack>
           <DateField
             label="As of date (UTC)"
@@ -210,9 +247,9 @@ export default function PolicyRosterDrawer({
             min={effectiveFrom as ISODateString}
             value={asOfOn}
             onChange={(value) => {
-              if (value) setAsOfOn(value);
+              if (value) setAsOfOverride({ target: targetKey, date: value });
             }}
-            onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
+            onEntryErrorChange={(entry) => setDateRejectedState({ target: targetKey, rejected: entry !== null })}
           />
 
           {status === "loading" && !roster && <PeekSkeleton label="Loading acknowledgement roster" />}
@@ -226,68 +263,50 @@ export default function PolicyRosterDrawer({
             />
           )}
 
-          {roster && status !== "error" && (
-            <>
-              <Facts
-                placement="stack"
-                aria-label="Point-in-time roster summary"
-                items={[
-                  {
-                    label: "Acknowledged",
-                    value: (
-                      <Text as="span" hasTabularNumbers>
-                        {roster.counts.acknowledged} of {roster.counts.requiredTotal}
-                      </Text>
-                    ),
-                  },
-                  {
-                    label: "Overdue",
-                    value: (
-                      <Text as="span" hasTabularNumbers>
-                        {roster.counts.overdue}
-                      </Text>
-                    ),
-                  },
-                  {
-                    label: "Excluded / Not required",
-                    value: (
-                      <Text as="span" hasTabularNumbers>
-                        {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
-                      </Text>
-                    ),
-                  },
-                  {
-                    label: "Roster digest",
-                    value: <Identifier value={roster.rosterDigest} label="roster digest" />,
-                  },
-                  {
-                    label: "Version digest",
-                    value: <Identifier value={roster.revisionDigest} label="policy version digest" />,
-                  },
-                ]}
-              />
-              <Actions>
-                <Button
-                  label="Export CSV"
-                  variant="secondary"
-                  isLoading={exporting === "csv"}
-                  isDisabled={exporting !== null}
-                  onClick={() => void handleExport("csv")}
-                />
-                <Button
-                  label="Export JSON"
-                  variant="secondary"
-                  isLoading={exporting === "json"}
-                  isDisabled={exporting !== null}
-                  onClick={() => void handleExport("json")}
-                />
-              </Actions>
-            </>
+          {roster && status === "ready" && (
+            <Facts
+              placement="stack"
+              aria-label="Point-in-time roster summary"
+              items={[
+                {
+                  label: "Acknowledged",
+                  value: (
+                    <Text as="span" hasTabularNumbers>
+                      {roster.counts.acknowledged} of {roster.counts.requiredTotal}
+                    </Text>
+                  ),
+                },
+                {
+                  label: "Overdue",
+                  value: (
+                    <Text as="span" hasTabularNumbers>
+                      {roster.counts.overdue}
+                    </Text>
+                  ),
+                },
+                {
+                  label: "Excluded / Not required",
+                  value: (
+                    <Text as="span" hasTabularNumbers>
+                      {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
+                    </Text>
+                  ),
+                },
+                {
+                  label: "Roster digest",
+                  value: <Identifier value={roster.rosterDigest} label="roster digest" />,
+                },
+                {
+                  label: "Version digest",
+                  value: <Identifier value={roster.revisionDigest} label="policy version digest" />,
+                },
+              ]}
+            />
           )}
         </ContentStack>
       </PeekBlock>
 
-      {roster && status !== "error" && (
+      {roster && status === "ready" && (
         <PeekBlock title={`Recipients (${roster.rows.length})`}>
           {roster.rows.length === 0 ? (
             <EmptyState

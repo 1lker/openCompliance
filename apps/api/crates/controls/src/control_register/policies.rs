@@ -6,7 +6,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -34,6 +34,8 @@ pub mod transitions;
 pub const TITLE_MAX: usize = super::TITLE_MAX;
 /// Longest policy body, in Unicode characters.
 pub const CONTENT_MAX: usize = 16_000;
+/// Maximum number of target identifiers accepted in one batch audience or reminder request.
+pub const MAX_BATCH_IDS: usize = 500;
 
 const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
@@ -823,4 +825,13 @@ pub(crate) async fn record_optional_policy_event(
 
 fn revision_number(value: &str) -> Result<i32, AppError> {
     i32::try_from(positive_id(value)?).map_err(|_| invalid())
+}
+
+/// Rejects BCE or extreme dates outside the safe 4-digit calendar year range (`1..=9999`),
+/// preventing PostgreSQL `22008 datetime_field_overflow` errors from escaping as HTTP 500.
+pub(crate) fn validate_calendar_date(date: NaiveDate) -> Result<NaiveDate, AppError> {
+    if !(1..=9999).contains(&date.year()) {
+        return Err(invalid());
+    }
+    Ok(date)
 }

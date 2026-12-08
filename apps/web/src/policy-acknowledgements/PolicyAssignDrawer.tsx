@@ -70,6 +70,10 @@ export default function PolicyAssignDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -108,8 +112,8 @@ export default function PolicyAssignDrawer({
         if (controller.signal.aborted) return;
         setLoading(false);
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
-          onClose();
+          onScopeErrorRef.current(failure);
+          onCloseRef.current();
           return;
         }
         setLoadError("Could not load audience groups and people. Close and retry.");
@@ -117,7 +121,7 @@ export default function PolicyAssignDrawer({
     );
 
     return () => controller.abort();
-  }, [access, isOpen, onClose, onScopeError, policy.id]);
+  }, [access, isOpen, policy.id]);
 
   const parsedDueDays = parsePositiveInteger(dueDaysText, 1, 365);
   const parsedRenewal = parsePositiveInteger(renewalText, 1, 60);

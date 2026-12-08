@@ -104,8 +104,10 @@ export default function AudienceDirectoryDrawer({
   const [personEmail, setPersonEmail] = useState("");
   const [personDepartment, setPersonDepartment] = useState("");
   const [personJoinedOn, setPersonJoinedOn] = useState<ISODateString | undefined>(undefined);
+  const [personJoinedRejected, setPersonJoinedRejected] = useState(false);
 
   const [leftOn, setLeftOn] = useState<ISODateString | undefined>(todayUtcIso());
+  const [leftOnRejected, setLeftOnRejected] = useState(false);
   const [leaveReason, setLeaveReason] = useState("");
 
   const [excludePersonId, setExcludePersonId] = useState<string | null>(null);
@@ -113,6 +115,10 @@ export default function AudienceDirectoryDrawer({
   const [excludeReason, setExcludeReason] = useState("");
 
   const activeAbort = useRef<AbortController | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
 
   const loadAll = useCallback(() => {
     activeAbort.current?.abort();
@@ -151,17 +157,21 @@ export default function AudienceDirectoryDrawer({
         if (controller.signal.aborted) return;
         setLoading(false);
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
-          onClose();
+          onScopeErrorRef.current(failure);
+          onCloseRef.current();
           return;
         }
         setLoadError("Could not load the audience directory. Try again.");
       },
     );
-  }, [access, onClose, onScopeError, policyId]);
+  }, [access, policyId]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen) {
+      setDialog(null);
+      setDialogError("");
+      return undefined;
+    }
     loadAll();
     return () => activeAbort.current?.abort();
   }, [isOpen, loadAll]);
@@ -212,12 +222,14 @@ export default function AudienceDirectoryDrawer({
     setPersonEmail("");
     setPersonDepartment("");
     setPersonJoinedOn(todayUtcIso());
+    setPersonJoinedRejected(false);
     setDialogError("");
     setDialog({ kind: "new_person" });
   }
 
   function openMarkLeft(person: PolicyDirectoryPerson) {
     setLeftOn(todayUtcIso());
+    setLeftOnRejected(false);
     setLeaveReason("");
     setDialogError("");
     setDialog({ kind: "mark_left", person });
@@ -302,6 +314,8 @@ export default function AudienceDirectoryDrawer({
 
   async function submitDialog() {
     if (!dialog || dialogSubmitting) return;
+    if (dialog.kind === "new_person" && personJoinedRejected) return;
+    if (dialog.kind === "mark_left" && leftOnRejected) return;
     setDialogSubmitting(true);
     setDialogError("");
     const controller = new AbortController();
@@ -419,7 +433,7 @@ export default function AudienceDirectoryDrawer({
         title="Audience directory & exclusions"
         subtitle={`Workspace groups, people, and exclusions for ${policyTitle}`}
         size="wide"
-        isOpen={isOpen}
+        isOpen={isOpen && dialog === null}
         onClose={onClose}
         cancelLabel="Close"
         isSubmitting={actionBusy}
@@ -497,7 +511,7 @@ export default function AudienceDirectoryDrawer({
                             ))}
                           </TokenList>
                         ) : (
-                          <Text type="supporting" color="secondary">No active members in this group.</Text>
+                          <Text color="secondary">No active members in this group.</Text>
                         )
                       }
                     />
@@ -633,13 +647,16 @@ export default function AudienceDirectoryDrawer({
                           supporting={
                             <InlineFacts
                               items={[
-                                <LifecycleText
-                                  key="state"
-                                  kind="policy_acknowledgement"
-                                  state={exclusion.active ? "excluded" : "not_required"}
-                                  detail={exclusion.active ? "Active" : "Ended"}
-                                  size="supporting"
-                                />,
+                                exclusion.active ? (
+                                  <LifecycleText
+                                    key="state"
+                                    kind="policy_acknowledgement"
+                                    state="excluded"
+                                    size="supporting"
+                                  />
+                                ) : (
+                                  <LifecycleText key="state" kind="record" state="ended" size="supporting" />
+                                ),
                                 <DateText key="date" value={exclusion.excludedAt} />,
                                 exclusion.endedAt ? (
                                   <>
@@ -740,7 +757,13 @@ export default function AudienceDirectoryDrawer({
           onSubmit={() => void submitDialog()}
           submitLabel="Add person"
           isSubmitting={dialogSubmitting}
-          disabledReason={!personName.trim() ? "Enter the person's display name." : undefined}
+          disabledReason={
+            !personName.trim()
+              ? "Enter the person's display name."
+              : personJoinedRejected
+                ? "Enter a valid UTC joined date, or leave it empty."
+                : undefined
+          }
           error={dialogError || undefined}
         >
           <TextInput
@@ -773,6 +796,7 @@ export default function AudienceDirectoryDrawer({
             value={personJoinedOn}
             isDisabled={dialogSubmitting}
             onChange={setPersonJoinedOn}
+            onEntryErrorChange={(entry) => setPersonJoinedRejected(entry !== null)}
           />
         </FormDialog>
       )}
@@ -786,6 +810,7 @@ export default function AudienceDirectoryDrawer({
           submitLabel="Mark as left"
           submitVariant="destructive"
           isSubmitting={dialogSubmitting}
+          disabledReason={leftOnRejected ? "Enter a valid UTC leave date, or leave it empty." : undefined}
           error={dialogError || undefined}
         >
           <Text color="secondary">
@@ -799,6 +824,7 @@ export default function AudienceDirectoryDrawer({
             value={leftOn}
             isDisabled={dialogSubmitting}
             onChange={setLeftOn}
+            onEntryErrorChange={(entry) => setLeftOnRejected(entry !== null)}
           />
           <TextInput
             label="Reason"

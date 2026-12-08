@@ -96,6 +96,10 @@ const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 
 const LEGACY_ROUND_VALUE = "__legacy__";
 
+function todayUtcIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function roundLabel(round: PolicyDistributionRoundSummary): string {
   const closedNote = round.closedAt ? " · Closed" : "";
   return `Round ${round.roundNumber} · Revision ${round.revision} (${TRIGGER_LABELS[round.trigger]})${closedNote}`;
@@ -181,6 +185,7 @@ export default function PolicyAcknowledgements({
   onOpenDirectory,
   refreshKey = 0,
   preferredRoundId,
+  onPreferredRoundApplied,
   onScopeError,
 }: {
   access: WorkspaceAccess;
@@ -193,6 +198,7 @@ export default function PolicyAcknowledgements({
   onOpenDirectory: () => void;
   refreshKey?: number;
   preferredRoundId?: string;
+  onPreferredRoundApplied?: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
   const toast = useActionToast();
@@ -222,7 +228,8 @@ export default function PolicyAcknowledgements({
   const [reassignTarget, setReassignTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeTarget, setExcludeTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeReason, setExcludeReason] = useState("");
-  const [excludeError, setExcludeError] = useState("");
+  const [excludeFieldError, setExcludeFieldError] = useState("");
+  const [excludeSubmitError, setExcludeSubmitError] = useState("");
   const [excludeBusy, setExcludeBusy] = useState(false);
 
   const [addRecipientsOpen, setAddRecipientsOpen] = useState(false);
@@ -230,11 +237,26 @@ export default function PolicyAcknowledgements({
   const [addPeopleLoading, setAddPeopleLoading] = useState(false);
   const [addPersonIds, setAddPersonIds] = useState<string[]>([]);
   const [addDueOn, setAddDueOn] = useState<ISODateString | undefined>(undefined);
+  const [addDueDateRejected, setAddDueDateRejected] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState("");
 
   const overviewAbort = useRef<AbortController | null>(null);
   const roundAbort = useRef<AbortController | null>(null);
+  const addPeopleAbort = useRef<AbortController | null>(null);
+  const appliedPreferredRoundRef = useRef<string | undefined>(undefined);
+  const onPreferredRoundAppliedRef = useRef(onPreferredRoundApplied);
+  onPreferredRoundAppliedRef.current = onPreferredRoundApplied;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
+
+  useEffect(() => {
+    if (!preferredRoundId) {
+      appliedPreferredRoundRef.current = undefined;
+    }
+  }, [preferredRoundId]);
+
+  useEffect(() => () => addPeopleAbort.current?.abort(), []);
 
   useEffect(() => {
     setStatusFilter(initialStatus ?? "all");
@@ -251,10 +273,16 @@ export default function PolicyAcknowledgements({
         if (controller.signal.aborted) return;
         setOverview(data);
         setOverviewStatus("ready");
+        const shouldApplyPreferred =
+          Boolean(preferredRoundId) &&
+          preferredRoundId !== appliedPreferredRoundRef.current &&
+          data.rounds.some((round) => round.id === preferredRoundId);
+        if (shouldApplyPreferred && preferredRoundId) {
+          appliedPreferredRoundRef.current = preferredRoundId;
+          onPreferredRoundAppliedRef.current?.();
+        }
         setSelectedRoundId((current) => {
-          if (preferredRoundId && data.rounds.some((round) => round.id === preferredRoundId)) {
-            return preferredRoundId;
-          }
+          if (shouldApplyPreferred && preferredRoundId) return preferredRoundId;
           if (current === LEGACY_ROUND_VALUE && data.legacyAssignmentsCount > 0) return current;
           if (current && data.rounds.some((round) => round.id === current)) return current;
           if (data.latestOpenRoundId) return data.latestOpenRoundId;
@@ -266,13 +294,13 @@ export default function PolicyAcknowledgements({
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
+          onScopeErrorRef.current(failure);
           return;
         }
         setOverviewStatus("error");
       },
     );
-  }, [access, onScopeError, policy.id, preferredRoundId]);
+  }, [access, policy.id, preferredRoundId]);
 
   useEffect(() => {
     loadOverview();
@@ -315,7 +343,7 @@ export default function PolicyAcknowledgements({
           if (controller.signal.aborted) return;
           setPagingMore(false);
           if (isScopeFailure(failure)) {
-            onScopeError(failure);
+            onScopeErrorRef.current(failure);
             return;
           }
           if (!before) setRoundStatus("error");
@@ -323,7 +351,7 @@ export default function PolicyAcknowledgements({
         },
       );
     },
-    [access, onScopeError, policy.id, searchQuery, statusFilter, toast],
+    [access, policy.id, searchQuery, statusFilter, toast],
   );
 
   const loadLegacy = useCallback(
@@ -347,7 +375,7 @@ export default function PolicyAcknowledgements({
           if (controller.signal.aborted) return;
           setPagingMore(false);
           if (isScopeFailure(failure)) {
-            onScopeError(failure);
+            onScopeErrorRef.current(failure);
             return;
           }
           if (!before) setLegacyStatus("error");
@@ -355,7 +383,7 @@ export default function PolicyAcknowledgements({
         },
       );
     },
-    [access, lastPublishedRevision, onScopeError, toast],
+    [access, lastPublishedRevision, toast],
   );
 
   useEffect(() => {
@@ -372,7 +400,9 @@ export default function PolicyAcknowledgements({
     () => (overview && selectedRoundId ? overview.rounds.find((round) => round.id === selectedRoundId) ?? null : null),
     [overview, selectedRoundId],
   );
-  const activeRound = roundDetail?.round ?? selectedRoundSummary;
+  const matchingRoundDetail =
+    roundDetail && selectedRoundId && roundDetail.round.id === selectedRoundId ? roundDetail : null;
+  const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
   const isRoundClosed = Boolean(activeRound?.closedAt);
 
@@ -390,14 +420,8 @@ export default function PolicyAcknowledgements({
     return items;
   }, [overview]);
 
-  const counts: PolicyRosterCounts | null = roundDetail?.counts ?? selectedRoundSummary?.counts ?? null;
-  const earliestOverdueDate = useMemo(() => {
-    const overdueDates = (roundDetail?.recipients ?? [])
-      .filter((recipient) => recipient.state === "overdue")
-      .map((recipient) => recipient.dueOn)
-      .sort();
-    return overdueDates[0] ?? activeRound?.dueOn ?? null;
-  }, [activeRound?.dueOn, roundDetail?.recipients]);
+  const counts: PolicyRosterCounts | null = matchingRoundDetail?.counts ?? selectedRoundSummary?.counts ?? null;
+  const roundDueInPast = Boolean(activeRound && activeRound.dueOn < todayUtcIso());
 
   const renewalDue = Boolean(overview?.rounds[0]?.renewalDue);
   const hasSavedAudience = Boolean(
@@ -507,11 +531,12 @@ export default function PolicyAcknowledgements({
     if (!excludeTarget || excludeBusy) return;
     const trimmed = excludeReason.trim();
     if (!trimmed) {
-      setExcludeError("Enter a reason for excluding this person.");
+      setExcludeFieldError("Enter a reason for excluding this person.");
       return;
     }
     setExcludeBusy(true);
-    setExcludeError("");
+    setExcludeFieldError("");
+    setExcludeSubmitError("");
     const controller = new AbortController();
     try {
       await createDirectoryExclusion(
@@ -534,34 +559,39 @@ export default function PolicyAcknowledgements({
     } catch (failure: unknown) {
       setExcludeBusy(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
+        onScopeErrorRef.current(failure);
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_exclusion_already_active") {
-        setExcludeError("An active exclusion already exists for this person on this policy.");
+        setExcludeSubmitError("An active exclusion already exists for this person on this policy.");
       } else {
-        setExcludeError("Could not record the exclusion. Try again.");
+        setExcludeSubmitError("Could not record the exclusion. Try again.");
       }
     }
   }
 
   function openAddRecipientsDialog() {
+    addPeopleAbort.current?.abort();
+    const controller = new AbortController();
+    addPeopleAbort.current = controller;
     setAddPersonIds([]);
     setAddDueOn(undefined);
+    setAddDueDateRejected(false);
     setAddError("");
     setAddRecipientsOpen(true);
     setAddPeopleLoading(true);
-    const controller = new AbortController();
     void listAllActiveAudiencePeople(access, bounded(controller.signal)).then(
       (people) => {
+        if (controller.signal.aborted) return;
         setAddPeople(people);
         setAddPeopleLoading(false);
       },
       (failure: unknown) => {
+        if (controller.signal.aborted) return;
         setAddPeopleLoading(false);
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
+          onScopeErrorRef.current(failure);
           setAddRecipientsOpen(false);
           return;
         }
@@ -571,7 +601,7 @@ export default function PolicyAcknowledgements({
   }
 
   async function handleAddRecipientsSubmit() {
-    if (!activeRound || addBusy || addPersonIds.length === 0) return;
+    if (!activeRound || addBusy || addPersonIds.length === 0 || addDueDateRejected) return;
     setAddBusy(true);
     setAddError("");
     const controller = new AbortController();
@@ -588,6 +618,7 @@ export default function PolicyAcknowledgements({
         bounded(controller.signal),
       );
       setAddBusy(false);
+      addPeopleAbort.current?.abort();
       setAddRecipientsOpen(false);
       setRoundDetail(updated);
       toast.done(`Added ${addPersonIds.length} ${addPersonIds.length === 1 ? "person" : "people"} to round ${activeRound.roundNumber}.`);
@@ -595,7 +626,7 @@ export default function PolicyAcknowledgements({
     } catch (failure: unknown) {
       setAddBusy(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
+        onScopeErrorRef.current(failure);
         setAddRecipientsOpen(false);
         return;
       }
@@ -671,7 +702,8 @@ export default function PolicyAcknowledgements({
             label: "Exclude with reason",
             onClick: () => {
               setExcludeReason("");
-              setExcludeError("");
+              setExcludeFieldError("");
+              setExcludeSubmitError("");
               setExcludeTarget(recipient);
             },
           },
@@ -873,15 +905,56 @@ export default function PolicyAcknowledgements({
     },
   ];
 
+  const legacyNarrowColumns: TableColumn<Assignment>[] = [
+    {
+      key: "recipient",
+      header: "Assignment",
+      width: proportional(1),
+      renderCell: (item) => (
+        <ItemLines
+          lead={<MemberPerson person={item.recipient} />}
+          supporting={
+            <InlineFacts
+              tone="body"
+              items={[
+                "Direct (legacy)",
+                !item.active && !item.acknowledgedAt ? (
+                  <LifecycleText key="status" kind="policy_acknowledgement" state="not_required" />
+                ) : (
+                  <LifecycleText
+                    key="status"
+                    kind="policy_acknowledgement"
+                    state={item.acknowledgedAt ? "acknowledged" : "pending"}
+                  />
+                ),
+              ]}
+            />
+          }
+          body={
+            item.acknowledgedAt ? (
+              <Text type="supporting" color="secondary">
+                Acknowledged <DateText value={item.acknowledgedAt} withTime />
+              </Text>
+            ) : (
+              <Text type="supporting" color="secondary">
+                Assigned <DateText value={item.assignedAt} withTime />
+              </Text>
+            )
+          }
+        />
+      ),
+    },
+  ];
+
   const addCandidateOptions = useMemo(() => {
-    const existing = new Set((roundDetail?.recipients ?? []).map((recipient) => recipient.personId));
+    const existing = new Set((matchingRoundDetail?.recipients ?? []).map((recipient) => recipient.personId));
     return addPeople
       .filter((person) => !existing.has(person.id))
       .map((person) => ({
         value: person.id,
         label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
       }));
-  }, [addPeople, roundDetail?.recipients]);
+  }, [addPeople, matchingRoundDetail?.recipients]);
 
   const hasAnyHistory = Boolean(
     overview && (overview.rounds.length > 0 || overview.legacyAssignmentsCount > 0),
@@ -964,14 +1037,18 @@ export default function PolicyAcknowledgements({
                     label: "Overdue",
                     value:
                       counts.overdue > 0 ? (
-                        <TightStack>
+                        roundDueInPast ? (
+                          <TightStack>
+                            <DueText date={activeRound.dueOn} state="overdue" />
+                            <Text type="supporting" color="secondary" hasTabularNumbers>
+                              {counts.overdue} {counts.overdue === 1 ? "recipient" : "recipients"}
+                            </Text>
+                          </TightStack>
+                        ) : (
                           <Text as="span" hasTabularNumbers>
-                            {counts.overdue} overdue
+                            {counts.overdue} {counts.overdue === 1 ? "recipient" : "recipients"}
                           </Text>
-                          {earliestOverdueDate && (
-                            <DueText date={earliestOverdueDate} state="overdue" size="supporting" />
-                          )}
-                        </TightStack>
+                        )
                       ) : (
                         <Text as="span" hasTabularNumbers>
                           0
@@ -1032,8 +1109,8 @@ export default function PolicyAcknowledgements({
               count={
                 isLegacyView
                   ? `${legacyAssignments.length} legacy ${legacyAssignments.length === 1 ? "assignment" : "assignments"}`
-                  : roundDetail
-                    ? `${roundDetail.recipients.length} ${roundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
+                  : matchingRoundDetail && roundStatus !== "error"
+                    ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
                     : undefined
               }
             >
@@ -1072,22 +1149,24 @@ export default function PolicyAcknowledgements({
               )}
             </FilterBar>
 
-            {!isLegacyView && roundStatus === "loading" && !roundDetail && (
+            {!isLegacyView && roundStatus === "loading" && !matchingRoundDetail && (
               <RegionSkeleton label="Loading recipients" rows={4} />
             )}
 
-            {!isLegacyView && roundStatus === "error" && activeRound && (
+            {!isLegacyView && roundStatus === "error" && selectedRoundId && (
               <Banner
                 status="error"
                 role="alert"
                 title="Could not load recipients for this round."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => loadRound(activeRound.id, null)} />}
+                endContent={
+                  <Button label="Retry" variant="secondary" onClick={() => loadRound(selectedRoundId, null)} />
+                }
               />
             )}
 
-            {!isLegacyView && roundDetail && (
+            {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && (
               <>
-                {roundDetail.recipients.length === 0 ? (
+                {matchingRoundDetail.recipients.length === 0 ? (
                   <EmptyState
                     isCompact
                     headingLevel={3}
@@ -1115,20 +1194,20 @@ export default function PolicyAcknowledgements({
                   <RegisterTable
                     kind="records"
                     aria-label="Policy acknowledgement recipients"
-                    data={roundDetail.recipients}
+                    data={matchingRoundDetail.recipients}
                     idKey="id"
                     emptyState={false}
                     columns={recipientWideColumns}
                     narrowColumns={recipientNarrowColumns}
                   />
                 )}
-                {roundDetail.nextBefore && (
+                {matchingRoundDetail.nextBefore && (
                   <Actions>
                     <Button
                       label="Load more recipients"
                       variant="secondary"
                       isLoading={pagingMore}
-                      onClick={() => loadRound(roundDetail.round.id, roundDetail.nextBefore)}
+                      onClick={() => loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore)}
                     />
                   </Actions>
                 )}
@@ -1155,6 +1234,7 @@ export default function PolicyAcknowledgements({
                   idKey="id"
                   emptyState={false}
                   columns={legacyWideColumns}
+                  narrowColumns={legacyNarrowColumns}
                 />
                 {legacyNextBefore && (
                   <Actions>
@@ -1172,7 +1252,7 @@ export default function PolicyAcknowledgements({
         )}
       </Region>
 
-      {!isLegacyView && roundDetail && roundDetail.snapshotHistory.length > 0 && (
+      {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && matchingRoundDetail.snapshotHistory.length > 0 && (
         <Region
           title="Snapshot history"
           headingId="policy-snapshot-history-heading"
@@ -1181,7 +1261,7 @@ export default function PolicyAcknowledgements({
           <RegisterTable
             kind="log"
             aria-label="Audience snapshot history"
-            data={roundDetail.snapshotHistory}
+            data={matchingRoundDetail.snapshotHistory}
             idKey="id"
             emptyState={false}
             columns={eventWideColumns}
@@ -1216,15 +1296,16 @@ export default function PolicyAcknowledgements({
           reasonValue={excludeReason}
           onReasonChange={(value) => {
             setExcludeReason(value);
-            setExcludeError("");
+            setExcludeFieldError("");
+            setExcludeSubmitError("");
           }}
-          reasonError={excludeError || undefined}
+          reasonError={excludeFieldError || undefined}
           actionLabel="Exclude person"
           actionVariant="primary"
           isOpen
           isSubmitting={excludeBusy}
           isSubmitDisabled={!excludeReason.trim()}
-          error={excludeError || undefined}
+          error={excludeSubmitError || undefined}
           onClose={() => {
             if (!excludeBusy) setExcludeTarget(null);
           }}
@@ -1257,13 +1338,22 @@ export default function PolicyAcknowledgements({
           subtitle={policy.title}
           isOpen
           onClose={() => {
-            if (!addBusy) setAddRecipientsOpen(false);
+            if (!addBusy) {
+              addPeopleAbort.current?.abort();
+              setAddRecipientsOpen(false);
+            }
           }}
           onSubmit={() => void handleAddRecipientsSubmit()}
           submitLabel="Add recipients"
           isSubmitting={addBusy}
           isSubmitDisabled={addPeopleLoading}
-          disabledReason={addPersonIds.length === 0 ? "Select at least one person to add." : undefined}
+          disabledReason={
+            addPersonIds.length === 0
+              ? "Select at least one person to add."
+              : addDueDateRejected
+                ? "Enter a valid UTC due date, or leave it empty."
+                : undefined
+          }
           error={addError || undefined}
         >
           <MultiSelector
@@ -1287,6 +1377,7 @@ export default function PolicyAcknowledgements({
             value={addDueOn}
             isDisabled={addBusy}
             onChange={setAddDueOn}
+            onEntryErrorChange={(entry) => setAddDueDateRejected(entry !== null)}
           />
         </FormDialog>
       )}

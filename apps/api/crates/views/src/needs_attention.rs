@@ -637,7 +637,7 @@ pub async fn list(
         &format!(
             "(SELECT {}, renewal_on, policy_id, round_id FROM (
                   SELECT round.policy_id AS policy_id,
-                         round.revision AS revision,
+                         lifecycle.revision AS revision,
                          round.id AS round_id,
                          draft.title AS label,
                          policy.owner_member_id AS owner_member_id,
@@ -646,18 +646,18 @@ pub async fn list(
                   JOIN program_policies policy
                     ON (policy.workspace_id, policy.id) = (round.workspace_id, round.policy_id)
                   JOIN program_policy_revision_lifecycle lifecycle
-                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
+                    ON (lifecycle.workspace_id, lifecycle.policy_id)
+                     = (round.workspace_id, round.policy_id)
+                   AND lifecycle.state = 'in_force'
                   JOIN program_policy_publications pub
                     ON (pub.workspace_id, pub.policy_id, pub.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
+                     = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
                   JOIN program_policy_revisions draft
                     ON (draft.workspace_id, draft.policy_id, draft.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
+                     = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
                   WHERE round.workspace_id = $1
                     AND round.closed_at IS NULL
                     AND policy.retired_at IS NULL
-                    AND lifecycle.state = 'in_force'
                     AND pub.effective_from <= {TODAY_UTC}
                     AND round.next_renewal_on IS NOT NULL
                     AND round.next_renewal_on <= {TODAY_UTC}

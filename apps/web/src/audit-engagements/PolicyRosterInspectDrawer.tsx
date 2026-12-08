@@ -13,7 +13,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, ItemLines, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, InlineRow, ItemLines, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -136,6 +136,13 @@ export default function PolicyRosterInspectDrawer({
   const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = useState("");
   const exportController = useRef<AbortController | null>(null);
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onEngagementMissingRef = useRef(onEngagementMissing);
+  onEngagementMissingRef.current = onEngagementMissing;
+  const settledRef = useRef<{ key: string; attempt: number } | null>(null);
 
   const requestKey = rosterId
     ? `${access.workspaceId}:${access.memberId}:${access.role}:${engagementId}:${rosterId}`
@@ -145,11 +152,16 @@ export default function PolicyRosterInspectDrawer({
 
   useEffect(() => {
     setExportError("");
+  }, [requestKey]);
+
+  useEffect(() => {
     if (!rosterId || !requestKey) {
+      settledRef.current = null;
       setLoad({ status: "idle" });
       return;
     }
     if (!isOpen) return;
+    if (settledRef.current?.key === requestKey && settledRef.current.attempt === attempt) return;
 
     const controller = new AbortController();
     setLoad((current) =>
@@ -159,34 +171,38 @@ export default function PolicyRosterInspectDrawer({
     );
 
     void fetchEngagementPolicyRoster(
-      access,
+      accessRef.current,
       engagementId,
       rosterId,
       withRequestTimeout(controller.signal),
     ).then(
       (response) => {
         if (controller.signal.aborted) return;
+        settledRef.current = { key: requestKey, attempt };
         setLoad({ status: "ready", key: requestKey, roster: response.roster });
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isPolicyAccessDeniedError(failure)) {
+          settledRef.current = { key: requestKey, attempt };
           setLoad({ status: "denied", key: requestKey });
           return;
         }
         if (failure instanceof ControlScopeError) {
-          onAuthFailure();
+          onAuthFailureRef.current();
           return;
         }
         if (isAuthError(failure)) {
-          onAuthFailure(failure);
+          onAuthFailureRef.current(failure);
           return;
         }
         if (isNotFoundError(failure)) {
+          settledRef.current = { key: requestKey, attempt };
           setLoad({ status: "missing", key: requestKey });
-          onEngagementMissing();
+          onEngagementMissingRef.current();
           return;
         }
+        settledRef.current = null;
         setLoad({
           status: "error",
           key: requestKey,
@@ -196,7 +212,7 @@ export default function PolicyRosterInspectDrawer({
     );
 
     return () => controller.abort();
-  }, [access, attempt, engagementId, isOpen, onAuthFailure, onEngagementMissing, requestKey, rosterId]);
+  }, [attempt, engagementId, isOpen, requestKey, rosterId]);
 
   const roster = load.status === "ready" && load.key === requestKey ? load.roster : undefined;
 
@@ -229,11 +245,11 @@ export default function PolicyRosterInspectDrawer({
         return;
       }
       if (isAuthError(failure)) {
-        onAuthFailure(failure);
+        onAuthFailureRef.current(failure);
         return;
       }
       if (isNotFoundError(failure)) {
-        onEngagementMissing();
+        onEngagementMissingRef.current();
         return;
       }
       setExportError("Could not export this acknowledgement roster. Try again.");
@@ -316,9 +332,10 @@ export default function PolicyRosterInspectDrawer({
 
   const title = roster?.policyTitle ?? summary?.policyTitle ?? "Acknowledgement roster";
   const revision = roster?.revision ?? summary?.revision;
+  const roundNumber = roster?.roundNumber ?? summary?.roundNumber ?? null;
   const asOfOn = roster?.asOfOn ?? summary?.asOfOn;
   const subtitle = revision !== undefined && asOfOn
-    ? `Version ${revision} · As of ${formatDate(asOfOn)}`
+    ? `Version ${revision}${roundNumber !== null ? ` · Round ${roundNumber}` : ""} · As of ${formatDate(asOfOn)}`
     : "Frozen acknowledgement roster";
   const feedbackTarget: PolicyFeedbackTarget | undefined = roster
     ? { kind: "policy_roster", policyRosterId: roster.id }
@@ -373,14 +390,28 @@ export default function PolicyRosterInspectDrawer({
 
       {roster && (
         <>
-          <PeekBlock title="Roster summary">
+          <PeekBlock
+            title="Roster summary"
+            actions={(
+              <Actions>
+                <Button
+                  label="Export CSV"
+                  variant="secondary"
+                  isLoading={exporting === "csv"}
+                  isDisabled={exporting !== null}
+                  onClick={() => void handleExport("csv")}
+                />
+                <Button
+                  label="Export JSON"
+                  variant="secondary"
+                  isLoading={exporting === "json"}
+                  isDisabled={exporting !== null}
+                  onClick={() => void handleExport("json")}
+                />
+              </Actions>
+            )}
+          >
             <Facts placement="stack" aria-label="Acknowledgement roster details">
-              <MetadataListItem label="Policy">
-                <Text hasTabularNumbers>
-                  {roster.policyTitle}, version {roster.revision}
-                  {roster.roundNumber !== null ? ` · Round ${roster.roundNumber}` : ""}
-                </Text>
-              </MetadataListItem>
               <MetadataListItem label="As of (UTC)">
                 <DateText value={roster.asOfOn} />
               </MetadataListItem>
@@ -397,57 +428,40 @@ export default function PolicyRosterInspectDrawer({
                   {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Roster digest">
-                <Identifier value={roster.rosterDigest} label="acknowledgement roster digest" />
-              </MetadataListItem>
-              <MetadataListItem label="Version digest">
-                <Identifier value={roster.revisionDigest} label="policy revision digest" />
+              <MetadataListItem label="Digests">
+                <TightStack>
+                  <InlineRow>
+                    <Text type="supporting" color="secondary">Roster</Text>
+                    <Identifier value={roster.rosterDigest} label="acknowledgement roster digest" />
+                  </InlineRow>
+                  <InlineRow>
+                    <Text type="supporting" color="secondary">Version</Text>
+                    <Identifier value={roster.revisionDigest} label="policy revision digest" />
+                  </InlineRow>
+                </TightStack>
               </MetadataListItem>
             </Facts>
 
             {exportError && <Banner status="error" role="alert" title={exportError} />}
-
-            <Actions stretchBelow="narrow">
-              <Button
-                label="Export CSV"
-                variant="secondary"
-                isLoading={exporting === "csv"}
-                isDisabled={exporting !== null}
-                onClick={() => void handleExport("csv")}
-              />
-              <Button
-                label="Export JSON"
-                variant="secondary"
-                isLoading={exporting === "json"}
-                isDisabled={exporting !== null}
-                onClick={() => void handleExport("json")}
-              />
-            </Actions>
           </PeekBlock>
 
-          <PeekBlock title={`Recipients (${roster.rows.length})`}>
-            {roster.rows.length === 0 ? (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No recipients on this roster"
-                description="No distribution audience was recorded for this policy version as of this date."
-              />
-            ) : (
-              <RegisterTable
-                kind="log"
-                aria-label="Frozen policy acknowledgement roster"
-                data={roster.rows}
-                idKey="personId"
-                verticalAlign="top"
-                textOverflow="wrap"
-                columns={columns}
-                narrowColumns={narrowColumns}
-              />
-            )}
-          </PeekBlock>
-
-          <PeekBlock title="Reviewer feedback">
+          <PeekBlock
+            title="Reviewer feedback"
+            actions={canReview && feedbackTarget ? (
+              <Actions>
+                <Button
+                  label="Record disposition"
+                  variant="secondary"
+                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
+                />
+                <Button
+                  label="Open follow-up"
+                  variant="secondary"
+                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
+                />
+              </Actions>
+            ) : undefined}
+          >
             <TightStack>
               {disposition ? (
                 <>
@@ -504,20 +518,27 @@ export default function PolicyRosterInspectDrawer({
                 ))}
               </Rows>
             )}
+          </PeekBlock>
 
-            {canReview && feedbackTarget && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  label="Record disposition"
-                  variant="secondary"
-                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
-                />
-                <Button
-                  label="Open follow-up"
-                  variant="secondary"
-                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
-                />
-              </Actions>
+          <PeekBlock title={`Recipients (${roster.rows.length})`}>
+            {roster.rows.length === 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No recipients on this roster"
+                description="No distribution audience was recorded for this policy version as of this date."
+              />
+            ) : (
+              <RegisterTable
+                kind="log"
+                aria-label="Frozen policy acknowledgement roster"
+                data={roster.rows}
+                idKey="personId"
+                verticalAlign="top"
+                textOverflow="wrap"
+                columns={columns}
+                narrowColumns={narrowColumns}
+              />
             )}
           </PeekBlock>
         </>

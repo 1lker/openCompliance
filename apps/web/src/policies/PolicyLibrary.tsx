@@ -113,6 +113,7 @@ export default function PolicyLibrary({
   const opened = useRef<string | undefined>(undefined);
   const prior = useRef(panel.kind);
   const appliedPolicyParam = useRef<string | null>(null);
+  const syncedReadyPolicyRef = useRef<string | null>(null);
   const vmRef = useRef(vm);
   vmRef.current = vm;
   const toastRef = useRef(toast);
@@ -136,11 +137,23 @@ export default function PolicyLibrary({
   }, [panel.kind]);
 
   const readyToOpenDeepLink = vm.canChoose && records.page !== undefined;
-  // Honor URL deep-links (`/policies?policy=<id>&tab=<tab>&status=<status>`) once the library is ready.
+  // Honor URL deep-links (`/policies?policy=<id>&tab=<tab>&status=<status>`) and close the open
+  // record when external navigation (Browser Back or sidebar "Policies") clears `?policy=`.
   useEffect(() => {
     const requestedId = route.policyId;
     if (!requestedId) {
+      const hadApplied = appliedPolicyParam.current !== null;
       appliedPolicyParam.current = null;
+      const currentKind = vmRef.current.panel.kind;
+      if (
+        hadApplied &&
+        !vmRef.current.writing &&
+        currentKind !== "closed" &&
+        currentKind !== "new"
+      ) {
+        setTemplateDraft(undefined);
+        vmRef.current.close();
+      }
       return undefined;
     }
     if (!readyToOpenDeepLink) return undefined;
@@ -179,11 +192,17 @@ export default function PolicyLibrary({
     };
   }, [access, onNavigateSearch, readyToOpenDeepLink, route.policyId]);
 
-  // Keep URL aligned when a brand-new policy finishes saving and opens directly into its record view.
+  // Keep URL aligned ONLY when a newly created/template policy transitions into `ready` while no
+  // `?policy=` parameter is set yet — never overwrite external Back/sidebar or cross-policy URL changes.
   useEffect(() => {
-    if (panel.kind !== "ready") return;
+    if (panel.kind !== "ready") {
+      syncedReadyPolicyRef.current = null;
+      return;
+    }
     const activeId = panel.detail.policy.id;
-    if (route.policyId === activeId) return;
+    if (syncedReadyPolicyRef.current === activeId) return;
+    syncedReadyPolicyRef.current = activeId;
+    if (route.policyId !== null) return;
     appliedPolicyParam.current = activeId;
     onNavigateSearch(
       buildPolicySearch({ policyId: activeId, tab: route.tab, status: route.status }),
@@ -211,7 +230,7 @@ export default function PolicyLibrary({
   };
   const selectPolicy = (policy: Policy) => {
     appliedPolicyParam.current = policy.id;
-    onNavigateSearch(buildPolicySearch({ policyId: policy.id }), { replace: true, settled: true });
+    onNavigateSearch(buildPolicySearch({ policyId: policy.id }), { replace: false, settled: true });
     vm.select(policy);
   };
   const closeRecord = () => {

@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { withRequestTimeout } from "../requestTimeout";
@@ -77,16 +77,28 @@ export default function PolicyInspectDrawer({
 }) {
   const [load, setLoad] = useState<LoadState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
-  const requestKey = target
-    ? `${access.workspaceId}:${access.memberId}:${access.role}:${engagementId}:${target.policyId}:${target.revision}`
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onEngagementMissingRef = useRef(onEngagementMissing);
+  onEngagementMissingRef.current = onEngagementMissing;
+  const settledRef = useRef<{ key: string; attempt: number } | null>(null);
+
+  const policyId = target?.policyId ?? null;
+  const targetRevision = target?.revision ?? null;
+  const requestKey = policyId !== null && targetRevision !== null
+    ? `${access.workspaceId}:${access.memberId}:${access.role}:${engagementId}:${policyId}:${targetRevision}`
     : null;
 
   useEffect(() => {
-    if (!target || !requestKey) {
+    if (policyId === null || targetRevision === null || !requestKey) {
+      settledRef.current = null;
       setLoad({ status: "idle" });
       return;
     }
     if (!isOpen) return;
+    if (settledRef.current?.key === requestKey && settledRef.current.attempt === attempt) return;
 
     const controller = new AbortController();
     setLoad((current) =>
@@ -96,35 +108,39 @@ export default function PolicyInspectDrawer({
     );
 
     void fetchEngagementPolicy(
-      access,
+      accessRef.current,
       engagementId,
-      target.policyId,
-      target.revision,
+      policyId,
+      targetRevision,
       withRequestTimeout(controller.signal),
     ).then(
       (response) => {
         if (controller.signal.aborted) return;
+        settledRef.current = { key: requestKey, attempt };
         setLoad({ status: "ready", key: requestKey, policy: response.policy });
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isPolicyAccessDeniedError(failure)) {
+          settledRef.current = { key: requestKey, attempt };
           setLoad({ status: "denied", key: requestKey });
           return;
         }
         if (failure instanceof ControlScopeError) {
-          onAuthFailure();
+          onAuthFailureRef.current();
           return;
         }
         if (isAuthError(failure)) {
-          onAuthFailure(failure);
+          onAuthFailureRef.current(failure);
           return;
         }
         if (isNotFoundError(failure)) {
+          settledRef.current = { key: requestKey, attempt };
           setLoad({ status: "missing", key: requestKey });
-          onEngagementMissing();
+          onEngagementMissingRef.current();
           return;
         }
+        settledRef.current = null;
         setLoad({
           status: "error",
           key: requestKey,
@@ -134,7 +150,7 @@ export default function PolicyInspectDrawer({
     );
 
     return () => controller.abort();
-  }, [access, attempt, engagementId, isOpen, onAuthFailure, onEngagementMissing, requestKey, target]);
+  }, [attempt, engagementId, isOpen, policyId, requestKey, targetRevision]);
 
   const policy = load.status === "ready" && load.key === requestKey ? load.policy : undefined;
   const title = policy?.title ?? summary?.title ?? "Pinned policy version";
@@ -194,16 +210,12 @@ export default function PolicyInspectDrawer({
         <>
           <PeekBlock title="Version details">
             <Facts placement="stack" aria-label="Pinned policy details">
-              <MetadataListItem label="Version">
-                <Text hasTabularNumbers>Version {policy.revision}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Effective from">
-                <DateText value={policy.effectiveFrom} />
-              </MetadataListItem>
-              <MetadataListItem label="Superseded on">
-                {policy.supersededOn
-                  ? <DateText value={policy.supersededOn} />
-                  : <Text color="secondary">Current</Text>}
+              <MetadataListItem label="In force">
+                <Text hasTabularNumbers>
+                  <DateText value={policy.effectiveFrom} />
+                  {" – "}
+                  {policy.supersededOn ? <DateText value={policy.supersededOn} /> : "Current"}
+                </Text>
               </MetadataListItem>
               <MetadataListItem label="Digest">
                 <Identifier value={policy.revisionDigest} label="policy revision digest" />
@@ -219,12 +231,12 @@ export default function PolicyInspectDrawer({
                     <WrittenText color="secondary">{policy.approval.reason}</WrittenText>
                   )}
                   {policy.approval.singleOperator && (
-                    <Text type="supporting" color="secondary">
+                    <Text color="secondary">
                       Single-operator approval (author approved their own revision)
                     </Text>
                   )}
                   {!policy.approval.approvalRecorded && (
-                    <Text type="supporting" color="secondary">
+                    <Text color="secondary">
                       Published before approval records were captured
                     </Text>
                   )}
@@ -236,11 +248,23 @@ export default function PolicyInspectDrawer({
             </Facts>
           </PeekBlock>
 
-          <PeekBlock title="Approved policy text">
-            <WrittenText>{policy.content}</WrittenText>
-          </PeekBlock>
-
-          <PeekBlock title="Reviewer feedback">
+          <PeekBlock
+            title="Reviewer feedback"
+            actions={canReview && feedbackTarget ? (
+              <Actions>
+                <Button
+                  label="Record disposition"
+                  variant="secondary"
+                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
+                />
+                <Button
+                  label="Open follow-up"
+                  variant="secondary"
+                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
+                />
+              </Actions>
+            ) : undefined}
+          >
             <TightStack>
               {disposition ? (
                 <>
@@ -297,21 +321,10 @@ export default function PolicyInspectDrawer({
                 ))}
               </Rows>
             )}
+          </PeekBlock>
 
-            {canReview && feedbackTarget && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  label="Record disposition"
-                  variant="secondary"
-                  onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
-                />
-                <Button
-                  label="Open follow-up"
-                  variant="secondary"
-                  onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
-                />
-              </Actions>
-            )}
+          <PeekBlock title="Approved policy text">
+            <WrittenText>{policy.content}</WrittenText>
           </PeekBlock>
         </>
       )}

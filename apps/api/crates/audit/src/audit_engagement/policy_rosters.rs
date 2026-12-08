@@ -178,28 +178,22 @@ const FROZEN_ROSTER_SELECT: &str = "
     SELECT r.id, r.policy_id, r.revision, r.round_id, r.round_number, r.as_of_on,
            r.policy_title, r.revision_digest, r.roster_digest, r.counts, r.rows, r.selected_at,
            pub.effective_from,
-           COALESCE(
-               pv.superseded_on,
-               least(
-                   (SELECT min(q.effective_from)
-                    FROM program_policy_publications q
-                    WHERE (q.workspace_id, q.policy_id) = (pub.workspace_id, pub.policy_id)
-                      AND (q.effective_from, q.revision) > (pub.effective_from, pub.revision)
-                      AND q.published_at <= r.selected_at),
-                   CASE WHEN policy.retired_at <= r.selected_at
-                        THEN (policy.retired_at AT TIME ZONE 'UTC')::date
-                   END
-               )
+           least(
+               (SELECT min(q.effective_from)
+                FROM program_policy_publications q
+                WHERE (q.workspace_id, q.policy_id) = (pub.workspace_id, pub.policy_id)
+                  AND (q.effective_from, q.revision) > (pub.effective_from, pub.revision)
+                  AND q.published_at <= r.selected_at),
+               CASE WHEN policy.retired_at <= r.selected_at
+                    THEN (policy.retired_at AT TIME ZONE 'UTC')::date
+               END
            ) AS superseded_on
     FROM audit_engagement_policy_rosters r
     JOIN program_policy_publications pub
       ON (pub.workspace_id, pub.policy_id, pub.revision)
        = (r.workspace_id, r.policy_id, r.revision)
     JOIN program_policies policy
-      ON (policy.workspace_id, policy.id) = (r.workspace_id, r.policy_id)
-    LEFT JOIN audit_engagement_policy_versions pv
-      ON (pv.workspace_id, pv.engagement_id, pv.policy_id, pv.revision)
-       = (r.workspace_id, r.engagement_id, r.policy_id, r.revision)";
+      ON (policy.workspace_id, policy.id) = (r.workspace_id, r.policy_id)";
 
 /// Parameters identifying one dated roster to evaluate against an engagement window.
 pub(super) struct RosterTarget<'a> {
@@ -335,6 +329,12 @@ pub(super) async fn attach(
         Err(error) if error.status().is_server_error() => return Err(error),
         Err(_) => return Err(selection_unavailable()),
     };
+    if snapshot
+        .superseded_on
+        .is_some_and(|end| end <= snapshot.effective_from)
+    {
+        return Err(selection_unavailable());
+    }
     let stored_round_id = snapshot
         .round_id
         .as_deref()

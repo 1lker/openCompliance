@@ -107,6 +107,17 @@ export default function PolicyRecord({
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
 
+  function clearOverlays() {
+    setRosterTarget(null);
+    setAssignOpen(false);
+    setSettingsOpen(false);
+    setDirectoryOpen(false);
+  }
+
+  useEffect(() => {
+    if (action) clearOverlays();
+  }, [action]);
+
   function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
     setTab(next);
     const resolvedStatus = next === "acknowledgements" ? nextStatus : undefined;
@@ -115,6 +126,7 @@ export default function PolicyRecord({
   }
 
   function run(next: Main["action"], event?: { currentTarget: HTMLElement }) {
+    clearOverlays();
     opener.current = event?.currentTarget ?? opener.current;
     if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
     else vm.start(next === "revise" ? "revise" : next);
@@ -131,8 +143,22 @@ export default function PolicyRecord({
     items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
   }
   items.push(
-    { label: "Distribution settings", isDisabled: disabled || retired, onClick: () => setSettingsOpen(true) },
-    { label: "Audience directory & exclusions", isDisabled: disabled, onClick: () => setDirectoryOpen(true) },
+    {
+      label: "Distribution settings",
+      isDisabled: disabled || retired,
+      onClick: () => {
+        clearOverlays();
+        setSettingsOpen(true);
+      },
+    },
+    {
+      label: "Audience directory & exclusions",
+      isDisabled: disabled,
+      onClick: () => {
+        clearOverlays();
+        setDirectoryOpen(true);
+      },
+    },
   );
 
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
@@ -230,7 +256,10 @@ export default function PolicyRecord({
           label="Assign"
           variant="secondary"
           isDisabled={disabled}
-          onClick={() => setAssignOpen(true)}
+          onClick={() => {
+            clearOverlays();
+            setAssignOpen(true);
+          }}
         />
       )}
       {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
@@ -339,10 +368,17 @@ export default function PolicyRecord({
             setStatusFilter(nextStatus);
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenDirectory={() => setDirectoryOpen(true)}
+          onOpenSettings={() => {
+            clearOverlays();
+            setSettingsOpen(true);
+          }}
+          onOpenDirectory={() => {
+            clearOverlays();
+            setDirectoryOpen(true);
+          }}
           refreshKey={distributionVersion}
           preferredRoundId={preferredRoundId}
+          onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
           onScopeError={vm.rejectScope}
         />
       )}
@@ -350,9 +386,10 @@ export default function PolicyRecord({
         <PolicyTimeline
           access={access}
           policy={policy}
-          onOpenRoster={(revision, effectiveFrom, initialAsOf) =>
-            setRosterTarget({ revision, effectiveFrom, initialAsOf })
-          }
+          onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
+            clearOverlays();
+            setRosterTarget({ revision, effectiveFrom, initialAsOf });
+          }}
           onScopeError={vm.rejectScope}
         />
       )}

@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Heading } from "@astryxdesign/core/Heading";
+import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,8 +14,9 @@ import { listPolicies, type Policy } from "../policies/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { DueText } from "../ui/status/DueText";
 import { dayBefore, useAsOfDate } from "./assurance";
 import { PeriodAnswerText } from "./EngagementStates";
 import {
@@ -69,6 +71,40 @@ function defaultRosterDate({
   const upper = versionEnd < inclusiveEnd ? versionEnd : inclusiveEnd;
   const lower = effectiveFrom > periodFrom ? effectiveFrom : periodFrom;
   return upper >= lower ? upper : lower;
+}
+
+function versionOutsideWindowDate(
+  item: Pick<SelectedPolicyVersionPin, "effectiveFrom" | "supersededOn">,
+  { asOfDate, periodFrom, periodUntil }: { asOfDate?: string; periodFrom: string; periodUntil: string },
+): { date: string; prefix: string } | null {
+  if (asOfDate && isValidIsoDate(asOfDate)) {
+    if (item.effectiveFrom > asOfDate) return { date: item.effectiveFrom, prefix: "In force from" };
+    if (item.supersededOn !== null && item.supersededOn <= asOfDate) {
+      return { date: item.supersededOn, prefix: "Superseded" };
+    }
+    return null;
+  }
+  if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
+    if (item.effectiveFrom >= periodUntil) return { date: item.effectiveFrom, prefix: "In force from" };
+    if (item.supersededOn !== null && item.supersededOn <= periodFrom) {
+      return { date: item.supersededOn, prefix: "Superseded" };
+    }
+    return null;
+  }
+  return null;
+}
+
+function isRosterOutsideWindow(
+  item: Pick<SelectedPolicyRosterPin, "asOfOn">,
+  { asOfDate, periodFrom, periodUntil }: { asOfDate?: string; periodFrom: string; periodUntil: string },
+): boolean {
+  if (asOfDate && isValidIsoDate(asOfDate)) {
+    return item.asOfOn > asOfDate;
+  }
+  if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
+    return item.asOfOn < periodFrom || item.asOfOn >= periodUntil;
+  }
+  return false;
 }
 
 export type SelectedPolicyVersionPin = {
@@ -656,82 +692,108 @@ export default function PolicyRosterPicker({
       )}
 
       {selectedVersions.length > 0 && (
-        <DividerRows aria-label="Selected frozen policy versions">
+        <Rows aria-label="Selected frozen policy versions">
           {selectedVersions.map((item) => {
             const refusal = refusals?.get(periodKey(policyVersionRecord(item)));
+            const outsideWindow = !refusal
+              ? versionOutsideWindowDate(item, { asOfDate, periodFrom, periodUntil })
+              : null;
             return (
-              <InlineRow
+              <ListItem
                 key={policyVersionSelectionKey(item)}
-                justify="between"
-                vAlign="start"
+                align="start"
+                data-refused-row={refusal ? "" : undefined}
                 tabIndex={refusal ? -1 : undefined}
-              >
-                <TightStack>
+                label={(
                   <Text weight="semibold">
                     {item.policyTitle}, version {item.revision}
                   </Text>
-                  <InlineFacts
-                    items={[
-                      <>
-                        Effective <DateText value={item.effectiveFrom} />
-                        {item.supersededOn ? <> – <DateText value={item.supersededOn} /></> : " · Current"}
-                      </>,
-                      "Frozen at selection",
-                    ]}
-                  />
-                  {refusal && <PeriodAnswerText answer={refusal} failed={false} />}
-                </TightStack>
-                <Actions stretchBelow="narrow">
+                )}
+                description={(
+                  <TightStack>
+                    <InlineFacts
+                      items={[
+                        <>
+                          Effective <DateText value={item.effectiveFrom} />
+                          {item.supersededOn ? <> – <DateText value={item.supersededOn} /></> : " · Current"}
+                        </>,
+                        "Frozen at selection",
+                      ]}
+                    />
+                    {refusal ? (
+                      <PeriodAnswerText answer={refusal} failed={false} />
+                    ) : outsideWindow ? (
+                      <DueText
+                        date={outsideWindow.date}
+                        state="outside_period"
+                        prefix={outsideWindow.prefix}
+                      />
+                    ) : null}
+                  </TightStack>
+                )}
+                endContent={(
                   <Button
                     label="Remove"
                     variant="ghost"
                     isDisabled={disabled}
                     onClick={() => onRemoveVersion(item)}
                   />
-                </Actions>
-              </InlineRow>
+                )}
+              />
             );
           })}
-        </DividerRows>
+        </Rows>
       )}
 
       {selectedRosters.length > 0 && (
-        <DividerRows aria-label="Selected policy acknowledgement rosters">
+        <Rows aria-label="Selected policy acknowledgement rosters">
           {selectedRosters.map((item) => {
             const refusal = refusals?.get(periodKey(policyRosterRecord(item)));
+            const outsideWindow = !refusal && isRosterOutsideWindow(item, { asOfDate, periodFrom, periodUntil });
             return (
-              <InlineRow
+              <ListItem
                 key={policyRosterSelectionKey(item)}
-                justify="between"
-                vAlign="start"
+                align="start"
+                data-refused-row={refusal ? "" : undefined}
                 tabIndex={refusal ? -1 : undefined}
-              >
-                <TightStack>
+                label={(
                   <Text weight="semibold">
                     {item.policyTitle}, version {item.revision} roster
                   </Text>
-                  <InlineFacts
-                    items={[
-                      <>As of <DateText value={item.asOfOn} /></>,
-                      `Acknowledged ${item.counts.acknowledged} of ${item.counts.requiredTotal}`,
-                      item.counts.overdue > 0 ? `${item.counts.overdue} overdue` : undefined,
-                      item.counts.excluded > 0 ? `${item.counts.excluded} excluded` : undefined,
-                    ]}
-                  />
-                  {refusal && <PeriodAnswerText answer={refusal} failed={false} />}
-                </TightStack>
-                <Actions stretchBelow="narrow">
+                )}
+                description={(
+                  <TightStack>
+                    <InlineFacts
+                      items={[
+                        <>As of <DateText value={item.asOfOn} /></>,
+                        `Acknowledged ${item.counts.acknowledged} of ${item.counts.requiredTotal}`,
+                        item.counts.overdue > 0 ? `${item.counts.overdue} overdue` : undefined,
+                        item.counts.excluded > 0 ? `${item.counts.excluded} excluded` : undefined,
+                      ]}
+                    />
+                    {refusal ? (
+                      <PeriodAnswerText answer={refusal} failed={false} />
+                    ) : outsideWindow ? (
+                      <DueText
+                        date={item.asOfOn}
+                        state="outside_period"
+                        prefix="As of"
+                      />
+                    ) : null}
+                  </TightStack>
+                )}
+                endContent={(
                   <Button
                     label="Remove"
                     variant="ghost"
                     isDisabled={disabled}
                     onClick={() => onRemoveRoster(item)}
                   />
-                </Actions>
-              </InlineRow>
+                )}
+              />
             );
           })}
-        </DividerRows>
+        </Rows>
       )}
     </ContentStack>
   );

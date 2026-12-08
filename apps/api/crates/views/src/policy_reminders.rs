@@ -9,6 +9,7 @@ use axum::{
     http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{
@@ -23,6 +24,9 @@ use crate::{
     },
     validation,
 };
+
+/// Maximum number of explicit recipient IDs accepted in a single reminder request.
+const MAX_RECIPIENT_IDS: usize = 500;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,6 +48,14 @@ pub struct RemindPolicyRoundResponse {
     pub already_reminded_today_count: i64,
     pub suppressed_count: i64,
     pub skipped_closed_count: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ReminderCounts {
+    reminded: i64,
+    already_reminded_today: i64,
+    suppressed: i64,
+    skipped_closed: i64,
 }
 
 fn bind_actor(
@@ -71,6 +83,9 @@ fn parse_recipient_ids(raw: Option<&[String]>) -> Result<Option<Vec<i64>>, AppEr
     if values.is_empty() {
         return Ok(None);
     }
+    if values.len() > MAX_RECIPIENT_IDS {
+        return Err(errors::invalid());
+    }
     let mut seen = HashSet::with_capacity(values.len());
     let mut parsed = Vec::with_capacity(values.len());
     for value in values {
@@ -80,6 +95,68 @@ fn parse_recipient_ids(raw: Option<&[String]>) -> Result<Option<Vec<i64>>, AppEr
         }
     }
     Ok(Some(parsed))
+}
+
+fn reminder_targets_digest(recipient_ids: Option<&[i64]>) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"oc-policy-remind-targets-v1\0");
+    match recipient_ids {
+        None => hasher.update(b"all"),
+        Some(ids) => {
+            let mut sorted = ids.to_vec();
+            sorted.sort_unstable();
+            hasher.update(b"ids:");
+            for (index, id) in sorted.iter().enumerate() {
+                if index > 0 {
+                    hasher.update(b",");
+                }
+                hasher.update(id.to_string().as_bytes());
+            }
+        }
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn format_reminder_marker(
+    request_id: &str,
+    targets_digest: &str,
+    counts: ReminderCounts,
+) -> String {
+    format!(
+        "request_id={request_id}|targets={targets_digest}|counts={},{},{},{}",
+        counts.reminded, counts.already_reminded_today, counts.suppressed, counts.skipped_closed
+    )
+}
+
+fn parse_reminder_marker(detail: &str) -> Option<(&str, ReminderCounts)> {
+    let mut parts = detail.split('|');
+    let _req = parts.next()?.strip_prefix("request_id=")?;
+    let targets = parts.next()?.strip_prefix("targets=")?;
+    let counts_raw = parts.next()?.strip_prefix("counts=")?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let mut nums = counts_raw.split(',');
+    let reminded = nums.next()?.parse().ok()?;
+    let already_reminded_today = nums.next()?.parse().ok()?;
+    let suppressed = nums.next()?.parse().ok()?;
+    let skipped_closed = nums.next()?.parse().ok()?;
+    if nums.next().is_some() {
+        return None;
+    }
+    Some((
+        targets,
+        ReminderCounts {
+            reminded,
+            already_reminded_today,
+            suppressed,
+            skipped_closed,
+        },
+    ))
 }
 
 #[utoipa::path(
@@ -97,7 +174,7 @@ fn parse_recipient_ids(raw: Option<&[String]>) -> Result<Option<Vec<i64>>, AppEr
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role, or actor binding refused", body = ApiError),
         (status = 404, description = "Policy, round, or recipient unavailable in this scope", body = ApiError),
-        (status = 409, description = "Round is closed or policy is retired", body = ApiError),
+        (status = 409, description = "Round is closed, policy is retired, revision is not in force, or requestId was reused", body = ApiError),
         (status = 500, description = "Reminders could not be queued", body = ApiError)
     )
 )]
@@ -119,6 +196,8 @@ pub async fn remind_round(
         &input.request_id,
     )?;
     let filter_ids = parse_recipient_ids(input.recipient_ids.as_deref())?;
+    let targets_digest = reminder_targets_digest(filter_ids.as_deref());
+    let request_tag = format!("request_id={}", input.request_id);
 
     let retired: Option<bool> = sqlx::query_scalar(
         "SELECT retired_at IS NOT NULL FROM program_policies
@@ -133,6 +212,60 @@ pub async fn remind_round(
         None => return Err(errors::not_found()),
         Some(true) => return Err(errors::conflict(ErrorCode::PolicyRetired)),
         Some(false) => {}
+    }
+
+    // Lock the round row for update before checking idempotency so concurrent reminder requests
+    // on the same round serialize cleanly without double-counting or racing on requestId replay.
+    let round_exists: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM policy_distribution_rounds
+         WHERE workspace_id = $1 AND policy_id = $2 AND id = $3
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(round_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if round_exists.is_none() {
+        return Err(errors::not_found());
+    }
+
+    let previous_marker: Option<String> = sqlx::query_scalar(
+        "SELECT detail
+         FROM policy_distribution_events
+         WHERE workspace_id = $1
+           AND round_id = $2
+           AND recipient_id IS NULL
+           AND kind = 'recipient_reminded'
+           AND actor_member_id = $3
+           AND split_part(detail, '|', 1) = $4
+         ORDER BY id ASC
+         LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(round_id)
+    .bind(&member.member_id)
+    .bind(&request_tag)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    if let Some(detail) = previous_marker {
+        let Some((saved_targets, counts)) = parse_reminder_marker(&detail) else {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        };
+        if saved_targets != targets_digest {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(RemindPolicyRoundResponse {
+            access: member,
+            reminded_count: counts.reminded,
+            already_reminded_today_count: counts.already_reminded_today,
+            suppressed_count: counts.suppressed,
+            skipped_closed_count: counts.skipped_closed,
+        }));
     }
 
     let round = distribution::load_remindable_round_in_tx(
@@ -165,6 +298,28 @@ pub async fn remind_round(
 
         match (config.as_deref(), recipient.member_id.as_deref()) {
             (Some(config), Some(recipient_member_id)) => {
+                // If only SMTP is configured and the member is inactive or has no contact email,
+                // suppress without occupying the day's dedupe key so same-day retry works after
+                // updating their contact address.
+                if config.webhook.is_none() && config.smtp.is_some() {
+                    let has_email: Option<bool> = sqlx::query_scalar(
+                        "SELECT p.contact_email IS NOT NULL
+                         FROM workspace_members m
+                         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+                         WHERE m.workspace_id = $1 AND m.member_id = $2
+                           AND p.deactivated_at IS NULL",
+                    )
+                    .bind(&member.workspace_id)
+                    .bind(recipient_member_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    if has_email != Some(true) {
+                        suppressed_count += 1;
+                        continue;
+                    }
+                }
+
                 let message = Message::PolicyAcknowledgementReminder {
                     policy_id: round.policy_id,
                     policy_title: round.policy_title.clone(),
@@ -207,48 +362,40 @@ pub async fn remind_round(
                     }
                     QueueOutcome::Suppressed => {
                         suppressed_count += 1;
-                        distribution::record_recipient_reminded_in_tx(
-                            &mut tx,
-                            &member.workspace_id,
-                            round.round_id,
-                            recipient.id,
-                            &member.member_id,
-                            "Reminder suppressed: no deliverable notification channel for recipient",
-                        )
-                        .await?;
                     }
                 }
             }
-            (_, None) => {
+            (_, None) | (None, Some(_)) => {
                 // Never insert an email notification_deliveries row with recipient_member_id NULL
-                // (enforced by 0068_notification_deliveries.sql).
+                // (enforced by 0068_notification_deliveries.sql), and do not increment
+                // reminder_count or last_reminded_at on suppressed reminders so same-day retry
+                // remains possible once channels or member accounts are configured.
                 suppressed_count += 1;
-                distribution::record_recipient_reminded_in_tx(
-                    &mut tx,
-                    &member.workspace_id,
-                    round.round_id,
-                    recipient.id,
-                    &member.member_id,
-                    "Reminder suppressed: recipient has no workspace member account",
-                )
-                .await?;
-            }
-            (None, Some(_)) => {
-                suppressed_count += 1;
-                distribution::record_recipient_reminded_in_tx(
-                    &mut tx,
-                    &member.workspace_id,
-                    round.round_id,
-                    recipient.id,
-                    &member.member_id,
-                    "Reminder suppressed: notification channels are not configured",
-                )
-                .await?;
             }
         }
     }
 
-    if reminded_count > 0 || suppressed_count > 0 {
+    let counts = ReminderCounts {
+        reminded: reminded_count,
+        already_reminded_today: already_reminded_today_count,
+        suppressed: suppressed_count,
+        skipped_closed: skipped_closed_count,
+    };
+    let marker = format_reminder_marker(&input.request_id, &targets_digest, counts);
+    sqlx::query(
+        "INSERT INTO policy_distribution_events
+             (workspace_id, round_id, recipient_id, kind, detail, actor_member_id)
+         VALUES ($1, $2, NULL, 'recipient_reminded', $3, $4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(round.round_id)
+    .bind(&marker)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    if reminded_count > 0 {
         distribution::record_round_reminded_access_event_in_tx(
             &mut tx,
             &member,
@@ -293,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_recipient_ids_deduplicates_and_treats_empty_as_none() {
+    fn parse_recipient_ids_deduplicates_caps_batch_and_treats_empty_as_none() {
         assert_eq!(parse_recipient_ids(None).unwrap(), None);
         assert_eq!(parse_recipient_ids(Some(&[])).unwrap(), None);
         let ids = vec!["10".to_owned(), "2".to_owned(), "10".to_owned()];
@@ -302,5 +449,36 @@ mod tests {
         let bad = vec!["01".to_owned()];
         let err = parse_recipient_ids(Some(&bad)).unwrap_err();
         assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+
+        let too_many: Vec<String> = (1..=(MAX_RECIPIENT_IDS + 1))
+            .map(|n| n.to_string())
+            .collect();
+        let cap_err = parse_recipient_ids(Some(&too_many)).unwrap_err();
+        assert_eq!(cap_err.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn reminder_marker_round_trips_and_hashes_targets_canonically() {
+        let all = reminder_targets_digest(None);
+        let a = reminder_targets_digest(Some(&[10, 2]));
+        let b = reminder_targets_digest(Some(&[2, 10]));
+        let c = reminder_targets_digest(Some(&[2]));
+        assert_eq!(a, b);
+        assert_ne!(a, all);
+        assert_ne!(a, c);
+        assert_eq!(a.len(), 64);
+
+        let counts = ReminderCounts {
+            reminded: 3,
+            already_reminded_today: 1,
+            suppressed: 2,
+            skipped_closed: 4,
+        };
+        let marker = format_reminder_marker("rem_1", &a, counts);
+        assert!(marker.len() <= 2000);
+        let (parsed_targets, parsed_counts) = parse_reminder_marker(&marker).unwrap();
+        assert_eq!(parsed_targets, a);
+        assert_eq!(parsed_counts, counts);
+        assert!(parse_reminder_marker("Reminder queued").is_none());
     }
 }

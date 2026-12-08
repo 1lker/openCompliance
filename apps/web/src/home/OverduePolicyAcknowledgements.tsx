@@ -1,9 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
@@ -18,7 +17,7 @@ import { ContentStack, InlineFacts, ItemLines, Region, Rows } from "../ui/layout
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { metaLine } from "./homeReads";
+import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 type Schemas = components["schemas"];
 type AttentionGroup = Schemas["AttentionGroup"];
@@ -48,7 +47,7 @@ function decodeAttentionRow(value: unknown): AttentionRow {
     !isProgramRecordId(id) ||
     typeof label !== "string" ||
     !label.trim() ||
-    typeof recordKind !== "string" ||
+    recordKind !== "policy_acknowledgement" ||
     (revision !== null && (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1)) ||
     (since !== null && typeof since !== "string") ||
     (ownerMemberId !== null && !isValidMemberId(ownerMemberId)) ||
@@ -139,18 +138,20 @@ export default function OverduePolicyAcknowledgements({
   const unavailable =
     query.error instanceof ControlScopeError ||
     (query.error instanceof ApiError && [401, 403, 404].includes(query.error.status));
+  const failed = !unavailable && query.isError;
+  const retry = useCallback(() => {
+    void query.refetch();
+  }, [query.refetch]);
+  const loadedAt = query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : undefined;
+
+  useHomeRead("overduePolicies", { failed, hasResult: Boolean(query.data), retry });
 
   if (unavailable) return null;
 
-  if (query.isError && !query.data) {
+  if (failed && !query.data) {
     return (
       <Region title="Overdue policy acknowledgements" headingId={HEADING_ID} isFocusTarget>
-        <Banner
-          role="alert"
-          status="error"
-          title="Could not load overdue policy acknowledgements."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
-        />
+        <Text color="secondary">Not available</Text>
       </Region>
     );
   }
@@ -180,17 +181,18 @@ export default function OverduePolicyAcknowledgements({
         <>
           As of <CalendarDate value={summary.asOfDate} /> (UTC)
         </>,
+        failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={policiesAction}
     >
       <ContentStack>
         {summary.overdue.rows.length > 0 && (
           <Rows aria-label="Overdue policy acknowledgements">
-            {summary.overdue.rows.map((row) => {
+            {summary.overdue.rows.map((row, index) => {
               const dueOn = rowDate(row.since);
               return (
                 <ListItem
-                  key={`overdue:${row.id}:${row.revision ?? 0}`}
+                  key={`overdue:${row.id}:${row.revision ?? 0}:${row.since ?? ""}:${index}`}
                   label={
                     <Link
                       href={workspaceHref("policies", {
@@ -212,13 +214,15 @@ export default function OverduePolicyAcknowledgements({
                             <DueText key="due" date={dueOn} state="overdue" asOf={summary.asOfDate} />
                           ) : false,
                           row.revision !== null ? `Revision ${row.revision}` : false,
-                          <MemberPerson
-                            key="owner"
-                            person={row.owner ?? undefined}
-                            operator={row.ownerActive}
-                            secondary="Owner"
-                            inline
-                          />,
+                          row.owner ? (
+                            <MemberPerson
+                              key="owner"
+                              person={row.owner}
+                              operator={row.ownerActive}
+                              secondary="Owner"
+                              inline
+                            />
+                          ) : false,
                         ]}
                       />
                     </ItemLines>
@@ -232,11 +236,11 @@ export default function OverduePolicyAcknowledgements({
         {summary.renewals.rows.length > 0 && (
           <Region level={3} title="Policy renewals due" headingId="policy-renewals-due-heading">
             <Rows aria-label="Policy renewals due">
-              {summary.renewals.rows.map((row) => {
+              {summary.renewals.rows.map((row, index) => {
                 const renewalOn = rowDate(row.since);
                 return (
                   <ListItem
-                    key={`renewal:${row.id}:${row.revision ?? 0}`}
+                    key={`renewal:${row.id}:${row.revision ?? 0}:${row.since ?? ""}:${index}`}
                     label={
                       <Link
                         href={workspaceHref("policies", {
@@ -254,16 +258,23 @@ export default function OverduePolicyAcknowledgements({
                           tone="body"
                           items={[
                             renewalOn ? (
-                              <DueText key="renewal" date={renewalOn} state="overdue" asOf={summary.asOfDate} />
+                              <DueText
+                                key="renewal"
+                                date={renewalOn}
+                                state={renewalOn < summary.asOfDate ? "overdue" : "due_soon"}
+                                asOf={summary.asOfDate}
+                              />
                             ) : false,
                             row.revision !== null ? `Revision ${row.revision}` : false,
-                            <MemberPerson
-                              key="owner"
-                              person={row.owner ?? undefined}
-                              operator={row.ownerActive}
-                              secondary="Owner"
-                              inline
-                            />,
+                            row.owner ? (
+                              <MemberPerson
+                                key="owner"
+                                person={row.owner}
+                                operator={row.ownerActive}
+                                secondary="Owner"
+                                inline
+                              />
+                            ) : false,
                           ]}
                         />
                       </ItemLines>

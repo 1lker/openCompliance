@@ -159,6 +159,9 @@ CREATE TABLE policy_distribution_rounds (
     issued_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     issued_by_member_id text NOT NULL,
     request_id text NOT NULL,
+    request_fingerprint text CHECK (
+        request_fingerprint IS NULL OR request_fingerprint ~ '^sha256:[0-9a-f]{64}$'
+    ),
     closed_at timestamptz,
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, policy_id, round_number),
@@ -284,6 +287,18 @@ CREATE TABLE policy_distribution_events (
 
 CREATE INDEX policy_distribution_events_round
     ON policy_distribution_events (workspace_id, round_id, id DESC);
+
+-- 9b. Idempotency log for mutating distribution actions (reassignment and manual reminders).
+CREATE TABLE policy_distribution_requests (
+    workspace_id text NOT NULL REFERENCES workspaces (id),
+    actor_member_id text NOT NULL,
+    scope_kind text NOT NULL CHECK (scope_kind IN ('reassign', 'remind')),
+    request_id text NOT NULL,
+    request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
+    response_json jsonb NOT NULL CHECK (jsonb_typeof(response_json) = 'object'),
+    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, actor_member_id, scope_kind, request_id)
+);
 
 -- 10. Trigger: when a workspace member is deactivated in identity, mark their directory person left
 -- and close open-round unacknowledged recipients as not_required ("Person left the workspace")
@@ -425,7 +440,7 @@ ALTER TABLE notification_deliveries DROP CONSTRAINT notification_deliveries_even
 ALTER TABLE notification_deliveries ADD CONSTRAINT notification_deliveries_event_check
     CHECK (event IN ('work_digest', 'collection_incomplete', 'test', 'policy_acknowledgement_reminder'));
 
--- 15. Restate access_events_kind_check (from 0163) with every kind on main plus policy distribution
+-- 15. Restate access_events_kind_check (from 0164) with every kind on main plus policy distribution
 -- and audit policy inspection events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (

@@ -40,6 +40,10 @@ export default function PolicyDistributionSettingsDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -62,15 +66,15 @@ export default function PolicyDistributionSettingsDialog({
         if (controller.signal.aborted) return;
         setLoading(false);
         if (isScopeFailure(failure)) {
-          onScopeError(failure);
-          onClose();
+          onScopeErrorRef.current(failure);
+          onCloseRef.current();
           return;
         }
         setError("Could not load distribution settings. Try again.");
       },
     );
     return () => controller.abort();
-  }, [access, isOpen, onClose, onScopeError, policyId]);
+  }, [access, isOpen, policyId]);
 
   const dueDays = parseOptionalInt(dueDaysText, 1, 365);
   const renewalMonths = parseOptionalInt(renewalText, 1, 60);

@@ -15,7 +15,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{
     PolicyChange, PolicyLifecycleState, PolicyReviewDecision, acknowledgements::revision_digest,
-    require_policy,
+    require_policy, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -332,7 +332,10 @@ pub async fn get_timeline(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let mode = match (query.as_of, query.from, query.to) {
+    let as_of = query.as_of.map(validate_calendar_date).transpose()?;
+    let from = query.from.map(validate_calendar_date).transpose()?;
+    let to = query.to.map(validate_calendar_date).transpose()?;
+    let mode = match (as_of, from, to) {
         (None, None, None) => TimelineQueryMode::All,
         (Some(day), None, None) => TimelineQueryMode::AsOf(day),
         (None, Some(from), Some(to)) if from <= to => TimelineQueryMode::Period { from, to },
