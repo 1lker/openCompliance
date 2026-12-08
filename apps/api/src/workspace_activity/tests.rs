@@ -231,7 +231,7 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
         );
     }
 
-    let (status, first) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, first) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(
         first["access"],
@@ -247,7 +247,12 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
     assert_eq!(first_events.len(), 30);
     let cursor = first["nextBefore"].as_str().unwrap();
     assert_eq!(cursor, first_events.last().unwrap()["id"]);
-    let (status, second) = get(&app, &format!("{ACTIVITY}?before={cursor}"), Some(&owner)).await;
+    let (status, second) = get(
+        &app,
+        &format!("{ACTIVITY}?reads=include&before={cursor}"),
+        Some(&owner),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert!(second["nextBefore"].is_null());
     let second_events = second["events"].as_array().unwrap();
@@ -260,7 +265,7 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
 
     let (status, cross_cursor) = get(
         &app,
-        &format!("{ACTIVITY}?before={foreign_cursor}"),
+        &format!("{ACTIVITY}?reads=include&before={foreign_cursor}"),
         Some(&owner),
     )
     .await;
@@ -406,7 +411,7 @@ async fn activity_names_people_from_the_same_workspace_only() {
     .await
     .unwrap();
 
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let people: Vec<Value> = page["events"]
         .as_array()
@@ -457,7 +462,7 @@ async fn activity_names_people_from_the_same_workspace_only() {
     .execute(&pool)
     .await
     .unwrap();
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let reviewers: Vec<Value> = page["events"]
         .as_array()
@@ -617,7 +622,7 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
     .await
     .unwrap();
 
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let titles: Vec<Value> = page["events"]
         .as_array()
@@ -714,7 +719,7 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
     .execute(&pool)
     .await
     .unwrap();
-    let (status, foreign) = get(&app, ACTIVITY, Some(&other)).await;
+    let (status, foreign) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&other)).await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
     let foreign_events = foreign["events"].as_array().unwrap();
     assert!(foreign_events.iter().all(
@@ -724,5 +729,580 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
         foreign_events
             .iter()
             .any(|event| event["checkTitle"] == "Other workspace check")
+    );
+}
+
+async fn get_raw(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    (status, headers, bytes.to_vec())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_by_reads_actor_record_kind_date_range_and_search() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "priya", Role::Operator, None).await;
+    let _ = crate::members::codes::issue_code(&pool, &workspace, "omar", Role::Operator, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'priya', 'Priya Shah'), ($1, 'omar', 'Omar Haddad')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let control_a: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'Quarterly access review','Objective','Scope','priya','applicable','2027-03-01','priya','ctl-a')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let control_b: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'Production change approval','Objective','Scope','omar','applicable','2027-03-01','omar','ctl-b')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,actor_member_id,kind,control_id,control_revision,occurred_at)
+         VALUES ($1,'priya',NULL,'control_created',$2,1,'2026-12-01T10:00:00Z'),
+                ($1,'omar',NULL,'control_revised',$2,2,'2026-12-03T12:00:00Z'),
+                ($1,'omar',NULL,'control_created',$3,1,'2026-12-04T09:00:00Z'),
+                ($1,'omar','priya','member_added',NULL,NULL,'2026-12-05T15:00:00Z'),
+                ($1,'priya',NULL,'evidence_read',NULL,NULL,'2026-12-06T08:00:00Z'),
+                ($1,'omar',NULL,'review_read',NULL,NULL,'2026-12-06T09:00:00Z')",
+    )
+    .bind(&workspace)
+    .bind(control_a)
+    .bind(control_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Default hides viewed events.
+    let (status, default_page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{default_page}");
+    let default_kinds: Vec<&str> = default_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        default_kinds,
+        vec![
+            "member_added",
+            "control_created",
+            "control_revised",
+            "control_created"
+        ]
+    );
+
+    // reads=only shows only viewed events.
+    let (status, reads_only) = get(&app, &format!("{ACTIVITY}?reads=only"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{reads_only}");
+    let read_kinds: Vec<&str> = reads_only["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(read_kinds, vec!["review_read", "evidence_read"]);
+
+    // Filter by single control: newest first, only that control's events.
+    let (status, ctl_a_page) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=control&recordId={control_a}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ctl_a_page}");
+    let ctl_a_events = ctl_a_page["events"].as_array().unwrap();
+    assert_eq!(ctl_a_events.len(), 2);
+    assert_eq!(ctl_a_events[0]["kind"], "control_revised");
+    assert_eq!(ctl_a_events[1]["kind"], "control_created");
+    assert!(
+        ctl_a_events
+            .iter()
+            .all(|e| e["controlId"] == control_a.to_string())
+    );
+
+    // Filter by actor matches actor_member_id when present (member_added by priya about omar).
+    let (status, priya_page) = get(&app, &format!("{ACTIVITY}?actor=priya"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{priya_page}");
+    let priya_kinds: Vec<&str> = priya_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(priya_kinds, vec!["member_added", "control_created"]);
+
+    // Inclusive UTC date range.
+    let (status, range_page) = get(
+        &app,
+        &format!("{ACTIVITY}?from=2026-12-03&to=2026-12-04"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{range_page}");
+    assert_eq!(range_page["events"].as_array().unwrap().len(), 2);
+
+    // Search query matches record title case-insensitively.
+    let (status, search_page) = get(&app, &format!("{ACTIVITY}?q=QUARTERLY"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{search_page}");
+    assert_eq!(search_page["events"].as_array().unwrap().len(), 2);
+
+    // Invalid filter combinations answer 400.
+    for bad in [
+        "recordId=1",
+        "recordType=control,policy&recordId=1",
+        "recordType=not_a_type",
+        "kind=not_a_kind",
+        "from=2026-12-10&to=2026-12-05",
+        "from=bad-date",
+        "reads=unknown",
+    ] {
+        assert_eq!(
+            get(&app, &format!("{ACTIVITY}?{bad}"), Some(&owner)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "query {bad} must fail with 400"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_pages_ten_thousand_events_from_the_server_without_loading_all_of_them() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, occurred_at)
+         SELECT $1, 'owner', 'signed_in', '2026-12-01T00:00:00Z'::timestamptz + (n * interval '1 second')
+         FROM generate_series(1, 10000) AS n",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, page1) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    let events1 = page1["events"].as_array().unwrap();
+    assert_eq!(events1.len(), 30);
+    let cursor1 = page1["nextBefore"].as_str().unwrap();
+    assert_eq!(cursor1, events1.last().unwrap()["id"].as_str().unwrap());
+
+    let (status, page2) = get(&app, &format!("{ACTIVITY}?before={cursor1}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page2}");
+    let events2 = page2["events"].as_array().unwrap();
+    assert_eq!(events2.len(), 30);
+    assert!(page2["nextBefore"].is_string());
+    let last_p1: i64 = cursor1.parse().unwrap();
+    let first_p2: i64 = events2[0]["id"].as_str().unwrap().parse().unwrap();
+    assert!(first_p2 < last_p1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_export_matches_filtered_rows_in_csv_and_json_and_enforces_admin_access() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "rev", Role::Reviewer, None).await;
+    let tester = sign_in(&pool, &app, &workspace, "tst", Role::Tester, None).await;
+    let participant = sign_in(&pool, &app, &workspace, "part", Role::Participant, None).await;
+    let _ = sign_in(&pool, &app, &other_workspace, "other", Role::Operator, None).await;
+
+    // Permission boundaries: anonymous -> 401, non-admin roles -> 403, demo -> 404.
+    assert_eq!(
+        get_raw(&app, "/api/workspace/activity/export?format=json", None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    for cookie in [&reviewer, &tester, &participant] {
+        assert_eq!(
+            get_raw(
+                &app,
+                "/api/workspace/activity/export?format=json",
+                Some(cookie)
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let public = crate::app(
+        AppState {
+            access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+            ..state
+        },
+        Path::new("unused"),
+    );
+    assert_eq!(
+        get_raw(
+            &public,
+            "/api/workspace/activity/export?format=json",
+            Some(&owner)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'=FORMULA(1) Control','Objective','Scope','owner','applicable','2027-03-01','owner','exp-ctl')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision,occurred_at)
+         VALUES ($1,'owner','control_created',$2,1,'2026-12-04T10:00:00Z'),
+                ($1,'owner','control_revised',$2,2,'2026-12-05T11:00:00Z'),
+                ($1,'owner','signed_in',NULL,NULL,'2026-12-06T12:00:00Z')",
+    )
+    .bind(&workspace)
+    .bind(control)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let filter = format!("recordType=control&recordId={control}&from=2026-12-04&to=2026-12-05");
+    let (list_status, listed) = get(&app, &format!("{ACTIVITY}?{filter}"), Some(&owner)).await;
+    assert_eq!(list_status, StatusCode::OK);
+    let listed_ids: Vec<&str> = listed["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_ids.len(), 2);
+
+    // JSON export matches exact filtered events & order.
+    let (status, headers, bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=json&{filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(headers["x-content-digest"].to_str().unwrap().starts_with("sha256:"));
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(exported["eventCount"], 2);
+    let exported_ids: Vec<&str> = exported["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(exported_ids, listed_ids);
+
+    // CSV export matches exact filtered events and neutralizes leading `=` formula prefix.
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&{filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 3, "header + 2 filtered rows: {csv}");
+    assert!(lines[1].starts_with(&format!("{},", listed_ids[0])));
+    assert!(lines[2].starts_with(&format!("{},", listed_ids[1])));
+    assert!(csv.contains("\"'=FORMULA(1) Control\""));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Internal SOC 2 report','internal','owner','owner','tc-doc') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let digest = "a".repeat(64);
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,file_name,media_type,byte_size,content_digest,uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,'soc2.pdf','application/pdf',1024,$3,'owner','tc-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Publish, update settings, and withdraw via the real Trust Center HTTP routes.
+    let publish_res = app
+        .clone()
+        .oneshot(
+            Request::post("/api/trust-center/documents")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "requestId": "tc-pub-1",
+                        "documentId": doc_id.to_string(),
+                        "version": 1,
+                        "publicTitle": "SOC 2 Type II Summary"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(publish_res.status(), StatusCode::CREATED);
+    let pub_body: Value = serde_json::from_slice(
+        &to_bytes(publish_res.into_body(), 64 * 1024).await.unwrap(),
+    )
+    .unwrap();
+    let pub_id = pub_body["document"]["id"].as_str().unwrap();
+
+    let settings_res = app
+        .clone()
+        .oneshot(
+            Request::put("/api/trust-center/settings")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "title": "Northwind Trust Center",
+                        "summary": "Public security overview",
+                        "subprocessorsEnabled": false
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(settings_res.status(), StatusCode::OK);
+
+    let withdraw_res = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/trust-center/documents/{pub_id}/withdraw"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(withdraw_res.status(), StatusCode::OK);
+
+    // Also record sign_in_throttled, oidc_policy_invalidated, and a legacy Trust Center row without document_id.
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,kind,sign_in_throttle_scope,sign_in_throttle_attempts,
+             sign_in_throttle_window_seconds,sign_in_throttle_source)
+         VALUES ($1,'owner','sign_in_throttled','member',5,900,'203.0.113.10'),
+                ($1,'system','oidc_policy_invalidated',NULL,NULL,NULL,NULL),
+                ($1,'owner','trust_center_document_published',NULL,NULL,NULL,NULL)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated";
+    let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kinds}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let events = page["events"].as_array().unwrap();
+    assert_eq!(events.len(), 6);
+
+    let throttle = events
+        .iter()
+        .find(|e| e["kind"] == "sign_in_throttled")
+        .unwrap();
+    assert_eq!(
+        throttle["signInThrottle"],
+        json!({
+            "scope": "member",
+            "attempts": 5,
+            "windowSeconds": 900,
+            "source": "203.0.113.10"
+        })
+    );
+
+    let oidc = events
+        .iter()
+        .find(|e| e["kind"] == "oidc_policy_invalidated")
+        .unwrap();
+    assert_eq!(oidc["memberId"], "system");
+
+    let published_with_doc = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_some())
+        .unwrap();
+    assert_eq!(published_with_doc["documentId"], doc_id.to_string());
+    assert_eq!(published_with_doc["documentVersion"], 1);
+    assert_eq!(published_with_doc["documentTitle"], "SOC 2 Type II Summary");
+
+    let withdrawn = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_withdrawn")
+        .unwrap();
+    assert_eq!(withdrawn["documentId"], doc_id.to_string());
+    assert_eq!(withdrawn["documentVersion"], 1);
+    assert_eq!(withdrawn["documentTitle"], "SOC 2 Type II Summary");
+
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "trust_center_settings_updated")
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_none())
     );
 }

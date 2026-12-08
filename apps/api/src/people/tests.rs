@@ -540,7 +540,13 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     }
 
     // The reviewer's vendor reads are in Activity by now; each names the reviewer.
-    let (status, activity) = call(&app, "/api/workspace/activity", Some(op), None).await;
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?reads=include",
+        Some(op),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{activity}");
     let vendor_read = activity["events"]
         .as_array()
