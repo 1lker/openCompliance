@@ -7,13 +7,21 @@ import { PublicTrustCenterFrame } from "../../ui/layout";
  */
 export function PublicTrustCenterShell({
   appearanceMenu,
+  pageHeader,
+  notice,
   children,
 }: {
   appearanceMenu?: ReactNode;
-  children: ReactNode;
+  pageHeader?: ReactNode;
+  notice?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <PublicTrustCenterFrame appearanceMenu={appearanceMenu}>
+    <PublicTrustCenterFrame
+      appearanceMenu={appearanceMenu}
+      pageHeader={pageHeader}
+      notice={notice}
+    >
       {children}
     </PublicTrustCenterFrame>
   );

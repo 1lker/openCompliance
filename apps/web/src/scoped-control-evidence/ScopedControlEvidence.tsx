@@ -9,12 +9,12 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
-import { Actions, ContentStack, Facts, InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ItemLines, Region, Rows } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -48,42 +48,42 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
   const items: ReactNode[] = [];
   if (failed > 0) {
     items.push(
-      <Fragment key="failed">
-        <CheckResultBadge result="failed" />{" "}
+      <InlineRow key="failed" as="span" wrap="nowrap">
+        <CheckResultBadge result="failed" />
         <Text as="span" hasTabularNumbers>{failed}</Text>
-      </Fragment>,
+      </InlineRow>,
     );
   }
   if (insufficientEvidence > 0) {
     items.push(
-      <Fragment key="insufficient_evidence">
-        <CheckResultBadge result="insufficient_evidence" />{" "}
+      <InlineRow key="insufficient_evidence" as="span" wrap="nowrap">
+        <CheckResultBadge result="insufficient_evidence" />
         <Text as="span" hasTabularNumbers>{insufficientEvidence}</Text>
-      </Fragment>,
+      </InlineRow>,
     );
   }
   if (notReported > 0) {
     items.push(
-      <Fragment key="not_reported">
-        <LifecycleText kind="custom_rule" state="not_reported" />{" "}
+      <InlineRow key="not_reported" as="span" wrap="nowrap">
+        <LifecycleText kind="custom_rule" state="not_reported" />
         <Text as="span" hasTabularNumbers>{notReported}</Text>
-      </Fragment>,
+      </InlineRow>,
     );
   }
   if (passed > 0) {
     items.push(
-      <Fragment key="passed">
-        <CheckResultBadge result="passed" />{" "}
+      <InlineRow key="passed" as="span" wrap="nowrap">
+        <CheckResultBadge result="passed" />
         <Text as="span" hasTabularNumbers>{passed}</Text>
-      </Fragment>,
+      </InlineRow>,
     );
   }
   if (notApplicable > 0) {
     items.push(
-      <Fragment key="not_applicable">
-        <CheckResultBadge result="not_applicable" />{" "}
+      <InlineRow key="not_applicable" as="span" wrap="nowrap">
+        <CheckResultBadge result="not_applicable" />
         <Text as="span" hasTabularNumbers>{notApplicable}</Text>
-      </Fragment>,
+      </InlineRow>,
     );
   }
   if (items.length === 0) {
@@ -114,12 +114,12 @@ function ControlCheckOutcomes({ outcomes }: { outcomes: ScopeCheckOutcomes }) {
   }
   if (notApplicable > 0) {
     return (
-      <>
-        <CheckResultBadge result="not_applicable" />{" "}
+      <InlineRow as="span" wrap="nowrap">
+        <CheckResultBadge result="not_applicable" />
         <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
           {notApplicable}
         </Text>
-      </>
+      </InlineRow>
     );
   }
   return null;

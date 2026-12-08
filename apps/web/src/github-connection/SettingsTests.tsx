@@ -51,14 +51,14 @@ const reasonText: Record<string, string> = {
 function TestGap({ test }: { test: SettingsTest }) {
   if (test.missingPermissions.length > 0) {
     return (
-      <Text type="supporting">
+      <Text color="secondary">
         Accept {test.missingPermissions.map(permissionName).join(" and ")} for the GitHub App.
       </Text>
     );
   }
   // A refused read that names no permission (a 403 for a setting the plan lacks) still says why.
   const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
-  return reason ? <Text type="supporting">{reasonText[reason]}</Text> : null;
+  return reason ? <Text color="secondary">{reasonText[reason]}</Text> : null;
 }
 
 function TestRow({ test }: { test: SettingsTest }) {
@@ -97,7 +97,7 @@ function Summary({ tests }: { tests: SettingsTest[] }) {
 function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
   const name = (target: TestTarget) => <Text><Code size="inherit">{target.name}</Code></Text>;
   const open = (target: TestTarget) => (
-    <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost" size="sm"
+    <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost"
       isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
   );
   const latest = (target: TestTarget) => {

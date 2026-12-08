@@ -46,7 +46,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
         busy={busy}
         onChange={(next) => { setPresets(next); setValidation(""); }}
       />
-      <Text as="p" type="supporting">
+      <Text as="p" color="secondary">
         {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new presets.
       </Text>
     </FormDialog>

@@ -56,7 +56,12 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
                 </Text>{" "}
                 {changeLabels[change.kind].label}
               </Text>
-              <WrittenText as="p" dir="auto" color={change.kind === "removed" ? "secondary" : "primary"}>
+              <WrittenText
+                as="p"
+                dir="auto"
+                color={change.kind === "removed" ? "secondary" : "primary"}
+                hasStrikethrough={change.kind === "removed"}
+              >
                 {change.text.replace(edgeNewlines, "")}
               </WrittenText>
             </TightStack>

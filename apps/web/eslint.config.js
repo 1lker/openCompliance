@@ -80,18 +80,69 @@ const FORBIDDEN_LAYOUT_SUBPATHS = new Set([
 function stringLiteralValue(node) {
   if (!node) return null;
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node.type === "JSXExpressionContainer") {
-    const expr = node.expression;
-    if (expr.type === "Literal" && typeof expr.value === "string") return expr.value;
-    if (expr.type === "TemplateLiteral" && expr.expressions.length === 0 && expr.quasis.length === 1) {
-      return expr.quasis[0].value.cooked ?? null;
-    }
+  if (node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis.length === 1) {
+    return node.quasis[0].value.cooked ?? null;
   }
+  if (node.type === "JSXExpressionContainer") {
+    return stringLiteralValue(node.expression);
+  }
+  return null;
+}
+
+function moduleExportName(node) {
+  if (!node) return null;
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  return null;
+}
+
+function unwrapExpression(node) {
+  let current = node;
+  while (
+    current && (
+      current.type === "TSAsExpression"
+      || current.type === "TSSatisfiesExpression"
+      || current.type === "TSTypeAssertion"
+      || current.type === "TSNonNullExpression"
+      || current.type === "ParenthesizedExpression"
+    )
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function propertyKeyName(prop) {
+  if (!prop || prop.type !== "Property") return null;
+  if (prop.computed) return stringLiteralValue(unwrapExpression(prop.key));
+  if (prop.key?.type === "Identifier") return prop.key.name;
+  if (prop.key?.type === "Literal" && typeof prop.key.value === "string") return prop.key.value;
   return null;
 }
 
 function isAstryxCoreSource(source) {
   return source === "@astryxdesign/core" || source.startsWith("@astryxdesign/core/");
+}
+
+function isForbiddenDynamicLayoutSource(sourceNode) {
+  const unwrapped = unwrapExpression(sourceNode);
+  const staticValue = stringLiteralValue(unwrapped);
+  if (staticValue) {
+    return staticValue === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(staticValue) ? staticValue : null;
+  }
+  if (unwrapped?.type === "TemplateLiteral") {
+    const lead = unwrapped.quasis[0]?.value?.cooked ?? "";
+    if (lead === "@astryxdesign/core" || lead.startsWith("@astryxdesign/core/")) {
+      return lead;
+    }
+  }
+  if (unwrapped?.type === "BinaryExpression" && unwrapped.operator === "+") {
+    const left = stringLiteralValue(unwrapExpression(unwrapped.left));
+    if (left && (left === "@astryxdesign/core" || left.startsWith("@astryxdesign/core/"))) {
+      return left;
+    }
+  }
+  return null;
 }
 
 const ocLayoutPlugin = {
@@ -106,9 +157,117 @@ const ocLayoutPlugin = {
       },
       create(context) {
         const textNames = new Set(["Text"]);
+        const reactNamespaces = new Set(["React"]);
+        const createElementNames = new Set();
+        const jsxRuntimeNames = new Set();
+        const localObjects = new Map();
+        const deferredPropsChecks = [];
+
+        function recordLocalObject(name, init) {
+          if (!name || !init) return;
+          const list = localObjects.get(name) ?? [];
+          list.push(init);
+          localObjects.set(name, list);
+        }
+
+        function collectObjects(expr, seen = new Set()) {
+          const node = unwrapExpression(expr);
+          if (!node || seen.has(node)) return [];
+          seen.add(node);
+          if (node.type === "ObjectExpression") {
+            const results = [node];
+            for (const prop of node.properties) {
+              if (prop.type === "SpreadElement") {
+                results.push(...collectObjects(prop.argument, seen));
+              }
+            }
+            return results;
+          }
+          if (node.type === "ConditionalExpression") {
+            return [...collectObjects(node.consequent, seen), ...collectObjects(node.alternate, seen)];
+          }
+          if (node.type === "LogicalExpression") {
+            return [...collectObjects(node.left, seen), ...collectObjects(node.right, seen)];
+          }
+          if (node.type === "Identifier" && localObjects.has(node.name)) {
+            const results = [];
+            for (const init of localObjects.get(node.name)) {
+              results.push(...collectObjects(init, seen));
+            }
+            return results;
+          }
+          return [];
+        }
+
+        function checkPropsExpression(reportNode, expr, isText) {
+          for (const obj of collectObjects(expr)) {
+            for (const prop of obj.properties) {
+              if (prop.type !== "Property") continue;
+              const propName = propertyKeyName(prop);
+              if (!propName) continue;
+              if (LAYOUT_PROP_PATTERN.test(propName)) {
+                context.report({
+                  node: reportNode,
+                  message: `Screens own no layout: remove '${propName}' prop and use a wrapper in src/ui/layout.`,
+                });
+              } else if (isText) {
+                if (propName === "size") {
+                  context.report({
+                    node: reportNode,
+                    message: "Do not pass 'size' to Text (LAYOUT-SPEC §4); use plain <Text>, color=\"secondary\", or type=\"supporting\" for metadata.",
+                  });
+                } else if (propName === "type" && stringLiteralValue(unwrapExpression(prop.value)) === "body") {
+                  context.report({
+                    node: reportNode,
+                    message: "Do not pass type=\"body\" to Text (LAYOUT-SPEC §4); body text is plain <Text> with no type prop.",
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        function isTextJsxName(nameNode) {
+          if (!nameNode) return false;
+          if (nameNode.type === "JSXIdentifier") return textNames.has(nameNode.name);
+          if (nameNode.type === "JSXMemberExpression" && nameNode.property?.type === "JSXIdentifier") {
+            return nameNode.property.name === "Text";
+          }
+          return false;
+        }
+
+        function isTextExpression(expr) {
+          const node = unwrapExpression(expr);
+          if (!node) return false;
+          if (node.type === "Identifier") return textNames.has(node.name);
+          if (node.type === "MemberExpression" && !node.computed && node.property?.type === "Identifier") {
+            return node.property.name === "Text";
+          }
+          return false;
+        }
 
         function checkSourceAndSpecifiers(node, source, specifiers) {
-          if (typeof source !== "string" || !isAstryxCoreSource(source)) return;
+          if (typeof source !== "string") return;
+          if (source === "react") {
+            for (const spec of specifiers ?? []) {
+              if ((spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") && spec.local?.name) {
+                reactNamespaces.add(spec.local.name);
+              } else if (spec.type === "ImportSpecifier" && moduleExportName(spec.imported) === "createElement" && spec.local?.name) {
+                createElementNames.add(spec.local.name);
+              }
+            }
+            return;
+          }
+          if (source === "react/jsx-runtime" || source === "react/jsx-dev-runtime") {
+            for (const spec of specifiers ?? []) {
+              const imported = spec.type === "ImportSpecifier" ? moduleExportName(spec.imported) : null;
+              if ((imported === "jsx" || imported === "jsxs" || imported === "jsxDEV") && spec.local?.name) {
+                jsxRuntimeNames.add(spec.local.name);
+              }
+            }
+            return;
+          }
+          if (!isAstryxCoreSource(source)) return;
           if (!specifiers || specifiers.length === 0) {
             if (FORBIDDEN_LAYOUT_SUBPATHS.has(source) || source === "@astryxdesign/core") {
               context.report({
@@ -120,7 +279,7 @@ const ocLayoutPlugin = {
           }
           for (const spec of specifiers) {
             if (spec.type === "ImportSpecifier") {
-              const importedName = spec.imported?.name;
+              const importedName = moduleExportName(spec.imported);
               if (importedName === "Text" && spec.local?.name) {
                 textNames.add(spec.local.name);
               }
@@ -131,7 +290,7 @@ const ocLayoutPlugin = {
                 });
               }
             } else if (spec.type === "ExportSpecifier") {
-              const exportedName = spec.local?.name ?? spec.exported?.name;
+              const exportedName = moduleExportName(spec.local) ?? moduleExportName(spec.exported);
               if (exportedName && FORBIDDEN_LAYOUT_IMPORTS.has(exportedName)) {
                 context.report({
                   node: spec,
@@ -165,12 +324,17 @@ const ocLayoutPlugin = {
             }
           },
           ImportExpression(node) {
-            const source = stringLiteralValue(node.source);
-            if (source && (source === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(source))) {
+            const source = isForbiddenDynamicLayoutSource(node.source);
+            if (source) {
               context.report({
                 node,
                 message: `Do not dynamically import layout module '${source}' outside src/ui.`,
               });
+            }
+          },
+          VariableDeclarator(node) {
+            if (node.id?.type === "Identifier" && node.init) {
+              recordLocalObject(node.id.name, node.init);
             }
           },
           JSXAttribute(node) {
@@ -182,30 +346,82 @@ const ocLayoutPlugin = {
             }
           },
           JSXOpeningElement(node) {
-            if (node.name?.type !== "JSXIdentifier") return;
-            const tagName = node.name.name;
-            if (RAW_LAYOUT_ELEMENTS.has(tagName)) {
+            if (node.name?.type === "JSXIdentifier") {
+              const tagName = node.name.name;
+              if (RAW_LAYOUT_ELEMENTS.has(tagName)) {
+                context.report({
+                  node: node.name,
+                  message: `Do not render raw layout element <${tagName}> outside src/ui; use an Astryx component or src/ui/layout wrapper.`,
+                });
+                return;
+              }
+            } else if (
+              node.name?.type === "JSXMemberExpression"
+              && node.name.property?.type === "JSXIdentifier"
+              && FORBIDDEN_LAYOUT_IMPORTS.has(node.name.property.name)
+            ) {
               context.report({
                 node: node.name,
-                message: `Do not render raw layout element <${tagName}> outside src/ui; use an Astryx component or src/ui/layout wrapper.`,
+                message: `Do not render layout component '${node.name.property.name}' outside src/ui; compose wrappers from src/ui/layout or src/ui/overlay.`,
               });
               return;
             }
-            if (textNames.has(tagName)) {
-              for (const attr of node.attributes) {
-                if (attr.type !== "JSXAttribute" || attr.name?.type !== "JSXIdentifier") continue;
-                if (attr.name.name === "size") {
-                  context.report({
-                    node: attr,
-                    message: "Do not pass 'size' to Text (LAYOUT-SPEC §4); use plain <Text>, color=\"secondary\", or type=\"supporting\" for metadata.",
-                  });
-                } else if (attr.name.name === "type" && stringLiteralValue(attr.value) === "body") {
-                  context.report({
-                    node: attr,
-                    message: "Do not pass type=\"body\" to Text (LAYOUT-SPEC §4); body text is plain <Text> with no type prop.",
-                  });
-                }
+
+            const isText = isTextJsxName(node.name);
+            for (const attr of node.attributes) {
+              if (attr.type === "JSXSpreadAttribute") {
+                deferredPropsChecks.push({ reportNode: attr, expr: attr.argument, isText });
+                continue;
               }
+              if (!isText || attr.type !== "JSXAttribute" || attr.name?.type !== "JSXIdentifier") continue;
+              if (attr.name.name === "size") {
+                context.report({
+                  node: attr,
+                  message: "Do not pass 'size' to Text (LAYOUT-SPEC §4); use plain <Text>, color=\"secondary\", or type=\"supporting\" for metadata.",
+                });
+              } else if (attr.name.name === "type" && stringLiteralValue(attr.value) === "body") {
+                context.report({
+                  node: attr,
+                  message: "Do not pass type=\"body\" to Text (LAYOUT-SPEC §4); body text is plain <Text> with no type prop.",
+                });
+              }
+            }
+          },
+          CallExpression(node) {
+            const callee = unwrapExpression(node.callee);
+            let isElementFactory = false;
+            if (callee?.type === "Identifier" && (createElementNames.has(callee.name) || jsxRuntimeNames.has(callee.name))) {
+              isElementFactory = true;
+            } else if (
+              callee?.type === "MemberExpression"
+              && !callee.computed
+              && callee.property?.type === "Identifier"
+              && callee.property.name === "createElement"
+              && callee.object?.type === "Identifier"
+              && reactNamespaces.has(callee.object.name)
+            ) {
+              isElementFactory = true;
+            }
+            if (!isElementFactory || node.arguments.length === 0) return;
+            const [tagArg, propsArg] = node.arguments;
+            const tagName = stringLiteralValue(unwrapExpression(tagArg));
+            if (tagName && RAW_LAYOUT_ELEMENTS.has(tagName)) {
+              context.report({
+                node: tagArg,
+                message: `Do not render raw layout element <${tagName}> outside src/ui; use an Astryx component or src/ui/layout wrapper.`,
+              });
+            }
+            if (propsArg) {
+              deferredPropsChecks.push({
+                reportNode: propsArg,
+                expr: propsArg,
+                isText: isTextExpression(tagArg),
+              });
+            }
+          },
+          "Program:exit"() {
+            for (const check of deferredPropsChecks) {
+              checkPropsExpression(check.reportNode, check.expr, check.isText);
             }
           },
         };

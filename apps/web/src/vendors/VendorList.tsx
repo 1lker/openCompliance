@@ -221,13 +221,13 @@ export function VendorList({
       description={description}
       primaryAction={primaryAction}
       tabs={tabs}
-      toolbar={toolbar}
       notice={notice}
       overlays={overlays}
     >
       <ContentStack id={panelId} role="tabpanel" aria-labelledby={route.view === "subprocessors" ? subTabId : allTabId}>
+        {toolbar}
         {route.view === "subprocessors" && (
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Vendors marked as subprocessors that are in use, for publication and the records of processing.
           </Text>
         )}

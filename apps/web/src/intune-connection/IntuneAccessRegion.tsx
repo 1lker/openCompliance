@@ -56,7 +56,7 @@ export default function IntuneAccessRegion({ permissions, description, clientId,
                 label={<Code size="inherit"><BreakAtSeparators value={item.permission} /></Code>}
                 description={(
                   <TightStack>
-                    <Text type="supporting" color="secondary">{item.unlocks}</Text>
+                    <Text color="secondary">{item.unlocks}</Text>
                     <Text type="supporting" color="secondary">{item.licence}</Text>
                     {narrow && status}
                   </TightStack>

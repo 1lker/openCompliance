@@ -124,7 +124,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
           endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
         />
       )}
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Format">JSON (format version 1)</MetadataListItem>
         <MetadataListItem label="Controls">
           <Text hasTabularNumbers>
@@ -138,7 +138,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
           <MachineText>{expectedFilename}</MachineText>
         </MetadataListItem>
       </Facts>
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         Includes the statement header, each pinned control revision, its scope, applicability, framework citations,
         rationale and implementation status. This export records your workspace's statement; any compliance or
         certification decision belongs to the independent auditor.
@@ -146,7 +146,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
       {ready && (
         <>
           <Divider />
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Ready file">
               <Link ref={downloadLink} href={ready.url} download={ready.filename} hasUnderline>
                 Download {ready.filename}

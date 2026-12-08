@@ -388,7 +388,7 @@ export function ManagementReviewFormDrawer({
         )}
       >
         <ContentStack>
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
           </Text>
           {attendeesTooMany && (
@@ -445,7 +445,7 @@ export function ManagementReviewFormDrawer({
       <Divider />
       <PeekBlock title="Required inputs checklist (8 items)">
         <ContentStack>
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Every input must be addressed with a summary, or marked not applicable with a reason, before this review can be marked complete.
           </Text>
           {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
@@ -458,7 +458,7 @@ export function ManagementReviewFormDrawer({
             return (
               <TightStack key={canonical.key}>
                 <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                <Text type="supporting" color="secondary">{canonical.guidance}</Text>
+                <Text color="secondary">{canonical.guidance}</Text>
                 <Selector
                   label={`Status for ${canonical.topic}`}
                   isLabelHidden
@@ -539,7 +539,7 @@ export function ManagementReviewFormDrawer({
         )}
       >
         <ContentStack>
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Record continual improvement decisions, changes to scope, policies or SoA, and resource allocations. Follow-up actions with owners and due dates can be added on the review page.
           </Text>
           {decisionsTooMany && (

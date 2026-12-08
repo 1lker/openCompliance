@@ -9,7 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, PageHeaderActions, SecretCard, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, PageHeaderActions, SecretCard, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -56,28 +56,30 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
         onClose={() => (saved ? onClose() : setConfirming(true))}
         footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}
       >
-        <Banner
-          status="warning"
-          title="Save the private key now"
-          description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page."
-        />
-        <SecretCard>
-          <Facts placement="peek">
-            <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
-            {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
-            <MetadataListItem label="Private key">
-              <Actions>
-                <Button label="Download key" variant="secondary" onClick={download} />
-                <Button
-                  label={isCopied ? "Key copied" : "Copy key"}
-                  variant="secondary"
-                  onClick={copyKey}
-                  icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
-                />
-              </Actions>
-            </MetadataListItem>
-          </Facts>
-        </SecretCard>
+        <ContentStack>
+          <Banner
+            status="warning"
+            title="Save the private key now"
+            description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page."
+          />
+          <SecretCard>
+            <Facts placement="peek">
+              <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
+              {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
+              <MetadataListItem label="Private key">
+                <Actions>
+                  <Button label="Download key" variant="secondary" onClick={download} />
+                  <Button
+                    label={isCopied ? "Key copied" : "Copy key"}
+                    variant="secondary"
+                    onClick={copyKey}
+                    icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
+                  />
+                </Actions>
+              </MetadataListItem>
+            </Facts>
+          </SecretCard>
+        </ContentStack>
         <PeekBlock title="Next steps">
           <TightStack>
             <Text as="p">1. Put the key file on the server, readable only by the app, and set:</Text>

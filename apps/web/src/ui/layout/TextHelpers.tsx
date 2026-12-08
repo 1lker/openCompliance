@@ -1,10 +1,11 @@
-import { Button } from "@astryxdesign/core/Button";
+import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -29,16 +30,18 @@ export function MachineText({
   type,
   color,
   as,
+  title,
   children,
 }: {
   type?: Exclude<TextProps["type"], "body">;
   color?: TextProps["color"];
   as?: TextProps["as"];
+  title?: string;
   children?: ReactNode;
 }) {
   return (
     <Text type={type} color={color} as={as} className="oc-machine-text">
-      {children}
+      {title ? <span title={title}>{children}</span> : children}
     </Text>
   );
 }
@@ -122,15 +125,17 @@ export function TabPanel({
  */
 export function TightStack({
   as,
+  id,
   "aria-label": ariaLabel,
   children,
 }: {
   as?: "div" | "span" | "header";
+  id?: string;
   "aria-label"?: string;
   children?: ReactNode;
 }) {
   return (
-    <VStack as={as} gap={1} aria-label={ariaLabel}>
+    <VStack as={as} id={id} gap={1} aria-label={ariaLabel}>
       {children}
     </VStack>
   );
@@ -143,15 +148,21 @@ export function TightStack({
 export function TableRowButton({
   label,
   selected = false,
+  isDisabled,
   buttonRef,
   "aria-controls": ariaControls,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
   onClick,
   children,
 }: {
   label: string;
   selected?: boolean;
+  isDisabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   "aria-controls"?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
   onClick: () => void;
   children?: ReactNode;
 }) {
@@ -159,8 +170,11 @@ export function TableRowButton({
     <Button
       aria-current={selected || undefined}
       aria-controls={ariaControls}
+      aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       label={label}
       variant={selected ? "secondary" : "ghost"}
+      isDisabled={isDisabled}
       width="100%"
       className="oc-row-trigger"
       ref={buttonRef}
@@ -171,11 +185,23 @@ export function TableRowButton({
   );
 }
 
+/** Multiline-wrapping button for dynamic titles inside narrow drawers or rows. */
+export function WrapButton(props: Omit<ButtonProps, "className" | "xstyle" | "style">) {
+  return <Button {...props} className="oc-wrap-button" />;
+}
+
+/** Supporting text carrying an inline action button that steps onto its own row below 640 px for touch targets. */
+export function InlineActionText(props: Omit<TextProps, "size" | "className" | "xstyle" | "style">) {
+  return <Text {...props} className="oc-inline-action-text" />;
+}
+
 /**
- * A pair of related form fields laid out side-by-side (`FormLayout direction="horizontal"`, LAYOUT-SPEC §2).
+ * A pair of related form fields laid out side-by-side (`FormLayout direction="horizontal"`, LAYOUT-SPEC §2),
+ * stacking vertically below 640 px (`useIsNarrow`) so paired date/time inputs never collide on phones.
  */
 export function FormRow({ children }: { children?: ReactNode }) {
-  return <FormLayout direction="horizontal">{children}</FormLayout>;
+  const narrow = useIsNarrow();
+  return <FormLayout direction={narrow ? "vertical" : "horizontal"}>{children}</FormLayout>;
 }
 
 /**

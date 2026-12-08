@@ -297,7 +297,7 @@ export function IncidentSettingsDrawer({
           </Heading>
 
           <Facts
-            placement="peek"
+            placement="stack"
             items={[
               {
                 label: "Current status",

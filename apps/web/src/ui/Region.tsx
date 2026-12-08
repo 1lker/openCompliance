@@ -58,6 +58,8 @@ export function Region({
       {title}
     </Heading>
   );
+  const markedHeading = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
+  const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
   const menuOnly = Boolean(menu) && (narrow || !actions);
   const inlineActions = narrow ? menu : (
     (actions || menu) ? (
@@ -67,37 +69,52 @@ export function Region({
       </Actions>
     ) : undefined
   );
+  const tools = (meta || inlineActions) ? (
+    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-tools">
+      {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
+      {inlineActions}
+    </HStack>
+  ) : null;
 
   return (
     <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
       <VStack gap={1} className="oc-region-header">
-        <HStack
-          gap={2}
-          justify="between"
-          vAlign="center"
-          wrap="wrap"
-          className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
-        >
-          {mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading}
-          {(meta || inlineActions) && (
-            <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-tools">
-              {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
-              {inlineActions}
+        {!narrow && descriptionNode && Boolean(actions) ? (
+          <HStack
+            gap={2}
+            justify="between"
+            vAlign="start"
+            wrap="wrap"
+            className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
+          >
+            <VStack gap={1} className="oc-region-heading">
+              {markedHeading}
+              {descriptionNode}
+            </VStack>
+            {tools}
+          </HStack>
+        ) : (
+          <>
+            <HStack
+              gap={2}
+              justify="between"
+              vAlign="center"
+              wrap="wrap"
+              className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
+            >
+              {markedHeading}
+              {tools}
+              {narrow && actions && !descriptionNode && (
+                <div className="oc-region-narrow-actions">
+                  <Actions stretchBelow="narrow">{actions}</Actions>
+                </div>
+              )}
             </HStack>
-          )}
-          {narrow && actions && !description && (
-            <div className="oc-region-narrow-actions">
-              <Actions stretchBelow="narrow">{actions}</Actions>
-            </div>
-          )}
-        </HStack>
-        {description && (
-          typeof description === "string"
-            ? <Text color="secondary">{description}</Text>
-            : <Text as="div" color="secondary">{description}</Text>
+            {descriptionNode}
+          </>
         )}
       </VStack>
-      {narrow && actions && description && (
+      {narrow && actions && descriptionNode && (
         <Actions stretchBelow="narrow">{actions}</Actions>
       )}
       {children !== undefined && children !== null && children !== false && (

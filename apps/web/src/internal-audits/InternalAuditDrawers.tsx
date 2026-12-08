@@ -501,7 +501,7 @@ export function InternalAuditFormDrawer({
       <Divider />
       <PeekBlock title="Audit fieldwork record">
         <ContentStack>
-        <Text type="supporting" color="secondary">
+        <Text color="secondary">
           Required when marking the audit completed.
         </Text>
         <DateField

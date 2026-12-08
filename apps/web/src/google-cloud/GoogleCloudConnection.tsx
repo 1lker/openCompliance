@@ -337,7 +337,7 @@ function VerificationAccess({ verification }: { verification: GoogleCloudVerific
         </TightStack>
       ))}
       {!verification.projectsComplete && (
-        <Text type="supporting" color="secondary">Not every project in the organization could be listed.</Text>
+        <Text color="secondary">Not every project in the organization could be listed.</Text>
       )}
     </DividerRows>
   );

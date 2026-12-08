@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -91,7 +90,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   // Out of scope (the rule is gone or hidden, or the session changed): nothing read before stays shown.
   if (detail.unavailable) {
     return (
-      <Page type="record" breadcrumbs={crumbs("Custom rule")}>
+      <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
         <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
           actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
       </Page>
@@ -101,12 +100,19 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   if (!loaded) {
     if (detail.failure) {
       return (
-        <Page type="record" breadcrumbs={crumbs("Custom rule")}>
+        <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
           <Banner status="error" role="alert" title="Could not load this rule." endContent={retry} />
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label="Loading custom rule" />;
+    return (
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs("Custom rule")}
+          <PageSkeleton kind="record" label="Loading custom rule" />
+        </ContentStack>
+      </Page>
+    );
   }
 
   const { entry, results } = loaded;
@@ -132,17 +138,15 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     <Page
       type="record"
       breadcrumbs={crumbs(rule.title)}
+      title={rule.title}
+      description={rule.description}
+      headingRef={heading}
       notice={detail.failure ? (
         <Banner status="warning" role="status" title="Could not refresh this rule."
           description={<>Showing results loaded <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} />.</>}
           endContent={retry} />
       ) : undefined}
-    >
-      <ContentStack>
-        <TightStack>
-          <Heading level={2} ref={heading} tabIndex={-1}>{rule.title}</Heading>
-          <Text color="secondary">{rule.description}</Text>
-        </TightStack>
+      facts={(
         <Facts placement="page">
           <MetadataListItem label="State"><ReportStateText entry={entry} /></MetadataListItem>
           <MetadataListItem label="Latest results"><ResultCounts results={entry.results} /></MetadataListItem>
@@ -152,10 +156,11 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <MetadataListItem label="Expected">{cadenceLabel(rule.cadenceHours)}</MetadataListItem>
           <MetadataListItem label="Source">Self-reported through an API token</MetadataListItem>
         </Facts>
-      </ContentStack>
-      <Region title="Results" level={3} meta={results.length > 0 ? "Newest first" : undefined}>
+      )}
+    >
+      <Region title="Results" level={2} meta={results.length > 0 ? "Newest first" : undefined}>
         {results.length === 0 && page === 1 ? (
-          <EmptyState isCompact headingLevel={4} title="No result yet"
+          <EmptyState isCompact headingLevel={3} title="No result yet"
             description="A script reports one with an API token that holds the push scope for this rule." />
         ) : (
           <RegisterTable
@@ -171,8 +176,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           />
         )}
       </Region>
-      <Region title="Definition" level={3}>
-        <Facts placement="peek">
+      <Region title="Definition" level={2}>
+        <Facts placement="stack">
           <MetadataListItem label="Identifier"><Identifier value={rule.id} label="rule identifier" isWhole /></MetadataListItem>
           <MetadataListItem label="Passes when">{rule.passesWhen}</MetadataListItem>
           <MetadataListItem label="Fails when">{rule.failsWhen}</MetadataListItem>
@@ -185,9 +190,9 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         </Facts>
       </Region>
       {access.role === "operator" && (
-        <Region title="Pinned to controls" level={3}>
+        <Region title="Pinned to controls" level={2}>
           {loaded.controls.length === 0 ? (
-            <EmptyState isCompact headingLevel={4} title="Not pinned yet"
+            <EmptyState isCompact headingLevel={3} title="Not pinned yet"
               description="Pin one of this rule's results from a control's evidence." />
           ) : (
             <TightStack>

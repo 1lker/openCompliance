@@ -3,6 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { IndentedRow, InlineRow, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -47,11 +48,11 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                           rel="noopener noreferrer"
                           hasUnderline
                         >
-                          {response.sourceReference}
+                          <BreakAtSeparators value={response.sourceReference} />
                         </Link>
                       ) : (
                         <Code size="inherit">
-                          {response.sourceReference}
+                          <BreakAtSeparators value={response.sourceReference} />
                         </Code>
                       )}
                     </Text>

@@ -342,7 +342,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
           status={fieldStatus}
         />
       )}
-      <Text type="supporting" color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
+      <Text color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
     </FormDialog>
   );
 }
@@ -551,7 +551,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   const about = (setting: TestSetting) => (
     <TightStack>
       <Text>{setting.label}</Text>
-      <Text type="supporting" color="secondary">{setting.description}</Text>
+      <Text color="secondary">{setting.description}</Text>
     </TightStack>
   );
   const menu = (setting: TestSetting) => (
