@@ -550,10 +550,12 @@ pub async fn store_run(
         let coverage = &result.collection().coverage;
         let check_complete = coverage.state() == CoverageState::Complete
             || (!coverage.reasons().is_empty()
-                && coverage
-                    .reasons()
-                    .iter()
-                    .all(|reason| *reason == CoverageReason::OutOfLicence));
+                && coverage.reasons().iter().all(|reason| {
+                    matches!(
+                        reason,
+                        CoverageReason::OutOfLicence | CoverageReason::SettingNotSet
+                    )
+                }));
         complete &= check_complete;
     }
     health::record_change(

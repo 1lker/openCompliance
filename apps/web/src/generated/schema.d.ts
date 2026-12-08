@@ -9508,7 +9508,13 @@ export interface components {
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             health: null | components["schemas"]["ConnectorHealth"];
             provider: components["schemas"]["ConnectorProvider"];
+            ruleId?: string | null;
             targetName: string;
+            /**
+             * @description Labels of test settings recorded as not set when `setting_not_set` is among the
+             *     coverage reasons.
+             */
+            unsetSettings?: string[];
         };
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
@@ -9799,7 +9805,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -22558,6 +22564,11 @@ export interface components {
             targetName: string;
             /** @description The recorded check's title. */
             title: string;
+            /**
+             * @description Labels of test settings recorded as not set when `setting_not_set` is among the
+             *     coverage reasons.
+             */
+            unsetSettings?: string[];
             versionKnown: boolean;
         };
         /** @description The latest result of a rule for one resource scope. */
@@ -22585,6 +22596,11 @@ export interface components {
             runReason: string | null;
             targetId: string;
             targetName: string;
+            /**
+             * @description Labels of test settings recorded as not set when `setting_not_set` is among the
+             *     coverage reasons.
+             */
+            unsetSettings?: string[];
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
         };

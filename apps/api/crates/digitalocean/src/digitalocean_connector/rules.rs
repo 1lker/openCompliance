@@ -1564,17 +1564,23 @@ pub(crate) struct Evaluation {
     pub(crate) failing_count: usize,
     pub(crate) observations: Vec<Observation>,
     pub(crate) description: String,
+    pub(crate) blocking_settings: Vec<&'static str>,
 }
 
 impl Evaluation {
     fn into_assessment(self) -> RuleAssessment {
         let settled = crate::connector_contract::settle(&self.coverage, self.evaluated);
+        let coverage = if settled != Outcome::InsufficientEvidence {
+            self.coverage.without_setting_not_set()
+        } else {
+            self.coverage
+        };
         RuleAssessment {
             rule_id: self.rule.id.to_owned(),
             rule_version: self.rule.version.to_owned(),
             outcome: RuleOutcome::from_contract(settled),
-            coverage: self.coverage.state(),
-            coverage_reasons: self.coverage.reasons().to_vec(),
+            coverage: coverage.state(),
+            coverage_reasons: coverage.reasons().to_vec(),
             evaluated_count: self.evaluated_count,
             failing_count: self.failing_count,
             summary: self.description,
@@ -1666,6 +1672,7 @@ impl Evaluation {
             self.observations,
             &self.description,
             finished_at,
+            &self.blocking_settings,
         )
     }
 }
@@ -1768,13 +1775,15 @@ fn within_export(
     mut observations: Vec<Observation>,
     description: &str,
     finished_at: DateTime<Utc>,
+    blocking_settings: &[&'static str],
 ) -> CheckResult {
     let full = CheckResult::new(
         collection.clone(),
         evaluated,
         observations.clone(),
         description.to_owned(),
-    );
+    )
+    .with_blocking_settings(blocking_settings.iter().copied());
     if portable::fits(workspace, &full) {
         return full;
     }
@@ -1791,7 +1800,8 @@ fn within_export(
             evaluated,
             apply_urn_cap(&observations, 0),
             description.to_owned(),
-        );
+        )
+        .with_blocking_settings(blocking_settings.iter().copied());
         if portable::fits(workspace, &zero_urns) {
             let (mut fitting, mut over) = (0_usize, max_urn_len);
             while over - fitting > 1 {
@@ -1801,7 +1811,8 @@ fn within_export(
                     evaluated,
                     apply_urn_cap(&observations, middle),
                     description.to_owned(),
-                );
+                )
+                .with_blocking_settings(blocking_settings.iter().copied());
                 if portable::fits(workspace, &candidate) {
                     fitting = middle;
                 } else {
@@ -1813,7 +1824,8 @@ fn within_export(
                 evaluated,
                 apply_urn_cap(&observations, fitting),
                 description.to_owned(),
-            );
+            )
+            .with_blocking_settings(blocking_settings.iter().copied());
         }
         observations = apply_urn_cap(&observations, 0);
     }
@@ -1835,7 +1847,8 @@ fn within_export(
             evaluated,
             pinned,
             description.to_owned(),
-        );
+        )
+        .with_blocking_settings(blocking_settings.iter().copied());
     }
     trimmable.sort_by_key(observation_priority);
 
@@ -1873,6 +1886,7 @@ fn within_export(
             kept_obs,
             description.to_owned(),
         )
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
 
     let (mut fitting, mut over) = (0_usize, trimmable.len());
