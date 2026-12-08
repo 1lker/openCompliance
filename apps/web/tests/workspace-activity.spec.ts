@@ -572,11 +572,12 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
 });
 
 test("aborts a held page on actor change and clears history on a mismatched response", async ({ page }) => {
-  const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" };
+  const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" } satisfies WorkspaceAccess;
+  const reviewer = { ...operator, memberId: "audit-reviewer", role: "reviewer" } satisfies WorkspaceAccess;
   const deepLinkBefore = "9007199254740999";
   const held = deferred();
   const settled = deferred();
-  let access = operator;
+  let access: WorkspaceAccess = operator;
   let omitAccess = false;
   let nextStartsEmpty = false;
   await mockSession(page, () => access);
@@ -676,6 +677,32 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
   await expect(page).toHaveURL(new RegExp(`peek=${first.id}`));
   await expect(page.getByRole("dialog", { name: "Access revoked" })).toBeVisible();
+
+  // Unmounting ActivityScreen on `/activity` (role downgrade -> ViewUnavailable), then leaving `/activity`
+  // while unmounted, clears the active `/activity` session tracker so a fresh deep link in another workspace keeps both params.
+  access = reviewer;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
+  const otherOverview = page.waitForResponse("**/api/overview");
+  nextStartsEmpty = false;
+  access = other;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await otherOverview;
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  const otherDeepLinkHref = `/activity?before=${deepLinkBefore}&peek=3`;
+  await page.getByRole("main").evaluate((main, href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Open other workspace activity deep link";
+    main.appendChild(link);
+  }, otherDeepLinkHref);
+  await page.getByRole("link", { name: "Open other workspace activity deep link", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await expect(page).toHaveURL(/peek=3/);
+  await expect(page.getByRole("dialog", { name: "Signed in" })).toBeVisible();
 });
 
 test("clears recorded activity when the next successful response is unreadable", async ({ page }) => {

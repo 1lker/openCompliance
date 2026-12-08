@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { NotificationsController } from "../notifications/useNotifications";
 import type { useSetupCheck } from "../setup-check/useSetupCheck";
 import { useWorkspaceSession } from "../workspace-session/useWorkspaceSession";
@@ -8,15 +8,50 @@ export type WorkspaceRouteSession = ReturnType<typeof useWorkspaceSession>;
 
 const WorkspaceRouteContext = createContext<WorkspaceRouteSession | null>(null);
 
+type ActivitySessionState = {
+  lastSessionKey: string | null;
+  recordSessionKey: (sessionKey: string) => void;
+};
+
+const ActivitySessionContext = createContext<ActivitySessionState | null>(null);
+
 export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
   const session = useWorkspaceSession();
-  return <WorkspaceRouteContext.Provider value={session}>{children}</WorkspaceRouteContext.Provider>;
+  const [lastActivitySessionKey, setLastActivitySessionKey] = useState<string | null>(null);
+  if (session.view !== "activity" && lastActivitySessionKey !== null) {
+    setLastActivitySessionKey(null);
+  }
+  const activitySession = useMemo<ActivitySessionState>(
+    () => ({
+      lastSessionKey: session.view === "activity" ? lastActivitySessionKey : null,
+      recordSessionKey: setLastActivitySessionKey,
+    }),
+    [lastActivitySessionKey, session.view],
+  );
+  return (
+    <WorkspaceRouteContext.Provider value={session}>
+      <ActivitySessionContext.Provider value={activitySession}>
+        {children}
+      </ActivitySessionContext.Provider>
+    </WorkspaceRouteContext.Provider>
+  );
 }
 
 export function useWorkspaceRoute(): WorkspaceRouteSession {
   const session = useContext(WorkspaceRouteContext);
   if (!session) throw new Error("Workspace screen rendered outside the workspace session");
   return session;
+}
+
+/**
+ * Tracks the last committed Activity session scope while the workspace stays on `/activity` across
+ * loading unmount/remount cycles, cleared by the always-mounted session provider as soon as the
+ * workspace leaves `/activity`.
+ */
+export function useActivitySession(): ActivitySessionState {
+  const activitySession = useContext(ActivitySessionContext);
+  if (!activitySession) throw new Error("Activity screen rendered outside the workspace session");
+  return activitySession;
 }
 
 /**

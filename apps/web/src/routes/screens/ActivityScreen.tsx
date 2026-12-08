@@ -1,30 +1,7 @@
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import WorkspaceActivity from "../../activity/WorkspaceActivity";
-import { parseView } from "../../workspace-session/selectors";
-import { viewSearchForLocation } from "../paths";
-import { useWorkspaceRoute } from "../workspaceRouteContext";
+import { useActivitySession, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
-
-/**
- * Tracks the last committed Activity session scope while the user stays on `/activity` across
- * unmount/remount cycles (e.g. when a window-focus session switch transitions through
- * `<WorkspacePending>` and remounts `ActivityScreen`), so transient `before`/`peek` URL params
- * from an earlier workspace or actor are never re-sent. Cleared as soon as the router leaves
- * `/activity` so a fresh `?before=&peek=` deep link keeps both parameters.
- */
-let lastActivitySessionKey: string | null = null;
-let stopWatchingActivityRoute: (() => void) | null = null;
-
-function isActivityLocation(location: { pathname: string; search: string }): boolean {
-  return parseView(viewSearchForLocation(location.pathname, location.search)) === "activity";
-}
-
-function clearLastActivitySession(): void {
-  lastActivitySessionKey = null;
-  stopWatchingActivityRoute?.();
-  stopWatchingActivityRoute = null;
-}
 
 function stripSessionTransientParams(search: string): string {
   const params = new URLSearchParams(search);
@@ -36,15 +13,15 @@ function stripSessionTransientParams(search: string): string {
 }
 
 export default function ActivityScreen() {
-  const router = useRouter();
   const { access, sessionKey, search, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
+  const { lastSessionKey, recordSessionKey } = useActivitySession();
   const [sessionReset, setSessionReset] = useState<{
     sessionKey: string | undefined;
     staleSearch: string | null;
   }>(() => {
-    const switched = lastActivitySessionKey !== null
+    const switched = lastSessionKey !== null
       && sessionKey !== undefined
-      && lastActivitySessionKey !== sessionKey;
+      && lastSessionKey !== sessionKey;
     const cleaned = switched ? stripSessionTransientParams(search) : search;
     return { sessionKey, staleSearch: cleaned !== search ? search : null };
   });
@@ -65,17 +42,12 @@ export default function ActivityScreen() {
     : search;
 
   useEffect(() => {
-    if (access?.role !== "operator") return;
-    if (sessionKey !== undefined) {
-      lastActivitySessionKey = sessionKey;
-      stopWatchingActivityRoute?.();
-      stopWatchingActivityRoute = router.history.subscribe(() => {
-        if (!isActivityLocation(router.history.location)) {
-          clearLastActivitySession();
-        }
-      });
-    }
-    if (staleSearch === null) return;
+    if (access?.role !== "operator" || sessionKey === undefined) return;
+    recordSessionKey(sessionKey);
+  }, [access?.role, recordSessionKey, sessionKey]);
+
+  useEffect(() => {
+    if (access?.role !== "operator" || staleSearch === null) return;
     if (search === staleSearch) {
       onNavigateSearch(stripSessionTransientParams(search), { replace: true, settled: true });
     } else {
@@ -83,13 +55,7 @@ export default function ActivityScreen() {
         current.staleSearch === staleSearch ? { ...current, staleSearch: null } : current,
       );
     }
-  }, [access?.role, onNavigateSearch, router, search, sessionKey, staleSearch]);
-
-  useEffect(() => () => {
-    if (!isActivityLocation(router.history.location)) {
-      clearLastActivitySession();
-    }
-  }, [router]);
+  }, [access?.role, onNavigateSearch, search, staleSearch]);
 
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   // Keep the activity log mounted across in-view filter and peek URL updates (DESIGN.md 1.4 & Retry keeping rows);
