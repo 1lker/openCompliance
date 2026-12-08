@@ -66,11 +66,12 @@ pub(crate) const MAX_PAGE_LIMIT: usize = 100;
 /// `"JumpCloud stores event logs for 90 days and removes logs older than the retention period."`).
 pub(crate) const DIRECTORY_INSIGHTS_RETENTION_DAYS: i64 = 90;
 
-/// Exponential backoff schedule for HTTP 429 responses whose `Retry-After` asks for no wait
-/// (`0` or a past HTTP-date), matching sibling `apps/api/crates/hr/src/rippling/client.rs`
-/// (which reuses `open_compliance_google_workspace::{BACKOFF_UNIT, BACKOFF_DOUBLINGS}`):
-/// first retry waits 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1`
-/// retries before stopping as [`SourceError::RateLimited`].
+/// Exponential backoff schedule for HTTP 429 responses whose `Retry-After` is absent, unreadable,
+/// or asks for no wait (`0` or a past HTTP-date), matching sibling
+/// `apps/api/crates/hr/src/rippling/client.rs` (which reuses
+/// `open_compliance_google_workspace::{BACKOFF_UNIT, BACKOFF_DOUBLINGS}`): first retry waits
+/// 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1` retries before
+/// stopping as [`SourceError::RateLimited`].
 const BACKOFF_UNIT: Duration = Duration::from_secs(1);
 pub(crate) const BACKOFF_DOUBLINGS: u32 = 4;
 
@@ -412,8 +413,8 @@ pub(crate) struct JumpCloud {
     http: Client,
     api_origin: Url,
     insights_origin: Url,
-    /// Wait of the first retry for a rate-limited read whose `Retry-After` asks for no wait;
-    /// doubles on each retry up to [`BACKOFF_DOUBLINGS`].
+    /// Wait of the first retry for a rate-limited read whose `Retry-After` is absent, unreadable,
+    /// or asks for no wait; doubles on each retry up to [`BACKOFF_DOUBLINGS`].
     backoff_unit: Duration,
 }
 
@@ -574,16 +575,12 @@ impl JumpCloud {
                     ..
                 }) => {
                     rate_limited = true;
-                    let Some(named) = retry_after else {
-                        return Err(SourceError::RateLimited);
-                    };
                     if retries > BACKOFF_DOUBLINGS {
                         return Err(SourceError::RateLimited);
                     }
-                    let wait = if named.is_zero() {
-                        self.backoff_unit.saturating_mul(2u32.pow(retries))
-                    } else {
-                        named
+                    let wait = match retry_after {
+                        Some(named) if !named.is_zero() => named,
+                        _ => self.backoff_unit.saturating_mul(2u32.pow(retries)),
                     };
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
@@ -612,8 +609,9 @@ impl JumpCloud {
 
     /// Lists accessible organisations (`GET /api/organizations`, scope `organizations.readonly`),
     /// paging at [`MAX_PAGE_LIMIT`] (`100` per `trait_limit_limit` in
-    /// `https://docs.jumpcloud.com/api/1.0/index.yaml`). Single-organisation administrators see one
-    /// record; multi-tenant administrators pass `org_header` (`x-org-id`) when targeting one org.
+    /// `https://docs.jumpcloud.com/api/1.0/index.yaml`) with `sort=_id` for stable skip-based
+    /// pagination. Single-organisation administrators see one record; multi-tenant administrators
+    /// pass `org_header` (`x-org-id`) when targeting one org.
     pub(crate) async fn list_organizations(
         &self,
         api_key: &ApiKey,
@@ -637,7 +635,8 @@ impl JumpCloud {
                 .map_err(|_| SourceError::Unavailable)?;
             url.query_pairs_mut()
                 .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
-                .append_pair("skip", &skip.to_string());
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "_id");
             let page: RawOrganizationsPage = self
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await
@@ -738,7 +737,8 @@ impl JumpCloud {
 
     /// Lists administrators of a provider (MSP) tenant (`GET /api/v2/providers/{provider_id}/administrators`,
     /// scope `providers.readonly`), paging at [`MAX_PAGE_LIMIT`] (`100` per `trait_limit_limit` in
-    /// `https://docs.jumpcloud.com/api/2.0/index.yaml`).
+    /// `https://docs.jumpcloud.com/api/2.0/index.yaml`) with `sort=id` (`trait_sort_sort` on
+    /// `#/components/schemas/Administrator.id`) for stable skip-based pagination.
     ///
     /// Never sends `x-org-id`: in JumpCloud's v2 OpenAPI spec
     /// (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `operationId: providers_listAdministrators`),
@@ -781,7 +781,8 @@ impl JumpCloud {
             };
             url.query_pairs_mut()
                 .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
-                .append_pair("skip", &skip.to_string());
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "id");
             let page: RawAdministratorsPage =
                 match self.get_with_retry(url, api_key, None, deadline).await {
                     Ok(page) => page,
@@ -860,8 +861,8 @@ impl JumpCloud {
     }
 
     /// Lists all JumpCloud system users (`GET /api/systemusers`, scope `users.readonly`), paging
-    /// at [`MAX_PAGE_LIMIT`] (`100`) with `skip` and stopping when a page returns fewer records
-    /// than `limit`.
+    /// at [`MAX_PAGE_LIMIT`] (`100`) with `skip` and `sort=_id` for stable skip-based pagination,
+    /// stopping when a page returns fewer records than `limit`.
     pub(crate) async fn list_system_users(
         &self,
         api_key: &ApiKey,
@@ -890,7 +891,8 @@ impl JumpCloud {
             };
             url.query_pairs_mut()
                 .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
-                .append_pair("skip", &skip.to_string());
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "_id");
             let page: RawSystemUsersPage = match self
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await

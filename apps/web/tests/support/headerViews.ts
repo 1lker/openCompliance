@@ -468,7 +468,7 @@ export const connections = {
           },
           assessment: {
             adminMfa: { ruleId: "jumpcloud.admin-mfa", ruleVersion: "jumpcloud.admin-mfa@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All administrators have MFA enabled." },
-            usersMfa: { ruleId: "jumpcloud.users-mfa-configured", ruleVersion: "jumpcloud.users-mfa-configured@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All active users have MFA configured." },
+            usersMfa: { ruleId: "jumpcloud.users-mfa-configured", ruleVersion: "jumpcloud.users-mfa-configured@2", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All active users have MFA configured." },
             leavers: { ruleId: "jumpcloud.leavers-suspended", ruleVersion: "jumpcloud.leavers-suspended@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All leavers are suspended." },
             directoryInsights: { ruleId: "jumpcloud.directory-insights-enabled", ruleVersion: "jumpcloud.directory-insights-enabled@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "Directory Insights is enabled." },
           },
