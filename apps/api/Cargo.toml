@@ -69,6 +69,8 @@ open-compliance-heroku.workspace = true
 open-compliance-render.workspace = true
 open-compliance-digitalocean.workspace = true
 open-compliance-mongodb-atlas.workspace = true
+open-compliance-intune.workspace = true
+open-compliance-jamf-pro.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -95,3 +97,5 @@ open-compliance-heroku = { workspace = true, features = ["test-support"] }
 open-compliance-render = { workspace = true, features = ["test-support"] }
 open-compliance-digitalocean = { workspace = true, features = ["test-support"] }
 open-compliance-mongodb-atlas = { workspace = true, features = ["test-support"] }
+open-compliance-intune = { workspace = true, features = ["test-support"] }
+open-compliance-jamf-pro = { workspace = true, features = ["test-support"] }

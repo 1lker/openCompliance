@@ -150,6 +150,43 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Microsoft Intune",
+    path: viewPaths.intune,
+    apiPath: "**/api/connectors/intune",
+    payload: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: null },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+      },
+      latestRun: null,
+    },
+  },
+  {
+    name: "Jamf Pro",
+    path: viewPaths["jamf-pro"],
+    apiPath: "**/api/connectors/jamf-pro",
+    payload: {
+      access: operator, configured: false, serverHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: null }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      antimalwareParameters: { approvedApplications: null, excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

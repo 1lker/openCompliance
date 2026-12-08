@@ -218,6 +218,16 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "MongoDB Atlas connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.connected })),
   },
+  {
+    name: "Microsoft Intune, connected", path: viewPaths.intune, title: "Microsoft Intune",
+    actions: ["Run again", "Microsoft Intune connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.connected })),
+  },
+  {
+    name: "Jamf Pro, connected", path: viewPaths["jamf-pro"], title: "Jamf Pro",
+    actions: ["Run again", "Jamf Pro connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
     name: "Changes",

@@ -1322,6 +1322,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             render_interval_hours: None,
             digitalocean_interval_hours: None,
             mongodb_atlas_interval_hours: None,
+            intune_interval_hours: None,
+            jamf_pro_interval_hours: None,
         },
         &rules,
         shipped_library(),

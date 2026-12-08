@@ -54,6 +54,10 @@ const probeLabels: Record<ProbeId, string> = {
   digitalocean_workspace: "DigitalOcean connector workspace",
   mongodb_atlas_connection: "MongoDB Atlas connection",
   mongodb_atlas_workspace: "MongoDB Atlas connector workspace",
+  intune_connection: "Microsoft Intune connection",
+  intune_workspace: "Microsoft Intune connector workspace",
+  jamf_pro_connection: "Jamf Pro connection",
+  jamf_pro_workspace: "Jamf Pro connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -65,7 +69,7 @@ const connectorIds: readonly ProbeId[] = [
   "jumpcloud_connection", "jumpcloud_workspace", "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
-  "mongodb_atlas_connection", "mongodb_atlas_workspace", "prowler_workspace",
+  "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace", "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -102,6 +106,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   digitalocean_workspace: "digitalocean",
   mongodb_atlas_connection: "mongodb_atlas",
   mongodb_atlas_workspace: "mongodb_atlas",
+  intune_connection: "intune",
+  intune_workspace: "intune",
+  jamf_pro_connection: "jamf_pro",
+  jamf_pro_workspace: "jamf_pro",
   prowler_workspace: "prowler",
 };
 
