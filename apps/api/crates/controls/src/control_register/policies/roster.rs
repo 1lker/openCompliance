@@ -18,8 +18,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    acknowledgements::revision_digest, revision_number, timeline::load_published_revision_lifecycle,
-    validate_calendar_date,
+    acknowledgements::revision_digest, revision_number,
+    timeline::load_published_revision_lifecycle, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -640,9 +640,14 @@ pub async fn snapshot_as_of(
         .map_err(errors::database_unavailable)?;
 
         let person_ids: Vec<i64> = recipients.iter().map(|r| r.person_id).collect();
-        let exclusions =
-            load_exclusions_at_cutoff_in_tx(connection, workspace_id, policy_id, &person_ids, cutoff)
-                .await?;
+        let exclusions = load_exclusions_at_cutoff_in_tx(
+            connection,
+            workspace_id,
+            policy_id,
+            &person_ids,
+            cutoff,
+        )
+        .await?;
 
         for r in recipients {
             if let Some(ref member_id) = r.member_id {
@@ -742,10 +747,8 @@ pub async fn snapshot_as_of(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let legacy_person_ids: Vec<i64> = legacy_rows
-            .iter()
-            .filter_map(|leg| leg.person_id)
-            .collect();
+        let legacy_person_ids: Vec<i64> =
+            legacy_rows.iter().filter_map(|leg| leg.person_id).collect();
         let legacy_exclusions = load_exclusions_at_cutoff_in_tx(
             connection,
             workspace_id,
@@ -767,9 +770,8 @@ pub async fn snapshot_as_of(
                         Some(leg.revision_digest),
                         None,
                     )
-                } else if let Some(excl_reason) = leg
-                    .person_id
-                    .and_then(|pid| legacy_exclusions.get(&pid))
+                } else if let Some(excl_reason) =
+                    leg.person_id.and_then(|pid| legacy_exclusions.get(&pid))
                 {
                     (
                         PolicyRecipientState::Excluded,

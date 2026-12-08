@@ -1964,15 +1964,16 @@ pub async fn run_once(
         sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
             .fetch_one(&mut *tx)
             .await?;
-    let activated = activate_due_material_revisions_on_day_in_tx(&mut tx, workspace_id, None, today)
-        .await
-        .map_err(|error| {
-            tracing::warn!(
-                code = error.code().as_str(),
-                "Could not activate due material policy revisions"
-            );
-            sqlx::Error::Protocol(error.code().as_str().to_owned())
-        })?;
+    let activated =
+        activate_due_material_revisions_on_day_in_tx(&mut tx, workspace_id, None, today)
+            .await
+            .map_err(|error| {
+                tracing::warn!(
+                    code = error.code().as_str(),
+                    "Could not activate due material policy revisions"
+                );
+                sqlx::Error::Protocol(error.code().as_str().to_owned())
+            })?;
     let renewed = open_due_renewals_on_day_in_tx(&mut tx, workspace_id, today)
         .await
         .map_err(|error| {
@@ -2452,20 +2453,19 @@ async fn load_overview_in_tx(
     let rounds: Vec<PolicyDistributionRoundSummary> =
         round_rows.into_iter().map(Into::into).collect();
 
-    let latest_open: Option<PolicyDistributionRoundSummary> = sqlx::query_as::<_, RoundSummaryRow>(
-        &format!(
+    let latest_open: Option<PolicyDistributionRoundSummary> =
+        sqlx::query_as::<_, RoundSummaryRow>(&format!(
             "{ROUND_SUMMARY_SELECT}
              AND rd.closed_at IS NULL
              ORDER BY rd.round_number DESC, rd.id DESC
              LIMIT 1"
-        ),
-    )
-    .bind(&member.workspace_id)
-    .bind(policy_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .map(Into::into);
+        ))
+        .bind(&member.workspace_id)
+        .bind(policy_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .map(Into::into);
     let latest_open_round_id = latest_open.as_ref().map(|r| r.id.clone());
     let latest_open_counts = latest_open.as_ref().map(|r| r.counts);
     let renewal_due_on = latest_open.and_then(|r| r.next_renewal_on);

@@ -859,7 +859,8 @@ async fn operating_period_engagement_covers_every_version_in_force_and_refuses_d
         json!([{"policyId": policy_a, "revision": 2, "asOfOn": "2026-03-15"}]);
     let t1_eng = f.create_and_release(good_t1).await;
     let t1_id = t1_eng["id"].as_str().unwrap().to_owned();
-    let (status, t1_detail) = call(&f.app, &format!("{ENGAGEMENTS}/{t1_id}"), &f.auditor, None).await;
+    let (status, t1_detail) =
+        call(&f.app, &format!("{ENGAGEMENTS}/{t1_id}"), &f.auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{t1_detail}");
     assert_eq!(t1_detail["policies"].as_array().unwrap().len(), 1);
     assert_eq!(t1_detail["policies"][0]["revision"], 2);
@@ -1998,7 +1999,10 @@ async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(preview["records"][0]["status"], "outside_period", "{preview}");
+    assert_eq!(
+        preview["records"][0]["status"], "outside_period",
+        "{preview}"
+    );
 
     assert_refused(
         call(

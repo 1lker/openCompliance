@@ -3357,7 +3357,10 @@ async fn minor_revision_keeps_open_round_completable_consistent_and_manageable()
         call(&f.app, &format!("{MINE}/{p2_aid}"), Some(&p2_cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{p2_on_v2}");
     assert_eq!(p2_on_v2["policy"]["revision"], 2);
-    assert_eq!(p2_on_v2["policy"]["title"], "Security Policy v2 Future Minor");
+    assert_eq!(
+        p2_on_v2["policy"]["title"],
+        "Security Policy v2 Future Minor"
+    );
 
     // 2. Immediate minor rev 3 (`effectiveFrom = today`): Round 1 stays open, follows rev 3.
     let _ = f
@@ -3787,8 +3790,12 @@ async fn sync_people_preserves_manual_and_hr_leavers_until_membership_reactivate
     let _ = f.participant("p-manual").await;
     let _ = f.participant("p-hr").await;
     let _ = f.participant("p-stay").await;
-    f.set_profile("p-manual", "Manual Leaver", Some("manual@northwind.example"))
-        .await;
+    f.set_profile(
+        "p-manual",
+        "Manual Leaver",
+        Some("manual@northwind.example"),
+    )
+    .await;
     f.set_profile("p-hr", "HR Leaver", Some("hrleaver@northwind.example"))
         .await;
     f.set_profile("p-stay", "Active Member", Some("stay@northwind.example"))
@@ -4715,7 +4722,11 @@ async fn dated_roster_legacy_exclusions_zero_day_refusal_and_closed_round_overdu
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{assigned}");
-    let legacy_aid: i64 = assigned["assignment"]["id"].as_str().unwrap().parse().unwrap();
+    let legacy_aid: i64 = assigned["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
     sqlx::query(
         "UPDATE policy_acknowledgement_assignments
          SET assigned_at = statement_timestamp() - interval '15 days'
@@ -4919,9 +4930,7 @@ async fn dated_roster_legacy_exclusions_zero_day_refusal_and_closed_round_overdu
     let after_due = (today - Days::new(2)).format("%Y-%m-%d").to_string();
     let (status, dated_closed) = call(
         &f.app,
-        &format!(
-            "{POLICIES}/{cap_pol}/revisions/1/roster?asOf={after_due}&roundId={cap_r1_id}"
-        ),
+        &format!("{POLICIES}/{cap_pol}/revisions/1/roster?asOf={after_due}&roundId={cap_r1_id}"),
         Some(&f.operator),
         None,
     )

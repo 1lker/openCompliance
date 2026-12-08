@@ -542,7 +542,10 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
     let policy_file = package::policy_path("7", 1);
     let csv_file = package::policy_roster_path("7", 1, as_of, Some(1), "csv");
     let json_file = package::policy_roster_path("7", 1, as_of, Some(1), "json");
-    assert_eq!(csv_file, "policy-rosters/7/r1/2026-03-15/round-1/roster.csv");
+    assert_eq!(
+        csv_file,
+        "policy-rosters/7/r1/2026-03-15/round-1/roster.csv"
+    );
     assert_eq!(
         json_file,
         "policy-rosters/7/r1/2026-03-15/round-1/roster.json"

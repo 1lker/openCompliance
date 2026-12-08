@@ -157,20 +157,23 @@ struct AssignmentRow {
 }
 
 impl AssignmentRow {
-    fn into_assignment(self, workspace_id: &str) -> Result<PolicyAcknowledgementAssignment, AppError> {
-        let revision_digest = if self.acknowledged_at.is_none() && self.revision != self.stored_revision
-        {
-            let policy_id = positive_id(&self.policy_id)?;
-            revision_digest(
-                workspace_id,
-                policy_id,
-                self.revision,
-                &self.title,
-                &self.effective_content,
-            )?
-        } else {
-            self.revision_digest
-        };
+    fn into_assignment(
+        self,
+        workspace_id: &str,
+    ) -> Result<PolicyAcknowledgementAssignment, AppError> {
+        let revision_digest =
+            if self.acknowledged_at.is_none() && self.revision != self.stored_revision {
+                let policy_id = positive_id(&self.policy_id)?;
+                revision_digest(
+                    workspace_id,
+                    policy_id,
+                    self.revision,
+                    &self.title,
+                    &self.effective_content,
+                )?
+            } else {
+                self.revision_digest
+            };
         Ok(PolicyAcknowledgementAssignment {
             id: self.id,
             policy_id: self.policy_id,
@@ -732,8 +735,13 @@ async fn pinned_text(
     member: &Member,
     grant: &LiveAssignment,
 ) -> Result<AssignedPolicyText, AppError> {
-    let policy =
-        published_text(connection, member, grant.policy_id, grant.effective_revision).await?;
+    let policy = published_text(
+        connection,
+        member,
+        grant.policy_id,
+        grant.effective_revision,
+    )
+    .await?;
     let digest = revision_digest(
         &member.workspace_id,
         grant.policy_id,
@@ -780,13 +788,14 @@ async fn assignment(
     member: &Member,
     id: i64,
 ) -> Result<PolicyAcknowledgementAssignment, AppError> {
-    let row = sqlx::query_as::<_, AssignmentRow>(&format!("{ASSIGNMENT_SELECT} AND assignment.id=$2"))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+    let row =
+        sqlx::query_as::<_, AssignmentRow>(&format!("{ASSIGNMENT_SELECT} AND assignment.id=$2"))
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_optional(connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
     row.into_assignment(&member.workspace_id)
 }
 

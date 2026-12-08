@@ -406,8 +406,8 @@ pub(super) async fn attach(
     };
     let version_in_window =
         snapshot.effective_from < until && snapshot.superseded_on.is_none_or(|end| end > from);
-    let date_in_revision =
-        as_of_on >= snapshot.effective_from && snapshot.superseded_on.is_none_or(|end| as_of_on < end);
+    let date_in_revision = as_of_on >= snapshot.effective_from
+        && snapshot.superseded_on.is_none_or(|end| as_of_on < end);
     if snapshot
         .superseded_on
         .is_some_and(|end| end <= snapshot.effective_from)
