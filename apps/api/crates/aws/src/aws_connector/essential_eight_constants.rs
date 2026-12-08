@@ -1,13 +1,10 @@
-//! Sourced constants, operator parameters, checked arithmetic, and normalization helpers for
-//! the AWS Essential Eight tests (pack `au-essential-eight-2023-11-ism-2026.09.4`).
+//! Sourced constants, checked arithmetic, and normalization helpers for the AWS Essential Eight
+//! tests (pack `au-essential-eight-2023-11-ism-2026.09.4`).
 //!
-//! Every numeric SLA or cadence constant in this file cites the exact ISM control ID or AWS
-//! API reference that states it. Where the ISM gives no numeric value or requires an
-//! organisation-specific allowlist or identifier, the corresponding field on
-//! [`EssentialEightParameters`] defaults to `None` so the test reads `insufficient_evidence`
-//! instead of inventing a number.
-
-use std::collections::BTreeSet;
+//! Every numeric SLA, cadence, or provider-documented bound in this file cites the exact ISM
+//! control ID or AWS API reference that states it. Organisation-specific settings live in
+//! [`super::essential_eight_settings`] with `default: None` so unset settings evaluate as
+//! `insufficient_evidence` instead of inventing numbers.
 
 use chrono::{DateTime, Utc};
 
@@ -69,7 +66,22 @@ pub(crate) const FORTNIGHTLY_SCAN_INTERVAL_DAYS: i64 = 14;
 /// 30 days only. This is an AWS API ceiling, not an ISM threshold.
 ///
 /// Source: https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_ListBackupJobs.html
-pub(crate) const AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS: u32 = 30;
+pub(crate) const AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS: u16 = 30;
+
+/// AWS Backup `Lifecycle.DeleteAfterDays` and `PutBackupVaultLockConfiguration.MinRetentionDays`
+/// maximum retention in days: 36,500 days (100 years).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_Lifecycle.html
+/// - https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_PutBackupVaultLockConfiguration.html
+pub(crate) const AWS_BACKUP_MAX_RETENTION_DAYS: u16 = 36_500;
+
+/// Amazon S3 Object Lock `DefaultRetention` maximum retention in days: 36,500 days (100 years).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_DefaultRetention.html
+/// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-overview.html
+pub(crate) const AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS: u16 = 36_500;
 
 /// AWS Security Hub CSPM controls that evaluate supported online service runtimes against
 /// AWS's own vendor support schedules (`ISM-1905`, E8-PA, ML1-ML3).
@@ -173,114 +185,44 @@ pub(crate) enum BackupResilienceMode {
 }
 
 impl BackupResilienceMode {
+    /// Parses one of the four canonical hyphenated resilience modes (ASCII case-insensitive).
+    /// Underscore variants are rejected so each logical mode has one canonical stored form.
     pub(crate) fn parse(raw: &str) -> Option<Self> {
-        match normalize_token(raw).as_str() {
-            "cross_region" | "cross-region" => Some(Self::CrossRegion),
-            "cross_account" | "cross-account" => Some(Self::CrossAccount),
-            "cross_region_or_account" | "cross-region-or-account" => {
-                Some(Self::CrossRegionOrAccount)
-            }
-            "air_gapped" | "air-gapped" => Some(Self::AirGapped),
-            _ => None,
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("cross-region") {
+            Some(Self::CrossRegion)
+        } else if trimmed.eq_ignore_ascii_case("cross-account") {
+            Some(Self::CrossAccount)
+        } else if trimmed.eq_ignore_ascii_case("cross-region-or-account") {
+            Some(Self::CrossRegionOrAccount)
+        } else if trimmed.eq_ignore_ascii_case("air-gapped") {
+            Some(Self::AirGapped)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::CrossRegion => "cross-region",
+            Self::CrossAccount => "cross-account",
+            Self::CrossRegionOrAccount => "cross-region-or-account",
+            Self::AirGapped => "air-gapped",
         }
     }
 }
 
-/// Operator-supplied parameters for the Essential Eight AWS tests. Every field defaults to
-/// `None` (unset) so no number, allowlist, or organisation-specific name is ever invented.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct EssentialEightParameters {
-    /// Normalized IAM principal ARNs or names approved to administer AWS Backup vaults
-    /// (`OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS`; `ISM-1705`..`1707`, `ISM-1812`..`1814`).
-    pub(crate) backup_admin_principals: Option<Vec<String>>,
-    /// Operator-configured SSM custom compliance type auditing application control
-    /// (`OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE`; `ISM-1490`, `ISM-1656`).
-    pub(crate) app_control_compliance_type: Option<String>,
-    /// Operator-configured SSM State Manager association document name auditing application
-    /// control (`OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION`; `ISM-1490`, `ISM-1656`).
-    pub(crate) app_control_association: Option<String>,
-    /// Operator-configured supported (N and N-1) OS entries as lowercase `platform_name:version`
-    /// (`OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS`; `ISM-1407`, `ISM-1501`).
-    pub(crate) supported_os_versions: Option<Vec<String>>,
-    /// Operator-configured unsupported / EOL / older-than-N-1 OS entries as lowercase
-    /// `platform_name:version` (`OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS`; `ISM-1407`,
-    /// `ISM-1501`).
-    pub(crate) unsupported_os_versions: Option<Vec<String>>,
-    /// Minimum backup retention in days (`OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS`;
-    /// required by `ISM-1511`, optional tightening on `ISM-1708`).
-    pub(crate) backup_min_retention_days: Option<u32>,
-    /// Maximum age of the latest completed backup job in days, up to AWS's 30-day
-    /// `ListBackupJobs` API window (`OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS`; `ISM-1511`).
-    pub(crate) backup_max_job_age_days: Option<u32>,
-    /// Restore-testing interval in days (`OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS`;
-    /// `ISM-1515`).
-    pub(crate) restore_test_interval_days: Option<u32>,
-    /// Backup resilience requirement (`OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE`; `ISM-1811`).
-    pub(crate) backup_resilience_mode: Option<BackupResilienceMode>,
-    /// Whether customer-managed KMS keys are required on backup vaults
-    /// (`OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK`; `ISM-1811`).
-    pub(crate) backup_require_cmk: Option<bool>,
-    /// SSM Parameter Store name storing the CloudWatch Agent JSON configuration
-    /// (`OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER`; `ISM-1660`).
-    pub(crate) cw_app_control_parameter: Option<String>,
-    /// Lookback window in hours for verifying ingested CloudWatch Logs application control
-    /// events (`OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS`; `ISM-1660`).
-    pub(crate) cw_app_control_event_window_hours: Option<u32>,
-    /// Operator-designated S3 backup bucket names, normalized lowercase
-    /// (`OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS`; `ISM-1708`).
-    pub(crate) s3_backup_buckets: Option<Vec<String>>,
-    /// Minimum S3 Object Lock Compliance default retention in days
-    /// (`OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS`; `ISM-1708`).
-    pub(crate) s3_object_lock_min_retention_days: Option<u32>,
-}
+/// Canonical hyphenated resilience modes accepted for `backup_resilience_mode`.
+pub(crate) const BACKUP_RESILIENCE_MODES: &[&str] = &[
+    BackupResilienceMode::CrossRegion.as_str(),
+    BackupResilienceMode::CrossAccount.as_str(),
+    BackupResilienceMode::AirGapped.as_str(),
+    BackupResilienceMode::CrossRegionOrAccount.as_str(),
+];
 
 /// Trims surrounding whitespace and folds ASCII letters to lowercase.
 pub(crate) fn normalize_token(value: &str) -> String {
     value.trim().to_ascii_lowercase()
-}
-
-/// Normalizes a comma-separated operator list: trims each item, drops blanks, optionally folds
-/// ASCII case, sorts, and deduplicates so stored/compared lists have one canonical form.
-pub(crate) fn normalize_list(raw: &str, lowercase: bool) -> Vec<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(|item| {
-            if lowercase {
-                item.to_ascii_lowercase()
-            } else {
-                item.to_owned()
-            }
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-/// Normalizes an OS `(platform_name, platform_version)` pair into the canonical lookup key
-/// `"platform_name:platform_version"` (trimmed, ASCII lowercase, collapsed inner whitespace).
-pub(crate) fn normalize_os_key(platform_name: &str, platform_version: &str) -> String {
-    let name = platform_name
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase();
-    let version = platform_version
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase();
-    format!("{name}:{version}")
-}
-
-/// Normalizes an operator-supplied OS catalog entry (`"Platform Name : Version"`) through the
-/// exact same whitespace-collapsing and case-folding logic as [`normalize_os_key`]. Returns
-/// `None` if the separator is missing or either half is blank.
-pub(crate) fn normalize_os_entry(raw: &str) -> Option<String> {
-    let (name, version) = raw.split_once(':')?;
-    let key = normalize_os_key(name, version);
-    let (norm_name, norm_version) = key.split_once(':')?;
-    (!norm_name.is_empty() && !norm_version.is_empty()).then_some(key)
 }
 
 /// Computes elapsed seconds `now - then` with checked arithmetic. Returns `None` on overflow
@@ -344,8 +286,7 @@ mod tests {
         CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         FORTNIGHTLY_SCAN_INTERVAL_DAYS, INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS,
         ONE_MONTH_REMEDIATION_DAYS, elapsed_seconds_checked, exceeds_days_checked,
-        exceeds_hours_checked, normalize_list, normalize_os_key, normalize_token,
-        s3_retention_days_checked,
+        exceeds_hours_checked, normalize_token, s3_retention_days_checked,
     };
 
     #[test]
@@ -387,20 +328,8 @@ mod tests {
     }
 
     #[test]
-    fn normalization_trims_sorts_deduplicates_and_folds_case() {
+    fn normalization_trims_and_folds_case() {
         assert_eq!(normalize_token("  COMPLIANT \t "), "compliant");
-        assert_eq!(
-            normalize_list(" Bucket-B , bucket-a,BUCKET-B, , bucket-c ", true),
-            vec!["bucket-a", "bucket-b", "bucket-c"]
-        );
-        assert_eq!(
-            normalize_list("  RoleB , RoleA , RoleB ", false),
-            vec!["RoleA", "RoleB"]
-        );
-        assert_eq!(
-            normalize_os_key("  Microsoft  Windows   Server 2022  ", " 10.0.20348 "),
-            "microsoft windows server 2022:10.0.20348"
-        );
     }
 
     #[test]
@@ -415,23 +344,27 @@ mod tests {
     }
 
     #[test]
-    fn resilience_mode_parses_case_insensitively() {
+    fn resilience_mode_accepts_canonical_hyphenated_values_and_rejects_underscores() {
         assert_eq!(
-            BackupResilienceMode::parse(" Cross-Region "),
+            BackupResilienceMode::parse("Cross-Region"),
             Some(BackupResilienceMode::CrossRegion)
         );
         assert_eq!(
-            BackupResilienceMode::parse("CROSS_ACCOUNT"),
+            BackupResilienceMode::parse("CROSS-ACCOUNT"),
             Some(BackupResilienceMode::CrossAccount)
         );
         assert_eq!(
-            BackupResilienceMode::parse("cross_region_or_account"),
+            BackupResilienceMode::parse("cross-region-or-account"),
             Some(BackupResilienceMode::CrossRegionOrAccount)
         );
         assert_eq!(
             BackupResilienceMode::parse("air-gapped"),
             Some(BackupResilienceMode::AirGapped)
         );
+        assert_eq!(BackupResilienceMode::parse("cross_region"), None);
+        assert_eq!(BackupResilienceMode::parse("cross_account"), None);
+        assert_eq!(BackupResilienceMode::parse("air_gapped"), None);
+        assert_eq!(BackupResilienceMode::parse("cross_region_or_account"), None);
         assert_eq!(BackupResilienceMode::parse("unknown"), None);
     }
 }

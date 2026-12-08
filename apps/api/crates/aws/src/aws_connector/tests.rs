@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, collect,
-    essential_eight_constants::EssentialEightParameters,
+    essential_eight_settings::EssentialEightSettings,
     rules::{self},
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
@@ -150,6 +150,7 @@ struct Fake {
     ssm_parameters: HashMap<(String, String), Answer<Option<String>>>,
     log_groups: HashMap<(String, Option<String>), Answer<Page<LogGroup>>>,
     has_log_events: HashMap<(String, String, Option<String>), Answer<LogEventsPage>>,
+    log_event_windows: Arc<Mutex<Vec<(i64, i64)>>>,
     s3_buckets: HashMap<Option<String>, Answer<Page<S3Bucket>>>,
     s3_object_lock: HashMap<String, Answer<S3ObjectLockRead>>,
     security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
@@ -509,6 +510,7 @@ fn healthy() -> Fake {
         ssm_parameters: HashMap::new(),
         log_groups: HashMap::new(),
         has_log_events: HashMap::new(),
+        log_event_windows: Arc::new(Mutex::new(Vec::new())),
         s3_buckets: HashMap::new(),
         s3_object_lock: HashMap::new(),
         security_hub_runtime_controls: HashMap::new(),
@@ -984,10 +986,14 @@ impl Source for Fake {
         &self,
         region: &str,
         log_group: &str,
-        _start_ms: i64,
-        _end_ms: i64,
+        start_ms: i64,
+        end_ms: i64,
         token: Option<String>,
     ) -> Answer<LogEventsPage> {
+        self.log_event_windows
+            .lock()
+            .unwrap()
+            .push((start_ms, end_ms));
         get(
             &self.has_log_events,
             &(region.to_owned(), log_group.to_owned(), token),
@@ -1059,20 +1065,21 @@ fn settle(
 
 /// Runs every test and returns the settled outcome and coverage of one rule.
 async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    settled_with(fake, rule, &essential_eight::healthy_params()).await
+    settled_with(fake, rule, &essential_eight::healthy_settings()).await
 }
 
-/// Runs every test with explicit Essential Eight operator parameters.
+/// Runs every test with explicit Essential Eight workspace test settings.
 async fn settled_with(
     fake: &Fake,
     rule: RuleIdentity,
-    params: &EssentialEightParameters,
+    settings: &EssentialEightSettings,
 ) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    let evaluations = collect::run_all(
+    let (evaluations, _finished_at) = collect::run_all(
         fake,
         &regions(),
         &PasswordStandard::default(),
-        params,
+        settings,
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -1548,18 +1555,25 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
     fake.requested = Ok(false);
     fake.report_ready_after = usize::MAX;
     let regions = regions();
-    let evaluations = collect::run_all(
+    let (evaluations, finished_at) = collect::run_all(
         &fake,
         &regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
     assert_eq!(evaluations.len(), rules::ALL.len());
-    let now = Utc::now();
     for (rule, evaluation) in evaluations {
-        let result = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+        let result = collect::result(
+            ACCOUNT,
+            &regions,
+            rule,
+            evaluation,
+            fake.now_utc,
+            finished_at,
+        );
         let expected = if [
             rules::ROOT_MFA,
             rules::ROOT_ACCESS_KEYS,
@@ -1611,10 +1625,12 @@ async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> co
         fake,
         regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await
+    .0
     .into_iter()
     .find(|(identity, _)| identity.id == rule.id)
     .unwrap()
@@ -3920,7 +3936,8 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -3959,7 +3976,8 @@ async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4004,7 +4022,8 @@ async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4040,11 +4059,12 @@ fn rds_rules() -> [RuleIdentity; 8] {
 #[tokio::test]
 async fn a_run_past_its_deadline_starts_no_rds_read() {
     let fake = healthy();
-    let evaluations = collect::run_all(
+    let (evaluations, _) = collect::run_all(
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         Instant::now(),
     )
     .await;
@@ -4071,13 +4091,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let mut fake = healthy();
     fake.clusters_never_answer = Some(US.to_owned());
     let deadline = Instant::now() + Duration::from_millis(300);
-    let evaluations = tokio::time::timeout(
+    let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
             &fake,
             &regions(),
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &essential_eight::healthy_settings(),
+            fake.now_utc,
             deadline,
         ),
     )
@@ -4128,12 +4149,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
 /// detector ID.
 #[tokio::test]
 async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
+    let fake = healthy();
     let regions = regions();
-    let evaluations = collect::run_all(
-        &healthy(),
+    let (evaluations, _) = collect::run_all(
+        &fake,
         &regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4180,7 +4203,7 @@ fn replayed(
         check_id: format!("{prefix}-{digest:x}"),
         record,
     }
-    .replay(rules::ALL)
+    .replay_judged(rules::ALL, &rules::JUDGES)
 }
 
 /// The healthy account, except that each test added with the IAM, EC2 and RDS reads fails.
@@ -4319,7 +4342,7 @@ fn denied() -> Fake {
 #[tokio::test]
 async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
     let regions = regions();
-    let now = Utc::now();
+    let e8_settings = essential_eight::healthy_settings();
     let mut recorded: HashMap<&str, Vec<Outcome>> = HashMap::new();
     let mut denied_record = None;
     for (case, fake) in [
@@ -4327,16 +4350,24 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         ("failing", failing()),
         ("denied", denied()),
     ] {
-        let evaluations = collect::run_all(
+        let (evaluations, finished_at) = collect::run_all(
             &fake,
             &regions,
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &e8_settings,
+            fake.now_utc,
             lease(),
         )
         .await;
         for (rule, evaluation) in evaluations {
-            let check = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+            let check = collect::result(
+                ACCOUNT,
+                &regions,
+                rule,
+                evaluation,
+                fake.now_utc,
+                finished_at,
+            );
             let record = serde_json::to_value(&check).unwrap();
             let verified = replayed(record.clone(), rule.check_prefix).unwrap();
             assert_eq!(verified.outcome, check.outcome(), "{case}: {}", rule.id);
@@ -4409,7 +4440,10 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
     assert!(replayed(relabelled, rules::CONSOLE_USERS_MFA.check_prefix).is_err());
 
     // A run that listed no Region records the account as its scope, so its receipts replay.
-    for (rule, evaluation) in collect::not_read(CallError::Denied, "EC2 DescribeRegions") {
+    let now = Utc::now();
+    for (rule, evaluation) in
+        collect::not_read(CallError::Denied, "EC2 DescribeRegions", &e8_settings)
+    {
         let check = collect::result(ACCOUNT, &[], rule, evaluation, now, now);
         assert_eq!(
             check.collection().run.requested_scope,
@@ -4804,14 +4838,17 @@ impl Source for Hanging {
 #[tokio::test]
 async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
     let regions = regions();
+    let hanging = Hanging(healthy());
+    let started_at = hanging.0.now_utc;
     let deadline = Instant::now() + Duration::from_millis(300);
-    let evaluations = tokio::time::timeout(
+    let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
-            &Hanging(healthy()),
+            &hanging,
             &regions,
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &essential_eight::healthy_settings(),
+            started_at,
             deadline,
         ),
     )
@@ -4838,7 +4875,11 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
 #[test]
 fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
     let now = Utc::now();
-    for (rule, evaluation) in collect::not_read(CallError::Denied, "STS AssumeRole") {
+    for (rule, evaluation) in collect::not_read(
+        CallError::Denied,
+        "STS AssumeRole",
+        &EssentialEightSettings::defaults(),
+    ) {
         let result = collect::result(ACCOUNT, &regions(), rule, evaluation, now, now);
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
@@ -4858,11 +4899,12 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
     for value in fake.has_log_events.values_mut() {
         *value = Err(CallError::Denied);
     }
-    let evaluations = collect::run_all(
+    let (evaluations, _) = collect::run_all(
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4898,11 +4940,12 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
     required_denied
         .log_groups
         .insert((US.to_owned(), None), Err(CallError::Denied));
-    let degraded_evals = collect::run_all(
+    let (degraded_evals, _) = collect::run_all(
         &required_denied,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        required_denied.now_utc,
         lease(),
     )
     .await;
@@ -5005,13 +5048,40 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
 
     struct DefaultRoleProbe {
         granted: BTreeSet<String>,
+        ssm_params: BTreeMap<String, Result<Option<String>, CallError>>,
+        allowed_log_groups: BTreeSet<String>,
         probed: Mutex<Vec<String>>,
+        probed_ssm_params: Mutex<Vec<String>>,
+        probed_log_groups: Mutex<Vec<String>>,
     }
 
     impl PermissionProbe for DefaultRoleProbe {
         async fn probe(&self, action: &str) -> Option<CallError> {
             self.probed.lock().unwrap().push(action.to_owned());
             if self.granted.contains(action) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+
+        async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
+            self.probed_ssm_params
+                .lock()
+                .unwrap()
+                .push(parameter.to_owned());
+            self.ssm_params
+                .get(parameter)
+                .cloned()
+                .unwrap_or(Err(CallError::Denied))
+        }
+
+        async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+            self.probed_log_groups
+                .lock()
+                .unwrap()
+                .push(log_group.to_owned());
+            if self.allowed_log_groups.contains(log_group) {
                 None
             } else {
                 Some(CallError::Denied)
@@ -5090,27 +5160,44 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         .collect();
     granted.extend(yaml_inline);
 
-    // Default unset settings: opt-in actions are not probed and default role verifies healthy.
+    // Default unset settings: opt-in actions are not probed, reported as not checked yet (never
+    // missing), and the default role verifies healthy.
     let default_probe = DefaultRoleProbe {
         granted: granted.clone(),
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
-    let (_perms, missing, change) =
-        verify_with(&default_probe, &EssentialEightParameters::default()).await;
+    let default_cw_settings = EssentialEightSettings::defaults().cw_app_control_logging;
+    let default_outcome = verify_with(&default_probe, &default_cw_settings).await;
     assert!(
-        missing.is_empty(),
-        "default AWS role must have zero missing actions on Verify: {missing:?}"
+        default_outcome.missing.is_empty(),
+        "default AWS role must have zero missing actions on Verify: {:?}",
+        default_outcome.missing
     );
     assert_eq!(
-        change,
+        default_outcome.health,
         HealthChange {
             state: HealthState::Verified,
             reason: None,
         }
     );
+    let not_checked_actions: Vec<&str> = default_outcome
+        .not_checked
+        .iter()
+        .map(|entry| entry.action)
+        .collect();
+    assert_eq!(
+        not_checked_actions,
+        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+    );
     let probed = default_probe.probed.lock().unwrap().clone();
     assert!(!probed.iter().any(|action| action == "logs:FilterLogEvents"));
     assert!(!probed.iter().any(|action| action == "ssm:GetParameter"));
+    assert!(default_probe.probed_ssm_params.lock().unwrap().is_empty());
+    assert!(default_probe.probed_log_groups.lock().unwrap().is_empty());
     assert!(
         probed
             .iter()
@@ -5122,20 +5209,83 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
             .any(|action| action == "securityhub:BatchGetSecurityControls")
     );
 
-    // Opt-in settings configured without granting opt-in permissions: probed and listed in
-    // `missing`, but connector health remains Verified (never Degraded).
+    // Opt-in settings configured without granting ssm:GetParameter: configured parameter is probed
+    // and listed in `missing`, logs:FilterLogEvents stays not checked yet (log groups unknown), and
+    // connector health remains Verified (never Degraded).
     let opt_in_probe = DefaultRoleProbe {
         granted: granted.clone(),
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
-    let (_perms, opt_in_missing, opt_in_change) =
-        verify_with(&opt_in_probe, &essential_eight::healthy_params()).await;
+    let opt_in_outcome = verify_with(
+        &opt_in_probe,
+        &essential_eight::healthy_settings().cw_app_control_logging,
+    )
+    .await;
+    assert_eq!(opt_in_outcome.missing, vec!["ssm:GetParameter"]);
     assert_eq!(
-        opt_in_missing,
-        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+        *opt_in_probe.probed_ssm_params.lock().unwrap(),
+        vec!["/open-compliance/cw-agent-app-control".to_owned()]
+    );
+    assert!(opt_in_probe.probed_log_groups.lock().unwrap().is_empty());
+    assert_eq!(
+        opt_in_outcome
+            .not_checked
+            .iter()
+            .map(|entry| entry.action)
+            .collect::<Vec<_>>(),
+        vec!["logs:FilterLogEvents"]
     );
     assert_eq!(
-        opt_in_change,
+        opt_in_outcome.health,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+
+    // Opt-in ssm:GetParameter granted but logs:FilterLogEvents denied on configured log group:
+    // logs:FilterLogEvents appears in `missing` while connector health remains Verified.
+    let agent_json = r#"{
+      "logs": {
+        "logs_collected": {
+          "windows_events": {
+            "collect_list": [{
+              "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+              "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+              "log_group_name": "/aws/essential-eight/app-control"
+            }]
+          }
+        }
+      }
+    }"#;
+    let logs_denied_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        ssm_params: BTreeMap::from([(
+            "/open-compliance/cw-agent-app-control".to_owned(),
+            Ok(Some(agent_json.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::new(),
+        probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
+    };
+    let logs_denied_outcome = verify_with(
+        &logs_denied_probe,
+        &essential_eight::healthy_settings().cw_app_control_logging,
+    )
+    .await;
+    assert_eq!(logs_denied_outcome.missing, vec!["logs:FilterLogEvents"]);
+    assert_eq!(
+        *logs_denied_probe.probed_log_groups.lock().unwrap(),
+        vec!["/aws/essential-eight/app-control".to_owned()]
+    );
+    assert!(logs_denied_outcome.not_checked.is_empty());
+    assert_eq!(
+        logs_denied_outcome.health,
         HealthChange {
             state: HealthState::Verified,
             reason: None,
@@ -5147,18 +5297,263 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     missing_required_set.remove("backup:ListRestoreJobs");
     let required_probe = DefaultRoleProbe {
         granted: missing_required_set,
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
-    let (_perms, req_missing, req_change) =
-        verify_with(&required_probe, &EssentialEightParameters::default()).await;
-    assert_eq!(req_missing, vec!["backup:ListRestoreJobs"]);
+    let req_outcome = verify_with(&required_probe, &default_cw_settings).await;
+    assert_eq!(req_outcome.missing, vec!["backup:ListRestoreJobs"]);
     assert_eq!(
-        req_change,
+        req_outcome.health,
         HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::MissingPermission),
         }
     );
+}
+
+#[tokio::test]
+async fn aws_verify_probes_configured_parameter_and_log_groups_and_marks_unset_not_checked() {
+    use std::collections::BTreeSet;
+
+    use super::routes::{PermissionProbe, verify_with};
+    use crate::connector_contract::health::HealthState;
+
+    const CONFIGURED_PARAM: &str = "/ops/AmazonCloudWatch-AppControl";
+    const WIN_LOG_GROUP: &str = "/aws/e8/windows-app-control";
+    const LINUX_LOG_GROUP: &str = "/aws/e8/linux-app-control";
+    const PLACEHOLDER: &str = "open-compliance-permission-probe";
+    const MULTI_GROUP_AGENT_JSON: &str = r#"{
+      "logs": {
+        "logs_collected": {
+          "windows_events": {
+            "collect_list": [{
+              "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+              "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+              "log_group_name": "/aws/e8/windows-app-control"
+            }]
+          },
+          "files": {
+            "collect_list": [{
+              "file_path": "/var/log/fapolicyd-access.log",
+              "log_group_name": "/aws/e8/linux-app-control"
+            }]
+          }
+        }
+      }
+    }"#;
+
+    struct ScopedProbe {
+        ssm_params: BTreeMap<String, Result<Option<String>, CallError>>,
+        allowed_log_groups: BTreeSet<String>,
+        generic_actions: Mutex<Vec<String>>,
+        ssm_calls: Mutex<Vec<String>>,
+        log_group_calls: Mutex<Vec<String>>,
+    }
+
+    impl PermissionProbe for ScopedProbe {
+        async fn probe(&self, action: &str) -> Option<CallError> {
+            self.generic_actions.lock().unwrap().push(action.to_owned());
+            None
+        }
+
+        async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
+            self.ssm_calls.lock().unwrap().push(parameter.to_owned());
+            self.ssm_params
+                .get(parameter)
+                .cloned()
+                .unwrap_or(Err(CallError::Denied))
+        }
+
+        async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+            self.log_group_calls
+                .lock()
+                .unwrap()
+                .push(log_group.to_owned());
+            if self.allowed_log_groups.contains(log_group) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+    }
+
+    let both_set = EssentialEightSettings::defaults()
+        .with_cw_app_control_parameter(CONFIGURED_PARAM)
+        .with_cw_app_control_event_window_hours(24)
+        .cw_app_control_logging;
+
+    // 1. Both settings configured with a strictly resource-scoped policy granting ONLY the
+    //    configured SSM parameter and BOTH configured log groups (denying any placeholder name).
+    let scoped_ok = ScopedProbe {
+        ssm_params: BTreeMap::from([(
+            CONFIGURED_PARAM.to_owned(),
+            Ok(Some(MULTI_GROUP_AGENT_JSON.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::from([WIN_LOG_GROUP.to_owned(), LINUX_LOG_GROUP.to_owned()]),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let ok_outcome = verify_with(&scoped_ok, &both_set).await;
+    assert_eq!(
+        *scoped_ok.ssm_calls.lock().unwrap(),
+        vec![CONFIGURED_PARAM.to_owned()]
+    );
+    assert_eq!(
+        *scoped_ok.log_group_calls.lock().unwrap(),
+        vec![LINUX_LOG_GROUP.to_owned(), WIN_LOG_GROUP.to_owned()]
+    );
+    assert!(
+        !scoped_ok
+            .ssm_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name == PLACEHOLDER)
+    );
+    assert!(
+        !scoped_ok
+            .log_group_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name == PLACEHOLDER)
+    );
+    assert!(
+        !scoped_ok
+            .generic_actions
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|a| a == "ssm:GetParameter" || a == "logs:FilterLogEvents")
+    );
+    assert!(ok_outcome.missing.is_empty());
+    assert!(ok_outcome.not_checked.is_empty());
+    assert_eq!(ok_outcome.health.state, HealthState::Verified);
+    for opt_in in ["ssm:GetParameter", "logs:FilterLogEvents"] {
+        assert!(
+            ok_outcome
+                .permissions
+                .iter()
+                .any(|p| p.action == opt_in && p.granted),
+            "{opt_in} must be reported granted when configured resources allow it"
+        );
+    }
+
+    // 2. Scoped policy allows one configured log group but denies the second: BOTH log groups are
+    //    probed and logs:FilterLogEvents is reported missing (while connector health stays Verified).
+    let one_group_denied = ScopedProbe {
+        ssm_params: BTreeMap::from([(
+            CONFIGURED_PARAM.to_owned(),
+            Ok(Some(MULTI_GROUP_AGENT_JSON.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::from([LINUX_LOG_GROUP.to_owned()]),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let partial_deny = verify_with(&one_group_denied, &both_set).await;
+    assert_eq!(
+        *one_group_denied.log_group_calls.lock().unwrap(),
+        vec![LINUX_LOG_GROUP.to_owned(), WIN_LOG_GROUP.to_owned()]
+    );
+    assert_eq!(partial_deny.missing, vec!["logs:FilterLogEvents"]);
+    assert!(partial_deny.not_checked.is_empty());
+    assert_eq!(partial_deny.health.state, HealthState::Verified);
+
+    // 3. Unset settings: neither opt-in probe runs, neither is in `missing`, and both are reported
+    //    as not checked yet.
+    let unset_settings = EssentialEightSettings::defaults().cw_app_control_logging;
+    let unset_probe = ScopedProbe {
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let unset_outcome = verify_with(&unset_probe, &unset_settings).await;
+    assert!(unset_probe.ssm_calls.lock().unwrap().is_empty());
+    assert!(unset_probe.log_group_calls.lock().unwrap().is_empty());
+    assert!(unset_outcome.missing.is_empty());
+    assert!(
+        !unset_outcome
+            .permissions
+            .iter()
+            .any(|p| p.action == "ssm:GetParameter" || p.action == "logs:FilterLogEvents")
+    );
+    assert_eq!(unset_outcome.not_checked.len(), 2);
+    for action in ["logs:FilterLogEvents", "ssm:GetParameter"] {
+        let entry = unset_outcome
+            .not_checked
+            .iter()
+            .find(|item| item.action == action)
+            .unwrap_or_else(|| panic!("{action} must be in not_checked when unset"));
+        assert!(
+            entry
+                .reason
+                .to_ascii_lowercase()
+                .contains("not checked yet"),
+            "{action} reason must say not checked yet: {}",
+            entry.reason
+        );
+    }
+
+    // 4. Event window set without cw_app_control_parameter: neither probe runs and both are
+    //    reported as not checked yet (never missing).
+    let window_only = EssentialEightSettings::defaults()
+        .with_cw_app_control_event_window_hours(24)
+        .cw_app_control_logging;
+    let window_only_probe = ScopedProbe {
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let window_only_outcome = verify_with(&window_only_probe, &window_only).await;
+    assert!(window_only_probe.ssm_calls.lock().unwrap().is_empty());
+    assert!(window_only_probe.log_group_calls.lock().unwrap().is_empty());
+    assert!(window_only_outcome.missing.is_empty());
+    assert_eq!(window_only_outcome.not_checked.len(), 2);
+
+    // 5. Parameter set and allowed (ParameterNotFound or config with no app-control log groups):
+    //    ssm:GetParameter is granted; logs:FilterLogEvents is NOT probed and stays not checked yet.
+    for param_result in [Ok(None), Ok(Some(r#"{"logs":{}}"#.to_owned()))] {
+        let no_groups_probe = ScopedProbe {
+            ssm_params: BTreeMap::from([(CONFIGURED_PARAM.to_owned(), param_result)]),
+            allowed_log_groups: BTreeSet::new(),
+            generic_actions: Mutex::new(Vec::new()),
+            ssm_calls: Mutex::new(Vec::new()),
+            log_group_calls: Mutex::new(Vec::new()),
+        };
+        let no_groups_outcome = verify_with(&no_groups_probe, &both_set).await;
+        assert_eq!(
+            *no_groups_probe.ssm_calls.lock().unwrap(),
+            vec![CONFIGURED_PARAM.to_owned()]
+        );
+        assert!(no_groups_probe.log_group_calls.lock().unwrap().is_empty());
+        assert!(no_groups_outcome.missing.is_empty());
+        assert!(
+            no_groups_outcome
+                .permissions
+                .iter()
+                .any(|p| p.action == "ssm:GetParameter" && p.granted)
+        );
+        let logs_entry = no_groups_outcome
+            .not_checked
+            .iter()
+            .find(|item| item.action == "logs:FilterLogEvents")
+            .expect("logs:FilterLogEvents must be not_checked when no log groups exist");
+        assert!(
+            logs_entry
+                .reason
+                .to_ascii_lowercase()
+                .contains("not checked yet")
+        );
+    }
 }
 
 mod settings {
@@ -5393,19 +5788,21 @@ mod lease {
 
     /// What a run read on the healthy account, ready to store.
     async fn collected() -> Collected {
+        let fake = healthy();
+        let started_at = fake.now_utc;
         let regions = regions();
-        let evaluations = collect::run_all(
-            &healthy(),
+        let (evaluations, finished_at) = collect::run_all(
+            &fake,
             &regions,
             &PasswordStandard::default(),
-            &super::essential_eight::healthy_params(),
+            &super::essential_eight::healthy_settings(),
+            started_at,
             lease(),
         )
         .await;
-        let now = Utc::now();
         Collected {
-            started_at: now,
-            finished_at: now,
+            started_at,
+            finished_at,
             reading: Reading {
                 regions,
                 evaluations,
@@ -5529,6 +5926,455 @@ mod lease {
         assert_eq!(
             count(&pool, "connector_check_records", &workspace).await,
             i64::try_from(crate::aws_connector::rules::ALL.len()).unwrap()
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn essential_eight_workspace_settings_in_postgres_isolate_runs_and_keep_offline_replay_stable()
+     {
+        use sha2::{Digest as _, Sha256};
+
+        use crate::{
+            aws_connector::{
+                essential_eight_settings::{
+                    self, BACKUP_MAX_JOB_AGE_DAYS, EssentialEightSettings,
+                    PLAN_BACKUP_MIN_RETENTION_DAYS, SUPPORT_DATE_OVERRIDES,
+                },
+                rules::{BACKUP_PLAN_COVERAGE_AND_JOBS, SSM_OS_VERSION_AND_EOL},
+            },
+            connector_contract::{Outcome, portable},
+            lifecycle_catalog,
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        for ws in [&ws_a, &ws_b] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        // Workspace A overrides Amazon Linux 2023 to an expired date and configures backup plan
+        // settings; workspace B stays completely unset.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            SSM_OS_VERSION_AND_EOL.id,
+            &SUPPORT_DATE_OVERRIDES,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["Amazon Linux:2023=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &PLAN_BACKUP_MIN_RETENTION_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 30 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &BACKUP_MAX_JOB_AGE_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let resolved_a = EssentialEightSettings::resolve(&mut conn, &ws_a)
+            .await
+            .unwrap();
+        let resolved_b = EssentialEightSettings::resolve(&mut conn, &ws_b)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let fake = healthy();
+        let started_at = fake.now_utc;
+        let regions = regions();
+        let (evals_a, finished_a) = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &resolved_a,
+            started_at,
+            lease(),
+        )
+        .await;
+        let (evals_b, finished_b) = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &resolved_b,
+            started_at,
+            lease(),
+        )
+        .await;
+
+        let find_recorded =
+            |ws: &str,
+             evals: Vec<(crate::connector_contract::RuleIdentity, collect::Evaluation)>,
+             finished_at: DateTime<Utc>,
+             rule_id: &str| {
+                let (rule, evaluation) = evals
+                    .into_iter()
+                    .find(|(rule, _)| rule.id == rule_id)
+                    .unwrap();
+                collect::recorded(
+                    ws,
+                    ACCOUNT,
+                    &regions,
+                    rule,
+                    evaluation,
+                    started_at,
+                    finished_at,
+                )
+            };
+
+        let os_a = find_recorded(
+            &ws_a,
+            evals_a.clone(),
+            finished_a,
+            SSM_OS_VERSION_AND_EOL.id,
+        );
+        let plan_a = find_recorded(&ws_a, evals_a, finished_a, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
+        let os_b = find_recorded(
+            &ws_b,
+            evals_b.clone(),
+            finished_b,
+            SSM_OS_VERSION_AND_EOL.id,
+        );
+        let plan_b = find_recorded(&ws_b, evals_b, finished_b, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
+
+        assert_eq!(os_a.outcome(), Outcome::Failed);
+        assert!(
+            os_a.observations().iter().any(|obs| {
+                let lower = obs.detail.to_ascii_lowercase();
+                lower.contains("workspace override") && lower.contains("2025-01-01")
+            }),
+            "workspace A OS observations must record workspace override provenance"
+        );
+        assert_eq!(plan_a.outcome(), Outcome::Passed);
+
+        assert_eq!(os_b.outcome(), Outcome::Passed);
+        let shipped_version = &lifecycle_catalog::shipped().catalog_version;
+        assert!(
+            os_b.observations().iter().any(|obs| {
+                obs.detail
+                    .to_ascii_lowercase()
+                    .contains("lifecycle catalog")
+                    && obs.detail.contains(shipped_version)
+            }),
+            "workspace B OS observations must record shipped lifecycle catalog version {shipped_version}"
+        );
+        assert_eq!(plan_b.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            plan_b.observations().iter().any(|obs| {
+                let lower = obs.detail.to_ascii_lowercase();
+                lower.contains("backup_min_retention_days") && lower.contains("settings")
+            }),
+            "workspace B unset backup plan observation must name parameter and Settings page"
+        );
+
+        let bundle_os_a = portable::export(&ws_a, &os_a).unwrap();
+        let bytes_os_a = serde_json::to_vec(&bundle_os_a).unwrap();
+        let digest_os_a = format!("sha256:{:x}", Sha256::digest(&bytes_os_a));
+
+        let bundle_plan_a = portable::export(&ws_a, &plan_a).unwrap();
+        let bytes_plan_a = serde_json::to_vec(&bundle_plan_a).unwrap();
+        let digest_plan_a = format!("sha256:{:x}", Sha256::digest(&bytes_plan_a));
+
+        // Mutate workspace A's settings in Postgres after the run: earlier exported records must
+        // replay identically via portable::verify_judged.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            SSM_OS_VERSION_AND_EOL.id,
+            &SUPPORT_DATE_OVERRIDES,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["Amazon Linux:2023=2035-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &BACKUP_MAX_JOB_AGE_DAYS,
+            Change::Cleared,
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let replayed_os = portable::verify_judged(
+            &bytes_os_a[..],
+            &digest_os_a,
+            crate::aws_connector::rules::ALL,
+            &essential_eight_settings::JUDGES,
+        )
+        .unwrap();
+        assert_eq!(replayed_os.outcome, Outcome::Failed);
+
+        let replayed_plan = portable::verify_judged(
+            &bytes_plan_a[..],
+            &digest_plan_a,
+            crate::aws_connector::rules::ALL,
+            &essential_eight_settings::JUDGES,
+        )
+        .unwrap();
+        assert_eq!(replayed_plan.outcome, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn aws_verify_probes_opt_in_cloudwatch_permissions_from_postgres_settings_only_for_configured_workspace()
+     {
+        use std::sync::Mutex;
+
+        use crate::{
+            aws_connector::{
+                essential_eight_settings::{
+                    CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
+                    CW_APP_CONTROL_PARAMS,
+                },
+                routes::{PermissionProbe, verify_with},
+                rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+                source::CallError,
+            },
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        const AGENT_CONFIG_JSON: &str = r#"{
+          "logs": {
+            "logs_collected": {
+              "windows_events": {
+                "collect_list": [{
+                  "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+                  "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+                  "log_group_name": "/aws/e8/windows-app-control"
+                }]
+              },
+              "files": {
+                "collect_list": [{
+                  "file_path": "/var/log/fapolicyd-access.log",
+                  "log_group_name": "/aws/e8/linux-app-control"
+                }]
+              }
+            }
+          }
+        }"#;
+
+        struct RecordingProbe {
+            ssm_params: Mutex<Vec<String>>,
+            log_groups: Mutex<Vec<String>>,
+        }
+
+        impl PermissionProbe for RecordingProbe {
+            async fn probe(&self, _action: &str) -> Option<CallError> {
+                None
+            }
+
+            async fn probe_ssm_parameter(
+                &self,
+                parameter: &str,
+            ) -> Result<Option<String>, CallError> {
+                self.ssm_params.lock().unwrap().push(parameter.to_owned());
+                if parameter == "/open-compliance/cw-agent" {
+                    Ok(Some(AGENT_CONFIG_JSON.to_owned()))
+                } else {
+                    Err(CallError::Denied)
+                }
+            }
+
+            async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+                self.log_groups.lock().unwrap().push(log_group.to_owned());
+                if matches!(
+                    log_group,
+                    "/aws/e8/windows-app-control" | "/aws/e8/linux-app-control"
+                ) {
+                    None
+                } else {
+                    Some(CallError::Denied)
+                }
+            }
+        }
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_configured = access::random_token().unwrap();
+        let ws_partial = access::random_token().unwrap();
+        let ws_unset = access::random_token().unwrap();
+        for ws in [&ws_configured, &ws_partial, &ws_unset] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_configured,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_PARAMETER,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "/open-compliance/cw-agent".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_configured,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_EVENT_WINDOW_HOURS,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_partial,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_PARAMETER,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "/open-compliance/cw-agent".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let configured_settings =
+            test_settings::resolve(&mut conn, &ws_configured, &CW_APP_CONTROL_PARAMS)
+                .await
+                .unwrap();
+        let partial_settings =
+            test_settings::resolve(&mut conn, &ws_partial, &CW_APP_CONTROL_PARAMS)
+                .await
+                .unwrap();
+        let unset_settings = test_settings::resolve(&mut conn, &ws_unset, &CW_APP_CONTROL_PARAMS)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let probe_configured = RecordingProbe {
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
+        };
+        let configured_outcome = verify_with(&probe_configured, &configured_settings).await;
+        assert_eq!(
+            *probe_configured.ssm_params.lock().unwrap(),
+            vec!["/open-compliance/cw-agent".to_owned()]
+        );
+        assert_eq!(
+            *probe_configured.log_groups.lock().unwrap(),
+            vec![
+                "/aws/e8/linux-app-control".to_owned(),
+                "/aws/e8/windows-app-control".to_owned(),
+            ]
+        );
+        assert!(configured_outcome.missing.is_empty());
+        assert!(configured_outcome.not_checked.is_empty());
+
+        let probe_partial = RecordingProbe {
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
+        };
+        let partial_outcome = verify_with(&probe_partial, &partial_settings).await;
+        assert_eq!(
+            *probe_partial.ssm_params.lock().unwrap(),
+            vec!["/open-compliance/cw-agent".to_owned()]
+        );
+        assert!(probe_partial.log_groups.lock().unwrap().is_empty());
+        assert!(partial_outcome.missing.is_empty());
+        assert_eq!(
+            partial_outcome
+                .not_checked
+                .iter()
+                .map(|item| item.action)
+                .collect::<Vec<_>>(),
+            vec!["logs:FilterLogEvents"]
+        );
+
+        let probe_unset = RecordingProbe {
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
+        };
+        let unset_outcome = verify_with(&probe_unset, &unset_settings).await;
+        assert!(probe_unset.ssm_params.lock().unwrap().is_empty());
+        assert!(probe_unset.log_groups.lock().unwrap().is_empty());
+        assert!(unset_outcome.missing.is_empty());
+        assert_eq!(
+            unset_outcome
+                .not_checked
+                .iter()
+                .map(|item| item.action)
+                .collect::<Vec<_>>(),
+            vec!["logs:FilterLogEvents", "ssm:GetParameter"]
         );
     }
 }

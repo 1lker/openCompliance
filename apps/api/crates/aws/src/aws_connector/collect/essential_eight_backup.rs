@@ -28,15 +28,29 @@ use crate::{
     aws_connector::{
         essential_eight_constants::{
             BACKUP_MODIFY_DELETE_ACTIONS, BACKUP_READ_RESTORE_ACTIONS,
-            BACKUP_VAULT_POLICY_ADMIN_ACTIONS, BackupResilienceMode, EssentialEightParameters,
-            exceeds_days_checked, normalize_token, s3_retention_days_checked,
+            BACKUP_VAULT_POLICY_ADMIN_ACTIONS, BackupResilienceMode, exceeds_days_checked,
+            normalize_token, s3_retention_days_checked,
         },
+        essential_eight_settings::{
+            BACKUP_ADMIN_PRINCIPALS, BACKUP_MAX_JOB_AGE_DAYS, BACKUP_REQUIRE_CMK,
+            BACKUP_RESILIENCE_MODE, BackupPlanCoverageInputs, BackupRestoreTestingInputs,
+            BackupVaultAccessInputs, BackupVaultLockInputs, BackupVaultResilienceInputs,
+            PLAN_BACKUP_MIN_RETENTION_DAYS, RESTORE_TEST_INTERVAL_DAYS, RecordedAllowPrincipal,
+            RecordedBackupVaultAccess, RecordedBucketLock, RecordedIamBackupHolder,
+            RecordedPlanRuleResilience, RecordedRestoreJob, RecordedRestoreKind,
+            RecordedRestoreRegion, RecordedS3Bucket, RecordedVaultAllow, RecordedVaultDeny,
+            S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS, S3ObjectLockInputs,
+            VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS, iam_principal_is_approved, to_judged_value,
+            unreadable_judged, vault_principal_is_approved,
+        },
+        rules,
         source::{
-            BackupPlan, BackupSelection, BackupVaultDetails, CallError, Principal,
-            ProtectedResource, S3ObjectLockRead, Source,
+            BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, CallError, Principal,
+            ProtectedResource, RestoreJob, S3ObjectLockRead, Source,
         },
     },
     connector_contract::{Coverage, Outcome},
+    test_settings::{self, Settings, State, Value as SettingValue},
 };
 
 const BACKUP_VAULTS_CALL: &str = "Backup ListBackupVaults";
@@ -63,6 +77,16 @@ pub(crate) type RegionalBackupPlans = Vec<(
     Result<Vec<(String, Result<BackupPlan, CallError>)>, CallError>,
 )>;
 pub(crate) type RegionalProtected = Vec<(String, Result<Vec<ProtectedResource>, CallError>)>;
+pub(crate) type RegionalVaultPolicies =
+    Vec<(String, Vec<(String, Result<Option<String>, CallError>)>)>;
+type PlanSelectionEntry = (String, Result<BackupSelection, CallError>);
+type PlanSelectionsByPlan = Vec<(String, Result<Vec<PlanSelectionEntry>, CallError>)>;
+pub(crate) struct PlanRegionRead {
+    selections_by_plan: PlanSelectionsByPlan,
+    jobs: Result<Vec<BackupJob>, CallError>,
+}
+pub(crate) type RegionalPlanReads = Vec<(String, PlanRegionRead)>;
+pub(crate) type RegionalRestoreJobs = Vec<(String, Result<Vec<RestoreJob>, CallError>)>;
 
 /// Reads backup vaults and their `DescribeBackupVault` metadata once per selected Region.
 pub(crate) async fn read_vault_details<S: Source>(
@@ -134,6 +158,100 @@ pub(crate) async fn read_protected_resources<S: Source>(
         )
         .await;
         out.push((region.clone(), listed));
+    }
+    out
+}
+
+/// Reads each backup vault's access policy once per selected Region so
+/// [`backup_vault_access_controls`] can evaluate deterministically at `finished_at`.
+pub(crate) async fn read_vault_access_policies<S: Source>(
+    source: &S,
+    vault_details: &RegionalVaultDetails,
+    deadline: Instant,
+) -> RegionalVaultPolicies {
+    let mut out = Vec::with_capacity(vault_details.len());
+    for (region, vaults_res) in vault_details {
+        let mut policies = Vec::new();
+        if let Ok(list) = vaults_res {
+            policies.reserve(list.len());
+            for (vault_name, _) in list {
+                let doc = by(
+                    deadline,
+                    source.backup_vault_access_policy(region, vault_name),
+                )
+                .await;
+                policies.push((vault_name.clone(), doc));
+            }
+        }
+        out.push((region.clone(), policies));
+    }
+    out
+}
+
+/// Reads backup plan selections and backup job history once per selected Region so
+/// [`backup_plan_coverage_and_jobs`] can evaluate deterministically at `finished_at`.
+pub(crate) async fn read_plan_selections_and_jobs<S: Source>(
+    source: &S,
+    plans_by_region: &RegionalBackupPlans,
+    deadline: Instant,
+) -> RegionalPlanReads {
+    let mut out = Vec::with_capacity(plans_by_region.len());
+    for (region, plans_res) in plans_by_region {
+        let mut selections_by_plan = Vec::new();
+        if let Ok(plans) = plans_res {
+            selections_by_plan.reserve(plans.len());
+            for (plan_id, _) in plans {
+                let sel_ids = by(
+                    deadline,
+                    all_pages(|token| source.backup_selection_ids(region, plan_id, token)),
+                )
+                .await;
+                match sel_ids {
+                    Err(error) => selections_by_plan.push((plan_id.clone(), Err(error))),
+                    Ok(ids) => {
+                        let mut sels = Vec::with_capacity(ids.len());
+                        for sel_id in ids {
+                            let sel =
+                                by(deadline, source.backup_selection(region, plan_id, &sel_id))
+                                    .await;
+                            sels.push((sel_id, sel));
+                        }
+                        selections_by_plan.push((plan_id.clone(), Ok(sels)));
+                    }
+                }
+            }
+        }
+        let jobs = by(
+            deadline,
+            all_pages(|token| source.backup_jobs(region, token)),
+        )
+        .await;
+        out.push((
+            region.clone(),
+            PlanRegionRead {
+                selections_by_plan,
+                jobs,
+            },
+        ));
+    }
+    out
+}
+
+/// Reads restore job history once per selected Region so [`backup_restore_testing`] can evaluate
+/// deterministically at `finished_at`.
+pub(crate) async fn read_restore_jobs<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalRestoreJobs {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let jobs = by(
+            deadline,
+            all_pages(|token| source.restore_jobs(region, token)),
+        )
+        .await;
+        out.push((region.clone(), jobs));
     }
     out
 }
@@ -274,48 +392,6 @@ fn iam_policy_backup_grants(document: &str) -> Option<BackupGrants> {
         }
     }
     Some(grants)
-}
-
-/// Whether a principal ARN or identifier appearing in a vault resource policy belongs to
-/// `approved_admins`. Shorthand entries (`name`, `user/name`, `role/name`) approve only
-/// matching same-account IAM user/role ARNs and never approve cross-account ARNs, account
-/// `:root` principals, wildcards, or policy variables.
-fn vault_principal_is_approved(raw: &str, account_id: &str, approved: &BTreeSet<String>) -> bool {
-    let norm = normalize_token(raw);
-    if norm.is_empty() || norm == "*" || norm.contains(['*', '?']) || norm.contains("${") {
-        return false;
-    }
-    if approved.contains(&norm) {
-        return true;
-    }
-    let Some(rest) = norm.strip_prefix("arn:") else {
-        return false;
-    };
-    let mut parts = rest.splitn(5, ':');
-    let (Some(partition), Some("iam"), Some(""), Some(arn_account), Some(resource)) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
-        return false;
-    };
-    if !partition.starts_with("aws") || arn_account != account_id {
-        return false;
-    }
-    let (kind, path_and_name) = if let Some(rest) = resource.strip_prefix("user/") {
-        ("user", rest)
-    } else if let Some(rest) = resource.strip_prefix("role/") {
-        ("role", rest)
-    } else {
-        return false;
-    };
-    let name_norm = path_and_name.rsplit('/').next().unwrap_or(path_and_name);
-    if name_norm.is_empty() {
-        return false;
-    }
-    approved.contains(name_norm) || approved.contains(&format!("{kind}/{name_norm}"))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -613,6 +689,225 @@ fn vault_policy_denies_all(
     }))
 }
 
+fn action_mask(actions: &[String], targets: &[&str]) -> u8 {
+    let mut mask = 0u8;
+    for (idx, target) in targets.iter().enumerate() {
+        if actions.iter().any(|pat| wildcard_match(pat, target)) {
+            mask |= 1u8 << idx;
+        }
+    }
+    mask
+}
+
+/// Extracts compact Allow-statement inputs from a vault access policy JSON for offline replay,
+/// mirroring [`vault_policy_unauthorized_allows`].
+fn extract_recorded_vault_allows(document: &str) -> Option<Vec<RecordedVaultAllow>> {
+    let doc: Value = serde_json::from_str(document).ok()?;
+    let statements = match doc.get("Statement")? {
+        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
+        one @ Value::Object(_) => vec![one],
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for stmt in statements {
+        let obj = stmt.as_object()?;
+        let effect = obj.get("Effect").and_then(Value::as_str)?;
+        if effect != "Allow" && effect != "Deny" {
+            return None;
+        }
+        if effect != "Allow" {
+            continue;
+        }
+        if !statement_grants_backup_actions(obj)? {
+            continue;
+        }
+        let mut narrowing_arn_sets = Vec::new();
+        let mut has_unjudged_condition = false;
+        if let Some(cond_val) = obj.get("Condition") {
+            let cond_map = cond_val.as_object()?;
+            for (op, keys) in cond_map {
+                let key_map = keys.as_object()?;
+                for (key, raw_vals) in key_map {
+                    if !key.eq_ignore_ascii_case("aws:principalarn") {
+                        continue;
+                    }
+                    let vals = json_string_list(Some(raw_vals))?;
+                    if vals.is_empty() {
+                        has_unjudged_condition = true;
+                        continue;
+                    }
+                    let exact_op = matches!(
+                        op.as_str(),
+                        "ArnEquals" | "StringEquals" | "StringEqualsIgnoreCase"
+                    );
+                    let like_op = matches!(op.as_str(), "ArnLike" | "StringLike");
+                    let negated_or_if_exists = op.contains("Not") || op.ends_with("IfExists");
+                    if exact_op || like_op {
+                        let has_dynamic = vals
+                            .iter()
+                            .any(|v| v.contains(['*', '?']) || v.contains("${"));
+                        if has_dynamic {
+                            has_unjudged_condition = true;
+                        } else {
+                            narrowing_arn_sets.push(vals);
+                        }
+                    } else if !negated_or_if_exists {
+                        has_unjudged_condition = true;
+                    }
+                }
+            }
+        }
+        let principals = match (obj.get("Principal"), obj.get("NotPrincipal")) {
+            (None, Some(_)) => vec![RecordedAllowPrincipal::Any],
+            (Some(principal_val), None) => match principal_val {
+                Value::String(s) if s == "*" => vec![RecordedAllowPrincipal::Any],
+                Value::Object(kinds) if !kinds.is_empty() => {
+                    let mut list = Vec::new();
+                    for (kind, raw) in kinds {
+                        let names = json_string_list(Some(raw))?;
+                        if names.is_empty() {
+                            return None;
+                        }
+                        for name in names {
+                            if kind == "AWS" {
+                                list.push(RecordedAllowPrincipal::Aws { value: name });
+                            } else {
+                                list.push(RecordedAllowPrincipal::Other { value: name });
+                            }
+                        }
+                    }
+                    list
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        out.push(RecordedVaultAllow {
+            principals,
+            narrowing_arn_sets,
+            has_unjudged_condition,
+        });
+    }
+    Some(out)
+}
+
+/// Extracts compact Deny-statement bitmasks from a vault access policy JSON for offline replay,
+/// mirroring [`vault_policy_denies_all`].
+fn extract_recorded_vault_denies(
+    document: &str,
+    scope: VaultScope<'_>,
+) -> Option<Vec<RecordedVaultDeny>> {
+    let doc: Value = serde_json::from_str(document).ok()?;
+    let statements = match doc.get("Statement")? {
+        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
+        one @ Value::Object(_) => vec![one],
+        _ => return None,
+    };
+    let partition = aws_partition(scope.region);
+    let vault_arn = format!(
+        "arn:{partition}:backup:{}:{}:backup-vault:{}",
+        scope.region, scope.account_id, scope.vault_name
+    );
+    let rp_prefix = format!(
+        "arn:{partition}:backup:{}:{}:recovery-point:",
+        scope.region, scope.account_id
+    );
+    let mut out = Vec::new();
+    for stmt in statements {
+        let obj = stmt.as_object()?;
+        let effect = obj.get("Effect").and_then(Value::as_str)?;
+        if effect != "Allow" && effect != "Deny" {
+            return None;
+        }
+        if effect != "Deny" {
+            continue;
+        }
+        let principal_all = match obj.get("Principal") {
+            Some(Value::String(s)) => s == "*",
+            Some(Value::Object(map)) => map.get("AWS").is_some_and(|v| match v {
+                Value::String(s) => s == "*",
+                Value::Array(arr) => arr.iter().any(|x| x.as_str() == Some("*")),
+                _ => false,
+            }),
+            _ => false,
+        };
+        if !principal_all {
+            continue;
+        }
+        let _ = json_string_list(obj.get("NotResource"))?;
+        if obj.contains_key("NotResource") {
+            continue;
+        }
+        let resources = json_string_list(obj.get("Resource"))?;
+        if resources.is_empty() {
+            continue;
+        }
+        let covers_vault = resources
+            .iter()
+            .any(|pat| wildcard_match_exact(pat.trim(), &vault_arn));
+        let covers_rp = resources
+            .iter()
+            .any(|pat| wildcard_matches_all_with_prefix(pat.trim(), &rp_prefix));
+        if !covers_vault && !covers_rp {
+            continue;
+        }
+        let mut exempt_arns = Vec::new();
+        let condition_safe = match obj.get("Condition") {
+            None => true,
+            Some(Value::Object(cond_map)) => {
+                let mut ok = true;
+                for (op, keys) in cond_map {
+                    let op_ok = matches!(
+                        op.as_str(),
+                        "ArnNotEquals" | "ArnNotLike" | "StringNotEquals" | "StringNotLike"
+                    );
+                    let Some(key_map) = op_ok.then(|| keys.as_object()).flatten() else {
+                        ok = false;
+                        break;
+                    };
+                    for (key, val) in key_map {
+                        if !key.eq_ignore_ascii_case("aws:principalarn") {
+                            ok = false;
+                            break;
+                        }
+                        match json_string_list(Some(val)) {
+                            Some(vals) if !vals.is_empty() => exempt_arns.extend(vals),
+                            _ => {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if !ok {
+                        break;
+                    }
+                }
+                ok
+            }
+            Some(_) => false,
+        };
+        if !condition_safe {
+            continue;
+        }
+        let actions = json_string_list(obj.get("Action"))?;
+        let read_mask = action_mask(&actions, BACKUP_READ_RESTORE_ACTIONS);
+        let modify_mask = action_mask(&actions, BACKUP_MODIFY_DELETE_ACTIONS);
+        let policy_admin_mask = action_mask(&actions, BACKUP_VAULT_POLICY_ADMIN_ACTIONS);
+        if read_mask == 0 && modify_mask == 0 && policy_admin_mask == 0 {
+            continue;
+        }
+        out.push(RecordedVaultDeny {
+            read_vault_mask: if covers_vault { read_mask } else { 0 },
+            read_rp_mask: if covers_rp { read_mask } else { 0 },
+            modify_vault_mask: if covers_vault { modify_mask } else { 0 },
+            modify_rp_mask: if covers_rp { modify_mask } else { 0 },
+            policy_admin_vault_mask: if covers_vault { policy_admin_mask } else { 0 },
+            exempt_arns,
+        });
+    }
+    Some(out)
+}
+
 /// Whether an AWS Backup vault is irreversibly immutable at `now` (either an AVAILABLE
 /// `LOGICALLY_AIR_GAPPED_BACKUP_VAULT` or Compliance-mode Vault Lock with `LockDate <= now`).
 /// Returns `Ok(true)` if irreversibly immutable, `Ok(false)` if unlocked / Governance-only /
@@ -648,49 +943,6 @@ fn vault_immutability_state(
             vault.name
         )),
     }
-}
-
-fn iam_arn_matches_principal(
-    entry: &str,
-    account_id: &str,
-    arn_kind: &str,
-    name_norm: &str,
-) -> bool {
-    let Some(rest) = entry.strip_prefix("arn:") else {
-        return false;
-    };
-    let mut parts = rest.splitn(5, ':');
-    let (Some(partition), Some("iam"), Some(""), Some(arn_account), Some(resource)) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
-        return false;
-    };
-    if !partition.starts_with("aws") || arn_account != account_id {
-        return false;
-    }
-    let Some(path_and_name) = resource.strip_prefix(&format!("{arn_kind}/")) else {
-        return false;
-    };
-    path_and_name == name_norm || path_and_name.ends_with(&format!("/{name_norm}"))
-}
-
-fn principal_is_approved(
-    kind: &str,
-    principal: &Principal,
-    account_id: &str,
-    approved: &BTreeSet<String>,
-) -> bool {
-    let name_norm = normalize_token(&principal.name);
-    let kind_and_name = format!("{kind}/{name_norm}");
-    approved.contains(&name_norm)
-        || approved.contains(&kind_and_name)
-        || approved
-            .iter()
-            .any(|entry| iam_arn_matches_principal(entry, account_id, kind, &name_norm))
 }
 
 fn principal_backup_grants(
@@ -736,53 +988,64 @@ fn principal_backup_grants(
 
 /// #2 `aws-backup-vault-access-controls`
 /// (`ISM-1705`, `ISM-1706`, `ISM-1707`, `ISM-1812`, `ISM-1813`, `ISM-1814`).
-pub(crate) async fn backup_vault_access_controls<S: Source>(
-    source: &S,
+pub(crate) fn backup_vault_access_controls(
+    account_id: &str,
     vault_details: &RegionalVaultDetails,
+    vault_policies: &RegionalVaultPolicies,
     authorization: &Result<Authorizations, CallError>,
-    params: &EssentialEightParameters,
-    deadline: Instant,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
 ) -> Evaluation {
-    let now = source.utc_now();
-    let approved_set: Option<BTreeSet<String>> = params
-        .backup_admin_principals
-        .as_ref()
-        .map(|list| {
-            list.iter()
-                .map(|p| normalize_token(p))
+    let approved_set: Option<BTreeSet<String>> =
+        settings.names(BACKUP_ADMIN_PRINCIPALS.key).map(|list| {
+            list.into_iter()
+                .map(|p| normalize_token(&p))
                 .filter(|p| !p.is_empty())
-                .collect::<BTreeSet<_>>()
-        })
-        .filter(|set| !set.is_empty());
+                .collect()
+        });
 
     let mut non_approved_read: Vec<String> = Vec::new();
     let mut non_approved_modify: Vec<String> = Vec::new();
     let mut non_approved_policy_admin: Vec<String> = Vec::new();
     let mut iam_unread: Vec<String> = Vec::new();
+    let mut iam_holders: Vec<RecordedIamBackupHolder> = Vec::new();
     let mut iam_error: Option<CallError> = None;
 
-    if let Some(approved) = &approved_set {
-        match authorization {
-            Err(error) => iam_error = Some(*error),
-            Ok(authz) => {
-                for user in authz.users() {
-                    if principal_is_approved("user", user, source.account_id(), approved) {
-                        continue;
+    match authorization {
+        Err(error) => iam_error = Some(*error),
+        Ok(authz) => {
+            for user in authz.users() {
+                let name_norm = normalize_token(&user.name);
+                let mut grants = BackupGrants::default();
+                let mut principal_unread = Vec::new();
+                principal_backup_grants(authz, user, "", &mut grants, &mut principal_unread);
+                for group_name in &user.groups {
+                    match authz.group(group_name) {
+                        Some(group) => principal_backup_grants(
+                            authz,
+                            group,
+                            &format!(" (group {group_name})"),
+                            &mut grants,
+                            &mut principal_unread,
+                        ),
+                        None => principal_unread.push(format!("group {group_name}")),
                     }
-                    let mut grants = BackupGrants::default();
-                    principal_backup_grants(authz, user, "", &mut grants, &mut iam_unread);
-                    for group_name in &user.groups {
-                        match authz.group(group_name) {
-                            Some(group) => principal_backup_grants(
-                                authz,
-                                group,
-                                &format!(" (group {group_name})"),
-                                &mut grants,
-                                &mut iam_unread,
-                            ),
-                            None => iam_unread.push(format!("group {group_name}")),
-                        }
-                    }
+                }
+                if !name_norm.is_empty()
+                    && (grants.read_restore || grants.modify_delete || grants.vault_policy_admin)
+                {
+                    iam_holders.push(RecordedIamBackupHolder {
+                        kind: "user".to_owned(),
+                        name: name_norm.clone(),
+                        read_restore: grants.read_restore,
+                        modify_delete: grants.modify_delete,
+                        vault_policy_admin: grants.vault_policy_admin,
+                    });
+                }
+                if let Some(approved) = &approved_set
+                    && !iam_principal_is_approved("user", &name_norm, account_id, approved)
+                {
+                    iam_unread.extend(principal_unread);
                     if grants.read_restore {
                         non_approved_read.push(format!("user {}", user.name));
                     }
@@ -793,12 +1056,27 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                         non_approved_policy_admin.push(format!("user {}", user.name));
                     }
                 }
-                for role in authz.roles() {
-                    if principal_is_approved("role", role, source.account_id(), approved) {
-                        continue;
-                    }
-                    let mut grants = BackupGrants::default();
-                    principal_backup_grants(authz, role, "", &mut grants, &mut iam_unread);
+            }
+            for role in authz.roles() {
+                let name_norm = normalize_token(&role.name);
+                let mut grants = BackupGrants::default();
+                let mut principal_unread = Vec::new();
+                principal_backup_grants(authz, role, "", &mut grants, &mut principal_unread);
+                if !name_norm.is_empty()
+                    && (grants.read_restore || grants.modify_delete || grants.vault_policy_admin)
+                {
+                    iam_holders.push(RecordedIamBackupHolder {
+                        kind: "role".to_owned(),
+                        name: name_norm.clone(),
+                        read_restore: grants.read_restore,
+                        modify_delete: grants.modify_delete,
+                        vault_policy_admin: grants.vault_policy_admin,
+                    });
+                }
+                if let Some(approved) = &approved_set
+                    && !iam_principal_is_approved("role", &name_norm, account_id, approved)
+                {
+                    iam_unread.extend(principal_unread);
                     if grants.read_restore {
                         non_approved_read.push(format!("role {}", role.name));
                     }
@@ -813,11 +1091,15 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
         }
     }
 
+    let region_count = vault_details.len().min(vault_policies.len());
     let mut total_vaults: usize = 0;
     let mut any_list_error = false;
-    let mut verdicts = Vec::with_capacity(vault_details.len());
+    let mut recorded_vaults: Vec<RecordedBackupVaultAccess> = Vec::new();
+    let mut verdicts = Vec::with_capacity(region_count);
 
-    for (region, vaults_res) in vault_details {
+    for ((region, vaults_res), (_, policies_list)) in
+        vault_details.iter().zip(vault_policies.iter())
+    {
         let list = match vaults_res {
             Err(error) => {
                 any_list_error = true;
@@ -838,13 +1120,15 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
         {
             gaps.push(Gap::call(IAM_AUTH_CALL, err));
         }
-        for (vault_name, desc_res) in list {
+        for ((vault_name, desc_res), (_, policy_res)) in list.iter().zip(policies_list.iter()) {
             if let Some(next) = total_vaults.checked_add(1) {
                 total_vaults = next;
             }
+            let mut vault_unjudged = false;
             let vault_desc = match desc_res {
                 Ok(desc) => Some(desc),
                 Err(error) => {
+                    vault_unjudged = true;
                     gaps.push(Gap::call_for(
                         BACKUP_VAULT_DESCRIBE_CALL,
                         vault_name,
@@ -853,19 +1137,51 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                     None
                 }
             };
-            let policy_doc = match by(
-                deadline,
-                source.backup_vault_access_policy(region, vault_name),
-            )
-            .await
-            {
+            let vault_locked = vault_desc.map(|d| vault_immutability_state(d, finished_at));
+            let (air_gapped_available, locked_compliance, lock_date) = match vault_desc {
+                Some(desc) => {
+                    let is_air_gapped = desc
+                        .vault_type
+                        .as_deref()
+                        .is_some_and(|t| normalize_token(t) == "logically_air_gapped_backup_vault");
+                    if is_air_gapped {
+                        let available = desc
+                            .vault_state
+                            .as_deref()
+                            .is_some_and(|s| normalize_token(s) == "available");
+                        (available, false, None)
+                    } else if desc.locked == Some(true) && desc.lock_date.is_some() {
+                        (false, true, desc.lock_date)
+                    } else {
+                        (false, false, None)
+                    }
+                }
+                None => (false, false, None),
+            };
+            if matches!(vault_locked, Some(Err(_))) {
+                vault_unjudged = true;
+            }
+
+            let policy_doc = match policy_res {
                 Ok(doc) => doc,
                 Err(error) => {
-                    gaps.push(Gap::call_for(BACKUP_VAULT_POLICY_CALL, vault_name, error));
+                    gaps.push(Gap::call_for(BACKUP_VAULT_POLICY_CALL, vault_name, *error));
+                    recorded_vaults.push(RecordedBackupVaultAccess {
+                        policy_read: false,
+                        public_exposure: false,
+                        unjudged: true,
+                        air_gapped_available,
+                        locked_compliance,
+                        lock_date,
+                        allow_statements: Vec::new(),
+                        deny_statements: Vec::new(),
+                    });
                     continue;
                 }
             };
-            if let Some(doc) = &policy_doc {
+
+            let mut public_exposure = false;
+            if let Some(doc) = policy_doc {
                 match resource_statements(doc) {
                     None => {
                         gaps.push(Gap::unreadable_for(
@@ -874,17 +1190,29 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                                 "{BACKUP_VAULT_POLICY_CALL} returned an unparseable policy for vault {vault_name}."
                             ),
                         ));
+                        recorded_vaults.push(RecordedBackupVaultAccess {
+                            policy_read: false,
+                            public_exposure: false,
+                            unjudged: true,
+                            air_gapped_available,
+                            locked_compliance,
+                            lock_date,
+                            allow_statements: Vec::new(),
+                            deny_statements: Vec::new(),
+                        });
                         continue;
                     }
                     Some(parsed) => {
                         let exp = global_exposure(&parsed);
                         if !exp.public.is_empty() {
+                            public_exposure = true;
                             failures.push(format!(
                                 "Backup vault {vault_name} has a public access policy ({}).",
                                 exp.public.join("; ")
                             ));
                         }
                         if !exp.unjudged.is_empty() {
+                            vault_unjudged = true;
                             unproven.push(format!(
                                 "Backup vault {vault_name} has an unjudged access policy condition ({}).",
                                 exp.unjudged.join("; ")
@@ -893,51 +1221,101 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                     }
                 }
             }
+
+            let scope = VaultScope {
+                region,
+                account_id,
+                vault_name,
+            };
+            let extracted_policy = match policy_doc {
+                None => Some((Vec::new(), Vec::new())),
+                Some(doc) => match (
+                    extract_recorded_vault_allows(doc),
+                    extract_recorded_vault_denies(doc, scope),
+                ) {
+                    (Some(allows), Some(denies)) => Some((allows, denies)),
+                    _ => None,
+                },
+            };
+
             let Some(approved) = &approved_set else {
+                let (policy_read, allow_statements, deny_statements) = match extracted_policy {
+                    Some((allows, denies)) => (true, allows, denies),
+                    None => (false, Vec::new(), Vec::new()),
+                };
+                recorded_vaults.push(RecordedBackupVaultAccess {
+                    policy_read,
+                    public_exposure,
+                    unjudged: vault_unjudged,
+                    air_gapped_available,
+                    locked_compliance,
+                    lock_date,
+                    allow_statements,
+                    deny_statements,
+                });
                 continue;
             };
-            if let Some(doc) = &policy_doc {
-                match vault_policy_unauthorized_allows(doc, source.account_id(), approved) {
-                    None => {
-                        gaps.push(Gap::unreadable_for(
-                            BACKUP_VAULT_POLICY_CALL,
-                            format!(
-                                "{BACKUP_VAULT_POLICY_CALL} returned an unparseable policy for vault {vault_name}."
-                            ),
-                        ));
-                        continue;
-                    }
-                    Some(allow_exp) => {
-                        if !allow_exp.unauthorized.is_empty() {
-                            failures.push(format!(
-                                "Backup vault {vault_name} access policy allows unauthorized principals ({}).",
-                                allow_exp.unauthorized.join("; ")
-                            ));
-                        }
-                        if !allow_exp.unjudged.is_empty() {
-                            unproven.push(format!(
-                                "Backup vault {vault_name} access policy has an unjudged Allow condition ({}).",
-                                allow_exp.unjudged.join("; ")
-                            ));
-                        }
-                    }
+
+            let (allow_statements, deny_statements) = match extracted_policy {
+                Some(pair) => pair,
+                None => {
+                    gaps.push(Gap::unreadable_for(
+                        BACKUP_VAULT_POLICY_CALL,
+                        format!(
+                            "{BACKUP_VAULT_POLICY_CALL} returned an unparseable policy for vault {vault_name}."
+                        ),
+                    ));
+                    recorded_vaults.push(RecordedBackupVaultAccess {
+                        policy_read: false,
+                        public_exposure,
+                        unjudged: true,
+                        air_gapped_available,
+                        locked_compliance,
+                        lock_date,
+                        allow_statements: Vec::new(),
+                        deny_statements: Vec::new(),
+                    });
+                    continue;
+                }
+            };
+
+            recorded_vaults.push(RecordedBackupVaultAccess {
+                policy_read: true,
+                public_exposure,
+                unjudged: vault_unjudged,
+                air_gapped_available,
+                locked_compliance,
+                lock_date,
+                allow_statements,
+                deny_statements,
+            });
+
+            if let Some(doc) = policy_doc
+                && let Some(allow_exp) = vault_policy_unauthorized_allows(doc, account_id, approved)
+            {
+                if !allow_exp.unauthorized.is_empty() {
+                    failures.push(format!(
+                        "Backup vault {vault_name} access policy allows unauthorized principals ({}).",
+                        allow_exp.unauthorized.join("; ")
+                    ));
+                }
+                if !allow_exp.unjudged.is_empty() {
+                    unproven.push(format!(
+                        "Backup vault {vault_name} access policy has an unjudged Allow condition ({}).",
+                        allow_exp.unjudged.join("; ")
+                    ));
                 }
             }
             if iam_error.is_some() {
                 continue;
             }
-            let scope = VaultScope {
-                region,
-                account_id: source.account_id(),
-                vault_name,
-            };
-            let denies_read = match &policy_doc {
+            let denies_read = match policy_doc {
                 None => Some(false),
                 Some(doc) => {
                     vault_policy_denies_all(doc, BACKUP_READ_RESTORE_ACTIONS, approved, scope, true)
                 }
             };
-            let denies_modify = match &policy_doc {
+            let denies_modify = match policy_doc {
                 None => Some(false),
                 Some(doc) => vault_policy_denies_all(
                     doc,
@@ -947,7 +1325,7 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                     true,
                 ),
             };
-            let denies_policy_admin = match &policy_doc {
+            let denies_policy_admin = match policy_doc {
                 None => Some(false),
                 Some(doc) => vault_policy_denies_all(
                     doc,
@@ -957,7 +1335,6 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                     false,
                 ),
             };
-            let vault_locked = vault_desc.map(|d| vault_immutability_state(d, now));
 
             if !non_approved_read.is_empty() {
                 match denies_read {
@@ -1031,8 +1408,8 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
             eval,
             "backup-admin-principals",
             "Approved backup administrator principals",
-            "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS is not configured.",
-            "Connector settings",
+            &test_settings::missing_setting_detail(&BACKUP_ADMIN_PRINCIPALS),
+            "Test settings",
         );
     } else if total_vaults == 0 && !any_list_error {
         eval = downgrade_empty_pass(
@@ -1043,7 +1420,16 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
             BACKUP_VAULTS_CALL,
         );
     }
-    eval
+    let inputs = BackupVaultAccessInputs {
+        account_id: account_id.to_owned(),
+        region_count,
+        any_region_list_error: any_list_error,
+        iam_read: iam_error.is_none(),
+        any_iam_policy_unread: !iam_unread.is_empty(),
+        iam_holders,
+        vaults: recorded_vaults,
+    };
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1113,28 +1499,40 @@ fn evaluate_selection_for_arn(sel: &BackupSelection, arn: &str) -> SelectionCove
 }
 
 /// #7 `aws-backup-plan-coverage-and-jobs` (`ISM-1511`).
-pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
-    source: &S,
+pub(crate) fn backup_plan_coverage_and_jobs(
     plans_by_region: &RegionalBackupPlans,
+    plan_reads: &RegionalPlanReads,
     protected_by_region: &RegionalProtected,
-    params: &EssentialEightParameters,
-    deadline: Instant,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
 ) -> Evaluation {
-    let now = source.utc_now();
+    let min_retention_days = settings.days(PLAN_BACKUP_MIN_RETENTION_DAYS.key);
+    let max_job_age_days = settings.days(BACKUP_MAX_JOB_AGE_DAYS.key);
+
+    let region_count = plans_by_region
+        .len()
+        .min(plan_reads.len())
+        .min(protected_by_region.len());
     let mut total_plans: usize = 0;
     let mut total_protected: usize = 0;
     let mut any_list_error = false;
-    let mut verdicts = Vec::with_capacity(plans_by_region.len());
+    let mut any_gap_or_unproven = false;
+    let mut unconditional_failures: usize = 0;
+    let mut min_finite_retention_days: Option<i64> = None;
+    let mut oldest_completed_job: Option<DateTime<Utc>> = None;
+    let mut verdicts = Vec::with_capacity(region_count);
 
-    for ((region, plans_res), (_, protected_res)) in
-        plans_by_region.iter().zip(protected_by_region.iter())
+    for (((region, plans_res), (_, region_read)), (_, protected_res)) in plans_by_region
+        .iter()
+        .zip(plan_reads.iter())
+        .zip(protected_by_region.iter())
     {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
         let mut gaps = Vec::new();
         let mut read_any = false;
 
-        let mut region_selections: Vec<BackupSelection> = Vec::new();
+        let mut region_selections: Vec<&BackupSelection> = Vec::new();
         let mut region_plan_count: usize = 0;
 
         match plans_res {
@@ -1144,7 +1542,9 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
             }
             Ok(plans) => {
                 read_any = true;
-                for (plan_id, plan_res) in plans {
+                for ((plan_id, plan_res), (_, sel_res)) in
+                    plans.iter().zip(region_read.selections_by_plan.iter())
+                {
                     if let Some(next) = total_plans.checked_add(1) {
                         total_plans = next;
                     }
@@ -1155,48 +1555,47 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
                         Err(error) => gaps.push(Gap::call_for(BACKUP_PLAN_CALL, plan_id, *error)),
                         Ok(plan) => {
                             if plan.rules.is_empty() {
+                                unconditional_failures = unconditional_failures.saturating_add(1);
                                 failures.push(format!(
                                     "Backup plan {} has no backup rules.",
                                     plan.name
                                 ));
                             }
-                            if let Some(min_days) = params.backup_min_retention_days {
-                                for rule in &plan.rules {
-                                    match rule.delete_after_days {
-                                        None | Some(-1) => {} // indefinite retention
-                                        Some(days) if days >= i64::from(min_days) => {}
-                                        Some(days) => failures.push(format!(
-                                            "Backup plan {} rule {} retains backups for {days} days, below the configured {min_days}-day minimum.",
-                                            plan.name, rule.name
-                                        )),
+                            for rule in &plan.rules {
+                                match rule.delete_after_days {
+                                    None | Some(-1) => {} // indefinite retention
+                                    Some(days) => {
+                                        min_finite_retention_days =
+                                            Some(match min_finite_retention_days {
+                                                None => days,
+                                                Some(prev) => prev.min(days),
+                                            });
+                                        if let Some(min_days) = min_retention_days
+                                            && days < i64::from(min_days)
+                                        {
+                                            failures.push(format!(
+                                                "Backup plan {} rule {} retains backups for {days} days, below the configured {min_days}-day minimum.",
+                                                plan.name, rule.name
+                                            ));
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    match by(
-                        deadline,
-                        all_pages(|token| source.backup_selection_ids(region, plan_id, token)),
-                    )
-                    .await
-                    {
+                    match sel_res {
                         Err(error) => {
-                            gaps.push(Gap::call_for(BACKUP_SELECTIONS_CALL, plan_id, error));
+                            gaps.push(Gap::call_for(BACKUP_SELECTIONS_CALL, plan_id, *error));
                         }
-                        Ok(sel_ids) => {
-                            for sel_id in sel_ids {
-                                match by(
-                                    deadline,
-                                    source.backup_selection(region, plan_id, &sel_id),
-                                )
-                                .await
-                                {
+                        Ok(sels) => {
+                            for (sel_id, sel) in sels {
+                                match sel {
                                     Err(error) => gaps.push(Gap::call_for(
                                         BACKUP_SELECTION_CALL,
-                                        &sel_id,
-                                        error,
+                                        sel_id,
+                                        *error,
                                     )),
-                                    Ok(sel) => region_selections.push(sel),
+                                    Ok(selection) => region_selections.push(selection),
                                 }
                             }
                         }
@@ -1217,14 +1616,9 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
             }
         };
 
-        let jobs = match by(
-            deadline,
-            all_pages(|token| source.backup_jobs(region, token)),
-        )
-        .await
-        {
+        let jobs = match &region_read.jobs {
             Err(error) => {
-                gaps.push(Gap::call(BACKUP_JOBS_CALL, error));
+                gaps.push(Gap::call(BACKUP_JOBS_CALL, *error));
                 None
             }
             Ok(list) => {
@@ -1235,7 +1629,7 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
 
         // Pick latest finished backup job per resource ARN.
         let mut latest_job: BTreeMap<String, (&str, Option<DateTime<Utc>>)> = BTreeMap::new();
-        if let Some(job_list) = &jobs {
+        if let Some(job_list) = jobs {
             for job in job_list {
                 let Some(state_raw) = job.state.as_deref() else {
                     continue;
@@ -1287,10 +1681,12 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
                             "Protected resource {short} relies on tag or condition backup selection rules that cannot be resolved without reading resource tags."
                         ));
                     } else if excluded {
+                        unconditional_failures = unconditional_failures.saturating_add(1);
                         failures.push(format!(
                             "Protected resource {short} is excluded by a backup selection NotResources rule."
                         ));
                     } else {
+                        unconditional_failures = unconditional_failures.saturating_add(1);
                         failures.push(format!(
                             "Protected resource {short} is not covered by any active AWS Backup plan selection."
                         ));
@@ -1304,27 +1700,39 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
                         Some((state, ts)) => {
                             let state_norm = normalize_token(state);
                             if state_norm != "completed" {
+                                unconditional_failures = unconditional_failures.saturating_add(1);
                                 failures.push(format!(
                                     "Protected resource {short}'s latest finished backup job ended with state {state}."
                                 ));
-                            } else if let Some(max_age) = params.backup_max_job_age_days {
+                            } else {
                                 match ts {
                                     None => unproven.push(format!(
                                         "Completed backup job for {short} omitted completion and creation timestamps."
                                     )),
-                                    Some(finished_at) => {
-                                        match exceeds_days_checked(
-                                            now,
-                                            *finished_at,
-                                            i64::from(max_age),
-                                        ) {
-                                            Some(true) => failures.push(format!(
-                                                "Latest completed backup job for {short} is older than the configured {max_age}-day limit."
-                                            )),
-                                            Some(false) => {}
-                                            None => unproven.push(format!(
-                                                "Completed backup job for {short} reported a future or invalid timestamp."
-                                            )),
+                                    Some(job_finished_at) if *job_finished_at > finished_at => {
+                                        unproven.push(format!(
+                                            "Completed backup job for {short} reported a future or invalid timestamp."
+                                        ));
+                                    }
+                                    Some(job_finished_at) => {
+                                        oldest_completed_job = Some(match oldest_completed_job {
+                                            None => *job_finished_at,
+                                            Some(prev) => prev.min(*job_finished_at),
+                                        });
+                                        if let Some(max_age) = max_job_age_days {
+                                            match exceeds_days_checked(
+                                                finished_at,
+                                                *job_finished_at,
+                                                i64::from(max_age),
+                                            ) {
+                                                Some(true) => failures.push(format!(
+                                                    "Latest completed backup job for {short} is older than the configured {max_age}-day limit."
+                                                )),
+                                                Some(false) => {}
+                                                None => unproven.push(format!(
+                                                    "Completed backup job for {short} reported a future or invalid timestamp."
+                                                )),
+                                            }
                                         }
                                     }
                                 }
@@ -1333,6 +1741,9 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
                     }
                 }
             }
+        }
+        if !gaps.is_empty() || !unproven.is_empty() {
+            any_gap_or_unproven = true;
         }
         let passes = if region_plan_count == 0 && region_protected_count == 0 {
             "No AWS Backup plan or protected resource in this Region.".to_owned()
@@ -1354,15 +1765,29 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
         "AWS Backup ListBackupPlans, GetBackupPlan, ListBackupSelections, GetBackupSelection, ListProtectedResources and ListBackupJobs",
         verdicts,
     );
-    if params.backup_min_retention_days.is_none() || params.backup_max_job_age_days.is_none() {
+    if min_retention_days.is_none() {
         eval = downgrade_empty_pass(
             eval,
-            "backup-policy-parameters",
-            "Backup retention and job-age parameters",
-            "OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS and OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS must both be configured (ISM-1511 delegates retention and frequency to business criticality).",
-            "Connector settings",
+            "backup-min-retention-days",
+            "Minimum backup retention",
+            &test_settings::missing_setting_detail(&PLAN_BACKUP_MIN_RETENTION_DAYS),
+            "Test settings",
         );
-    } else if (total_plans == 0 || total_protected == 0) && !any_list_error {
+    }
+    if max_job_age_days.is_none() {
+        eval = downgrade_empty_pass(
+            eval,
+            "backup-max-job-age-days",
+            "Maximum backup job age",
+            &test_settings::missing_setting_detail(&BACKUP_MAX_JOB_AGE_DAYS),
+            "Test settings",
+        );
+    }
+    if min_retention_days.is_some()
+        && max_job_age_days.is_some()
+        && (total_plans == 0 || total_protected == 0)
+        && !any_list_error
+    {
         eval = downgrade_empty_pass(
             eval,
             "no-backup-plans",
@@ -1371,7 +1796,17 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
             BACKUP_PLANS_CALL,
         );
     }
-    eval
+    let inputs = BackupPlanCoverageInputs {
+        region_count,
+        total_plans,
+        total_protected,
+        any_list_error,
+        any_gap_or_unproven,
+        unconditional_failures,
+        min_finite_retention_days,
+        oldest_completed_job,
+    };
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1389,26 +1824,33 @@ struct LatestRestoreJob {
 }
 
 /// #8 `aws-backup-restore-testing` (`ISM-1515`).
-pub(crate) async fn backup_restore_testing<S: Source>(
-    source: &S,
+pub(crate) fn backup_restore_testing(
     protected_by_region: &RegionalProtected,
-    params: &EssentialEightParameters,
-    deadline: Instant,
+    restore_jobs_by_region: &RegionalRestoreJobs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
 ) -> Evaluation {
-    let now = source.utc_now();
+    let interval_days_setting = settings.days(RESTORE_TEST_INTERVAL_DAYS.key);
+    let region_count = protected_by_region.len().min(restore_jobs_by_region.len());
     let mut total_protected: usize = 0;
     let mut any_list_error = false;
-    let mut verdicts = Vec::with_capacity(protected_by_region.len());
+    let mut recorded_regions = Vec::with_capacity(region_count);
+    let mut verdicts = Vec::with_capacity(region_count);
 
-    for (region, protected_res) in protected_by_region {
+    for ((region, protected_res), (_, jobs_res)) in protected_by_region
+        .iter()
+        .zip(restore_jobs_by_region.iter())
+    {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
         let mut gaps = Vec::new();
         let mut read_any = false;
+        let mut region_unproven = false;
 
         let protected = match protected_res {
             Err(error) => {
                 any_list_error = true;
+                region_unproven = true;
                 gaps.push(Gap::call(BACKUP_PROTECTED_CALL, *error));
                 None
             }
@@ -1417,14 +1859,10 @@ pub(crate) async fn backup_restore_testing<S: Source>(
                 Some(list)
             }
         };
-        let jobs = match by(
-            deadline,
-            all_pages(|token| source.restore_jobs(region, token)),
-        )
-        .await
-        {
+        let jobs = match jobs_res {
             Err(error) => {
-                gaps.push(Gap::call(BACKUP_RESTORE_JOBS_CALL, error));
+                region_unproven = true;
+                gaps.push(Gap::call(BACKUP_RESTORE_JOBS_CALL, *error));
                 None
             }
             Ok(list) => {
@@ -1433,11 +1871,90 @@ pub(crate) async fn backup_restore_testing<S: Source>(
             }
         };
 
-        let Some(interval_days) = params.restore_test_interval_days else {
-            unproven.push(
-                "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is not configured (ISM-1515 states periodic testing without a fixed day count)."
-                    .to_owned(),
-            );
+        let mut protected_types: BTreeSet<String> = BTreeSet::new();
+        if let Some(resources) = protected {
+            for res in resources {
+                if let Some(next) = total_protected.checked_add(1) {
+                    total_protected = next;
+                }
+                match res
+                    .resource_type
+                    .as_deref()
+                    .map(normalize_token)
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(rt) => {
+                        protected_types.insert(rt);
+                    }
+                    None => {
+                        region_unproven = true;
+                        if interval_days_setting.is_some() {
+                            unproven.push(
+                                "A protected resource from ListProtectedResources omitted ResourceType."
+                                    .to_owned(),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut recorded_jobs = Vec::new();
+        if let Some(job_list) = jobs {
+            for job in job_list {
+                let Some(created) = job.creation_date else {
+                    region_unproven = true;
+                    continue;
+                };
+                if created > finished_at {
+                    region_unproven = true;
+                    continue;
+                }
+                let finish_at = job.completion_date.unwrap_or(created);
+                let future_completion = finish_at > finished_at;
+                let resource_type = job
+                    .resource_type
+                    .as_deref()
+                    .map(normalize_token)
+                    .filter(|s| !s.is_empty());
+                let status = job.status.as_deref().map(normalize_token);
+                let validation = job.validation_status.as_deref().map(normalize_token);
+                let kind = if matches!(validation.as_deref(), Some("failed" | "timed_out"))
+                    || matches!(status.as_deref(), Some("failed" | "aborted"))
+                {
+                    RecordedRestoreKind::Failed
+                } else if validation.as_deref() == Some("validating")
+                    || matches!(status.as_deref(), Some("running" | "pending"))
+                {
+                    RecordedRestoreKind::InProgress
+                } else if status.as_deref() == Some("completed")
+                    && matches!(validation.as_deref(), None | Some("successful"))
+                {
+                    RecordedRestoreKind::Passed
+                } else {
+                    RecordedRestoreKind::Unknown
+                };
+                recorded_jobs.push(RecordedRestoreJob {
+                    resource_type,
+                    created_at: created,
+                    finish_at,
+                    future_completion,
+                    kind,
+                });
+            }
+        }
+
+        recorded_regions.push(RecordedRestoreRegion {
+            protected_types: protected_types.iter().cloned().collect(),
+            jobs: recorded_jobs,
+            jobs_read: jobs.is_some(),
+            unproven: region_unproven,
+        });
+
+        let Some(interval_days) = interval_days_setting else {
+            unproven.push(test_settings::missing_setting_detail(
+                &RESTORE_TEST_INTERVAL_DAYS,
+            ));
             verdicts.push((
                 region.clone(),
                 settle_region(failures, unproven, gaps, read_any, String::new()),
@@ -1445,32 +1962,15 @@ pub(crate) async fn backup_restore_testing<S: Source>(
             continue;
         };
 
-        let mut protected_types: BTreeSet<String> = BTreeSet::new();
-        if let Some(resources) = protected {
-            for res in resources {
-                if let Some(next) = total_protected.checked_add(1) {
-                    total_protected = next;
-                }
-                match res.resource_type.as_deref() {
-                    Some(rt) => {
-                        protected_types.insert(normalize_token(rt));
-                    }
-                    None => unproven.push(
-                        "A protected resource from ListProtectedResources omitted ResourceType."
-                            .to_owned(),
-                    ),
-                }
-            }
-        }
         if let Some(job_list) = jobs {
             let mut latest_finished: BTreeMap<String, LatestRestoreJob> = BTreeMap::new();
             let mut in_progress_types: BTreeSet<String> = BTreeSet::new();
-            for job in &job_list {
+            for job in job_list {
                 let Some(created) = job.creation_date else {
                     unproven.push(format!("Restore job {} omitted CreationDate.", job.id));
                     continue;
                 };
-                match exceeds_days_checked(now, created, i64::from(interval_days)) {
+                match exceeds_days_checked(finished_at, created, i64::from(interval_days)) {
                     Some(true) => continue, // older than interval
                     Some(false) => {}
                     None => {
@@ -1482,7 +1982,7 @@ pub(crate) async fn backup_restore_testing<S: Source>(
                     }
                 }
                 if let Some(completed) = job.completion_date
-                    && completed > now
+                    && completed > finished_at
                 {
                     unproven.push(format!(
                         "Restore job {} reported a future CompletionDate.",
@@ -1490,7 +1990,12 @@ pub(crate) async fn backup_restore_testing<S: Source>(
                     ));
                     continue;
                 }
-                let Some(rt) = job.resource_type.as_deref().map(normalize_token) else {
+                let Some(rt) = job
+                    .resource_type
+                    .as_deref()
+                    .map(normalize_token)
+                    .filter(|s| !s.is_empty())
+                else {
                     unproven.push(format!("Restore job {} omitted ResourceType.", job.id));
                     continue;
                 };
@@ -1602,7 +2107,7 @@ pub(crate) async fn backup_restore_testing<S: Source>(
         "AWS Backup ListProtectedResources and ListRestoreJobs",
         verdicts,
     );
-    if params.restore_test_interval_days.is_some() && total_protected == 0 && !any_list_error {
+    if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
         eval = downgrade_empty_pass(
             eval,
             "no-protected-resources",
@@ -1611,18 +2116,30 @@ pub(crate) async fn backup_restore_testing<S: Source>(
             BACKUP_PROTECTED_CALL,
         );
     }
-    eval
+    let inputs = BackupRestoreTestingInputs {
+        total_protected,
+        any_list_error,
+        regions: recorded_regions,
+    };
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 /// #9 `aws-backup-vault-lock-immutability` (`ISM-1708`).
 pub(crate) fn backup_vault_lock_immutability(
     vault_details: &RegionalVaultDetails,
-    params: &EssentialEightParameters,
-    now: DateTime<Utc>,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
 ) -> Evaluation {
+    let min_retention_days = settings.days(VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key);
+    let region_count = vault_details.len();
     let mut total_vaults: usize = 0;
     let mut any_list_error = false;
-    let mut verdicts = Vec::with_capacity(vault_details.len());
+    let mut any_gap_or_unproven = false;
+    let mut unconditional_failures: usize = 0;
+    let mut latest_lock_date: Option<DateTime<Utc>> = None;
+    let mut min_vault_retention_days: Option<i64> = None;
+    let mut any_missing_min_retention = false;
+    let mut verdicts = Vec::with_capacity(region_count);
 
     for (region, vaults_res) in vault_details {
         let list = match vaults_res {
@@ -1663,6 +2180,7 @@ pub(crate) fn backup_vault_lock_immutability(
                         continue;
                     }
                     Some("failed") => {
+                        unconditional_failures = unconditional_failures.saturating_add(1);
                         failures.push(format!(
                             "Logically air-gapped vault {} is in FAILED state.",
                             vault.name
@@ -1680,6 +2198,7 @@ pub(crate) fn backup_vault_lock_immutability(
             } else {
                 match vault.locked {
                     Some(false) => {
+                        unconditional_failures = unconditional_failures.saturating_add(1);
                         failures.push(format!(
                             "Backup vault {} does not have Vault Lock enabled.",
                             vault.name
@@ -1688,21 +2207,27 @@ pub(crate) fn backup_vault_lock_immutability(
                     }
                     Some(true) => match vault.lock_date {
                         None => {
+                            unconditional_failures = unconditional_failures.saturating_add(1);
                             failures.push(format!(
                                 "Backup vault {} is locked in Governance mode (no LockDate), which backup administrators can remove.",
                                 vault.name
                             ));
                             continue;
                         }
-                        Some(lock_date) if lock_date > now => {
-                            failures.push(format!(
-                                "Backup vault {} is still inside its changeable Vault Lock grace period until {}.",
-                                vault.name,
-                                lock_date.to_rfc3339()
-                            ));
-                            continue;
+                        Some(lock_date) => {
+                            latest_lock_date = Some(match latest_lock_date {
+                                None => lock_date,
+                                Some(prev) => prev.max(lock_date),
+                            });
+                            if lock_date > finished_at {
+                                failures.push(format!(
+                                    "Backup vault {} is still inside its changeable Vault Lock grace period until {}.",
+                                    vault.name,
+                                    lock_date.to_rfc3339()
+                                ));
+                                continue;
+                            }
                         }
-                        Some(_) => {}
                     },
                     None => {
                         unproven.push(format!(
@@ -1713,19 +2238,34 @@ pub(crate) fn backup_vault_lock_immutability(
                     }
                 }
             }
-            if let Some(min_days) = params.backup_min_retention_days {
-                match vault.min_retention_days {
-                    Some(days) if days >= i64::from(min_days) => {}
-                    Some(days) => failures.push(format!(
-                        "Backup vault {} enforces minimum retention of {days} days, below the configured {min_days}-day minimum.",
-                        vault.name
-                    )),
-                    None => unproven.push(format!(
-                        "Backup vault {} omitted MinRetentionDays while a {min_days}-day minimum is configured.",
-                        vault.name
-                    )),
+            match vault.min_retention_days {
+                Some(days) => {
+                    min_vault_retention_days = Some(match min_vault_retention_days {
+                        None => days,
+                        Some(prev) => prev.min(days),
+                    });
+                    if let Some(min_days) = min_retention_days
+                        && days < i64::from(min_days)
+                    {
+                        failures.push(format!(
+                            "Backup vault {} enforces minimum retention of {days} days, below the configured {min_days}-day minimum.",
+                            vault.name
+                        ));
+                    }
+                }
+                None => {
+                    any_missing_min_retention = true;
+                    if let Some(min_days) = min_retention_days {
+                        failures.push(format!(
+                            "Backup vault {} lock enforces no minimum retention (no MinRetentionDays configured), below the configured {min_days}-day minimum.",
+                            vault.name
+                        ));
+                    }
                 }
             }
+        }
+        if !gaps.is_empty() || !unproven.is_empty() {
+            any_gap_or_unproven = true;
         }
         let passes = if list.is_empty() {
             "No backup vault in this Region.".to_owned()
@@ -1746,7 +2286,15 @@ pub(crate) fn backup_vault_lock_immutability(
         "AWS Backup ListBackupVaults and DescribeBackupVault",
         verdicts,
     );
-    if total_vaults == 0 && !any_list_error {
+    if min_retention_days.is_none() {
+        eval = downgrade_empty_pass(
+            eval,
+            "vault-lock-min-retention-days",
+            "Minimum backup retention",
+            &test_settings::missing_setting_detail(&VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS),
+            "Test settings",
+        );
+    } else if total_vaults == 0 && !any_list_error {
         eval = downgrade_empty_pass(
             eval,
             "no-backup-vaults",
@@ -1755,7 +2303,17 @@ pub(crate) fn backup_vault_lock_immutability(
             BACKUP_VAULTS_CALL,
         );
     }
-    eval
+    let inputs = BackupVaultLockInputs {
+        region_count,
+        total_vaults,
+        any_list_error,
+        any_gap_or_unproven,
+        unconditional_failures,
+        latest_lock_date,
+        min_vault_retention_days,
+        any_missing_min_retention,
+    };
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 /// Parses `arn:{partition}:backup:{region}:{account}:backup-vault:{name}` into `(region, account, name)`.
@@ -1775,12 +2333,26 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
     source: &S,
     vault_details: &RegionalVaultDetails,
     plans_by_region: &RegionalBackupPlans,
-    params: &EssentialEightParameters,
+    settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
+    let resilience_mode = settings
+        .label(BACKUP_RESILIENCE_MODE.key)
+        .and_then(|raw| BackupResilienceMode::parse(&raw));
+    let require_cmk = test_settings::parse_bool_setting(settings, BACKUP_REQUIRE_CMK.key);
+
+    let region_count = vault_details.len().min(plans_by_region.len());
     let mut total_vaults: usize = 0;
     let mut total_plans: usize = 0;
     let mut any_list_error = false;
+    let mut any_gap = false;
+    let mut unencrypted_vaults: usize = 0;
+    let mut unencrypted_recovery_points: usize = 0;
+    let mut non_cmk_vaults: usize = 0;
+    let mut missing_key_type_vaults: usize = 0;
+    let mut empty_plans: usize = 0;
+    let mut rule_profiles: BTreeSet<RecordedPlanRuleResilience> = BTreeSet::new();
+
     let mut air_gapped_vaults: BTreeSet<(String, String)> = BTreeSet::new();
     let mut inspected_regions: BTreeSet<String> = BTreeSet::new();
     let mut undescribed_vaults: BTreeSet<(String, String)> = BTreeSet::new();
@@ -1809,7 +2381,7 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
             }
         }
     }
-    let mut verdicts = Vec::with_capacity(vault_details.len());
+    let mut verdicts = Vec::with_capacity(region_count);
 
     for ((region, vaults_res), (_, plans_res)) in vault_details.iter().zip(plans_by_region.iter()) {
         let mut failures = Vec::new();
@@ -1839,11 +2411,12 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                         }
                         Ok(vault) => {
                             if vault.encryption_key_arn.is_none() {
+                                unencrypted_vaults = unencrypted_vaults.saturating_add(1);
                                 failures.push(format!(
                                     "Backup vault {} has no encryption key configured.",
                                     vault.name
                                 ));
-                            } else if params.backup_require_cmk == Some(true) {
+                            } else {
                                 match vault
                                     .encryption_key_type
                                     .as_deref()
@@ -1851,14 +2424,25 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                                     .as_deref()
                                 {
                                     Some("customer_managed_kms_key") => {}
-                                    Some(other) => failures.push(format!(
-                                        "Backup vault {} uses {other} instead of a customer-managed KMS key.",
-                                        vault.name
-                                    )),
-                                    None => unproven.push(format!(
-                                        "DescribeBackupVault did not report EncryptionKeyType for vault {}.",
-                                        vault.name
-                                    )),
+                                    Some(other) => {
+                                        non_cmk_vaults = non_cmk_vaults.saturating_add(1);
+                                        if require_cmk == Some(true) {
+                                            failures.push(format!(
+                                                "Backup vault {} uses {other} instead of a customer-managed KMS key.",
+                                                vault.name
+                                            ));
+                                        }
+                                    }
+                                    None => {
+                                        missing_key_type_vaults =
+                                            missing_key_type_vaults.saturating_add(1);
+                                        if require_cmk == Some(true) {
+                                            unproven.push(format!(
+                                                "DescribeBackupVault did not report EncryptionKeyType for vault {}.",
+                                                vault.name
+                                            ));
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1878,6 +2462,8 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                         }
                         Ok(points) => {
                             for point in points.iter().filter(|p| !p.encrypted) {
+                                unencrypted_recovery_points =
+                                    unencrypted_recovery_points.saturating_add(1);
                                 failures.push(format!(
                                     "Recovery point {} in vault {name} is not encrypted.",
                                     point.id
@@ -1910,14 +2496,15 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                         }
                         Ok(p) => p,
                     };
-                    let Some(mode) = params.backup_resilience_mode else {
-                        continue;
-                    };
                     if plan.rules.is_empty() {
-                        failures.push(format!(
-                            "Backup plan {} has no backup rules to satisfy the configured backup resilience policy ({mode:?}).",
-                            plan.name
-                        ));
+                        empty_plans = empty_plans.saturating_add(1);
+                        if let Some(mode) = resilience_mode {
+                            failures.push(format!(
+                                "Backup plan {} has no backup rules to satisfy the configured backup resilience policy ({}).",
+                                plan.name,
+                                mode.as_str()
+                            ));
+                        }
                         continue;
                     }
                     for rule in &plan.rules {
@@ -1955,13 +2542,26 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                                 }
                                 None => {
                                     bad_arn = true;
-                                    unproven.push(format!(
-                                        "Backup plan {} rule {} contains an unparseable CopyAction destination vault ARN.",
-                                        plan.name, rule.name
-                                    ));
+                                    if resilience_mode.is_some() {
+                                        unproven.push(format!(
+                                            "Backup plan {} rule {} contains an unparseable CopyAction destination vault ARN.",
+                                            plan.name, rule.name
+                                        ));
+                                    }
                                 }
                             }
                         }
+                        rule_profiles.insert(RecordedPlanRuleResilience {
+                            target_air_gapped,
+                            has_cross_region,
+                            has_cross_account,
+                            has_air_gapped_copy,
+                            has_unverified_air_gapped_copy,
+                            has_bad_arn: bad_arn,
+                        });
+                        let Some(mode) = resilience_mode else {
+                            continue;
+                        };
                         let satisfies = match mode {
                             BackupResilienceMode::CrossRegion => has_cross_region,
                             BackupResilienceMode::CrossAccount => has_cross_account,
@@ -1990,14 +2590,19 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                                 ));
                             } else {
                                 failures.push(format!(
-                                    "Backup plan {} rule {} does not meet the configured backup resilience policy ({mode:?}).",
-                                    plan.name, rule.name
+                                    "Backup plan {} rule {} does not meet the configured backup resilience policy ({}).",
+                                    plan.name,
+                                    rule.name,
+                                    mode.as_str()
                                 ));
                             }
                         }
                     }
                 }
             }
+        }
+        if !gaps.is_empty() {
+            any_gap = true;
         }
         let passes = if region_vault_count == 0 && region_plan_count == 0 {
             "No AWS Backup vault or plan in this Region.".to_owned()
@@ -2019,15 +2624,29 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
         "AWS Backup ListBackupVaults, DescribeBackupVault, ListRecoveryPointsByBackupVault, ListBackupPlans and GetBackupPlan",
         verdicts,
     );
-    if params.backup_resilience_mode.is_none() {
+    if resilience_mode.is_none() {
         eval = downgrade_empty_pass(
             eval,
             "backup-resilience-mode",
-            "Backup resilience policy",
-            "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE is not configured (ISM-1811 does not fix cross-Region vs cross-account vs air-gapped vault targets).",
-            "Connector settings",
+            "Backup resilience mode",
+            &test_settings::missing_setting_detail(&BACKUP_RESILIENCE_MODE),
+            "Test settings",
         );
-    } else if (total_vaults == 0 || total_plans == 0) && !any_list_error {
+    }
+    if require_cmk.is_none() {
+        eval = downgrade_empty_pass(
+            eval,
+            "backup-require-cmk",
+            "Require customer-managed KMS key",
+            &test_settings::missing_setting_detail(&BACKUP_REQUIRE_CMK),
+            "Test settings",
+        );
+    }
+    if resilience_mode.is_some()
+        && require_cmk.is_some()
+        && (total_vaults == 0 || total_plans == 0)
+        && !any_list_error
+    {
         eval = downgrade_empty_pass(
             eval,
             "no-backup-vaults-or-plans",
@@ -2036,49 +2655,88 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
             BACKUP_VAULTS_CALL,
         );
     }
-    eval
+    let inputs = BackupVaultResilienceInputs {
+        region_count,
+        total_vaults,
+        total_plans,
+        any_list_error,
+        any_gap,
+        unencrypted_vaults,
+        unencrypted_recovery_points,
+        non_cmk_vaults,
+        missing_key_type_vaults,
+        empty_plans,
+        rule_profiles: rule_profiles.into_iter().collect(),
+    };
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 /// #12 `aws-s3-object-lock-compliance` (`ISM-1708`).
 pub(crate) async fn s3_object_lock_compliance<S: Source>(
     source: &S,
-    params: &EssentialEightParameters,
+    settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
-    let target_buckets: Vec<String> = params
-        .s3_backup_buckets
-        .iter()
-        .flatten()
-        .map(|b| normalize_token(b))
-        .filter(|b| !b.is_empty())
-        .collect();
-    if target_buckets.is_empty() {
-        return Evaluation::account(
-            Outcome::InsufficientEvidence,
-            vec![fact(
-                "s3-backup-buckets",
-                "S3 backup bucket scope",
-                "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS is not configured.",
-                "Connector settings",
-            )],
-        );
-    }
+    let target_buckets: &[String] = match settings.get(S3_BACKUP_BUCKETS.key).map(|s| &s.state) {
+        Some(State::None) => {
+            return Evaluation::account(
+                Outcome::NotApplicable,
+                vec![fact(
+                    "s3-backup-buckets",
+                    "S3 backup buckets",
+                    "Confirmed that no Amazon S3 buckets store backups for this workspace.",
+                    "Test settings",
+                )],
+            )
+            .with_judging(
+                settings.clone(),
+                to_judged_value(S3ObjectLockInputs::default()),
+            );
+        }
+        Some(State::Operator {
+            value: SettingValue::Names { names },
+        }) => names.as_slice(),
+        _ => {
+            return Evaluation::account(
+                Outcome::InsufficientEvidence,
+                vec![fact(
+                    "s3-backup-buckets",
+                    "S3 backup buckets",
+                    test_settings::missing_setting_detail(&S3_BACKUP_BUCKETS),
+                    "Test settings",
+                )],
+            )
+            .with_judging(
+                settings.clone(),
+                to_judged_value(S3ObjectLockInputs::default()),
+            );
+        }
+    };
     let listed = match by(deadline, all_pages(|token| source.s3_buckets(token))).await {
         Ok(buckets) => buckets,
-        Err(error) => return Evaluation::unreadable(S3_LIST_BUCKETS_CALL, error),
+        Err(error) => {
+            return Evaluation::unreadable(S3_LIST_BUCKETS_CALL, error).with_judging(
+                settings.clone(),
+                unreadable_judged(rules::S3_OBJECT_LOCK_COMPLIANCE.id, S3_LIST_BUCKETS_CALL)
+                    .expect("S3_OBJECT_LOCK_COMPLIANCE is a judged rule"),
+            );
+        }
     };
     let by_name: BTreeMap<String, Option<String>> = listed
         .into_iter()
         .map(|b| (normalize_token(&b.name), b.region))
         .collect();
+    let min_retention_days = settings.days(S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key);
 
     let mut failures = Vec::new();
     let mut unproven = Vec::new();
     let mut coverage = Coverage::complete();
     let mut facts = Vec::new();
+    let mut recorded_buckets = Vec::with_capacity(target_buckets.len());
 
-    for bucket in &target_buckets {
-        let Some(bucket_region) = by_name.get(bucket) else {
+    for raw_bucket in target_buckets {
+        let bucket = normalize_token(raw_bucket);
+        let Some(bucket_region) = by_name.get(&bucket) else {
             unproven.push(format!(
                 "Configured S3 backup bucket {bucket} was not found in S3 ListBuckets."
             ));
@@ -2088,11 +2746,15 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                 format!("Bucket {bucket} was not returned by S3 ListBuckets."),
                 S3_LIST_BUCKETS_CALL,
             ));
+            recorded_buckets.push(RecordedS3Bucket {
+                name: raw_bucket.clone(),
+                lock: RecordedBucketLock::Unproven,
+            });
             continue;
         };
         match by(
             deadline,
-            source.s3_object_lock(bucket, bucket_region.as_deref()),
+            source.s3_object_lock(&bucket, bucket_region.as_deref()),
         )
         .await
         {
@@ -2111,6 +2773,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                     ),
                     S3_OBJECT_LOCK_CALL,
                 ));
+                recorded_buckets.push(RecordedS3Bucket {
+                    name: raw_bucket.clone(),
+                    lock: RecordedBucketLock::Unproven,
+                });
             }
             Ok(S3ObjectLockRead::BucketNotFound) => {
                 unproven.push(format!(
@@ -2122,6 +2788,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                     format!("Bucket {bucket} was not found when reading Object Lock."),
                     S3_OBJECT_LOCK_CALL,
                 ));
+                recorded_buckets.push(RecordedS3Bucket {
+                    name: raw_bucket.clone(),
+                    lock: RecordedBucketLock::Unproven,
+                });
             }
             Ok(S3ObjectLockRead::NotConfigured) => {
                 let msg = format!("S3 bucket {bucket} does not have Object Lock configured.");
@@ -2132,6 +2802,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                     msg,
                     S3_OBJECT_LOCK_CALL,
                 ));
+                recorded_buckets.push(RecordedS3Bucket {
+                    name: raw_bucket.clone(),
+                    lock: RecordedBucketLock::Failed,
+                });
             }
             Ok(S3ObjectLockRead::Configured(cfg)) => {
                 let enabled_ok = cfg
@@ -2150,6 +2824,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                         msg,
                         S3_OBJECT_LOCK_CALL,
                     ));
+                    recorded_buckets.push(RecordedS3Bucket {
+                        name: raw_bucket.clone(),
+                        lock: RecordedBucketLock::Failed,
+                    });
                     continue;
                 }
                 match cfg.mode.as_deref().map(normalize_token).as_deref() {
@@ -2165,9 +2843,19 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                                 msg,
                                 S3_OBJECT_LOCK_CALL,
                             ));
+                            recorded_buckets.push(RecordedS3Bucket {
+                                name: raw_bucket.clone(),
+                                lock: RecordedBucketLock::Failed,
+                            });
                         }
                         Some(days) => {
-                            if let Some(min_days) = params.s3_object_lock_min_retention_days
+                            recorded_buckets.push(RecordedS3Bucket {
+                                name: raw_bucket.clone(),
+                                lock: RecordedBucketLock::Compliant {
+                                    retention_days: days,
+                                },
+                            });
+                            if let Some(min_days) = min_retention_days
                                 && days < i64::from(min_days)
                             {
                                 let msg = format!(
@@ -2203,6 +2891,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                             msg,
                             S3_OBJECT_LOCK_CALL,
                         ));
+                        recorded_buckets.push(RecordedS3Bucket {
+                            name: raw_bucket.clone(),
+                            lock: RecordedBucketLock::Failed,
+                        });
                     }
                     None => {
                         let msg = format!(
@@ -2215,6 +2907,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                             msg,
                             S3_OBJECT_LOCK_CALL,
                         ));
+                        recorded_buckets.push(RecordedS3Bucket {
+                            name: raw_bucket.clone(),
+                            lock: RecordedBucketLock::Failed,
+                        });
                     }
                     Some(other) => {
                         let msg = format!(
@@ -2227,10 +2923,25 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                             msg,
                             S3_OBJECT_LOCK_CALL,
                         ));
+                        recorded_buckets.push(RecordedS3Bucket {
+                            name: raw_bucket.clone(),
+                            lock: RecordedBucketLock::Unproven,
+                        });
                     }
                 }
             }
         }
+    }
+
+    if min_retention_days.is_none() {
+        let detail = test_settings::missing_setting_detail(&S3_OBJECT_LOCK_MIN_RETENTION_DAYS);
+        unproven.push(detail.clone());
+        facts.push(fact(
+            "s3-object-lock-min-retention-days",
+            "Minimum S3 Object Lock retention",
+            detail,
+            "Test settings",
+        ));
     }
 
     let outcome = if !failures.is_empty() {
@@ -2245,5 +2956,13 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         coverage,
         facts,
         unread: Vec::new(),
+        settings: None,
+        judged: None,
     }
+    .with_judging(
+        settings.clone(),
+        to_judged_value(S3ObjectLockInputs {
+            buckets: recorded_buckets,
+        }),
+    )
 }

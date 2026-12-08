@@ -15,9 +15,11 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Parameters, Scope,
+    Config, Scope,
     auth::{self, AuthError, CredentialSource},
-    collect, rules, schedule,
+    collect,
+    essential_eight::EssentialEightSettings,
+    rules, schedule,
     source::{Fetch, Google, RESOURCE_MANAGER, Request, SourceError, TokenScope},
 };
 use crate::{
@@ -377,22 +379,22 @@ async fn granted_on(
 }
 
 /// Checks each required permission on each project with `testIamPermissions` using default
-/// parameters (opt-in log-content permissions excluded). In organization scope it also checks
-/// the permission to read the policy of each folder and of the organization above the project,
-/// once per folder, because the basic-roles test reads them.
+/// Essential Eight settings (opt-in log-content permissions excluded). In organization scope it
+/// also checks the permission to read the policy of each folder and of the organization above the
+/// project, once per folder, because the basic-roles test reads them.
 pub async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
-    verify_with_parameters(fetch, scope, &Parameters::default()).await
+    verify_with_parameters(fetch, scope, &EssentialEightSettings::defaults()).await
 }
 
-/// Checks each permission Verify probes for `scope` and `parameters` on each project with
+/// Checks each permission Verify probes for `scope` and `e8_settings` on each project with
 /// `testIamPermissions`. Opt-in `logging.logEntries.list` is probed only when
-/// `parameters.app_control_log_window_hours` is set.
+/// `app_control_log_window_hours` is set on `google-cloud.cloud-logging-app-control-events`.
 pub async fn verify_with_parameters(
     fetch: &impl Fetch,
     scope: &Scope,
-    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
 ) -> (Vec<ProjectAccess>, bool) {
-    let required = rules::permissions_for(scope, parameters);
+    let required = rules::permissions_for(scope, e8_settings);
     let on_project: Vec<&str> = required
         .iter()
         .copied()
@@ -495,13 +497,19 @@ pub async fn verify(
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let e8_settings = {
+        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?
+    };
     let client = schedule::client()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
     let (credential, projects, complete) = match auth::tokens(&client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client, tokens);
             let (projects, complete) =
-                verify_with_parameters(&google, &config.scope, &config.parameters).await;
+                verify_with_parameters(&google, &config.scope, &e8_settings).await;
             (CredentialState::Accepted, projects, complete)
         }
         Err(error) => (
@@ -537,7 +545,7 @@ pub async fn verify(
         checked_at: Utc::now(),
         credential,
         health: change.state,
-        required_permissions: rules::permissions_for(&config.scope, &config.parameters),
+        required_permissions: rules::permissions_for(&config.scope, &e8_settings),
         projects,
         projects_complete: complete,
     }))

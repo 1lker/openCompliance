@@ -9,9 +9,9 @@
 //! a change applies from the next run only and replay reads the recorded values, never the live
 //! ones.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -22,6 +22,9 @@ pub const BODY_LIMIT: usize = open_compliance_core::limits::BODY_LIMIT_16K;
 
 /// Largest day count a [`TestParameterValue::Days`] setting accepts.
 pub const MAX_DAYS: u16 = u16::MAX;
+
+/// Parameter key used by lifecycle-catalog-backed rules for per-workspace end-of-support overrides.
+pub const SUPPORT_DATE_OVERRIDES_KEY: &str = "support_date_overrides";
 
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -36,6 +39,82 @@ pub enum Kind {
     Range,
     /// One label, such as an issue label.
     Label,
+}
+
+/// Semantic input control a client renders for a parameter.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestParameterControl)]
+pub enum Control {
+    Days,
+    Hours,
+    Boolean,
+    Choice,
+    MultiChoice,
+    SupportDateOverrides,
+    Names,
+    Range,
+    Label,
+}
+
+/// Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestParameterBounds)]
+pub struct Bounds {
+    pub min: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+/// UI control, numeric bounds, and allowed options declared by a parameter's owning crate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ParameterInput {
+    pub control: Control,
+    pub bounds: Option<Bounds>,
+    pub options: &'static [&'static str],
+}
+
+impl ParameterInput {
+    /// Default input metadata derived from a parameter's wire [`Kind`].
+    pub fn default_for(parameter: &Parameter) -> Self {
+        match parameter.kind {
+            Kind::Days => Self {
+                control: Control::Days,
+                bounds: Some(Bounds {
+                    min: 0,
+                    max: Some(u32::from(MAX_DAYS)),
+                }),
+                options: &[],
+            },
+            Kind::Names => Self {
+                control: Control::Names,
+                bounds: None,
+                options: &[],
+            },
+            Kind::Range => Self {
+                control: Control::Range,
+                bounds: Some(Bounds {
+                    min: 0,
+                    max: Some(u32::from(MAX_DAYS)),
+                }),
+                options: &[],
+            },
+            Kind::Label => Self {
+                control: Control::Label,
+                bounds: None,
+                options: &[],
+            },
+        }
+    }
+}
+
+/// Explicit input metadata for one `(rule_id, key)` parameter.
+#[derive(Clone, Copy, Debug)]
+pub struct RuleParameterInput {
+    pub rule_id: &'static str,
+    pub key: &'static str,
+    pub input: ParameterInput,
 }
 
 /// A parameter's value. Its kind matches the parameter's.
@@ -139,7 +218,8 @@ pub struct Parameter {
 
 impl Parameter {
     /// `value` in the one form it is stored and recorded in: names trimmed, sorted and kept
-    /// once, in lower case when their case means nothing.
+    /// once, in lower case when their case means nothing; labels trimmed, and in lower case when
+    /// their case means nothing.
     pub fn normalized(&self, value: Value) -> Value {
         match value.normalized() {
             Value::Names { names } if self.ignore_case => Value::Names {
@@ -150,15 +230,19 @@ impl Parameter {
                     .into_iter()
                     .collect(),
             },
+            Value::Label { label } if self.ignore_case => Value::Label {
+                label: label.to_ascii_lowercase(),
+            },
             value => value,
         }
     }
 
-    /// Whether `value` can be this parameter's: the same kind, each name valid, a range in
-    /// order, a label that is not blank. A list or a label is also no longer than the body of one
-    /// change holds ([`BODY_LIMIT`]): that bounds how many names a list has, and a label, which
-    /// names nothing with a documented length of its own. Each name is bounded by `valid_name`,
-    /// by the documented length of what it names.
+    /// Whether `value` can be this parameter's: the same kind, each day count, name, or label
+    /// accepted by `valid_name`, a range in order, a label that is not blank, and unique keys for
+    /// lifecycle support-date overrides. A value is also no longer than the body of one change
+    /// holds ([`BODY_LIMIT`]): that bounds how many names a list has, and a label, which names
+    /// nothing with a documented length of its own. Each name is bounded by `valid_name`, by the
+    /// documented length of what it names.
     pub fn accepts(&self, value: &Value) -> bool {
         if value.kind() != self.kind
             || !serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= BODY_LIMIT)
@@ -166,15 +250,26 @@ impl Parameter {
             return false;
         }
         match value {
-            Value::Days { .. } => true,
-            Value::Names { names } => names
-                .iter()
-                .all(|name| !name.trim().is_empty() && (self.valid_name)(name.trim())),
+            Value::Days { days } => (self.valid_name)(&days.to_string()),
+            Value::Names { names } => self.accepts_names(names),
             Value::Range { min, max } => min <= max,
             Value::Label { label } => {
-                !label.trim().is_empty() && !label.chars().any(char::is_control)
+                let trimmed = label.trim();
+                !trimmed.is_empty()
+                    && !label.chars().any(char::is_control)
+                    && (self.valid_name)(trimmed)
             }
         }
+    }
+
+    fn accepts_names(&self, names: &[String]) -> bool {
+        for name in names {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || !(self.valid_name)(trimmed) {
+                return false;
+            }
+        }
+        self.key != SUPPORT_DATE_OVERRIDES_KEY || valid_override_list(names)
     }
 }
 
@@ -188,6 +283,138 @@ pub struct RuleParameters {
 /// A name check that admits any name without control characters.
 pub fn any_name(name: &str) -> bool {
     !name.chars().any(char::is_control)
+}
+
+/// Whether `value` is a boolean label (`true` or `false`, ASCII case-insensitive).
+pub fn valid_bool_label(value: &str) -> bool {
+    value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false")
+}
+
+/// Whether `value` is a canonical positive whole number of hours (`>= 1`, fitting in `u32`,
+/// using ASCII digits only with no leading zeros or sign).
+pub fn valid_positive_hours(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with('0')
+        && value.as_bytes().iter().all(u8::is_ascii_digit)
+        && value.parse::<u32>().is_ok_and(|hours| hours >= 1)
+}
+
+/// Whether `value` is a canonical whole number of days within `MIN..=MAX`.
+pub fn valid_days_in_range<const MIN: u16, const MAX: u16>(value: &str) -> bool {
+    if value.is_empty()
+        || (value.len() > 1 && value.starts_with('0'))
+        || !value.as_bytes().iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let Ok(days) = value.parse::<u16>() else {
+        return false;
+    };
+    (MIN..=MAX).contains(&days)
+}
+
+/// Whether `value` is a positive whole number of days (`1..=MAX_DAYS`).
+pub fn valid_positive_days(value: &str) -> bool {
+    valid_days_in_range::<1, MAX_DAYS>(value)
+}
+
+fn parse_iso_date(value: &str) -> Option<NaiveDate> {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
+}
+
+/// Parses one lifecycle support-date override entry (`<key>=<YYYY-MM-DD>`) into its canonical
+/// lowercased key and strict ISO calendar date.
+pub fn parse_override_entry(value: &str) -> Option<(String, NaiveDate)> {
+    if value
+        .chars()
+        .any(|ch| ch.is_control() || (ch.is_whitespace() && ch != ' '))
+    {
+        return None;
+    }
+    let (key, raw_date) = value.split_once('=')?;
+    let date = parse_iso_date(raw_date)?;
+    if key.is_empty() || key.contains("  ") {
+        return None;
+    }
+    for part in key.split(':') {
+        if part.is_empty() || part.starts_with(' ') || part.ends_with(' ') {
+            return None;
+        }
+    }
+    Some((key.to_ascii_lowercase(), date))
+}
+
+/// Whether `value` is a valid lifecycle support-date override entry (`<key>=<YYYY-MM-DD>`).
+pub fn valid_override_entry(value: &str) -> bool {
+    parse_override_entry(value).is_some()
+}
+
+fn valid_override_list(names: &[String]) -> bool {
+    let mut seen = BTreeMap::new();
+    for name in names {
+        let Some((key, date)) = parse_override_entry(name.trim()) else {
+            return false;
+        };
+        if let Some(existing) = seen.insert(key, date)
+            && existing != date
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// Reads a boolean label setting (`true` or `false`, ASCII case-insensitive), or `None` while
+/// unset or not a valid boolean label.
+pub fn parse_bool_setting(settings: &Settings, key: &str) -> Option<bool> {
+    let label = settings.label(key)?;
+    let trimmed = label.trim();
+    if trimmed.eq_ignore_ascii_case("true") {
+        Some(true)
+    } else if trimmed.eq_ignore_ascii_case("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Reads a positive whole-hour label setting (`>= 1`), or `None` while unset or invalid.
+pub fn parse_hours_setting(settings: &Settings, key: &str) -> Option<u32> {
+    let label = settings.label(key)?;
+    let trimmed = label.trim();
+    if !valid_positive_hours(trimmed) {
+        return None;
+    }
+    trimmed.parse::<u32>().ok()
+}
+
+/// Reads lifecycle support-date override entries (`<key>=<YYYY-MM-DD>`) into a map keyed by
+/// canonical lowercased override key. Unset or `State::None` returns an empty map.
+pub fn parse_override_entries(settings: &Settings, key: &str) -> BTreeMap<String, NaiveDate> {
+    let Some(names) = settings.names(key) else {
+        return BTreeMap::new();
+    };
+    names
+        .iter()
+        .filter_map(|raw| parse_override_entry(raw.trim()))
+        .collect()
+}
+
+/// Standard insufficient-evidence detail when a required workspace test setting is unset.
+pub fn missing_setting_detail(parameter: &Parameter) -> String {
+    let label = parameter.label;
+    let key = parameter.key;
+    format!("{label} ({key}) is not set. Set it on this test's Settings page.")
 }
 
 /// Where a parameter's value comes from, as a result records it and the test's page shows it.
@@ -277,6 +504,19 @@ impl Settings {
     pub fn with(mut self, key: &str, value: Value) -> Self {
         if let Some(setting) = self.0.iter_mut().find(|setting| setting.key == key) {
             setting.state = State::of_operator(value.normalized());
+        }
+        self
+    }
+
+    /// The same values with `key` set by the operator to `value`, normalized using `key`'s
+    /// parameter definition in `parameters` (including `ignore_case`). For tests and fixtures.
+    pub fn with_for(mut self, parameters: &[Parameter], key: &str, value: Value) -> Self {
+        if let Some(setting) = self.0.iter_mut().find(|setting| setting.key == key) {
+            let normalized = match parameters.iter().find(|parameter| parameter.key == key) {
+                Some(parameter) => parameter.normalized(value),
+                None => value.normalized(),
+            };
+            setting.state = State::of_operator(normalized);
         }
         self
     }

@@ -14,19 +14,24 @@ pub use super::critical_tests::{
     RUN_NO_PUBLIC_INVOKER, SQL_AUTOMATED_BACKUPS,
 };
 pub use super::essential_eight::{
-    BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
-    BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
-    CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS, CATALOG_BACKUPDR_RESTORE_OPERATIONS,
-    CATALOG_BACKUPDR_VAULT_IAM_CONTROLS, CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK,
-    CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE, CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS,
-    CATALOG_OSCONFIG_APP_CONTROL_POLICIES, CATALOG_OSCONFIG_WINDOWS_INVENTORY,
-    CATALOG_SCC_VULNERABILITY_SLA, CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
-    CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, CATALOG_VM_OS_VERSION_AND_EOL,
-    CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA, CATALOG_VULNERABILITY_SCANNING_CADENCE,
-    CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG, OSCONFIG_APP_CONTROL_POLICIES,
-    OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
-    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
-    VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1,
+    BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_RESTORE_OPERATIONS_V1, BACKUPDR_VAULT_IAM_CONTROLS,
+    BACKUPDR_VAULT_IAM_CONTROLS_V1, BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1, CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+    CATALOG_BACKUPDR_RESTORE_OPERATIONS, CATALOG_BACKUPDR_VAULT_IAM_CONTROLS,
+    CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK, CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS, CATALOG_OSCONFIG_APP_CONTROL_POLICIES,
+    CATALOG_OSCONFIG_WINDOWS_INVENTORY, CATALOG_SCC_VULNERABILITY_SLA,
+    CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY, CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    CATALOG_VM_OS_VERSION_AND_EOL, CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA,
+    CATALOG_VULNERABILITY_SCANNING_CADENCE, CLOUD_LOGGING_APP_CONTROL_EVENTS,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS_V1, ESSENTIAL_EIGHT_CATALOG, EssentialEightSettings, JUDGES,
+    OSCONFIG_APP_CONTROL_POLICIES, OSCONFIG_APP_CONTROL_POLICIES_V1, OSCONFIG_WINDOWS_INVENTORY,
+    PARAMETER_INPUTS, PARAMETERS, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    STORAGE_BUCKET_LOCK_IMMUTABILITY_V1, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1, V1_RULES, VM_OS_VERSION_AND_EOL,
+    VM_OS_VERSION_AND_EOL_V1, VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
 };
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
@@ -34,10 +39,18 @@ use super::{
     critical_tests, essential_eight, normalize_firewall_protocol,
     source::{Listing, SourceError},
 };
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,
-    Target,
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
+        RuleIdentity, Target, portable,
+    },
+    test_settings::Settings,
 };
+
+/// Conservative maximum-length workspace ID (`open_compliance_core::limits::ID_MAX == 64`) used
+/// when checking [`portable::fits`] so exported records stay within `portable::MAX_BYTES` for any
+/// valid workspace.
+const MAX_WORKSPACE_ID: &str = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
 pub(crate) const COLLECTOR_VERSION: &str = "google-cloud-collector@1";
 
@@ -65,10 +78,9 @@ pub(crate) const fn rule(
 pub const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
 /// Read on the organization above a project: only an organization run reads its policy.
 pub const ORGANIZATION_POLICY_PERMISSION: &str = "resourcemanager.organizations.getIamPolicy";
-/// Opt-in Cloud Logging entry read permission: probed only when
-/// `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured, and missing it makes
-/// only `google-cloud.cloud-logging-app-control-events` insufficient evidence without
-/// degrading connector health.
+/// Opt-in Cloud Logging entry read permission: probed only when `app_control_log_window_hours`
+/// is set on `google-cloud.cloud-logging-app-control-events`'s Settings page, and missing it makes
+/// only that test insufficient evidence without degrading connector health.
 pub const LOG_ENTRIES_PERMISSION: &str = "logging.logEntries.list";
 
 pub const BASIC_ROLES: RuleIdentity = rule(
@@ -212,11 +224,11 @@ pub fn permissions(scope: &Scope) -> Vec<&'static str> {
     all
 }
 
-/// Every permission Verify probes for `scope` and `parameters`. Opt-in
+/// Every permission Verify probes for `scope` and `e8_settings`. Opt-in
 /// `logging.logEntries.list` is probed only when `app_control_log_window_hours` is set.
-pub fn permissions_for(scope: &Scope, parameters: &Parameters) -> Vec<&'static str> {
+pub fn permissions_for(scope: &Scope, e8_settings: &EssentialEightSettings) -> Vec<&'static str> {
     let mut all = permissions(scope);
-    if parameters.app_control_log_window_hours.is_some() {
+    if e8_settings.app_control_log_window_hours().is_some() {
         all.push(LOG_ENTRIES_PERMISSION);
         all.sort_unstable();
         all.dedup();
@@ -241,6 +253,22 @@ pub(crate) struct Evaluation {
     pub(crate) outcome: Outcome,
     pub(crate) coverage: Coverage,
     pub(crate) facts: Vec<Fact>,
+}
+
+pub(crate) struct RuleEvaluation {
+    pub(crate) evaluation: Evaluation,
+    pub(crate) settings: Option<Settings>,
+    pub(crate) judged: Option<Value>,
+}
+
+impl From<Evaluation> for RuleEvaluation {
+    fn from(evaluation: Evaluation) -> Self {
+        Self {
+            evaluation,
+            settings: None,
+            judged: None,
+        }
+    }
 }
 
 pub(crate) fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
@@ -723,29 +751,53 @@ fn evaluate(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
     parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     now: DateTime<Utc>,
-) -> Option<Evaluation> {
+) -> Option<RuleEvaluation> {
     Some(match rule.id {
-        id if id == BASIC_ROLES.id => basic_roles(snapshot),
-        id if id == KEYS_ROTATED.id => keys_rotated(snapshot, parameters, now),
-        id if id == BUCKET_NOT_PUBLIC.id => bucket_not_public(snapshot, parameters),
-        id if id == BUCKET_UNIFORM_ACCESS.id => bucket_uniform_access(snapshot),
-        id if id == NO_DEFAULT_NETWORK.id => no_default_network(snapshot),
-        id if id == NO_PUBLIC_SSH.id => open_firewall(snapshot, parameters, SSH_PROTOCOL_PORTS),
-        id if id == NO_PUBLIC_RDP.id => open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS),
-        id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot),
-        id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot),
+        id if id == BASIC_ROLES.id => basic_roles(snapshot).into(),
+        id if id == KEYS_ROTATED.id => keys_rotated(snapshot, parameters, now).into(),
+        id if id == BUCKET_NOT_PUBLIC.id => bucket_not_public(snapshot, parameters).into(),
+        id if id == BUCKET_UNIFORM_ACCESS.id => bucket_uniform_access(snapshot).into(),
+        id if id == NO_DEFAULT_NETWORK.id => no_default_network(snapshot).into(),
+        id if id == NO_PUBLIC_SSH.id => {
+            open_firewall(snapshot, parameters, SSH_PROTOCOL_PORTS).into()
+        }
+        id if id == NO_PUBLIC_RDP.id => {
+            open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS).into()
+        }
+        id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot).into(),
+        id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot).into(),
         _ => {
             return critical_tests::evaluate(rule, snapshot, parameters)
-                .or_else(|| essential_eight::evaluate(rule, snapshot, parameters, now));
+                .map(RuleEvaluation::from)
+                .or_else(|| essential_eight::evaluate(rule, snapshot, e8_settings, now));
         }
     })
 }
 
-/// One check per shipped rule for the project.
+/// One check per shipped rule for the project, using unset Essential Eight test settings.
 pub fn results(
     snapshot: &Snapshot,
     parameters: &Parameters,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    results_with_settings(
+        snapshot,
+        parameters,
+        &EssentialEightSettings::defaults(),
+        started_at,
+        finished_at,
+    )
+}
+
+/// One check per shipped rule for the project using resolved per-workspace Essential Eight test
+/// settings.
+pub fn results_with_settings(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
@@ -760,7 +812,7 @@ pub fn results(
             } else {
                 finished_at
             };
-            let evaluation = evaluate(rule, snapshot, parameters, now)?;
+            let evaluation = evaluate(rule, snapshot, parameters, e8_settings, now)?;
             Some(check(rule, snapshot, evaluation, started_at, finished_at))
         })
         .collect()
@@ -771,6 +823,24 @@ pub fn results(
 pub fn unread(
     project: &super::collect::Project,
     error: SourceError,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    unread_with_settings(
+        project,
+        error,
+        &EssentialEightSettings::defaults(),
+        started_at,
+        finished_at,
+    )
+}
+
+/// [`unread`] using the workspace's resolved Essential Eight test settings so judged `@2` rules
+/// carry conforming settings and explicit `unreadable` replay inputs.
+pub fn unread_with_settings(
+    project: &super::collect::Project,
+    error: SourceError,
+    e8_settings: &EssentialEightSettings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
@@ -824,23 +894,40 @@ pub fn unread(
         bq_datasets: Listing::failed(error),
         bq_dataset_details: Vec::new(),
     };
-    results(
-        &snapshot,
-        &super::Parameters::default(),
-        started_at,
-        finished_at,
-    )
+    let parameters = super::Parameters::default();
+    RULES
+        .iter()
+        .filter_map(|rule| {
+            if let Some(result) = essential_eight::unread_check(
+                rule,
+                project,
+                error,
+                e8_settings,
+                started_at,
+                finished_at,
+            ) {
+                return Some(result);
+            }
+            let evaluation = evaluate(rule, &snapshot, &parameters, e8_settings, finished_at)?;
+            Some(check(rule, &snapshot, evaluation, started_at, finished_at))
+        })
+        .collect()
 }
 
 fn check(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
-    evaluation: Evaluation,
+    rule_eval: RuleEvaluation,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let project = &snapshot.project;
-    let observations = evaluation
+    let RuleEvaluation {
+        evaluation,
+        settings,
+        judged,
+    } = rule_eval;
+    let observations: Vec<Observation> = evaluation
         .facts
         .into_iter()
         .map(|fact| Observation {
@@ -851,25 +938,70 @@ fn check(
             observed_at: finished_at,
         })
         .collect();
-    CheckResult::new(
-        Collection {
-            rule: *rule,
-            target: Target {
-                id: project.id.clone(),
-                name: project.name.clone(),
+    let build = |obs: Vec<Observation>| {
+        let mut result = CheckResult::new(
+            Collection {
+                rule: *rule,
+                target: Target {
+                    id: project.id.clone(),
+                    name: project.name.clone(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec![project.id.clone()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                coverage: evaluation.coverage.clone(),
             },
-            run: CollectionRun {
-                requested_scope: vec![project.id.clone()],
-                window_from: None,
-                as_of: finished_at,
-                collector_version: COLLECTOR_VERSION,
-                started_at,
-                finished_at,
-            },
-            coverage: evaluation.coverage,
-        },
-        evaluation.outcome,
-        observations,
-        format!("{} in Google Cloud project {}.", rule.title, project.name),
-    )
+            evaluation.outcome,
+            obs,
+            format!("{} in Google Cloud project {}.", rule.title, project.name),
+        );
+        if let Some(ref settings) = settings {
+            result = result.with_settings(settings.clone());
+        }
+        if let Some(ref judged) = judged {
+            result = result.with_judged(judged.clone());
+        }
+        result
+    };
+    let whole = build(observations.clone());
+    if observations.is_empty() || portable::fits(MAX_WORKSPACE_ID, &whole) {
+        return whole;
+    }
+    let keeping = |kept: usize| {
+        let mut obs: Vec<Observation> = observations.iter().take(kept).cloned().collect();
+        let omitted = observations.len().saturating_sub(kept);
+        if omitted > 0 {
+            let noun = if omitted == 1 {
+                "observation"
+            } else {
+                "observations"
+            };
+            obs.push(Observation {
+                key: "omitted-observations".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{omitted} additional {noun} omitted so the record fits in one export."
+                ),
+                source: format!("Google Cloud, project {}", project.id),
+                observed_at: finished_at,
+            });
+        }
+        build(obs)
+    };
+    let mut low = 0usize;
+    let mut high = observations.len();
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if portable::fits(MAX_WORKSPACE_ID, &keeping(mid)) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    keeping(low)
 }

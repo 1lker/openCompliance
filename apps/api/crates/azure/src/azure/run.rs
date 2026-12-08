@@ -9,7 +9,7 @@ use super::{
     auth::{self, AuthError},
     collect::{self, GraphUserCache, Refusal, Snapshot, Subscription},
     groups::{GroupContext, GroupDirectory, GroupRun},
-    rules,
+    rules::{self, EssentialEightSettings},
     schedule::{self, Claim, Renewal},
     source::{Arm, Fetch, SourceError},
 };
@@ -89,13 +89,50 @@ pub async fn collect(
     config: &Config,
     lease: Option<Lease<'_>>,
 ) -> Result<Vec<CheckResult>, RunError> {
-    collect_with(fetch, config, lease, GroupContext::NotConfigured).await
+    collect_with(
+        fetch,
+        config,
+        &EssentialEightSettings::defaults(),
+        lease,
+        GroupContext::NotConfigured,
+    )
+    .await
+}
+
+/// Every check of one run using supplied Essential Eight test settings, for tests that do not
+/// run against Postgres.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn collect_with_settings(
+    fetch: &impl Fetch,
+    config: &Config,
+    e8_settings: &EssentialEightSettings,
+    lease: Option<Lease<'_>>,
+) -> Result<Vec<CheckResult>, RunError> {
+    collect_with(
+        fetch,
+        config,
+        e8_settings,
+        lease,
+        GroupContext::NotConfigured,
+    )
+    .await
+}
+
+/// Resolves all 8 parameterized Azure Essential Eight rules' test settings once before network
+/// calls start, releasing the database connection immediately afterward.
+async fn resolve_e8_settings(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<EssentialEightSettings, sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    EssentialEightSettings::resolve(&mut connection, workspace).await
 }
 
 /// Every check of one run, with optional Microsoft Entra ID group membership resolution.
 async fn collect_with(
     fetch: &impl Fetch,
     config: &Config,
+    e8_settings: &EssentialEightSettings,
     lease: Option<Lease<'_>>,
     groups: GroupContext<'_>,
 ) -> Result<Vec<CheckResult>, RunError> {
@@ -108,7 +145,7 @@ async fn collect_with(
             fetch,
             id,
             &config.tenant_id,
-            &config.parameters,
+            e8_settings,
             started_at,
             &mut graph_cache,
             &mut group_run,
@@ -118,6 +155,7 @@ async fn collect_with(
             &config.workspace,
             &snapshot,
             &config.parameters,
+            e8_settings,
             started_at,
             Utc::now(),
         ));
@@ -164,6 +202,16 @@ async fn entra_group_context<'a>(
 /// insufficient evidence and names why. A refused or unreadable credential records the same
 /// `MissingPermission` reason that connector health records alongside `HealthState::Revoked`.
 pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
+    unread_with_settings(config, error, &EssentialEightSettings::defaults())
+}
+
+/// [`unread`] using the workspace's resolved Essential Eight settings so `@2` judged records
+/// carry conforming settings and replayable `Unreadable` inputs.
+pub(crate) fn unread_with_settings(
+    config: &Config,
+    error: AuthError,
+    e8_settings: &EssentialEightSettings,
+) -> Vec<CheckResult> {
     let source_error = match error {
         AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
@@ -180,7 +228,14 @@ pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
                 },
                 Refusal::Unreadable(source_error),
             );
-            rules::results(&config.workspace, &snapshot, &config.parameters, now, now)
+            rules::results(
+                &config.workspace,
+                &snapshot,
+                &config.parameters,
+                e8_settings,
+                now,
+                now,
+            )
         })
         .collect()
 }
@@ -215,12 +270,13 @@ pub(crate) async fn execute_with_groups(
     entra_groups: Option<&dyn GroupDirectory>,
 ) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
+    let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
     let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(arm_token) => {
             let graph_token =
                 auth::graph_token(client, &config.tenant_id, &config.credentials).await;
-            let groups = if config.parameters.approved_backup_admin_principals.is_some() {
+            let groups = if e8_settings.approved_backup_admins_configured() {
                 entra_group_context(pool, &config.workspace, entra_groups).await?
             } else {
                 GroupContext::NotConfigured
@@ -229,6 +285,7 @@ pub(crate) async fn execute_with_groups(
                 collect_with(
                     &Arm::with_graph(client.clone(), arm_token, graph_token),
                     config,
+                    &e8_settings,
                     Some(lease),
                     groups,
                 )
@@ -236,7 +293,10 @@ pub(crate) async fn execute_with_groups(
                 false,
             )
         }
-        Err(error) => (unread(config, error), error != AuthError::Unavailable),
+        Err(error) => (
+            unread_with_settings(config, error, &e8_settings),
+            error != AuthError::Unavailable,
+        ),
     };
     record_run(pool, config, claim, &results, refused).await
 }
@@ -252,12 +312,13 @@ pub async fn execute_with_fetch(
     entra_groups: Option<&dyn GroupDirectory>,
 ) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
-    let groups = if config.parameters.approved_backup_admin_principals.is_some() {
+    let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
+    let groups = if e8_settings.approved_backup_admins_configured() {
         entra_group_context(pool, &config.workspace, entra_groups).await?
     } else {
         GroupContext::NotConfigured
     };
-    let results = collect_with(fetch, config, Some(lease), groups).await?;
+    let results = collect_with(fetch, config, &e8_settings, Some(lease), groups).await?;
     record_run(pool, config, claim, &results, false).await
 }
 
@@ -590,11 +651,13 @@ mod tests {
         );
 
         let config = two_sub_config(Parameters::default());
-        assert!(config.parameters.approved_backup_admin_principals.is_none());
+        let e8_settings = EssentialEightSettings::defaults();
+        assert!(!e8_settings.approved_backup_admins_configured());
 
         let results = collect_with(
             &fetch,
             &config,
+            &e8_settings,
             None,
             GroupContext::Connected {
                 directory: &dir,
@@ -615,6 +678,50 @@ mod tests {
             assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
             assert!(check.collection().coverage.reasons().is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn collect_with_activates_entra_group_resolution_when_approved_backup_admins_is_none() {
+        let mut fetch = MultiSubFetch::new();
+        let g1 = group_assignment(SUB_1, "g1", GROUP_1);
+        fetch.add_dpv(SUB_1, "dpv-1", json!([g1]));
+
+        let mut dir = CountingGroupDirectory::new();
+        dir.set(
+            GROUP_1,
+            GroupMembers::resolved(vec![GroupMember {
+                id: ADMIN_USER.to_owned(),
+                kind: GroupMemberKind::User,
+                display_name: Some("Backup Admin".to_owned()),
+            }]),
+        );
+
+        let config = two_sub_config(Parameters::default());
+        let e8_settings = EssentialEightSettings::defaults().with_no_approved_backup_admins();
+        assert!(e8_settings.approved_backup_admins_configured());
+
+        let results = collect_with(
+            &fetch,
+            &config,
+            &e8_settings,
+            None,
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            dir.batches(),
+            vec![vec![GROUP_1.to_owned()]],
+            "State::None must activate Entra group resolution so every group member is judged against an empty approved set"
+        );
+        assert_eq!(
+            find_sub_rule(&results, SUB_1, essential_eight::BACKUP_VAULT_RBAC_CONTROLS).outcome(),
+            Outcome::Failed
+        );
     }
 
     #[tokio::test]
@@ -640,13 +747,13 @@ mod tests {
         dir.set(GROUP_1, approved.clone());
         dir.set(GROUP_2, approved);
 
-        let config = two_sub_config(Parameters {
-            approved_backup_admin_principals: Some(vec![ADMIN_USER.to_owned()]),
-            ..Parameters::default()
-        });
+        let config = two_sub_config(Parameters::default());
+        let e8_settings =
+            EssentialEightSettings::defaults().with_approved_backup_admins(&[ADMIN_USER]);
         let results = collect_with(
             &fetch,
             &config,
+            &e8_settings,
             None,
             GroupContext::Connected {
                 directory: &dir,
@@ -719,13 +826,13 @@ mod tests {
                 }]),
             );
 
-            let config = two_sub_config(Parameters {
-                approved_backup_admin_principals: Some(vec![ADMIN_USER.to_owned()]),
-                ..Parameters::default()
-            });
+            let config = two_sub_config(Parameters::default());
+            let e8_settings =
+                EssentialEightSettings::defaults().with_approved_backup_admins(&[ADMIN_USER]);
             let results = collect_with(
                 &fetch,
                 &config,
+                &e8_settings,
                 None,
                 GroupContext::Connected {
                     directory: &dir,
@@ -772,13 +879,13 @@ mod tests {
             }]),
         );
 
-        let config = two_sub_config(Parameters {
-            approved_backup_admin_principals: Some(vec![ADMIN_USER.to_owned()]),
-            ..Parameters::default()
-        });
+        let config = two_sub_config(Parameters::default());
+        let e8_settings =
+            EssentialEightSettings::defaults().with_approved_backup_admins(&[ADMIN_USER]);
         let results = collect_with(
             &fetch,
             &config,
+            &e8_settings,
             None,
             GroupContext::Connected {
                 directory: &dir,
@@ -848,9 +955,16 @@ mod tests {
         );
 
         let config = two_sub_config(Parameters::default());
-        let results = collect_with(&fetch, &config, None, GroupContext::NotConfigured)
-            .await
-            .unwrap();
+        let e8_settings = EssentialEightSettings::defaults();
+        let results = collect_with(
+            &fetch,
+            &config,
+            &e8_settings,
+            None,
+            GroupContext::NotConfigured,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             fetch.graph_requests(),
             vec![
@@ -885,9 +999,15 @@ mod tests {
             })),
         );
 
-        let results = collect_with(&fetch, &config, None, GroupContext::NotConfigured)
-            .await
-            .unwrap();
+        let results = collect_with(
+            &fetch,
+            &config,
+            &e8_settings,
+            None,
+            GroupContext::NotConfigured,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             fetch.graph_requests(),
             vec![collect::graph_user_url(ADMIN_USER)],

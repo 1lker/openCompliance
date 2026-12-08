@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -14,9 +15,11 @@ import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  ContentStack,
   Facts,
   InlineRow,
   ItemLines,
@@ -36,6 +39,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import {
   loadAwsConnection,
@@ -239,6 +243,54 @@ function TestsTable({
   );
 }
 
+function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null }) {
+  const targetRole = roleName ?? "OpenComplianceReadOnly";
+  return (
+    <Region
+      level={2}
+      title="Optional ISM-1660 application control logging policy"
+      description={(
+        <>
+          Opt-in addition to the default read-only role (
+          <MachineText color="secondary">SecurityAudit</MachineText> and{" "}
+          <MachineText color="secondary">OpenComplianceBackupRestoreReadOnly</MachineText>).{" "}
+          <MachineText color="secondary">ssm:GetParameter</MachineText> and{" "}
+          <MachineText color="secondary">logs:FilterLogEvents</MachineText> are excluded from the default
+          role because they read SSM parameter values and CloudWatch log event bodies. Attach this scoped
+          inline policy (<MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>) to{" "}
+          <MachineText color="secondary">{targetRole}</MachineText> only if you enable the ISM-1660
+          CloudWatch application control logging test.
+        </>
+      )}
+    >
+      <ContentStack>
+        <Text as="p" color="secondary">
+          Replace <MachineText color="secondary">&lt;region&gt;</MachineText>,{" "}
+          <MachineText color="secondary">&lt;account-id&gt;</MachineText>,{" "}
+          <MachineText color="secondary">&lt;parameter-name&gt;</MachineText> (omit any leading{" "}
+          <MachineText color="secondary">/</MachineText> after{" "}
+          <MachineText color="secondary">parameter/</MachineText>), and{" "}
+          <MachineText color="secondary">&lt;log-group-name&gt;</MachineText> with your resource values,
+          then configure <MachineText color="secondary">cw_app_control_parameter</MachineText> and{" "}
+          <MachineText color="secondary">cw_app_control_event_window_hours</MachineText> on the test&apos;s
+          Settings page.
+        </Text>
+        <InlineRow>
+          <Link href={testRecordHref(ISM_1660_RULE_ID, "settings")} hasUnderline>
+            Open ISM-1660 CloudWatch logging Settings
+          </Link>
+        </InlineRow>
+      </ContentStack>
+      <CodeBlock
+        title={ISM_1660_POLICY_NAME}
+        language="json"
+        isWrapped
+        code={ISM_1660_SCOPED_POLICY}
+      />
+    </Region>
+  );
+}
+
 /** The AWS account this workspace reads through a read-only role, its schedule and the latest result of each test. */
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
@@ -403,6 +455,7 @@ export default function AwsConnection({ access }: {
           access={access}
           consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
         />
+        <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>
     );
   }
@@ -494,6 +547,12 @@ export default function AwsConnection({ access }: {
         value: `${verification.regions.length} Region${verification.regions.length === 1 ? "" : "s"}: ${verification.regions.join(", ")}`,
       }]
       : []),
+    ...(verification && verification.notChecked.length > 0
+      ? [{
+        label: "Opt-in permissions",
+        value: `${verification.notChecked.length} not checked yet`,
+      }]
+      : []),
   ];
 
   const notice = pageNotice({
@@ -582,7 +641,28 @@ export default function AwsConnection({ access }: {
             ))}
           </Rows>
         )}
+        {verification && verification.notChecked.length > 0 && (
+          <Region
+            level={3}
+            title="Opt-in permissions"
+            description="Not checked until their settings are configured on the test's Settings page."
+          >
+            <Rows aria-label="Opt-in AWS permissions">
+              {verification.notChecked.map((permission, index) => (
+                <ListItem
+                  key={`${permission.action}:${index}`}
+                  align="first-line"
+                  label={<MachineText>{permission.action}</MachineText>}
+                  description={<Text color="secondary">{permission.reason}</Text>}
+                  endContent={<LifecycleText kind="connector_scope" state="unchecked" />}
+                />
+              ))}
+            </Rows>
+          </Region>
+        )}
       </Region>
+
+      <OptionalAppControlPolicyRegion roleName={connection.roleName} />
     </Page>
   );
 }

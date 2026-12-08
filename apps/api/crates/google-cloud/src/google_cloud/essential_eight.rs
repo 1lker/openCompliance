@@ -1,37 +1,51 @@
 //! Essential Eight tests on Google Cloud (14 rules, ranked by ISM controls covered).
 //!
 //! Each rule evaluates a project's [`Snapshot`] against ISM-sourced constants from
-//! [`super::essential_eight_constants`] and operator [`Parameters`]. Where the ISM specifies no
-//! numeric threshold or organizational catalog, the parameter defaults to `None` and the rule
-//! returns `insufficient_evidence` unless an unambiguous structural failure is observed.
+//! [`super::essential_eight_constants`], per-workspace [`test_settings::Settings`], and (for OS
+//! and managed-runtime EOL checks) the shipped [`lifecycle_catalog`]. Where the ISM specifies no
+//! numeric threshold or organizational allowlist, the workspace setting starts unset (`default:
+//! None`) and the rule returns `insufficient_evidence` unless an unambiguous structural failure
+//! is observed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 
 use super::{
-    Parameters,
-    collect::{InheritedPolicy, Snapshot},
+    collect::{InheritedPolicy, Project, Snapshot},
     essential_eight_constants::{
         CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         DAILY_WEB_SCANNER_MAX_INTERVAL_DAYS, FORTNIGHTLY_SCAN_INTERVAL_DAYS,
         ONE_MONTH_REMEDIATION_DAYS, SECONDS_PER_HOUR, TWO_WEEKS_REMEDIATION_DAYS,
         TimestampRelation, days_to_seconds, extract_os_policy_assignment_id, extract_zone,
-        hours_to_seconds, normalize_enum_upper, normalize_gke_version_keys,
-        normalize_iam_principal, normalize_list_lower, normalize_os_release, normalize_token_lower,
+        hours_to_seconds, log_window_bounds, normalize_enum_upper, normalize_gke_version_keys,
+        normalize_iam_principal, normalize_os_release, normalize_token_lower,
         parse_protobuf_duration_seconds, parse_retention_seconds, resource_location,
-        timestamp_relation,
+        timestamp_relation, valid_gcp_iam_principal, valid_gcp_location_id,
+        valid_gcp_runtime_override_entry, valid_gcp_vm_override_entry, valid_gcs_bucket_name,
+        valid_os_policy_assignment_id_or_path,
     },
     rules::{
-        Evaluation, FOLDER_POLICY_PERMISSION, Fact, ORGANIZATION_POLICY_PERMISSION, coverage,
-        gap_facts, listed, rule,
+        COLLECTOR_VERSION, Evaluation, FOLDER_POLICY_PERMISSION, Fact,
+        ORGANIZATION_POLICY_PERMISSION, RuleEvaluation, coverage, gap_facts, listed, rule,
     },
     source::SourceError,
 };
-use crate::connector_contract::{
-    Outcome, RuleIdentity,
-    catalog::{CatalogRule, RuleVersion},
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity,
+        Target,
+        catalog::{CatalogRule, RuleVersion},
+        portable::{Judge, Judged},
+    },
+    lifecycle_catalog::{self, DecisionProvenance, LifecycleDecision, SupportStatus},
+    test_settings::{
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, SUPPORT_DATE_OVERRIDES_KEY, Settings, State, Value as SettingValue,
+    },
 };
 
 const BACKUP_DR_VAULT_SOURCE: &str = "Backup and DR projects.locations.backupVaults.list";
@@ -69,12 +83,26 @@ const BACKUP_RESTRICTED_ROLES: &[&str] = &[
 ];
 
 // =========================================================================
-// Rule identities (14 rules, ranked by ISM controls covered)
+// Rule identities (14 rules, ranked by ISM controls covered; 10 bumped @1 -> @2)
 // =========================================================================
+
+pub const BACKUPDR_VAULT_IAM_CONTROLS_V1: RuleIdentity = rule(
+    "google-cloud.backupdr-vault-iam-controls",
+    "google-cloud.backupdr-vault-iam-controls@1",
+    &[
+        "backupdr.backupVaults.list",
+        "resourcemanager.projects.getIamPolicy",
+        FOLDER_POLICY_PERMISSION,
+        ORGANIZATION_POLICY_PERMISSION,
+    ],
+    "gcp-backupdr-vault-iam-controls",
+    "Backup and DR vaults restrict IAM access and modification to approved backup administrators",
+    "Every active Backup and DR BackupVault restricts access (not UNRESTRICTED) and only approved backup administrator principals hold backup access, restore, modify, or broad project roles on the vault host project (and inherited folder/organization policies when read).",
+);
 
 pub const BACKUPDR_VAULT_IAM_CONTROLS: RuleIdentity = rule(
     "google-cloud.backupdr-vault-iam-controls",
-    "google-cloud.backupdr-vault-iam-controls@1",
+    "google-cloud.backupdr-vault-iam-controls@2",
     &[
         "backupdr.backupVaults.list",
         "resourcemanager.projects.getIamPolicy",
@@ -123,9 +151,22 @@ pub const SCC_VULNERABILITY_SLA: RuleIdentity = rule(
     "No active, unmuted, fixable vulnerability finding in Security Command Center v2 exceeds 48 hours when critical or exploited, 14 days for non-critical online services, or 30 days for internal applications.",
 );
 
-pub const OSCONFIG_APP_CONTROL_POLICIES: RuleIdentity = rule(
+pub const OSCONFIG_APP_CONTROL_POLICIES_V1: RuleIdentity = rule(
     "google-cloud.osconfig-app-control-policies",
     "google-cloud.osconfig-app-control-policies@1",
+    &[
+        "compute.instances.list",
+        "osconfig.osPolicyAssignments.list",
+        "osconfig.osPolicyAssignmentReports.list",
+    ],
+    "gcp-osconfig-app-control-policies",
+    "Compute Engine VMs comply with designated application control OS policy assignments",
+    "Every running Compute Engine VM reports COMPLIANT for an operator-designated application control VM Manager OS Policy Assignment.",
+);
+
+pub const OSCONFIG_APP_CONTROL_POLICIES: RuleIdentity = rule(
+    "google-cloud.osconfig-app-control-policies",
+    "google-cloud.osconfig-app-control-policies@2",
     &[
         "compute.instances.list",
         "osconfig.osPolicyAssignments.list",
@@ -145,7 +186,7 @@ pub const OSCONFIG_WINDOWS_INVENTORY: RuleIdentity = rule(
     "Every running Windows Compute Engine VM reports a full VM Manager OS Config inventory free of standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0).",
 );
 
-pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
+pub const VM_OS_VERSION_AND_EOL_V1: RuleIdentity = rule(
     "google-cloud.vm-os-version-and-eol",
     "google-cloud.vm-os-version-and-eol@1",
     &["compute.instances.list", "osconfig.inventories.list"],
@@ -154,7 +195,16 @@ pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
     "Every running Compute Engine VM reports an OS Config inventory matching the operator-configured catalog of vendor-supported N / N-1 operating system releases.",
 );
 
-pub const BACKUPDR_PLAN_COVERAGE_AND_JOBS: RuleIdentity = rule(
+pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
+    "google-cloud.vm-os-version-and-eol",
+    "google-cloud.vm-os-version-and-eol@2",
+    &["compute.instances.list", "osconfig.inventories.list"],
+    "gcp-vm-os-version-and-eol",
+    "Compute Engine VMs run supported latest or previous operating system releases",
+    "Every running Compute Engine VM reports an OS Config inventory whose operating system release is within its vendor end-of-support date in the shipped lifecycle catalog or workspace overrides.",
+);
+
+pub const BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1: RuleIdentity = rule(
     "google-cloud.backupdr-plan-coverage-and-jobs",
     "google-cloud.backupdr-plan-coverage-and-jobs@1",
     &[
@@ -166,7 +216,19 @@ pub const BACKUPDR_PLAN_COVERAGE_AND_JOBS: RuleIdentity = rule(
     "Every Backup and DR plan association is active, references an active plan meeting the operator minimum retention days, and reports successful backups within the operator maximum backup age.",
 );
 
-pub const BACKUPDR_RESTORE_OPERATIONS: RuleIdentity = rule(
+pub const BACKUPDR_PLAN_COVERAGE_AND_JOBS: RuleIdentity = rule(
+    "google-cloud.backupdr-plan-coverage-and-jobs",
+    "google-cloud.backupdr-plan-coverage-and-jobs@2",
+    &[
+        "backupdr.backupPlans.list",
+        "backupdr.backupPlanAssociations.list",
+    ],
+    "gcp-backupdr-plan-coverage-and-jobs",
+    "Backup and DR backup plans and associations succeed and meet retention and freshness targets",
+    "Every Backup and DR plan association is active, references an active plan meeting the operator minimum retention days, and reports successful backups within the operator maximum backup age.",
+);
+
+pub const BACKUPDR_RESTORE_OPERATIONS_V1: RuleIdentity = rule(
     "google-cloud.backupdr-restore-operations",
     "google-cloud.backupdr-restore-operations@1",
     &["backupdr.locations.list", "backupdr.operations.list"],
@@ -175,7 +237,16 @@ pub const BACKUPDR_RESTORE_OPERATIONS: RuleIdentity = rule(
     "At least one completed Backup and DR restore operation succeeded without error within the operator-configured restore-testing interval.",
 );
 
-pub const BACKUPDR_VAULT_IMMUTABILITY_LOCK: RuleIdentity = rule(
+pub const BACKUPDR_RESTORE_OPERATIONS: RuleIdentity = rule(
+    "google-cloud.backupdr-restore-operations",
+    "google-cloud.backupdr-restore-operations@2",
+    &["backupdr.locations.list", "backupdr.operations.list"],
+    "gcp-backupdr-restore-operations",
+    "Backup and DR restore operations succeed within the restore-testing interval",
+    "At least one completed Backup and DR restore operation succeeded without error within the operator-configured restore-testing interval.",
+);
+
+pub const BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1: RuleIdentity = rule(
     "google-cloud.backupdr-vault-immutability-lock",
     "google-cloud.backupdr-vault-immutability-lock@1",
     &["backupdr.backupVaults.list"],
@@ -184,7 +255,16 @@ pub const BACKUPDR_VAULT_IMMUTABILITY_LOCK: RuleIdentity = rule(
     "Every active Backup and DR BackupVault has a non-zero minimum enforced retention duration with an effectiveTime lock already in force.",
 );
 
-pub const BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = rule(
+pub const BACKUPDR_VAULT_IMMUTABILITY_LOCK: RuleIdentity = rule(
+    "google-cloud.backupdr-vault-immutability-lock",
+    "google-cloud.backupdr-vault-immutability-lock@2",
+    &["backupdr.backupVaults.list"],
+    "gcp-backupdr-vault-immutability-lock",
+    "Backup and DR vaults enforce irreversible immutability locks",
+    "Every active Backup and DR BackupVault has a minimum enforced retention duration meeting the workspace minimum with an effectiveTime lock already in force.",
+);
+
+pub const BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1: RuleIdentity = rule(
     "google-cloud.backupdr-vault-security-and-resilience",
     "google-cloud.backupdr-vault-security-and-resilience@1",
     &["backupdr.backupVaults.list"],
@@ -193,7 +273,16 @@ pub const BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = rule(
     "Every active Backup and DR BackupVault restricts access, enforces non-zero retention, and meets operator CMEK encryption and approved location resilience policies.",
 );
 
-pub const CLOUD_LOGGING_APP_CONTROL_EVENTS: RuleIdentity = rule(
+pub const BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = rule(
+    "google-cloud.backupdr-vault-security-and-resilience",
+    "google-cloud.backupdr-vault-security-and-resilience@2",
+    &["backupdr.backupVaults.list"],
+    "gcp-backupdr-vault-security-and-resilience",
+    "Backup and DR vaults meet security, encryption, and resilience requirements",
+    "Every active Backup and DR BackupVault restricts access, enforces non-zero retention, and meets operator CMEK encryption and approved location resilience policies.",
+);
+
+pub const CLOUD_LOGGING_APP_CONTROL_EVENTS_V1: RuleIdentity = rule(
     "google-cloud.cloud-logging-app-control-events",
     "google-cloud.cloud-logging-app-control-events@1",
     &["logging.logEntries.list", "logging.sinks.list"],
@@ -202,7 +291,16 @@ pub const CLOUD_LOGGING_APP_CONTROL_EVENTS: RuleIdentity = rule(
     "At least one enabled non-_Required Cloud Logging sink includes application control logs without excluding them, and both allowed and blocked application control events were ingested within the operator lookback window.",
 );
 
-pub const STORAGE_BUCKET_LOCK_IMMUTABILITY: RuleIdentity = rule(
+pub const CLOUD_LOGGING_APP_CONTROL_EVENTS: RuleIdentity = rule(
+    "google-cloud.cloud-logging-app-control-events",
+    "google-cloud.cloud-logging-app-control-events@2",
+    &["logging.logEntries.list", "logging.sinks.list"],
+    "gcp-cloud-logging-app-control-events",
+    "Cloud Logging centrally collects allowed and blocked application control events",
+    "At least one enabled non-_Required Cloud Logging sink includes application control logs without excluding them, and both allowed and blocked application control events were ingested within the operator lookback window.",
+);
+
+pub const STORAGE_BUCKET_LOCK_IMMUTABILITY_V1: RuleIdentity = rule(
     "google-cloud.storage-bucket-lock-immutability",
     "google-cloud.storage-bucket-lock-immutability@1",
     &["storage.buckets.list"],
@@ -211,7 +309,16 @@ pub const STORAGE_BUCKET_LOCK_IMMUTABILITY: RuleIdentity = rule(
     "Every operator-designated backup Cloud Storage bucket has a locked, non-zero retention policy in force.",
 );
 
-pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
+pub const STORAGE_BUCKET_LOCK_IMMUTABILITY: RuleIdentity = rule(
+    "google-cloud.storage-bucket-lock-immutability",
+    "google-cloud.storage-bucket-lock-immutability@2",
+    &["storage.buckets.list"],
+    "gcp-storage-bucket-lock-immutability",
+    "Designated backup Cloud Storage buckets enforce irreversible Bucket Lock",
+    "Every operator-designated backup Cloud Storage bucket has a locked retention policy in force meeting the workspace minimum retention period.",
+);
+
+pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1: RuleIdentity = rule(
     "google-cloud.unsupported-online-service-runtimes",
     "google-cloud.unsupported-online-service-runtimes@1",
     &[
@@ -225,6 +332,33 @@ pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
     "Every active Cloud Function v2, serving App Engine version, and GKE cluster uses a runtime or version listed in the operator-configured supported lifecycle catalog.",
 );
 
+pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
+    "google-cloud.unsupported-online-service-runtimes",
+    "google-cloud.unsupported-online-service-runtimes@2",
+    &[
+        "cloudfunctions.functions.list",
+        "appengine.services.list",
+        "appengine.versions.list",
+        "container.clusters.list",
+    ],
+    "gcp-unsupported-online-service-runtimes",
+    "Managed Google Cloud online services use supported runtimes and Kubernetes versions",
+    "Every active Cloud Function v2, serving App Engine version, and GKE cluster uses a runtime or version within its vendor end-of-support date in the shipped lifecycle catalog or workspace overrides.",
+);
+
+pub const V1_RULES: [RuleIdentity; 10] = [
+    BACKUPDR_VAULT_IAM_CONTROLS_V1,
+    OSCONFIG_APP_CONTROL_POLICIES_V1,
+    VM_OS_VERSION_AND_EOL_V1,
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1,
+    BACKUPDR_RESTORE_OPERATIONS_V1,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1,
+    BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS_V1,
+    STORAGE_BUCKET_LOCK_IMMUTABILITY_V1,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
+];
+
 // =========================================================================
 // Catalog definitions (exported individually for test_catalog.rs)
 // =========================================================================
@@ -232,14 +366,23 @@ pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
 pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
     rule: BACKUPDR_VAULT_IAM_CONTROLS,
     resource_scope: "Backup and DR BackupVaults and project (plus inherited folder and organization) IAM allow policies in each Google Cloud project the connector reads.",
-    how_to_fix: "Recreate any UNRESTRICTED BackupVault with restricted access, remove non-backup principals from Backup and DR and basic Owner/Editor/Viewer roles on vault host projects, and configure OPEN_COMPLIANCE_GCP_APPROVED_BACKUP_ADMIN_PRINCIPALS.",
-    versions: &[RuleVersion {
-        version: BACKUPDR_VAULT_IAM_CONTROLS.version,
-        checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles. With a list of projects inherited policies are not read, and the result says so.",
-        passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is listed in the approved backup administrator principals parameter.",
-        fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup administrator list holds a backup access, restore, modify/delete, or basic role.",
-        insufficient_when: "The approved backup administrator principals parameter is unset (with no unconditional failure), no active BackupVault exists in the project, the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
-    }],
+    how_to_fix: "Recreate any UNRESTRICTED BackupVault with restricted access, remove non-backup principals from Backup and DR and basic Owner/Editor/Viewer roles on vault host projects, and list approved backup administrator principals on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: BACKUPDR_VAULT_IAM_CONTROLS.version,
+            checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist.",
+            fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
+            insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), no active BackupVault exists in the project, the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
+        },
+        RuleVersion {
+            version: BACKUPDR_VAULT_IAM_CONTROLS_V1.version,
+            checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles. With a list of projects inherited policies are not read, and the result says so.",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is listed in the approved backup administrator principals parameter.",
+            fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup administrator list holds a backup access, restore, modify/delete, or basic role.",
+            insufficient_when: "The approved backup administrator principals parameter is unset (with no unconditional failure), no active BackupVault exists in the project, the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
+        },
+    ],
 };
 
 pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule {
@@ -284,14 +427,23 @@ pub const CATALOG_SCC_VULNERABILITY_SLA: CatalogRule = CatalogRule {
 pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
     rule: OSCONFIG_APP_CONTROL_POLICIES,
     resource_scope: "Running Compute Engine VMs and VM Manager OS Policy Assignments and compliance reports in each Google Cloud project.",
-    how_to_fix: "Deploy an enforcing VM Manager OS Policy Assignment for host application control (such as WDAC, AppLocker, or fapolicyd), configure OPEN_COMPLIANCE_GCP_APP_CONTROL_POLICY_ASSIGNMENT_IDS, and remediate non-compliant VMs.",
-    versions: &[RuleVersion {
-        version: OSCONFIG_APP_CONTROL_POLICIES.version,
-        checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an operator-designated application control VM Manager OS Policy Assignment (ISM-1490, ISM-1656).",
-        passes_when: "Application control OS Policy Assignment IDs are configured and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
-        fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
-        insufficient_when: "No application control OS Policy Assignment IDs are configured, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
-    }],
+    how_to_fix: "Deploy an enforcing VM Manager OS Policy Assignment for host application control (such as WDAC, AppLocker, or fapolicyd), configure the designated assignment IDs on this test's Settings page, and remediate non-compliant VMs.",
+    versions: &[
+        RuleVersion {
+            version: OSCONFIG_APP_CONTROL_POLICIES.version,
+            checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
+            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
+            fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
+            insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
+        },
+        RuleVersion {
+            version: OSCONFIG_APP_CONTROL_POLICIES_V1.version,
+            checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an operator-designated application control VM Manager OS Policy Assignment (ISM-1490, ISM-1656).",
+            passes_when: "Application control OS Policy Assignment IDs are configured and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
+            fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
+            insufficient_when: "No application control OS Policy Assignment IDs are configured, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
+        },
+    ],
 };
 
 pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
@@ -309,106 +461,178 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
 
 pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
     rule: VM_OS_VERSION_AND_EOL,
-    resource_scope: "VM Manager OS Config OS release inventories of running Compute Engine VMs in each Google Cloud project.",
-    how_to_fix: "Upgrade or replace Compute Engine VMs running vendor-unsupported or older-than-N-1 operating systems, and configure OPEN_COMPLIANCE_GCP_SUPPORTED_OS_RELEASES and OPEN_COMPLIANCE_GCP_UNSUPPORTED_OS_RELEASES.",
-    versions: &[RuleVersion {
-        version: VM_OS_VERSION_AND_EOL.version,
-        checks: "Compares each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) against the operator-configured supported N / N-1 and unsupported OS lifecycle catalogs (ISM-1407, ISM-1501).",
-        passes_when: "A supported OS release catalog is configured and every running Compute Engine VM matches a supported release (and none matches an unsupported release).",
-        fails_when: "Any running Compute Engine VM runs an OS release listed in the unsupported catalog.",
-        insufficient_when: "The OS lifecycle catalog is unset, any running VM lacks an OS Config inventory or runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
-    }],
+    resource_scope: "VM Manager OS Config OS release inventories and boot-disk licences of running Compute Engine VMs in each Google Cloud project.",
+    how_to_fix: "Upgrade or replace Compute Engine VMs running operating systems past their vendor end-of-support date, enable VM Manager OS Inventory on running VMs, or configure per-workspace support-date overrides on this test's Settings page for extended support agreements.",
+    versions: &[
+        RuleVersion {
+            version: VM_OS_VERSION_AND_EOL.version,
+            checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1407, ISM-1501).",
+            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date, or the project has no running VMs.",
+            fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
+            insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
+        },
+        RuleVersion {
+            version: VM_OS_VERSION_AND_EOL_V1.version,
+            checks: "Compares each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) against the operator-configured supported N / N-1 and unsupported OS lifecycle catalogs (ISM-1407, ISM-1501).",
+            passes_when: "A supported OS release catalog is configured and every running Compute Engine VM matches a supported release (and none matches an unsupported release).",
+            fails_when: "Any running Compute Engine VM runs an OS release listed in the unsupported catalog.",
+            insufficient_when: "The OS lifecycle catalog is unset, any running VM lacks an OS Config inventory or runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
+        },
+    ],
 };
 
 pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
     rule: BACKUPDR_PLAN_COVERAGE_AND_JOBS,
     resource_scope: "Backup and DR backup plans and backup plan associations in each Google Cloud project.",
-    how_to_fix: "Ensure Backup and DR plans and associations are ACTIVE with succeeding backups meeting your retention and freshness targets, and configure OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS and OPEN_COMPLIANCE_GCP_MAX_BACKUP_AGE_HOURS.",
-    versions: &[RuleVersion {
-        version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
-        checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against operator retention and freshness parameters (ISM-1511).",
-        passes_when: "Retention and backup-age parameters are configured, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
-        fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the operator minimum, or the latest successful backup exceeds the operator maximum age.",
-        insufficient_when: "Operator retention or maximum backup age parameters are unset (with no unconditional failure), no associations exist, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
-    }],
+    how_to_fix: "Ensure Backup and DR plans and associations are ACTIVE with succeeding backups meeting your retention and freshness targets, and set minimum backup retention days and maximum backup age hours on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
+            checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against the workspace retention and freshness settings (ISM-1511).",
+            passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
+            fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the configured minimum, or the latest successful backup exceeds the configured maximum age.",
+            insufficient_when: "Minimum backup retention days or maximum backup age hours is unset (with no unconditional failure), no associations exist, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+        RuleVersion {
+            version: BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1.version,
+            checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against operator retention and freshness parameters (ISM-1511).",
+            passes_when: "Retention and backup-age parameters are configured, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
+            fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the operator minimum, or the latest successful backup exceeds the operator maximum age.",
+            insufficient_when: "Operator retention or maximum backup age parameters are unset (with no unconditional failure), no associations exist, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+    ],
 };
 
 pub const CATALOG_BACKUPDR_RESTORE_OPERATIONS: CatalogRule = CatalogRule {
     rule: BACKUPDR_RESTORE_OPERATIONS,
     resource_scope: "Backup and DR long-running operations across locations in each Google Cloud project.",
-    how_to_fix: "Conduct and verify Backup and DR restoration tests within your disaster recovery exercise interval, investigate failed restore operations, and configure OPEN_COMPLIANCE_GCP_RESTORE_TEST_INTERVAL_DAYS.",
-    versions: &[RuleVersion {
-        version: BACKUPDR_RESTORE_OPERATIONS.version,
-        checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the operator-configured restore-test interval (ISM-1515).",
-        passes_when: "A restore-test interval is configured and at least one completed Backup and DR restore operation succeeded without error within that interval.",
-        fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
-        insufficient_when: "The restore-test interval parameter is unset, no restore operation appears in the bounded Operations API history within the interval, or Backup and DR APIs are disabled or unreadable.",
-    }],
+    how_to_fix: "Conduct and verify Backup and DR restoration tests within your disaster recovery exercise interval, investigate failed restore operations, and set the restore-testing interval on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: BACKUPDR_RESTORE_OPERATIONS.version,
+            checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the restore-testing interval set on this test's Settings page (ISM-1515).",
+            passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval.",
+            fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
+            insufficient_when: "The restore-testing interval is unset, no restore operation appears in the bounded Operations API history within the interval, or Backup and DR APIs are disabled or unreadable.",
+        },
+        RuleVersion {
+            version: BACKUPDR_RESTORE_OPERATIONS_V1.version,
+            checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the operator-configured restore-test interval (ISM-1515).",
+            passes_when: "A restore-test interval is configured and at least one completed Backup and DR restore operation succeeded without error within that interval.",
+            fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
+            insufficient_when: "The restore-test interval parameter is unset, no restore operation appears in the bounded Operations API history within the interval, or Backup and DR APIs are disabled or unreadable.",
+        },
+    ],
 };
 
 pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
     rule: BACKUPDR_VAULT_IMMUTABILITY_LOCK,
     resource_scope: "Active Backup and DR BackupVaults in each Google Cloud project.",
-    how_to_fix: "Configure a non-zero backupMinimumEnforcedRetentionDuration and lock the BackupVault so its effectiveTime is in force.",
-    versions: &[RuleVersion {
-        version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
-        checks: "Inspects every active Backup and DR BackupVault for a non-zero backupMinimumEnforcedRetentionDuration (meeting optional OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS when set) and an effectiveTime lock already in force (ISM-1708).",
-        passes_when: "At least one active BackupVault exists and every active BackupVault has an active effectiveTime lock (<= run time) and non-zero minimum enforced retention (meeting any configured minimum).",
-        fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
-        insufficient_when: "No active BackupVault exists in the project, a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
-    }],
+    how_to_fix: "Configure a non-zero backupMinimumEnforcedRetentionDuration meeting your retention requirement, lock each BackupVault so its effectiveTime is in force, and set minimum backup retention days on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
+            checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
+            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum.",
+            fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
+            insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), no active BackupVault exists in the project, a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+        RuleVersion {
+            version: BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1.version,
+            checks: "Inspects every active Backup and DR BackupVault for a non-zero backupMinimumEnforcedRetentionDuration (meeting optional OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS when set) and an effectiveTime lock already in force (ISM-1708).",
+            passes_when: "At least one active BackupVault exists and every active BackupVault has an active effectiveTime lock (<= run time) and non-zero minimum enforced retention (meeting any configured minimum).",
+            fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
+            insufficient_when: "No active BackupVault exists in the project, a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+    ],
 };
 
 pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogRule {
     rule: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
     resource_scope: "Active Backup and DR BackupVaults in each Google Cloud project.",
-    how_to_fix: "Restrict BackupVault access (avoid UNRESTRICTED), enforce non-zero retention, configure CMEK and approved isolated locations, and set OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK and OPEN_COMPLIANCE_GCP_ALLOWED_BACKUP_VAULT_LOCATIONS.",
-    versions: &[RuleVersion {
-        version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
-        checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against operator resilience targets (ISM-1811).",
-        passes_when: "Operator resilience parameters are configured, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies.",
-        fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
-        insufficient_when: "Operator CMEK or allowed-location parameters are unset (with no unconditional failure), no active BackupVault exists, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
-    }],
+    how_to_fix: "Restrict BackupVault access (avoid UNRESTRICTED), enforce non-zero retention, configure CMEK and approved isolated locations, and set CMEK requirement and allowed vault locations on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
+            checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
+            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies.",
+            fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
+            insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), no active BackupVault exists, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+        RuleVersion {
+            version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1.version,
+            checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against operator resilience targets (ISM-1811).",
+            passes_when: "Operator resilience parameters are configured, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies.",
+            fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
+            insufficient_when: "Operator CMEK or allowed-location parameters are unset (with no unconditional failure), no active BackupVault exists, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+        },
+    ],
 };
 
 pub const CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS: CatalogRule = CatalogRule {
     rule: CLOUD_LOGGING_APP_CONTROL_EVENTS,
     resource_scope: "Cloud Logging sinks and ingested application control log entries in each Google Cloud project.",
-    how_to_fix: "Configure Ops Agent or host log forwarding to send both allowed and blocked application control events to Cloud Logging, keep routing sinks enabled with filters that include those channels without excluding them, and configure OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS.",
-    versions: &[RuleVersion {
-        version: CLOUD_LOGGING_APP_CONTROL_EVENTS.version,
-        checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when configured queries entries:list newest-first within the lookback window for both allowed and blocked application control events (ISM-1660).",
-        passes_when: "The lookback window parameter is configured, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
-        fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
-        insufficient_when: "The lookback window parameter is unset (with sinks enabled), only allowed events were observed with zero blocked events in the window, an entry timestamp cannot be parsed, or Cloud Logging APIs are disabled or unreadable.",
-    }],
+    how_to_fix: "Configure Ops Agent or host log forwarding to send both allowed and blocked application control events to Cloud Logging, keep routing sinks enabled with filters that include those channels without excluding them, and set the application control log window on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: CLOUD_LOGGING_APP_CONTROL_EVENTS.version,
+            checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when the log window is configured queries entries:list newest-first within that window for both allowed and blocked application control events (ISM-1660).",
+            passes_when: "The application control log window is set on this test's Settings page, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
+            fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
+            insufficient_when: "The application control log window is unset (with sinks enabled), only allowed events were observed with zero blocked events in the window, an entry timestamp cannot be parsed, or Cloud Logging APIs are disabled or unreadable.",
+        },
+        RuleVersion {
+            version: CLOUD_LOGGING_APP_CONTROL_EVENTS_V1.version,
+            checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when configured queries entries:list newest-first within the lookback window for both allowed and blocked application control events (ISM-1660).",
+            passes_when: "The lookback window parameter is configured, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
+            fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
+            insufficient_when: "The lookback window parameter is unset (with sinks enabled), only allowed events were observed with zero blocked events in the window, an entry timestamp cannot be parsed, or Cloud Logging APIs are disabled or unreadable.",
+        },
+    ],
 };
 
 pub const CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY: CatalogRule = CatalogRule {
     rule: STORAGE_BUCKET_LOCK_IMMUTABILITY,
     resource_scope: "Operator-designated backup Cloud Storage buckets in each Google Cloud project.",
-    how_to_fix: "Set and irreversibly lock a retention policy on each backup Cloud Storage bucket and configure OPEN_COMPLIANCE_GCP_BACKUP_BUCKETS.",
-    versions: &[RuleVersion {
-        version: STORAGE_BUCKET_LOCK_IMMUTABILITY.version,
-        checks: "Checks every operator-designated backup Cloud Storage bucket for retentionPolicy.isLocked == true, non-zero retentionPeriod (meeting optional minimum retention when set), and an active effectiveTime (ISM-1708).",
-        passes_when: "Backup buckets are configured, every designated bucket is present in the project, and each has an irreversible locked retention policy in force.",
-        fails_when: "Any designated backup bucket lacks a retention policy, is unlocked, has zero or below-minimum retention, or has a future effectiveTime.",
-        insufficient_when: "No backup buckets parameter is configured, a designated bucket is not found in the project, a retention duration cannot be parsed, or Cloud Storage buckets.list fails.",
-    }],
+    how_to_fix: "Set and irreversibly lock a retention policy meeting your minimum retention on each backup Cloud Storage bucket, and configure backup buckets (or confirm none) and minimum backup retention days on this test's Settings page.",
+    versions: &[
+        RuleVersion {
+            version: STORAGE_BUCKET_LOCK_IMMUTABILITY.version,
+            checks: "Checks every backup Cloud Storage bucket listed on this test's Settings page for retentionPolicy.isLocked == true, retentionPeriod meeting the workspace minimum retention setting, and an active effectiveTime (ISM-1708).",
+            passes_when: "Backup buckets and minimum backup retention days are set on this test's Settings page, every designated bucket is present in the project, and each has an irreversible locked retention policy meeting the minimum retention in force (or backup buckets is confirmed none for Not Applicable).",
+            fails_when: "Any designated backup bucket lacks a retention policy, is unlocked, has zero or below-minimum retention, or has a future effectiveTime.",
+            insufficient_when: "Backup buckets is unset, minimum backup retention days is unset when backup buckets are listed (with no unconditional failure), a designated bucket is not found in the project, a retention duration cannot be parsed, or Cloud Storage buckets.list fails.",
+        },
+        RuleVersion {
+            version: STORAGE_BUCKET_LOCK_IMMUTABILITY_V1.version,
+            checks: "Checks every operator-designated backup Cloud Storage bucket for retentionPolicy.isLocked == true, non-zero retentionPeriod (meeting optional minimum retention when set), and an active effectiveTime (ISM-1708).",
+            passes_when: "Backup buckets are configured, every designated bucket is present in the project, and each has an irreversible locked retention policy in force.",
+            fails_when: "Any designated backup bucket lacks a retention policy, is unlocked, has zero or below-minimum retention, or has a future effectiveTime.",
+            insufficient_when: "No backup buckets parameter is configured, a designated bucket is not found in the project, a retention duration cannot be parsed, or Cloud Storage buckets.list fails.",
+        },
+    ],
 };
 
 pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule {
     rule: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     resource_scope: "Active Cloud Functions v2, serving App Engine versions, and GKE clusters in each Google Cloud project.",
-    how_to_fix: "Upgrade or remove Cloud Functions, App Engine versions, and GKE clusters running unsupported runtimes/versions, and configure OPEN_COMPLIANCE_GCP_SUPPORTED_ONLINE_SERVICE_RUNTIMES and OPEN_COMPLIANCE_GCP_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.",
-    versions: &[RuleVersion {
-        version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
-        checks: "Compares active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster master versions against the operator-configured supported and unsupported runtime catalogs (ISM-1905).",
-        passes_when: "A supported runtime catalog is configured, every enabled online service runtime API reads cleanly, and every active function, serving App Engine version, and GKE cluster uses a supported runtime.",
-        fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster uses a runtime or version listed in the unsupported catalog.",
-        insufficient_when: "The supported runtime catalog is unset, any active resource uses an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations.",
-    }],
+    how_to_fix: "Upgrade or remove Cloud Functions, App Engine versions, and GKE clusters running runtimes or Kubernetes versions past their vendor end-of-support date, or configure per-workspace support-date overrides on this test's Settings page for extended support channels.",
+    versions: &[
+        RuleVersion {
+            version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
+            checks: "Evaluates active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster control plane and node pool versions against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each runtime (ISM-1905).",
+            passes_when: "Every enabled online service runtime API reads cleanly and every active function, serving App Engine version, and GKE cluster control plane and node pool uses a runtime on or before its end-of-support date as of the run date.",
+            fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster control plane or node pool uses a runtime or version whose end-of-support date is earlier than the run date.",
+            insufficient_when: "Any active resource uses a runtime with no published end-of-support date (such as App Engine custom or unversioned flexible runtimes, unless overridden) or an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations.",
+        },
+        RuleVersion {
+            version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1.version,
+            checks: "Compares active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster master versions against the operator-configured supported and unsupported runtime catalogs (ISM-1905).",
+            passes_when: "A supported runtime catalog is configured, every enabled online service runtime API reads cleanly, and every active function, serving App Engine version, and GKE cluster uses a supported runtime.",
+            fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster uses a runtime or version listed in the unsupported catalog.",
+            insufficient_when: "The supported runtime catalog is unset, any active resource uses an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations.",
+        },
+    ],
 };
 
 pub const ESSENTIAL_EIGHT_RULES: &[RuleIdentity] = &[
@@ -444,6 +668,903 @@ pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
     CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
+
+// =========================================================================
+// Workspace test parameters, replay judges, and settings loader (10 @2 rules)
+// =========================================================================
+
+pub const APPROVED_BACKUP_ADMIN_PRINCIPALS: Parameter = Parameter {
+    key: "approved_backup_admin_principals",
+    label: "Approved backup admin principals",
+    description: "Google Cloud IAM principal identifiers permitted to hold Backup and DR or broad project roles on projects hosting BackupVaults.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcp_iam_principal,
+    name_hint: "Google Cloud IAM principal identifier (user:..., group:..., serviceAccount:..., domain:..., principal://..., or principalSet://...)",
+    ignore_case: true,
+};
+
+pub const APP_CONTROL_POLICY_ASSIGNMENT_IDS: Parameter = Parameter {
+    key: "app_control_policy_assignment_ids",
+    label: "Application control OS Policy Assignment IDs",
+    description: "VM Manager OS Policy Assignment IDs or full resource names enforcing host application control.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_os_policy_assignment_id_or_path,
+    name_hint: "RFC 1035 assignment ID (1-63 letters, digits, or hyphens starting with a letter) or projects/<project>/locations/<location>/osPolicyAssignments/<id>",
+    ignore_case: true,
+};
+
+pub const VM_OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "OS support-date overrides",
+    description: "Optional per-workspace end-of-support date overrides (<shortName>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcp_vm_override_entry,
+    name_hint: "<shortName>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>",
+    ignore_case: true,
+};
+
+/// Maximum Google Cloud Backup and DR retention period in days (99 years * 365 days).
+const BACKUP_DR_MAX_RETENTION_DAYS: u16 = 36_135;
+/// Maximum Cloud Storage Bucket Lock retention period in days (3,155,760,000 seconds).
+const STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS: u16 = 36_525;
+
+pub const PLAN_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
+    key: "min_backup_retention_days",
+    label: "Minimum backup retention (days)",
+    description: "Minimum backup retention period in days required for each Backup and DR plan rule.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, BACKUP_DR_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36135 days (Backup and DR maximum 99 years)",
+    ignore_case: false,
+};
+
+pub const MAX_BACKUP_AGE_HOURS: Parameter = Parameter {
+    key: "max_backup_age_hours",
+    label: "Maximum backup age (hours)",
+    description: "Maximum age in hours allowed since the latest successful Backup and DR backup.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 24)",
+    ignore_case: false,
+};
+
+pub const RESTORE_TEST_INTERVAL_DAYS: Parameter = Parameter {
+    key: "restore_test_interval_days",
+    label: "Restore-testing interval (days)",
+    description: "Maximum number of days allowed since the last completed successful Backup and DR restore operation.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_positive_days,
+    name_hint: "positive whole number of days (1 to 65535)",
+    ignore_case: false,
+};
+
+pub const VAULT_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
+    key: "min_backup_retention_days",
+    label: "Minimum backup retention (days)",
+    description: "Minimum enforced BackupVault retention period in days required for immutable backups.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, BACKUP_DR_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36135 days (Backup and DR maximum 99 years)",
+    ignore_case: false,
+};
+
+pub const REQUIRE_BACKUP_VAULT_CMEK: Parameter = Parameter {
+    key: "require_backup_vault_cmek",
+    label: "Require BackupVault CMEK",
+    description: "Whether every active Backup and DR BackupVault must use a Customer-Managed Encryption Key (true or false).",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+pub const ALLOWED_BACKUP_VAULT_LOCATIONS: Parameter = Parameter {
+    key: "allowed_backup_vault_locations",
+    label: "Allowed BackupVault locations",
+    description: "Approved Google Cloud location IDs where Backup and DR BackupVaults may reside.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcp_location_id,
+    name_hint: "Google Cloud location ID (1-63 letters, digits, or hyphens, e.g. australia-southeast1)",
+    ignore_case: true,
+};
+
+pub const APP_CONTROL_LOG_WINDOW_HOURS: Parameter = Parameter {
+    key: "app_control_log_window_hours",
+    label: "Application control log window (hours)",
+    description: "Lookback window in whole hours for querying allowed and blocked application control events in Cloud Logging.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 24)",
+    ignore_case: false,
+};
+
+pub const BACKUP_BUCKETS: Parameter = Parameter {
+    key: "backup_buckets",
+    label: "Backup Cloud Storage buckets",
+    description: "Cloud Storage bucket names storing backups that must enforce irreversible Bucket Lock retention policies.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcs_bucket_name,
+    name_hint: "Cloud Storage bucket name (3-63 chars, or up to 222 with dots)",
+    ignore_case: true,
+};
+
+pub const BUCKET_MIN_BACKUP_RETENTION_DAYS: Parameter = Parameter {
+    key: "min_backup_retention_days",
+    label: "Minimum backup retention (days)",
+    description: "Minimum locked Cloud Storage retention period in days required for designated backup buckets.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36525 days (Cloud Storage Bucket Lock maximum 3,155,760,000 seconds)",
+    ignore_case: false,
+};
+
+pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "Runtime support-date overrides",
+    description: "Optional per-workspace end-of-support date overrides (<service>:<runtime>=<YYYY-MM-DD> or <runtime>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcp_runtime_override_entry,
+    name_hint: "<service>:<runtime>=<YYYY-MM-DD> (cloud-functions, app-engine, or gke) or <runtime>=<YYYY-MM-DD> without spaces",
+    ignore_case: true,
+};
+
+pub const PARAMETERS: [RuleParameters; 10] = [
+    RuleParameters {
+        rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
+        parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
+    },
+    RuleParameters {
+        rule_id: OSCONFIG_APP_CONTROL_POLICIES.id,
+        parameters: &[APP_CONTROL_POLICY_ASSIGNMENT_IDS],
+    },
+    RuleParameters {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        parameters: &[VM_OS_SUPPORT_DATE_OVERRIDES],
+    },
+    RuleParameters {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        parameters: &[PLAN_MIN_BACKUP_RETENTION_DAYS, MAX_BACKUP_AGE_HOURS],
+    },
+    RuleParameters {
+        rule_id: BACKUPDR_RESTORE_OPERATIONS.id,
+        parameters: &[RESTORE_TEST_INTERVAL_DAYS],
+    },
+    RuleParameters {
+        rule_id: BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+        parameters: &[VAULT_MIN_BACKUP_RETENTION_DAYS],
+    },
+    RuleParameters {
+        rule_id: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+        parameters: &[REQUIRE_BACKUP_VAULT_CMEK, ALLOWED_BACKUP_VAULT_LOCATIONS],
+    },
+    RuleParameters {
+        rule_id: CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+        parameters: &[APP_CONTROL_LOG_WINDOW_HOURS],
+    },
+    RuleParameters {
+        rule_id: STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+        parameters: &[BACKUP_BUCKETS, BUCKET_MIN_BACKUP_RETENTION_DAYS],
+    },
+    RuleParameters {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        parameters: &[RUNTIME_SUPPORT_DATE_OVERRIDES],
+    },
+];
+
+/// Input control metadata and provider-documented numeric bounds for Google Cloud Essential Eight
+/// settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        key: VM_OS_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        key: PLAN_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(BACKUP_DR_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        key: MAX_BACKUP_AGE_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_RESTORE_OPERATIONS.id,
+        key: RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+        key: VAULT_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(BACKUP_DR_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: REQUIRE_BACKUP_VAULT_CMEK.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+        key: APP_CONTROL_LOG_WINDOW_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+        key: BUCKET_MIN_BACKUP_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(STORAGE_BUCKET_LOCK_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        key: RUNTIME_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
+];
+
+pub const JUDGES: [Judge; 10] = [
+    Judge {
+        rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
+        rule_version: BACKUPDR_VAULT_IAM_CONTROLS.version,
+        judge: judge_backupdr_vault_iam,
+    },
+    Judge {
+        rule_id: OSCONFIG_APP_CONTROL_POLICIES.id,
+        rule_version: OSCONFIG_APP_CONTROL_POLICIES.version,
+        judge: judge_osconfig_app_control,
+    },
+    Judge {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        rule_version: VM_OS_VERSION_AND_EOL.version,
+        judge: judge_vm_os_version_and_eol,
+    },
+    Judge {
+        rule_id: BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        rule_version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
+        judge: judge_backupdr_plan_coverage,
+    },
+    Judge {
+        rule_id: BACKUPDR_RESTORE_OPERATIONS.id,
+        rule_version: BACKUPDR_RESTORE_OPERATIONS.version,
+        judge: judge_backupdr_restore_operations,
+    },
+    Judge {
+        rule_id: BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+        rule_version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
+        judge: judge_backupdr_vault_immutability_lock,
+    },
+    Judge {
+        rule_id: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+        rule_version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
+        judge: judge_backupdr_vault_security_and_resilience,
+    },
+    Judge {
+        rule_id: CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+        rule_version: CLOUD_LOGGING_APP_CONTROL_EVENTS.version,
+        judge: judge_cloud_logging_app_control,
+    },
+    Judge {
+        rule_id: STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+        rule_version: STORAGE_BUCKET_LOCK_IMMUTABILITY.version,
+        judge: judge_storage_bucket_lock,
+    },
+    Judge {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        rule_version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
+        judge: judge_unsupported_online_service_runtimes,
+    },
+];
+
+/// Resolved per-workspace operator settings for the 10 parameterized Google Cloud Essential Eight
+/// rules during one run.
+#[derive(Clone, Debug)]
+pub struct EssentialEightSettings {
+    pub backupdr_vault_iam: Settings,
+    pub osconfig_app_control: Settings,
+    pub vm_os_version_and_eol: Settings,
+    pub backupdr_plan_coverage: Settings,
+    pub backupdr_restore_operations: Settings,
+    pub backupdr_vault_immutability: Settings,
+    pub backupdr_vault_security: Settings,
+    pub cloud_logging_app_control: Settings,
+    pub storage_bucket_lock: Settings,
+    pub unsupported_online_service_runtimes: Settings,
+}
+
+impl EssentialEightSettings {
+    /// All parameters unset, as in a workspace that has not configured settings yet.
+    pub fn defaults() -> Self {
+        Self {
+            backupdr_vault_iam: Settings::defaults(PARAMETERS[0].parameters),
+            osconfig_app_control: Settings::defaults(PARAMETERS[1].parameters),
+            vm_os_version_and_eol: Settings::defaults(PARAMETERS[2].parameters),
+            backupdr_plan_coverage: Settings::defaults(PARAMETERS[3].parameters),
+            backupdr_restore_operations: Settings::defaults(PARAMETERS[4].parameters),
+            backupdr_vault_immutability: Settings::defaults(PARAMETERS[5].parameters),
+            backupdr_vault_security: Settings::defaults(PARAMETERS[6].parameters),
+            cloud_logging_app_control: Settings::defaults(PARAMETERS[7].parameters),
+            storage_bucket_lock: Settings::defaults(PARAMETERS[8].parameters),
+            unsupported_online_service_runtimes: Settings::defaults(PARAMETERS[9].parameters),
+        }
+    }
+
+    /// Loads current stored test settings for all 10 parameterized Google Cloud Essential Eight
+    /// rules once at the start of a run.
+    pub async fn resolve(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            backupdr_vault_iam: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[0])
+                .await?,
+            osconfig_app_control: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[1],
+            )
+            .await?,
+            vm_os_version_and_eol: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[2],
+            )
+            .await?,
+            backupdr_plan_coverage: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[3],
+            )
+            .await?,
+            backupdr_restore_operations: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[4],
+            )
+            .await?,
+            backupdr_vault_immutability: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[5],
+            )
+            .await?,
+            backupdr_vault_security: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[6],
+            )
+            .await?,
+            cloud_logging_app_control: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[7],
+            )
+            .await?,
+            storage_bucket_lock: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[8],
+            )
+            .await?,
+            unsupported_online_service_runtimes: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[9],
+            )
+            .await?,
+        })
+    }
+
+    /// Resolves only `google-cloud.cloud-logging-app-control-events` settings from PostgreSQL
+    /// (used by `POST /api/connectors/google-cloud/verify` for the opt-in log-entry probe).
+    pub async fn resolve_cloud_logging(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        let cloud_logging = test_settings::resolve(connection, workspace, &PARAMETERS[7]).await?;
+        Ok(Self::defaults().with_cloud_logging_settings(cloud_logging))
+    }
+
+    /// Returns the configured application control log lookback window in hours, or `None` when
+    /// unset.
+    pub fn app_control_log_window_hours(&self) -> Option<u32> {
+        test_settings::parse_hours_setting(
+            &self.cloud_logging_app_control,
+            APP_CONTROL_LOG_WINDOW_HOURS.key,
+        )
+    }
+
+    pub fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
+        match rule_id {
+            id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => Some(&self.backupdr_vault_iam),
+            id if id == OSCONFIG_APP_CONTROL_POLICIES.id => Some(&self.osconfig_app_control),
+            id if id == VM_OS_VERSION_AND_EOL.id => Some(&self.vm_os_version_and_eol),
+            id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => Some(&self.backupdr_plan_coverage),
+            id if id == BACKUPDR_RESTORE_OPERATIONS.id => Some(&self.backupdr_restore_operations),
+            id if id == BACKUPDR_VAULT_IMMUTABILITY_LOCK.id => {
+                Some(&self.backupdr_vault_immutability)
+            }
+            id if id == BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id => {
+                Some(&self.backupdr_vault_security)
+            }
+            id if id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id => {
+                Some(&self.cloud_logging_app_control)
+            }
+            id if id == STORAGE_BUCKET_LOCK_IMMUTABILITY.id => Some(&self.storage_bucket_lock),
+            id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => {
+                Some(&self.unsupported_online_service_runtimes)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn with_cloud_logging_settings(mut self, settings: Settings) -> Self {
+        self.cloud_logging_app_control = settings;
+        self
+    }
+
+    pub fn with_approved_backup_admins(mut self, principals: &[&str]) -> Self {
+        self.backupdr_vault_iam = self.backupdr_vault_iam.with_for(
+            PARAMETERS[0].parameters,
+            APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|p| (*p).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_approved_backup_admins(self) -> Self {
+        self.with_approved_backup_admins(&[])
+    }
+
+    pub fn with_app_control_policy_assignment_ids(mut self, ids: &[&str]) -> Self {
+        self.osconfig_app_control = self.osconfig_app_control.with_for(
+            PARAMETERS[1].parameters,
+            APP_CONTROL_POLICY_ASSIGNMENT_IDS.key,
+            SettingValue::Names {
+                names: ids.iter().map(|id| (*id).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_app_control_policy_assignment_ids(self) -> Self {
+        self.with_app_control_policy_assignment_ids(&[])
+    }
+
+    pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
+        self.vm_os_version_and_eol = self.vm_os_version_and_eol.with_for(
+            PARAMETERS[2].parameters,
+            VM_OS_SUPPORT_DATE_OVERRIDES.key,
+            SettingValue::Names {
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_vm_os_support_date_overrides(self) -> Self {
+        self.with_vm_os_support_date_overrides(&[])
+    }
+
+    pub fn with_plan_min_backup_retention_days(mut self, days: u16) -> Self {
+        self.backupdr_plan_coverage = self.backupdr_plan_coverage.with_for(
+            PARAMETERS[3].parameters,
+            PLAN_MIN_BACKUP_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_max_backup_age_hours(mut self, hours: u32) -> Self {
+        self.backupdr_plan_coverage = self.backupdr_plan_coverage.with_for(
+            PARAMETERS[3].parameters,
+            MAX_BACKUP_AGE_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    pub fn with_restore_test_interval_days(mut self, days: u16) -> Self {
+        self.backupdr_restore_operations = self.backupdr_restore_operations.with_for(
+            PARAMETERS[4].parameters,
+            RESTORE_TEST_INTERVAL_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_vault_min_backup_retention_days(mut self, days: u16) -> Self {
+        self.backupdr_vault_immutability = self.backupdr_vault_immutability.with_for(
+            PARAMETERS[5].parameters,
+            VAULT_MIN_BACKUP_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_require_backup_vault_cmek(mut self, require: bool) -> Self {
+        self.backupdr_vault_security = self.backupdr_vault_security.with_for(
+            PARAMETERS[6].parameters,
+            REQUIRE_BACKUP_VAULT_CMEK.key,
+            SettingValue::Label {
+                label: if require { "true" } else { "false" }.to_owned(),
+            },
+        );
+        self
+    }
+
+    pub fn with_allowed_backup_vault_locations(mut self, locations: &[&str]) -> Self {
+        self.backupdr_vault_security = self.backupdr_vault_security.with_for(
+            PARAMETERS[6].parameters,
+            ALLOWED_BACKUP_VAULT_LOCATIONS.key,
+            SettingValue::Names {
+                names: locations.iter().map(|loc| (*loc).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_allowed_backup_vault_locations(self) -> Self {
+        self.with_allowed_backup_vault_locations(&[])
+    }
+
+    pub fn with_app_control_log_window_hours(mut self, hours: u32) -> Self {
+        self.cloud_logging_app_control = self.cloud_logging_app_control.with_for(
+            PARAMETERS[7].parameters,
+            APP_CONTROL_LOG_WINDOW_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    pub fn with_backup_buckets(mut self, buckets: &[&str]) -> Self {
+        self.storage_bucket_lock = self.storage_bucket_lock.with_for(
+            PARAMETERS[8].parameters,
+            BACKUP_BUCKETS.key,
+            SettingValue::Names {
+                names: buckets.iter().map(|bucket| (*bucket).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_backup_buckets(self) -> Self {
+        self.with_backup_buckets(&[])
+    }
+
+    pub fn with_bucket_min_backup_retention_days(mut self, days: u16) -> Self {
+        self.storage_bucket_lock = self.storage_bucket_lock.with_for(
+            PARAMETERS[8].parameters,
+            BUCKET_MIN_BACKUP_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_runtime_support_date_overrides(mut self, overrides: &[&str]) -> Self {
+        self.unsupported_online_service_runtimes =
+            self.unsupported_online_service_runtimes.with_for(
+                PARAMETERS[9].parameters,
+                RUNTIME_SUPPORT_DATE_OVERRIDES.key,
+                SettingValue::Names {
+                    names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
+                },
+            );
+        self
+    }
+
+    pub fn with_no_runtime_support_date_overrides(self) -> Self {
+        self.with_runtime_support_date_overrides(&[])
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UnreadableReason {
+    reason: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum JudgedPayload<T> {
+    Evaluated(T),
+    Unreadable(UnreadableReason),
+}
+
+fn parse_judged<T: serde::de::DeserializeOwned>(
+    judged: &Judged<'_>,
+    parameters: &[Parameter],
+) -> Option<JudgedPayload<T>> {
+    if !judged.settings.conforms(parameters) {
+        return None;
+    }
+    let payload: JudgedPayload<T> = serde_json::from_value(judged.judged.clone()).ok()?;
+    if let JudgedPayload::Unreadable(ref unreadable) = payload
+        && unreadable.reason.trim().is_empty()
+    {
+        return None;
+    }
+    Some(payload)
+}
+
+fn serialize_evaluated<T: Serialize>(inputs: &T) -> Value {
+    serde_json::to_value(JudgedPayload::Evaluated(inputs))
+        .expect("Google Cloud Essential Eight judged payload must serialize")
+}
+
+fn finalize_judged<T: Serialize>(
+    outcome: Outcome,
+    observed_any: bool,
+    gaps: &[SourceError],
+    facts: Vec<Fact>,
+    settings: &Settings,
+    inputs: &T,
+) -> RuleEvaluation {
+    RuleEvaluation {
+        evaluation: Evaluation {
+            outcome,
+            coverage: coverage(observed_any, gaps),
+            facts,
+        },
+        settings: Some(settings.clone()),
+        judged: Some(serialize_evaluated(inputs)),
+    }
+}
+
+fn unread_source(rule_id: &str) -> &'static str {
+    match rule_id {
+        id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => BACKUP_DR_IAM_SOURCE,
+        id if id == OSCONFIG_APP_CONTROL_POLICIES.id => OS_CONFIG_POLICY_SOURCE,
+        id if id == VM_OS_VERSION_AND_EOL.id => OS_CONFIG_INVENTORY_SOURCE,
+        id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => BACKUP_DR_PLAN_SOURCE,
+        id if id == BACKUPDR_RESTORE_OPERATIONS.id => BACKUP_DR_OPS_SOURCE,
+        id if id == BACKUPDR_VAULT_IMMUTABILITY_LOCK.id
+            || id == BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id =>
+        {
+            BACKUP_DR_VAULT_SOURCE
+        }
+        id if id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id => LOGGING_SOURCE,
+        id if id == STORAGE_BUCKET_LOCK_IMMUTABILITY.id => STORAGE_LOCK_SOURCE,
+        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => RUNTIMES_SOURCE,
+        _ => "Google Cloud",
+    }
+}
+
+/// Builds an unreadable `@2` check result with conforming `settings` and an explicit `unreadable`
+/// replay payload so offline replay and connector-record export succeed even when auth or org walk
+/// failed before collection.
+pub(crate) fn unread_check(
+    rule: &RuleIdentity,
+    project: &Project,
+    error: SourceError,
+    e8_settings: &EssentialEightSettings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Option<CheckResult> {
+    let rule_settings = e8_settings.for_rule(rule.id)?;
+    let source = unread_source(rule.id);
+    let observations = vec![Observation {
+        key: "not-read-0".to_owned(),
+        label: "Not read".to_owned(),
+        detail: format!(
+            "Part of the project could not be read: {}.",
+            error.describe()
+        ),
+        source: format!("{source}, project {}", project.id),
+        observed_at: finished_at,
+    }];
+    let judged = serde_json::to_value(JudgedPayload::<()>::Unreadable(UnreadableReason {
+        reason: error.describe().to_owned(),
+    }))
+    .expect("unreadable judged payload must serialize");
+    Some(
+        CheckResult::new(
+            Collection {
+                rule: *rule,
+                target: Target {
+                    id: project.id.clone(),
+                    name: project.name.clone(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec![project.id.clone()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                coverage: Coverage::interrupted(false, error.reason()),
+            },
+            Outcome::InsufficientEvidence,
+            observations,
+            format!("{} in Google Cloud project {}.", rule.title, project.name),
+        )
+        .with_settings(rule_settings.clone())
+        .with_judged(judged),
+    )
+}
+
+fn empty_required_list_detail(parameter: &Parameter) -> String {
+    format!(
+        "{} ({}) is confirmed empty; configure at least one entry on this test's Settings page.",
+        parameter.label, parameter.key
+    )
+}
+
+fn normalize_override_key(raw: &str) -> String {
+    raw.split(':')
+        .map(lifecycle_catalog::normalize_identifier)
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+fn find_exact_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    canonical_key: &str,
+) -> Option<NaiveDate> {
+    if let Some(&date) = overrides.get(canonical_key) {
+        return Some(date);
+    }
+    overrides.iter().find_map(|(raw_key, &date)| {
+        (normalize_override_key(raw_key) == canonical_key).then_some(date)
+    })
+}
+
+fn prefix_version_matches(observed: &str, prefix: &str) -> bool {
+    observed == prefix
+        || (observed.len() > prefix.len()
+            && observed.starts_with(prefix)
+            && matches!(observed.as_bytes()[prefix.len()], b'.' | b'-'))
+}
+
+fn find_platform_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    normalized_platform: &str,
+    normalized_version: &str,
+) -> Option<NaiveDate> {
+    let exact_key = format!("{normalized_platform}:{normalized_version}");
+    if let Some(date) = find_exact_override(overrides, &exact_key) {
+        return Some(date);
+    }
+    let mut best: Option<(usize, NaiveDate)> = None;
+    for (raw_key, &date) in overrides {
+        let normalized = normalize_override_key(raw_key);
+        let Some((platform, prefix)) = normalized.split_once(':') else {
+            continue;
+        };
+        if platform == normalized_platform
+            && !prefix.is_empty()
+            && prefix_version_matches(normalized_version, prefix)
+            && best.as_ref().is_none_or(|(len, _)| prefix.len() > *len)
+        {
+            best = Some((prefix.len(), date));
+        }
+    }
+    best.map(|(_, date)| date)
+}
+
+fn vm_boot_disk_licenses(instance: &Value) -> Vec<String> {
+    let mut licenses = BTreeSet::new();
+    for disk in instance["disks"].as_array().into_iter().flatten() {
+        if disk["boot"].as_bool() != Some(true) {
+            continue;
+        }
+        for raw in disk["licenses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let lower = raw.trim().to_ascii_lowercase();
+            if lower.is_empty() {
+                continue;
+            }
+            let tail = if let Some((_, after)) = lower.rsplit_once("/licenses/") {
+                after.split(['/', '?', '#']).next().unwrap_or(after)
+            } else {
+                lower.as_str()
+            };
+            let token = tail.trim();
+            if !token.is_empty() {
+                licenses.insert(token.to_owned());
+            }
+        }
+    }
+    licenses.into_iter().collect()
+}
+
+fn catalog_metadata_from_decision(
+    decision: &LifecycleDecision,
+) -> (Option<String>, Option<NaiveDate>, bool) {
+    match &decision.provenance {
+        DecisionProvenance::LifecycleCatalog {
+            entry_id,
+            end_of_support_date,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *end_of_support_date,
+            end_of_support_date.is_none(),
+        ),
+        DecisionProvenance::Unmapped { .. } | DecisionProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+fn is_strictly_sorted<T: Ord>(items: &[T]) -> bool {
+    items.windows(2).all(|pair| pair[0] < pair[1])
+}
 
 // =========================================================================
 // Shared evaluation helpers
@@ -602,11 +1723,63 @@ fn restricted_backup_bindings(policy: &Value) -> Vec<(String, String)> {
 // 14 rule evaluators
 // =========================================================================
 
-fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupVaultIamInputs {
+    no_active_vaults: bool,
+    has_unrestricted_vault: bool,
+    has_public_backup_grant: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    restricted_principals: Vec<String>,
+}
+
+impl BackupVaultIamInputs {
+    fn consistent(&self) -> bool {
+        if self.no_active_vaults {
+            return !self.has_unrestricted_vault
+                && !self.has_public_backup_grant
+                && self.restricted_principals.is_empty();
+        }
+        is_strictly_sorted(&self.restricted_principals)
+            && self
+                .restricted_principals
+                .iter()
+                .all(|p| !p.is_empty() && !p.bytes().any(|b| b.is_ascii_uppercase()))
+    }
+}
+
+fn backupdr_vault_iam_outcome(inputs: &BackupVaultIamInputs, settings: &Settings) -> Outcome {
+    if inputs.no_active_vaults {
+        return Outcome::InsufficientEvidence;
+    }
+    let allowlist = settings.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key);
+    let has_unapproved = allowlist.as_ref().is_some_and(|approved| {
+        inputs
+            .restricted_principals
+            .iter()
+            .any(|principal| !approved.contains(principal))
+    });
+    if inputs.has_unrestricted_vault || inputs.has_public_backup_grant || has_unapproved {
+        Outcome::Failed
+    } else if allowlist.is_none() {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backupdr_vault_iam(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<BackupVaultIamInputs>(judged, PARAMETERS[0].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| backupdr_vault_iam_outcome(&inputs, &judged.settings)),
+    }
+}
+
+fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> RuleEvaluation {
     let mut gaps = snapshot.backup_vaults.gaps.clone();
     let mut facts = Vec::new();
-    let mut failed = false;
-    let mut undecided = false;
     let vaults = active_vaults(snapshot);
     let observed_any = !snapshot.backup_vaults.items.is_empty() || snapshot.iam_policy.is_ok();
 
@@ -622,9 +1795,17 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
         } else {
             facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
         }
-        return finalize(false, true, observed_any, &gaps, facts);
+        let inputs = BackupVaultIamInputs {
+            no_active_vaults: true,
+            has_unrestricted_vault: false,
+            has_public_backup_grant: false,
+            restricted_principals: Vec::new(),
+        };
+        let outcome = backupdr_vault_iam_outcome(&inputs, settings);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
+    let mut has_unrestricted_vault = false;
     for (index, vault) in vaults.iter().enumerate() {
         let name = vault["name"].as_str().unwrap_or("unnamed vault");
         if vault["accessRestriction"]
@@ -633,7 +1814,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
             .as_deref()
             == Some("UNRESTRICTED")
         {
-            failed = true;
+            has_unrestricted_vault = true;
             facts.push(Fact {
                 key: format!("vault-unrestricted-{index}"),
                 label: "Unrestricted BackupVault",
@@ -643,11 +1824,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
         }
     }
 
-    let allowlist = parameters
-        .approved_backup_admin_principals
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
+    let allowlist = settings.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key);
     let mut policy_grants: Vec<(String, String, String)> = Vec::new();
     match &snapshot.iam_policy {
         Ok(policy) => {
@@ -677,6 +1854,8 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
         });
     }
 
+    let mut has_public_backup_grant = false;
+    let mut restricted_principals = BTreeSet::new();
     for (index, (scope, role, member)) in policy_grants.into_iter().enumerate() {
         let Some(norm_member) = normalize_iam_principal(&member) else {
             continue;
@@ -685,7 +1864,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
             continue;
         }
         if matches!(norm_member.as_str(), "allusers" | "allauthenticatedusers") {
-            failed = true;
+            has_public_backup_grant = true;
             facts.push(Fact {
                 key: format!("public-backup-binding-{index}"),
                 label: "Public backup access",
@@ -694,10 +1873,10 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
             });
             continue;
         }
+        restricted_principals.insert(norm_member.clone());
         if let Some(approved) = &allowlist
             && !approved.contains(&norm_member)
         {
-            failed = true;
             facts.push(Fact {
                 key: format!("unapproved-backup-principal-{index}"),
                 label: "Unapproved backup principal",
@@ -710,17 +1889,23 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
     }
 
     if allowlist.is_none() {
-        undecided = true;
         facts.push(Fact {
-            key: "approved-backup-admins-unset".to_owned(),
+            key: "missing-approved-backup-admins".to_owned(),
             label: "Approved backup admins unset",
-            detail: "OPEN_COMPLIANCE_GCP_APPROVED_BACKUP_ADMIN_PRINCIPALS is not set; non-backup principals cannot be distinguished from designated backup administrators.".to_owned(),
+            detail: test_settings::missing_setting_detail(&APPROVED_BACKUP_ADMIN_PRINCIPALS),
             source: BACKUP_DR_IAM_SOURCE,
         });
     }
 
+    let inputs = BackupVaultIamInputs {
+        no_active_vaults: false,
+        has_unrestricted_vault,
+        has_public_backup_grant,
+        restricted_principals: restricted_principals.into_iter().collect(),
+    };
+    let outcome = backupdr_vault_iam_outcome(&inputs, settings);
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
 /// Returns `true` when an OS Config v1 `VulnerabilityReport.Vulnerability` has at least one
@@ -1291,7 +2476,131 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
     finalize(failed, undecided, observed_any, &gaps, facts)
 }
 
-fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmPolicyReportSummary {
+    assignment_id: String,
+    has_non_compliant: bool,
+    has_unknown_or_empty: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmAppControlProfile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zone: Option<String>,
+    has_any_policy_report: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reports: Vec<VmPolicyReportSummary>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OsConfigAppControlInputs {
+    running_vm_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    zone_assignments: Vec<(String, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    vm_profiles: Vec<VmAppControlProfile>,
+}
+
+impl OsConfigAppControlInputs {
+    fn consistent(&self) -> bool {
+        if (self.running_vm_count == 0) != self.vm_profiles.is_empty() {
+            return false;
+        }
+        if self.vm_profiles.len() > self.running_vm_count {
+            return false;
+        }
+        is_strictly_sorted(&self.zone_assignments)
+            && self.zone_assignments.iter().all(|(zone, id)| {
+                !zone.is_empty()
+                    && !id.is_empty()
+                    && !zone.bytes().any(|b| b.is_ascii_uppercase())
+                    && !id.bytes().any(|b| b.is_ascii_uppercase())
+            })
+            && is_strictly_sorted(&self.vm_profiles)
+            && self.vm_profiles.iter().all(|profile| {
+                profile
+                    .zone
+                    .as_deref()
+                    .is_none_or(|z| !z.is_empty() && !z.bytes().any(|b| b.is_ascii_uppercase()))
+                    && (profile.reports.is_empty() || profile.has_any_policy_report)
+                    && is_strictly_sorted(&profile.reports)
+                    && profile.reports.iter().all(|report| {
+                        !report.assignment_id.is_empty()
+                            && !report.assignment_id.bytes().any(|b| b.is_ascii_uppercase())
+                    })
+            })
+    }
+}
+
+fn configured_app_control_ids(settings: &Settings) -> Option<BTreeSet<String>> {
+    let raw = settings.names(APP_CONTROL_POLICY_ASSIGNMENT_IDS.key)?;
+    let ids: BTreeSet<String> = raw
+        .iter()
+        .filter_map(|entry| extract_os_policy_assignment_id(entry))
+        .collect();
+    (!ids.is_empty()).then_some(ids)
+}
+
+fn osconfig_app_control_outcome(inputs: &OsConfigAppControlInputs, settings: &Settings) -> Outcome {
+    let Some(configured_ids) = configured_app_control_ids(settings) else {
+        return Outcome::InsufficientEvidence;
+    };
+    if inputs.running_vm_count == 0 {
+        return Outcome::Passed;
+    }
+    let zones_with_assignment: BTreeSet<&str> = inputs
+        .zone_assignments
+        .iter()
+        .filter(|(_, id)| configured_ids.contains(id))
+        .map(|(zone, _)| zone.as_str())
+        .collect();
+    let mut failed = false;
+    let mut undecided = false;
+    for profile in &inputs.vm_profiles {
+        let matching: Vec<&VmPolicyReportSummary> = profile
+            .reports
+            .iter()
+            .filter(|report| configured_ids.contains(&report.assignment_id))
+            .collect();
+        if matching.is_empty() {
+            let assignment_in_zone = profile
+                .zone
+                .as_deref()
+                .is_some_and(|zone| zones_with_assignment.contains(zone));
+            if assignment_in_zone || profile.has_any_policy_report {
+                failed = true;
+            } else {
+                undecided = true;
+            }
+            continue;
+        }
+        for report in matching {
+            failed |= report.has_non_compliant;
+            undecided |= report.has_unknown_or_empty;
+        }
+    }
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_osconfig_app_control(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<OsConfigAppControlInputs>(judged, PARAMETERS[1].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| osconfig_app_control_outcome(&inputs, &judged.settings)),
+    }
+}
+
+fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> RuleEvaluation {
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_policy_assignments.gaps);
     push_unique_gaps(&mut gaps, &snapshot.osconfig_policy_reports.gaps);
@@ -1300,27 +2609,10 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
         || !snapshot.osconfig_policy_assignments.items.is_empty()
         || !snapshot.osconfig_policy_reports.items.is_empty();
 
-    let configured_ids = parameters
-        .app_control_policy_assignment_ids
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
-    let Some(configured_ids) = configured_ids else {
-        facts.push(Fact {
-            key: "app-control-assignments-unset".to_owned(),
-            label: "Application control assignments unset",
-            detail: "OPEN_COMPLIANCE_GCP_APP_CONTROL_POLICY_ASSIGNMENT_IDS is not configured; Google Cloud has no default VM OS application control policy.".to_owned(),
-            source: OS_CONFIG_POLICY_SOURCE,
-        });
-        return finalize(false, true, observed_any, &gaps, facts);
-    };
-
+    let configured_ids = configured_app_control_ids(settings);
     let vms = running_vms(snapshot);
-    if vms.is_empty() {
-        return finalize(false, false, observed_any, &gaps, facts);
-    }
 
-    let mut zones_with_assignment: BTreeSet<String> = BTreeSet::new();
+    let mut zone_assignments = BTreeSet::new();
     for assignment in listed(&snapshot.osconfig_policy_assignments) {
         let Some(name) = assignment["name"].as_str() else {
             continue;
@@ -1328,9 +2620,6 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
         let Some(id) = extract_os_policy_assignment_id(name) else {
             continue;
         };
-        if !configured_ids.contains(&id) {
-            continue;
-        }
         let enforcing_or_validating = assignment["osPolicies"]
             .as_array()
             .into_iter()
@@ -1345,12 +2634,22 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
                 )
             });
         if enforcing_or_validating && let Some(zone) = extract_zone(name) {
-            zones_with_assignment.insert(zone);
+            zone_assignments.insert((zone, id));
         }
     }
 
-    let mut failed = false;
-    let mut undecided = false;
+    let zones_with_configured: BTreeSet<&str> = configured_ids
+        .as_ref()
+        .into_iter()
+        .flat_map(|ids| {
+            zone_assignments
+                .iter()
+                .filter(|(_, id)| ids.contains(id))
+                .map(|(zone, _)| zone.as_str())
+        })
+        .collect();
+
+    let mut vm_profiles = BTreeSet::new();
     for (vm_index, vm) in vms.iter().enumerate() {
         let vm_name = vm["name"].as_str().unwrap_or("unnamed-vm");
         let (vm_zone, ids) = vm_keys(vm);
@@ -1379,6 +2678,59 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
             })
             .collect();
 
+        let mut report_summaries: BTreeMap<String, (bool, bool)> = BTreeMap::new();
+        for report in &vm_reports {
+            let Some(assignment_id) = report["osPolicyAssignment"]
+                .as_str()
+                .and_then(extract_os_policy_assignment_id)
+            else {
+                continue;
+            };
+            let entry = report_summaries
+                .entry(assignment_id)
+                .or_insert((false, false));
+            match report["osPolicyCompliances"]
+                .as_array()
+                .filter(|list| !list.is_empty())
+            {
+                None => entry.1 = true,
+                Some(compliances) => {
+                    for policy in compliances {
+                        match policy["complianceState"]
+                            .as_str()
+                            .and_then(normalize_enum_upper)
+                            .as_deref()
+                        {
+                            Some("COMPLIANT") => {}
+                            Some("NON_COMPLIANT") => entry.0 = true,
+                            _ => entry.1 = true,
+                        }
+                    }
+                }
+            }
+        }
+
+        vm_profiles.insert(VmAppControlProfile {
+            zone: vm_zone.clone(),
+            has_any_policy_report: !vm_reports.is_empty(),
+            reports: report_summaries
+                .into_iter()
+                .map(
+                    |(assignment_id, (has_non_compliant, has_unknown_or_empty))| {
+                        VmPolicyReportSummary {
+                            assignment_id,
+                            has_non_compliant,
+                            has_unknown_or_empty,
+                        }
+                    },
+                )
+                .collect(),
+        });
+
+        let Some(ref configured_ids) = configured_ids else {
+            continue;
+        };
+
         let matching: Vec<&Value> = vm_reports
             .iter()
             .copied()
@@ -1392,10 +2744,9 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
 
         if matching.is_empty() {
             let assignment_in_zone = vm_zone
-                .as_ref()
-                .is_some_and(|z| zones_with_assignment.contains(z));
+                .as_deref()
+                .is_some_and(|zone| zones_with_configured.contains(zone));
             if assignment_in_zone || !vm_reports.is_empty() {
-                failed = true;
                 facts.push(Fact {
                     key: format!("missing-app-control-report-{vm_index}"),
                     label: "VM missing application control policy",
@@ -1405,7 +2756,6 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
                     source: OS_CONFIG_POLICY_SOURCE,
                 });
             } else {
-                undecided = true;
                 facts.push(Fact {
                     key: format!("osconfig-agent-unreported-{vm_index}"),
                     label: "OS Config not reporting",
@@ -1421,7 +2771,6 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
         for (report_index, report) in matching.into_iter().enumerate() {
             let compliances = report["osPolicyCompliances"].as_array();
             let Some(compliances) = compliances.filter(|list| !list.is_empty()) else {
-                undecided = true;
                 facts.push(Fact {
                     key: format!("empty-app-control-compliances-{vm_index}-{report_index}"),
                     label: "Empty compliance report",
@@ -1432,7 +2781,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
                 });
                 continue;
             };
-            for policy in compliances {
+            for (policy_index, policy) in compliances.iter().enumerate() {
                 match policy["complianceState"]
                     .as_str()
                     .and_then(normalize_enum_upper)
@@ -1440,9 +2789,10 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
                 {
                     Some("COMPLIANT") => {}
                     Some("NON_COMPLIANT") => {
-                        failed = true;
                         facts.push(Fact {
-                            key: format!("non-compliant-app-control-{vm_index}-{report_index}"),
+                            key: format!(
+                                "non-compliant-app-control-{vm_index}-{report_index}-{policy_index}"
+                            ),
                             label: "Non-compliant application control policy",
                             detail: format!(
                                 "VM {vm_name} reported NON_COMPLIANT for application control policy {}.",
@@ -1452,12 +2802,14 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
                         });
                     }
                     _ => {
-                        undecided = true;
                         facts.push(Fact {
-                            key: format!("unknown-app-control-state-{vm_index}-{report_index}"),
+                            key: format!(
+                                "unknown-app-control-state-{vm_index}-{report_index}-{policy_index}"
+                            ),
                             label: "Unknown compliance state",
                             detail: format!(
-                                "VM {vm_name} reported an UNKNOWN or unrecognized application control compliance state."
+                                "VM {vm_name} reported an UNKNOWN or unrecognized application control compliance state for policy {}.",
+                                policy["osPolicyId"].as_str().unwrap_or("unknown")
                             ),
                             source: OS_CONFIG_POLICY_SOURCE,
                         });
@@ -1467,7 +2819,32 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, parameters: &Parameters) -
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if configured_ids.is_none() {
+        let is_confirmed_none = matches!(
+            settings
+                .get(APP_CONTROL_POLICY_ASSIGNMENT_IDS.key)
+                .map(|s| &s.state),
+            Some(State::None)
+        );
+        facts.push(Fact {
+            key: "missing-app-control-assignments".to_owned(),
+            label: "Application control assignments unset",
+            detail: if is_confirmed_none {
+                empty_required_list_detail(&APP_CONTROL_POLICY_ASSIGNMENT_IDS)
+            } else {
+                test_settings::missing_setting_detail(&APP_CONTROL_POLICY_ASSIGNMENT_IDS)
+            },
+            source: OS_CONFIG_POLICY_SOURCE,
+        });
+    }
+
+    let inputs = OsConfigAppControlInputs {
+        running_vm_count: vms.len(),
+        zone_assignments: zone_assignments.into_iter().collect(),
+        vm_profiles: vm_profiles.into_iter().collect(),
+    };
+    let outcome = osconfig_app_control_outcome(&inputs, settings);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
 fn is_ie11_application(display_name_lower: &str, display_version_lower: &str) -> bool {
@@ -1581,36 +2958,147 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
     finalize(failed, undecided, observed_any, &gaps, facts)
 }
 
-fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsJudgedItem {
+    short_name: String,
+    version: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    boot_disk_licenses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    catalog_no_published_end_date: bool,
+}
+
+impl VmOsJudgedItem {
+    fn consistent(&self) -> bool {
+        if self.short_name.is_empty()
+            || self.version.is_empty()
+            || self.short_name.bytes().any(|b| b.is_ascii_uppercase())
+            || self.version.bytes().any(|b| b.is_ascii_uppercase())
+            || !is_strictly_sorted(&self.boot_disk_licenses)
+            || self
+                .boot_disk_licenses
+                .iter()
+                .any(|lic| lic.is_empty() || lic.bytes().any(|b| b.is_ascii_uppercase()))
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_end_of_support_date.is_some()
+                        != self.catalog_no_published_end_date)
+            }
+            None => {
+                self.catalog_end_of_support_date.is_none() && !self.catalog_no_published_end_date
+            }
+        }
+    }
+
+    fn status(
+        &self,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> SupportStatus {
+        if self.short_name.is_empty() || self.version.is_empty() {
+            return SupportStatus::Unknown;
+        }
+        for license in &self.boot_disk_licenses {
+            if let Some(date) = find_exact_override(overrides, license) {
+                return lifecycle_catalog::status_for_date(date, run_date);
+            }
+        }
+        if let Some(date) = find_platform_override(overrides, &self.short_name, &self.version) {
+            return lifecycle_catalog::status_for_date(date, run_date);
+        }
+        if let Some(date) = self.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(date, run_date)
+        } else if self.catalog_no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsVersionInputs {
+    catalog_version: String,
+    missing_inventory_count: usize,
+    unreadable_os_info_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<VmOsJudgedItem>,
+}
+
+impl VmOsVersionInputs {
+    fn consistent(&self) -> bool {
+        !self.catalog_version.is_empty()
+            && is_strictly_sorted(&self.items)
+            && self.items.iter().all(VmOsJudgedItem::consistent)
+    }
+}
+
+fn vm_os_version_outcome(
+    inputs: &VmOsVersionInputs,
+    settings: &Settings,
+    run_date: NaiveDate,
+) -> Outcome {
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let mut failed = false;
+    let mut undecided = inputs.missing_inventory_count > 0 || inputs.unreadable_os_info_count > 0;
+    for item in &inputs.items {
+        match item.status(run_date, &overrides) {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => failed = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_vm_os_version_and_eol(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<VmOsVersionInputs>(judged, PARAMETERS[2].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs.consistent().then(|| {
+            vm_os_version_outcome(&inputs, &judged.settings, judged.finished_at.date_naive())
+        }),
+    }
+}
+
+fn vm_os_version_and_eol(
+    snapshot: &Snapshot,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> RuleEvaluation {
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
-    let mut facts = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
+    let gap_observations = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut failure_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut supported_facts = Vec::new();
     let vms = running_vms(snapshot);
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_inventories.items.is_empty();
 
-    let supported = parameters
-        .supported_os_releases
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
-    let unsupported = parameters
-        .unsupported_os_releases
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = now.date_naive();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
 
-    if supported.is_none() {
-        undecided = true;
-        facts.push(Fact {
-            key: "supported-os-catalog-unset".to_owned(),
-            label: "Supported OS catalog unset",
-            detail: "OPEN_COMPLIANCE_GCP_SUPPORTED_OS_RELEASES is not configured; OS support and N/N-1 release status cannot be decided without an operator catalog.".to_owned(),
-            source: OS_CONFIG_INVENTORY_SOURCE,
-        });
-    }
+    let mut missing_inventory_count = 0usize;
+    let mut unreadable_os_info_count = 0usize;
+    let mut judged_items = BTreeSet::new();
 
     for (vm_index, vm) in vms.iter().enumerate() {
         let vm_name = vm["name"].as_str().unwrap_or("unnamed-vm");
@@ -1618,8 +3106,8 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         let Some(inventory) =
             find_instance_record(&snapshot.osconfig_inventories.items, &vm_zone, &ids)
         else {
-            undecided = true;
-            facts.push(Fact {
+            missing_inventory_count = missing_inventory_count.saturating_add(1);
+            indeterminate_facts.push(Fact {
                 key: format!("missing-os-inventory-{vm_index}"),
                 label: "OS inventory missing",
                 detail: format!(
@@ -1633,69 +3121,253 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             .as_str()
             .unwrap_or_default();
         let version = inventory["osInfo"]["version"].as_str().unwrap_or_default();
-        let Some(os_key) = normalize_os_release(short, version) else {
-            undecided = true;
-            facts.push(Fact {
+        let boot_licenses = vm_boot_disk_licenses(vm);
+        let short_norm = lifecycle_catalog::normalize_identifier(short);
+        let version_norm = lifecycle_catalog::normalize_identifier(version);
+        if short_norm.is_empty() || version_norm.is_empty() {
+            unreadable_os_info_count = unreadable_os_info_count.saturating_add(1);
+            indeterminate_facts.push(Fact {
                 key: format!("missing-os-info-{vm_index}"),
                 label: "OS release unreadable",
                 detail: format!("VM {vm_name} inventory omits osInfo.shortName or osInfo.version."),
                 source: OS_CONFIG_INVENTORY_SOURCE,
             });
             continue;
+        }
+        let os_label = normalize_os_release(short, version).unwrap_or_else(|| short_norm.clone());
+        let decision =
+            catalog.evaluate_gcp_vm(short, version, &boot_licenses, run_date, &overrides);
+        let provenance = decision.provenance_summary();
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+            decision.provenance,
+            DecisionProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline =
+                catalog.evaluate_gcp_vm(short, version, &boot_licenses, run_date, &no_overrides);
+            catalog_metadata_from_decision(&baseline)
+        } else {
+            catalog_metadata_from_decision(&decision)
         };
-        if unsupported
-            .as_ref()
-            .is_some_and(|catalog| catalog.contains(&os_key))
-        {
-            failed = true;
-            facts.push(Fact {
-                key: format!("unsupported-os-{vm_index}"),
-                label: "Unsupported OS release",
-                detail: format!(
-                    "Running VM {vm_name} runs OS release {os_key}, which is listed as unsupported or older than N-1 (ISM-1407/ISM-1501)."
-                ),
-                source: OS_CONFIG_INVENTORY_SOURCE,
-            });
-        } else if !supported
-            .as_ref()
-            .is_some_and(|catalog| catalog.contains(&os_key))
-        {
-            undecided = true;
-            facts.push(Fact {
-                key: format!("unmapped-os-{vm_index}"),
-                label: "Unmapped OS release",
-                detail: format!(
-                    "Running VM {vm_name} runs OS release {os_key}, which is not listed in the operator OS lifecycle catalog."
-                ),
-                source: OS_CONFIG_INVENTORY_SOURCE,
-            });
+
+        judged_items.insert(VmOsJudgedItem {
+            short_name: short_norm,
+            version: version_norm,
+            boot_disk_licenses: boot_licenses,
+            catalog_entry_id,
+            catalog_end_of_support_date,
+            catalog_no_published_end_date,
+        });
+
+        match decision.status {
+            SupportStatus::Supported => {
+                supported_facts.push(Fact {
+                    key: format!("supported-os-{vm_index}"),
+                    label: "Supported OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, supported as of {run_date}; decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            SupportStatus::Unsupported => {
+                failure_facts.push(Fact {
+                    key: format!("unsupported-os-{vm_index}"),
+                    label: "Unsupported OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, unsupported as of {run_date}; decided by {provenance} (ISM-1407/ISM-1501)."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            SupportStatus::NoPublishedEndDate => {
+                indeterminate_facts.push(Fact {
+                    key: format!("no-published-eos-os-{vm_index}"),
+                    label: "OS end-of-support date not published",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, which has no published end-of-support date; decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            SupportStatus::Unknown => {
+                indeterminate_facts.push(Fact {
+                    key: format!("unmapped-os-{vm_index}"),
+                    label: "Unmapped OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, which is not mapped in the lifecycle catalog; decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    let mut facts = Vec::with_capacity(
+        failure_facts.len()
+            + indeterminate_facts.len()
+            + gap_observations.len()
+            + supported_facts.len(),
+    );
+    facts.extend(failure_facts);
+    facts.extend(indeterminate_facts);
+    facts.extend(gap_observations);
+    facts.extend(supported_facts);
+
+    let inputs = VmOsVersionInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        missing_inventory_count,
+        unreadable_os_info_count,
+        items: judged_items.into_iter().collect(),
+    };
+    let outcome = vm_os_version_outcome(&inputs, settings, run_date);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupPlanCoverageInputs {
+    no_associations: bool,
+    unconditional_failure: bool,
+    has_empty_plan_rules: bool,
+    has_plan_rule_missing_retention: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_observed_retention_days: Option<i64>,
+    has_missing_plan_or_rules_config: bool,
+    has_pending_or_unknown_backup_state: bool,
+    has_invalid_succeeded_backup_time: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    oldest_succeeded_backup_time: Option<DateTime<Utc>>,
+}
+
+impl BackupPlanCoverageInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.no_associations {
+            return !self.unconditional_failure
+                && !self.has_empty_plan_rules
+                && !self.has_plan_rule_missing_retention
+                && self.min_observed_retention_days.is_none()
+                && !self.has_missing_plan_or_rules_config
+                && !self.has_pending_or_unknown_backup_state
+                && !self.has_invalid_succeeded_backup_time
+                && self.oldest_succeeded_backup_time.is_none();
+        }
+        let retention_accounted = self.min_observed_retention_days.is_some()
+            || self.has_missing_plan_or_rules_config
+            || self.has_empty_plan_rules
+            || self.has_plan_rule_missing_retention;
+        let backup_time_accounted = self.oldest_succeeded_backup_time.is_some()
+            || self.unconditional_failure
+            || self.has_missing_plan_or_rules_config
+            || self.has_pending_or_unknown_backup_state
+            || self.has_invalid_succeeded_backup_time;
+        retention_accounted
+            && backup_time_accounted
+            && self
+                .oldest_succeeded_backup_time
+                .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
+    }
+}
+
+fn backupdr_plan_coverage_outcome(
+    inputs: &BackupPlanCoverageInputs,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> Outcome {
+    if inputs.no_associations {
+        return Outcome::InsufficientEvidence;
+    }
+    let min_days = settings.days(PLAN_MIN_BACKUP_RETENTION_DAYS.key);
+    let max_age_hours = test_settings::parse_hours_setting(settings, MAX_BACKUP_AGE_HOURS.key);
+
+    let mut failed = inputs.unconditional_failure;
+    let mut undecided =
+        inputs.has_missing_plan_or_rules_config || inputs.has_pending_or_unknown_backup_state;
+
+    if let Some(min_days) = min_days {
+        if inputs.has_empty_plan_rules
+            || inputs.has_plan_rule_missing_retention
+            || inputs
+                .min_observed_retention_days
+                .is_some_and(|obs| obs < i64::from(min_days))
+        {
+            failed = true;
+        }
+    } else {
+        undecided = true;
+    }
+
+    if let Some(hours) = max_age_hours {
+        match hours_to_seconds(i64::from(hours)) {
+            None => undecided = true,
+            Some(limit_secs) => {
+                if inputs.has_invalid_succeeded_backup_time {
+                    undecided = true;
+                }
+                if let Some(oldest) = inputs.oldest_succeeded_backup_time {
+                    match now.timestamp().checked_sub(oldest.timestamp()) {
+                        Some(elapsed) if elapsed > limit_secs => failed = true,
+                        Some(elapsed) if elapsed >= 0 => {}
+                        _ => undecided = true,
+                    }
+                }
+            }
+        }
+    } else {
+        undecided = true;
+    }
+
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backupdr_plan_coverage(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<BackupPlanCoverageInputs>(judged, PARAMETERS[3].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| backupdr_plan_coverage_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
 }
 
 fn backupdr_plan_coverage_and_jobs(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     now: DateTime<Utc>,
-) -> Evaluation {
+) -> RuleEvaluation {
     let mut gaps = snapshot.backup_plans.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.backup_plan_associations.gaps);
     let mut facts = gap_facts(BACKUP_DR_PLAN_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
     let observed_any = !snapshot.backup_plans.items.is_empty()
         || !snapshot.backup_plan_associations.items.is_empty();
 
-    if snapshot.backup_plan_associations.items.is_empty() && gaps.is_empty() {
-        facts.push(Fact {
-            key: "no-backup-associations".to_owned(),
-            label: "No backup plan associations",
-            detail: "No Backup and DR backup plan associations exist in the project.".to_owned(),
-            source: BACKUP_DR_PLAN_SOURCE,
-        });
-        return finalize(false, true, observed_any, &gaps, facts);
+    if snapshot.backup_plan_associations.items.is_empty() {
+        if gaps.is_empty() {
+            facts.push(Fact {
+                key: "no-backup-associations".to_owned(),
+                label: "No backup plan associations",
+                detail: "No Backup and DR backup plan associations exist in the project."
+                    .to_owned(),
+                source: BACKUP_DR_PLAN_SOURCE,
+            });
+        }
+        let inputs = BackupPlanCoverageInputs {
+            no_associations: true,
+            unconditional_failure: false,
+            has_empty_plan_rules: false,
+            has_plan_rule_missing_retention: false,
+            min_observed_retention_days: None,
+            has_missing_plan_or_rules_config: false,
+            has_pending_or_unknown_backup_state: false,
+            has_invalid_succeeded_backup_time: false,
+            oldest_succeeded_backup_time: None,
+        };
+        let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
     let plans_by_name: BTreeMap<String, &Value> = listed(&snapshot.backup_plans)
@@ -1705,16 +3377,18 @@ fn backupdr_plan_coverage_and_jobs(
         })
         .collect();
 
-    let max_age_secs = match parameters.max_backup_age_hours {
-        Some(hours) => match hours_to_seconds(i64::from(hours)) {
-            Some(secs) => Some(secs),
-            None => {
-                undecided = true;
-                None
-            }
-        },
-        None => None,
-    };
+    let min_days = settings.days(PLAN_MIN_BACKUP_RETENTION_DAYS.key);
+    let max_age_hours = test_settings::parse_hours_setting(settings, MAX_BACKUP_AGE_HOURS.key);
+    let max_age_secs = max_age_hours.and_then(|hours| hours_to_seconds(i64::from(hours)));
+
+    let mut unconditional_failure = false;
+    let mut has_empty_plan_rules = false;
+    let mut has_plan_rule_missing_retention = false;
+    let mut min_observed_retention_days: Option<i64> = None;
+    let mut has_missing_plan_or_rules_config = false;
+    let mut has_pending_or_unknown_backup_state = false;
+    let mut has_invalid_succeeded_backup_time = false;
+    let mut oldest_succeeded_backup_time: Option<DateTime<Utc>> = None;
 
     for (assoc_index, assoc) in listed(&snapshot.backup_plan_associations).enumerate() {
         let assoc_name = assoc["name"].as_str().unwrap_or("unnamed-association");
@@ -1724,7 +3398,7 @@ fn backupdr_plan_coverage_and_jobs(
             .as_deref()
             != Some("ACTIVE")
         {
-            failed = true;
+            unconditional_failure = true;
             facts.push(Fact {
                 key: format!("inactive-association-{assoc_index}"),
                 label: "Inactive backup association",
@@ -1742,7 +3416,7 @@ fn backupdr_plan_coverage_and_jobs(
                     .as_deref()
                     != Some("ACTIVE")
                 {
-                    failed = true;
+                    unconditional_failure = true;
                     facts.push(Fact {
                         key: format!("inactive-plan-{assoc_index}"),
                         label: "Inactive backup plan",
@@ -1750,27 +3424,35 @@ fn backupdr_plan_coverage_and_jobs(
                         source: BACKUP_DR_PLAN_SOURCE,
                     });
                 }
-                if let Some(min_days) = parameters.min_backup_retention_days {
-                    let rules = plan["backupRules"].as_array();
-                    if let Some(rules) = rules.filter(|list| !list.is_empty()) {
-                        for (rule_index, backup_rule) in rules.iter().enumerate() {
-                            let days = backup_rule["backupRetentionDays"].as_i64();
-                            if days.is_none_or(|d| d < i64::from(min_days)) {
-                                failed = true;
-                                facts.push(Fact {
-                                    key: format!("short-retention-{assoc_index}-{rule_index}"),
-                                    label: "Backup retention below minimum",
-                                    detail: format!(
-                                        "Backup rule {} on {assoc_name} retains for {:?} days; minimum is {min_days} days.",
-                                        backup_rule["ruleId"].as_str().unwrap_or("unnamed"),
-                                        days
-                                    ),
-                                    source: BACKUP_DR_PLAN_SOURCE,
-                                });
+                let rules = plan["backupRules"].as_array();
+                if let Some(rules) = rules.filter(|list| !list.is_empty()) {
+                    for (rule_index, backup_rule) in rules.iter().enumerate() {
+                        let days = backup_rule["backupRetentionDays"].as_i64();
+                        match days {
+                            Some(d) => {
+                                min_observed_retention_days =
+                                    Some(min_observed_retention_days.map_or(d, |cur| cur.min(d)));
                             }
+                            None => has_plan_rule_missing_retention = true,
                         }
-                    } else {
-                        failed = true;
+                        if let Some(min_days) = min_days
+                            && days.is_none_or(|d| d < i64::from(min_days))
+                        {
+                            facts.push(Fact {
+                                key: format!("short-retention-{assoc_index}-{rule_index}"),
+                                label: "Backup retention below minimum",
+                                detail: format!(
+                                    "Backup rule {} on {assoc_name} retains for {:?} days; minimum is {min_days} days.",
+                                    backup_rule["ruleId"].as_str().unwrap_or("unnamed"),
+                                    days
+                                ),
+                                source: BACKUP_DR_PLAN_SOURCE,
+                            });
+                        }
+                    }
+                } else {
+                    has_empty_plan_rules = true;
+                    if min_days.is_some() {
                         facts.push(Fact {
                             key: format!("empty-plan-rules-{assoc_index}"),
                             label: "Backup plan has no rules",
@@ -1783,7 +3465,7 @@ fn backupdr_plan_coverage_and_jobs(
                 }
             }
             None => {
-                undecided = true;
+                has_missing_plan_or_rules_config = true;
                 facts.push(Fact {
                     key: format!("missing-plan-{assoc_index}"),
                     label: "Referenced backup plan missing",
@@ -1797,7 +3479,7 @@ fn backupdr_plan_coverage_and_jobs(
 
         let rules_info = assoc["rulesConfigInfo"].as_array();
         let Some(rules_info) = rules_info.filter(|list| !list.is_empty()) else {
-            undecided = true;
+            has_missing_plan_or_rules_config = true;
             facts.push(Fact {
                 key: format!("missing-rules-config-{assoc_index}"),
                 label: "Rule backup status missing",
@@ -1813,7 +3495,7 @@ fn backupdr_plan_coverage_and_jobs(
                 .and_then(normalize_enum_upper);
             match state.as_deref() {
                 Some("FAILED" | "PERMISSION_DENIED") => {
-                    failed = true;
+                    unconditional_failure = true;
                     facts.push(Fact {
                         key: format!("failed-backup-job-{assoc_index}-{rule_index}"),
                         label: "Backup job failed",
@@ -1826,29 +3508,35 @@ fn backupdr_plan_coverage_and_jobs(
                     });
                 }
                 Some("SUCCEEDED") => {
-                    if let Some(limit_secs) = max_age_secs {
-                        match info["lastSuccessfulBackupConsistencyTime"]
-                            .as_str()
-                            .and_then(|ts| timestamp_relation(ts, now))
-                        {
-                            Some(TimestampRelation::ElapsedSeconds(elapsed))
-                                if elapsed > limit_secs =>
+                    let parsed_ts = info["lastSuccessfulBackupConsistencyTime"]
+                        .as_str()
+                        .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
+                        .map(|ts| ts.with_timezone(&Utc));
+                    let relation = info["lastSuccessfulBackupConsistencyTime"]
+                        .as_str()
+                        .and_then(|ts| timestamp_relation(ts, now));
+                    match (parsed_ts, relation) {
+                        (Some(ts), Some(TimestampRelation::ElapsedSeconds(elapsed))) => {
+                            oldest_succeeded_backup_time =
+                                Some(oldest_succeeded_backup_time.map_or(ts, |cur| cur.min(ts)));
+                            if let Some(limit_secs) = max_age_secs
+                                && elapsed > limit_secs
                             {
-                                failed = true;
                                 facts.push(Fact {
                                     key: format!("overdue-backup-{assoc_index}-{rule_index}"),
                                     label: "Backup exceeds freshness target",
                                     detail: format!(
                                         "Association {assoc_name} latest successful backup is {} hours old, exceeding {} hours.",
                                         elapsed / SECONDS_PER_HOUR,
-                                        parameters.max_backup_age_hours.unwrap_or_default()
+                                        max_age_hours.unwrap_or_default()
                                     ),
                                     source: BACKUP_DR_PLAN_SOURCE,
                                 });
                             }
-                            Some(TimestampRelation::ElapsedSeconds(_)) => {}
-                            _ => {
-                                undecided = true;
+                        }
+                        _ => {
+                            has_invalid_succeeded_backup_time = true;
+                            if max_age_secs.is_some() {
                                 facts.push(Fact {
                                     key: format!("invalid-backup-time-{assoc_index}-{rule_index}"),
                                     label: "Backup timestamp unreadable",
@@ -1862,7 +3550,7 @@ fn backupdr_plan_coverage_and_jobs(
                     }
                 }
                 Some("FIRST_BACKUP_PENDING") => {
-                    undecided = true;
+                    has_pending_or_unknown_backup_state = true;
                     facts.push(Fact {
                         key: format!("first-backup-pending-{assoc_index}-{rule_index}"),
                         label: "First backup pending",
@@ -1871,7 +3559,7 @@ fn backupdr_plan_coverage_and_jobs(
                     });
                 }
                 _ => {
-                    undecided = true;
+                    has_pending_or_unknown_backup_state = true;
                     facts.push(Fact {
                         key: format!("unknown-backup-state-{assoc_index}-{rule_index}"),
                         label: "Backup state unknown",
@@ -1885,46 +3573,113 @@ fn backupdr_plan_coverage_and_jobs(
         }
     }
 
-    if parameters.min_backup_retention_days.is_none() || parameters.max_backup_age_hours.is_none() {
-        undecided = true;
+    if min_days.is_none() {
         facts.push(Fact {
-            key: "backup-plan-thresholds-unset".to_owned(),
-            label: "Backup retention/freshness thresholds unset",
-            detail: "Configure both OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS and OPEN_COMPLIANCE_GCP_MAX_BACKUP_AGE_HOURS per business criticality (ISM-1511).".to_owned(),
+            key: "missing-min-backup-retention-days".to_owned(),
+            label: "Minimum backup retention unset",
+            detail: test_settings::missing_setting_detail(&PLAN_MIN_BACKUP_RETENTION_DAYS),
+            source: BACKUP_DR_PLAN_SOURCE,
+        });
+    }
+    if max_age_hours.is_none() {
+        facts.push(Fact {
+            key: "missing-max-backup-age-hours".to_owned(),
+            label: "Maximum backup age unset",
+            detail: test_settings::missing_setting_detail(&MAX_BACKUP_AGE_HOURS),
             source: BACKUP_DR_PLAN_SOURCE,
         });
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    let inputs = BackupPlanCoverageInputs {
+        no_associations: snapshot.backup_plan_associations.items.is_empty(),
+        unconditional_failure,
+        has_empty_plan_rules,
+        has_plan_rule_missing_retention,
+        min_observed_retention_days,
+        has_missing_plan_or_rules_config,
+        has_pending_or_unknown_backup_state,
+        has_invalid_succeeded_backup_time,
+        oldest_succeeded_backup_time,
+    };
+    let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupRestoreOpsInputs {
+    has_invalid_restore_time: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    latest_succeeded_restore: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    latest_failed_restore: Option<DateTime<Utc>>,
+}
+
+impl BackupRestoreOpsInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        self.latest_succeeded_restore
+            .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
+            && self
+                .latest_failed_restore
+                .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
+    }
+}
+
+fn backupdr_restore_ops_outcome(
+    inputs: &BackupRestoreOpsInputs,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> Outcome {
+    let Some(interval_days) = settings.days(RESTORE_TEST_INTERVAL_DAYS.key) else {
+        return Outcome::InsufficientEvidence;
+    };
+    let Some(window_secs) = days_to_seconds(i64::from(interval_days)) else {
+        return Outcome::InsufficientEvidence;
+    };
+    let within_window = |ts: DateTime<Utc>| {
+        now.timestamp()
+            .checked_sub(ts.timestamp())
+            .is_some_and(|elapsed| elapsed >= 0 && elapsed <= window_secs)
+    };
+    if inputs.latest_succeeded_restore.is_some_and(within_window) {
+        if inputs.has_invalid_restore_time {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        }
+    } else if inputs.latest_failed_restore.is_some_and(within_window) {
+        Outcome::Failed
+    } else {
+        Outcome::InsufficientEvidence
+    }
+}
+
+fn judge_backupdr_restore_operations(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<BackupRestoreOpsInputs>(judged, PARAMETERS[4].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| backupdr_restore_ops_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
 }
 
 fn backupdr_restore_operations(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     now: DateTime<Utc>,
-) -> Evaluation {
+) -> RuleEvaluation {
     let mut gaps = snapshot.backup_locations.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.backup_operations.gaps);
     let mut facts = gap_facts(BACKUP_DR_OPS_SOURCE, &gaps);
     let observed_any =
         !snapshot.backup_locations.items.is_empty() || !snapshot.backup_operations.items.is_empty();
 
-    let Some(interval_days) = parameters.restore_test_interval_days else {
-        facts.push(Fact {
-            key: "restore-interval-unset".to_owned(),
-            label: "Restore test interval unset",
-            detail: "OPEN_COMPLIANCE_GCP_RESTORE_TEST_INTERVAL_DAYS is not set; ISM-1515 states no fixed restore-testing interval.".to_owned(),
-            source: BACKUP_DR_OPS_SOURCE,
-        });
-        return finalize(false, true, observed_any, &gaps, facts);
-    };
-    let Some(window_secs) = days_to_seconds(i64::from(interval_days)) else {
-        return finalize(false, true, observed_any, &gaps, facts);
-    };
+    let interval_days = settings.days(RESTORE_TEST_INTERVAL_DAYS.key);
+    let window_secs = interval_days.and_then(|days| days_to_seconds(i64::from(days)));
 
-    let mut succeeded: usize = 0;
-    let mut failed_ops: usize = 0;
-    let mut undecided = false;
+    let mut has_invalid_restore_time = false;
+    let mut latest_succeeded_restore: Option<DateTime<Utc>> = None;
+    let mut latest_failed_restore: Option<DateTime<Utc>> = None;
 
     for (index, op) in listed(&snapshot.backup_operations).enumerate() {
         let is_restore = op["metadata"]["verb"]
@@ -1936,78 +3691,176 @@ fn backupdr_restore_operations(
         if !is_restore {
             continue;
         }
-        let ts = op["metadata"]["endTime"]
+        let ts_raw = op["metadata"]["endTime"]
             .as_str()
             .or_else(|| op["metadata"]["createTime"].as_str());
-        let Some(TimestampRelation::ElapsedSeconds(elapsed)) =
-            ts.and_then(|raw| timestamp_relation(raw, now))
+        let parsed = ts_raw
+            .and_then(|raw| DateTime::parse_from_rfc3339(raw.trim()).ok())
+            .map(|dt| dt.with_timezone(&Utc));
+        let relation = ts_raw.and_then(|raw| timestamp_relation(raw, now));
+        let (Some(ts), Some(TimestampRelation::ElapsedSeconds(elapsed))) = (parsed, relation)
         else {
-            undecided = true;
-            facts.push(Fact {
-                key: format!("restore-op-time-invalid-{index}"),
-                label: "Restore timestamp unreadable",
-                detail: format!(
-                    "Restore operation {} has a missing or invalid timestamp.",
-                    op["name"].as_str().unwrap_or("unnamed")
-                ),
-                source: BACKUP_DR_OPS_SOURCE,
-            });
+            has_invalid_restore_time = true;
+            if interval_days.is_some() {
+                facts.push(Fact {
+                    key: format!("restore-op-time-invalid-{index}"),
+                    label: "Restore timestamp unreadable",
+                    detail: format!(
+                        "Restore operation {} has a missing or invalid timestamp.",
+                        op["name"].as_str().unwrap_or("unnamed")
+                    ),
+                    source: BACKUP_DR_OPS_SOURCE,
+                });
+            }
             continue;
         };
-        if elapsed > window_secs {
-            continue;
-        }
         if op["done"] != Value::Bool(true) {
             continue;
         }
         if !op["error"].is_null() {
-            match failed_ops.checked_add(1) {
-                Some(next) => failed_ops = next,
-                None => undecided = true,
+            latest_failed_restore = Some(latest_failed_restore.map_or(ts, |cur| cur.max(ts)));
+            if let (Some(days), Some(limit_secs)) = (interval_days, window_secs)
+                && elapsed <= limit_secs
+            {
+                facts.push(Fact {
+                    key: format!("restore-op-failed-{index}"),
+                    label: "Restore operation failed",
+                    detail: format!(
+                        "Backup and DR restore operation {} terminated with an error within the {days}-day interval.",
+                        op["name"].as_str().unwrap_or("unnamed")
+                    ),
+                    source: BACKUP_DR_OPS_SOURCE,
+                });
             }
-            facts.push(Fact {
-                key: format!("restore-op-failed-{index}"),
-                label: "Restore operation failed",
-                detail: format!(
-                    "Backup and DR restore operation {} terminated with an error within the {interval_days}-day interval.",
-                    op["name"].as_str().unwrap_or("unnamed")
-                ),
-                source: BACKUP_DR_OPS_SOURCE,
-            });
         } else {
-            match succeeded.checked_add(1) {
-                Some(next) => succeeded = next,
-                None => undecided = true,
-            }
+            latest_succeeded_restore = Some(latest_succeeded_restore.map_or(ts, |cur| cur.max(ts)));
         }
     }
 
-    if succeeded > 0 {
-        return finalize(false, undecided, observed_any, &gaps, facts);
+    let inputs = BackupRestoreOpsInputs {
+        has_invalid_restore_time,
+        latest_succeeded_restore,
+        latest_failed_restore,
+    };
+    let outcome = backupdr_restore_ops_outcome(&inputs, settings, now);
+
+    if interval_days.is_none() {
+        facts.push(Fact {
+            key: "missing-restore-test-interval-days".to_owned(),
+            label: "Restore test interval unset",
+            detail: test_settings::missing_setting_detail(&RESTORE_TEST_INTERVAL_DAYS),
+            source: BACKUP_DR_OPS_SOURCE,
+        });
+    } else if outcome == Outcome::InsufficientEvidence
+        && !has_invalid_restore_time
+        && let Some(days) = interval_days
+    {
+        facts.push(Fact {
+            key: "no-restore-ops-in-window".to_owned(),
+            label: "No restore operations observed",
+            detail: format!(
+                "No completed Backup and DR restore operations were found within the last {days} days (Operations API history retention is bounded)."
+            ),
+            source: BACKUP_DR_OPS_SOURCE,
+        });
     }
-    if failed_ops > 0 {
-        return finalize(true, undecided, observed_any, &gaps, facts);
+
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupVaultLockInputs {
+    no_active_vaults: bool,
+    has_missing_or_zero_retention: bool,
+    has_missing_effective_time: bool,
+    has_unparseable_fields: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_enforced_retention_seconds: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    latest_effective_time: Option<DateTime<Utc>>,
+}
+
+impl BackupVaultLockInputs {
+    fn consistent(&self) -> bool {
+        if self.no_active_vaults {
+            return !self.has_missing_or_zero_retention
+                && !self.has_missing_effective_time
+                && !self.has_unparseable_fields
+                && self.min_enforced_retention_seconds.is_none()
+                && self.latest_effective_time.is_none();
+        }
+        let retention_accounted = self.min_enforced_retention_seconds.is_some()
+            || self.has_missing_or_zero_retention
+            || self.has_unparseable_fields;
+        let lock_time_accounted = self.latest_effective_time.is_some()
+            || self.has_missing_effective_time
+            || self.has_unparseable_fields;
+        retention_accounted
+            && lock_time_accounted
+            && self.min_enforced_retention_seconds.is_none_or(|s| s > 0)
     }
-    facts.push(Fact {
-        key: "no-restore-ops-in-window".to_owned(),
-        label: "No restore operations observed",
-        detail: format!(
-            "No completed Backup and DR restore operations were found within the last {interval_days} days (Operations API history retention is bounded)."
-        ),
-        source: BACKUP_DR_OPS_SOURCE,
-    });
-    finalize(false, true, observed_any, &gaps, facts)
+}
+
+fn backupdr_vault_lock_outcome(
+    inputs: &BackupVaultLockInputs,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> Outcome {
+    if inputs.no_active_vaults {
+        return Outcome::InsufficientEvidence;
+    }
+    let mut failed = inputs.has_missing_or_zero_retention || inputs.has_missing_effective_time;
+    let mut undecided = inputs.has_unparseable_fields;
+
+    if let Some(eff) = inputs.latest_effective_time {
+        match now.timestamp().checked_sub(eff.timestamp()) {
+            Some(delta) if delta < 0 => failed = true,
+            Some(_) => {}
+            None => undecided = true,
+        }
+    }
+
+    match settings.days(VAULT_MIN_BACKUP_RETENTION_DAYS.key) {
+        None => undecided = true,
+        Some(days) => match days_to_seconds(i64::from(days)) {
+            None => undecided = true,
+            Some(min_secs) => {
+                if inputs
+                    .min_enforced_retention_seconds
+                    .is_some_and(|obs| obs < min_secs)
+                {
+                    failed = true;
+                }
+            }
+        },
+    }
+
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backupdr_vault_immutability_lock(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<BackupVaultLockInputs>(judged, PARAMETERS[5].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| backupdr_vault_lock_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
 }
 
 fn backupdr_vault_immutability_lock(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     now: DateTime<Utc>,
-) -> Evaluation {
+) -> RuleEvaluation {
     let gaps = snapshot.backup_vaults.gaps.clone();
     let mut facts = gap_facts(BACKUP_DR_VAULT_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
     let vaults = active_vaults(snapshot);
     let observed_any = !snapshot.backup_vaults.items.is_empty();
 
@@ -2021,25 +3874,32 @@ fn backupdr_vault_immutability_lock(
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         }
-        return finalize(false, true, observed_any, &gaps, facts);
+        let inputs = BackupVaultLockInputs {
+            no_active_vaults: true,
+            has_missing_or_zero_retention: false,
+            has_missing_effective_time: false,
+            has_unparseable_fields: false,
+            min_enforced_retention_seconds: None,
+            latest_effective_time: None,
+        };
+        let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
-    let min_retention_secs = match parameters.min_backup_retention_days {
-        Some(days) => match days_to_seconds(i64::from(days)) {
-            Some(secs) => Some(secs),
-            None => {
-                undecided = true;
-                None
-            }
-        },
-        None => None,
-    };
+    let min_days = settings.days(VAULT_MIN_BACKUP_RETENTION_DAYS.key);
+    let min_retention_secs = min_days.and_then(|days| days_to_seconds(i64::from(days)));
+
+    let mut has_missing_or_zero_retention = false;
+    let mut has_missing_effective_time = false;
+    let mut has_unparseable_fields = false;
+    let mut min_enforced_retention_seconds: Option<i64> = None;
+    let mut latest_effective_time: Option<DateTime<Utc>> = None;
 
     for (index, vault) in vaults.iter().enumerate() {
         let name = vault["name"].as_str().unwrap_or("unnamed vault");
         match vault["backupMinimumEnforcedRetentionDuration"].as_str() {
             None => {
-                failed = true;
+                has_missing_or_zero_retention = true;
                 facts.push(Fact {
                     key: format!("missing-enforced-retention-{index}"),
                     label: "No minimum enforced retention",
@@ -2051,7 +3911,7 @@ fn backupdr_vault_immutability_lock(
             }
             Some(raw) => match parse_protobuf_duration_seconds(raw) {
                 None => {
-                    undecided = true;
+                    has_unparseable_fields = true;
                     facts.push(Fact {
                         key: format!("invalid-enforced-retention-{index}"),
                         label: "Unparseable retention duration",
@@ -2062,7 +3922,7 @@ fn backupdr_vault_immutability_lock(
                     });
                 }
                 Some(0) => {
-                    failed = true;
+                    has_missing_or_zero_retention = true;
                     facts.push(Fact {
                         key: format!("zero-enforced-retention-{index}"),
                         label: "Zero enforced retention",
@@ -2073,10 +3933,11 @@ fn backupdr_vault_immutability_lock(
                     });
                 }
                 Some(secs) => {
+                    min_enforced_retention_seconds =
+                        Some(min_enforced_retention_seconds.map_or(secs, |cur| cur.min(secs)));
                     if let Some(min_secs) = min_retention_secs
                         && secs < min_secs
                     {
-                        failed = true;
                         facts.push(Fact {
                             key: format!("short-enforced-retention-{index}"),
                             label: "Enforced retention below minimum",
@@ -2095,7 +3956,7 @@ fn backupdr_vault_immutability_lock(
             .filter(|ts| !ts.trim().is_empty())
         {
             None => {
-                failed = true;
+                has_missing_effective_time = true;
                 facts.push(Fact {
                     key: format!("vault-unlocked-{index}"),
                     label: "BackupVault lock not set",
@@ -2105,45 +3966,154 @@ fn backupdr_vault_immutability_lock(
                     source: BACKUP_DR_VAULT_SOURCE,
                 });
             }
-            Some(raw) => match timestamp_relation(raw, now) {
-                Some(TimestampRelation::ElapsedSeconds(_)) => {}
-                Some(TimestampRelation::FutureSeconds(_)) => {
-                    failed = true;
-                    facts.push(Fact {
-                        key: format!("vault-lock-future-{index}"),
-                        label: "BackupVault lock not yet effective",
-                        detail: format!(
-                            "BackupVault {name} effectiveTime ({raw}) is in the future; lock is not yet irreversible (ISM-1708)."
-                        ),
-                        source: BACKUP_DR_VAULT_SOURCE,
-                    });
+            Some(raw) => {
+                let parsed = DateTime::parse_from_rfc3339(raw.trim())
+                    .ok()
+                    .map(|dt| dt.with_timezone(&Utc));
+                match (parsed, timestamp_relation(raw, now)) {
+                    (Some(eff), Some(TimestampRelation::ElapsedSeconds(_))) => {
+                        latest_effective_time =
+                            Some(latest_effective_time.map_or(eff, |cur| cur.max(eff)));
+                    }
+                    (Some(eff), Some(TimestampRelation::FutureSeconds(_))) => {
+                        latest_effective_time =
+                            Some(latest_effective_time.map_or(eff, |cur| cur.max(eff)));
+                        facts.push(Fact {
+                            key: format!("vault-lock-future-{index}"),
+                            label: "BackupVault lock not yet effective",
+                            detail: format!(
+                                "BackupVault {name} effectiveTime ({raw}) is in the future; lock is not yet irreversible (ISM-1708)."
+                            ),
+                            source: BACKUP_DR_VAULT_SOURCE,
+                        });
+                    }
+                    _ => {
+                        has_unparseable_fields = true;
+                        facts.push(Fact {
+                            key: format!("vault-lock-invalid-{index}"),
+                            label: "Unparseable effectiveTime",
+                            detail: format!(
+                                "BackupVault {name} has an unparseable effectiveTime ({raw})."
+                            ),
+                            source: BACKUP_DR_VAULT_SOURCE,
+                        });
+                    }
                 }
-                None => {
-                    undecided = true;
-                    facts.push(Fact {
-                        key: format!("vault-lock-invalid-{index}"),
-                        label: "Unparseable effectiveTime",
-                        detail: format!(
-                            "BackupVault {name} has an unparseable effectiveTime ({raw})."
-                        ),
-                        source: BACKUP_DR_VAULT_SOURCE,
-                    });
-                }
-            },
+            }
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if min_days.is_none() {
+        facts.push(Fact {
+            key: "missing-min-backup-retention-days".to_owned(),
+            label: "Minimum backup retention unset",
+            detail: test_settings::missing_setting_detail(&VAULT_MIN_BACKUP_RETENTION_DAYS),
+            source: BACKUP_DR_VAULT_SOURCE,
+        });
+    }
+
+    let inputs = BackupVaultLockInputs {
+        no_active_vaults: false,
+        has_missing_or_zero_retention,
+        has_missing_effective_time,
+        has_unparseable_fields,
+        min_enforced_retention_seconds,
+        latest_effective_time,
+    };
+    let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupVaultResilienceInputs {
+    no_active_vaults: bool,
+    unconditional_failure: bool,
+    has_unparseable_retention: bool,
+    any_vault_missing_cmek: bool,
+    any_vault_unknown_location: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    vault_locations: Vec<String>,
+}
+
+impl BackupVaultResilienceInputs {
+    fn consistent(&self) -> bool {
+        if self.no_active_vaults {
+            return !self.unconditional_failure
+                && !self.has_unparseable_retention
+                && !self.any_vault_missing_cmek
+                && !self.any_vault_unknown_location
+                && self.vault_locations.is_empty();
+        }
+        (!self.vault_locations.is_empty() || self.any_vault_unknown_location)
+            && is_strictly_sorted(&self.vault_locations)
+            && self
+                .vault_locations
+                .iter()
+                .all(|loc| !loc.is_empty() && !loc.bytes().any(|b| b.is_ascii_uppercase()))
+    }
+}
+
+fn backupdr_vault_resilience_outcome(
+    inputs: &BackupVaultResilienceInputs,
+    settings: &Settings,
+) -> Outcome {
+    if inputs.no_active_vaults {
+        return Outcome::InsufficientEvidence;
+    }
+    let require_cmek = test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
+    let allowed_locations = settings
+        .names(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
+        .filter(|list| !list.is_empty());
+
+    let mut failed = inputs.unconditional_failure;
+    let mut undecided = inputs.has_unparseable_retention;
+
+    match require_cmek {
+        Some(true) if inputs.any_vault_missing_cmek => failed = true,
+        Some(_) => {}
+        None => undecided = true,
+    }
+    match &allowed_locations {
+        Some(allowed) => {
+            if inputs
+                .vault_locations
+                .iter()
+                .any(|loc| !allowed.contains(loc))
+            {
+                failed = true;
+            }
+            if inputs.any_vault_unknown_location {
+                undecided = true;
+            }
+        }
+        None => undecided = true,
+    }
+
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backupdr_vault_security_and_resilience(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<BackupVaultResilienceInputs>(judged, PARAMETERS[6].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| backupdr_vault_resilience_outcome(&inputs, &judged.settings)),
+    }
 }
 
 fn backupdr_vault_security_and_resilience(
     snapshot: &Snapshot,
-    parameters: &Parameters,
-) -> Evaluation {
+    settings: &Settings,
+) -> RuleEvaluation {
     let gaps = snapshot.backup_vaults.gaps.clone();
     let mut facts = gap_facts(BACKUP_DR_VAULT_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
     let vaults = active_vaults(snapshot);
     let observed_any = !snapshot.backup_vaults.items.is_empty();
 
@@ -2157,14 +4127,28 @@ fn backupdr_vault_security_and_resilience(
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         }
-        return finalize(false, true, observed_any, &gaps, facts);
+        let inputs = BackupVaultResilienceInputs {
+            no_active_vaults: true,
+            unconditional_failure: false,
+            has_unparseable_retention: false,
+            any_vault_missing_cmek: false,
+            any_vault_unknown_location: false,
+            vault_locations: Vec::new(),
+        };
+        let outcome = backupdr_vault_resilience_outcome(&inputs, settings);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
-    let allowed_locations = parameters
-        .allowed_backup_vault_locations
-        .as_deref()
-        .map(normalize_list_lower)
+    let require_cmek = test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
+    let allowed_locations = settings
+        .names(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
         .filter(|list| !list.is_empty());
+
+    let mut unconditional_failure = false;
+    let mut has_unparseable_retention = false;
+    let mut any_vault_missing_cmek = false;
+    let mut any_vault_unknown_location = false;
+    let mut vault_locations = BTreeSet::new();
 
     for (index, vault) in vaults.iter().enumerate() {
         let name = vault["name"].as_str().unwrap_or("unnamed vault");
@@ -2174,7 +4158,7 @@ fn backupdr_vault_security_and_resilience(
             .as_deref()
             == Some("UNRESTRICTED")
         {
-            failed = true;
+            unconditional_failure = true;
             facts.push(Fact {
                 key: format!("vault-unrestricted-{index}"),
                 label: "Unrestricted BackupVault",
@@ -2184,7 +4168,7 @@ fn backupdr_vault_security_and_resilience(
         }
         match vault["backupMinimumEnforcedRetentionDuration"].as_str() {
             None => {
-                failed = true;
+                unconditional_failure = true;
                 facts.push(Fact {
                     key: format!("vault-no-retention-{index}"),
                     label: "No enforced retention",
@@ -2196,7 +4180,7 @@ fn backupdr_vault_security_and_resilience(
             }
             Some(raw) => match parse_protobuf_duration_seconds(raw) {
                 Some(0) => {
-                    failed = true;
+                    unconditional_failure = true;
                     facts.push(Fact {
                         key: format!("vault-zero-retention-{index}"),
                         label: "Zero enforced retention",
@@ -2206,7 +4190,7 @@ fn backupdr_vault_security_and_resilience(
                 }
                 Some(_) => {}
                 None => {
-                    undecided = true;
+                    has_unparseable_retention = true;
                     facts.push(Fact {
                         key: format!("vault-bad-retention-{index}"),
                         label: "Unparseable retention duration",
@@ -2218,12 +4202,12 @@ fn backupdr_vault_security_and_resilience(
                 }
             },
         }
-        if parameters.require_backup_vault_cmek == Some(true) {
-            let has_cmek = vault["encryptionConfig"]["kmsKeyName"]
-                .as_str()
-                .is_some_and(|key| !key.trim().is_empty());
-            if !has_cmek {
-                failed = true;
+        let has_cmek = vault["encryptionConfig"]["kmsKeyName"]
+            .as_str()
+            .is_some_and(|key| !key.trim().is_empty());
+        if !has_cmek {
+            any_vault_missing_cmek = true;
+            if require_cmek == Some(true) {
                 facts.push(Fact {
                     key: format!("vault-missing-cmek-{index}"),
                     label: "BackupVault missing CMEK",
@@ -2234,11 +4218,11 @@ fn backupdr_vault_security_and_resilience(
                 });
             }
         }
-        if let Some(allowed) = &allowed_locations {
-            match resource_location(name) {
-                Some(location) if allowed.contains(&location) => {}
-                Some(location) => {
-                    failed = true;
+        match resource_location(name) {
+            Some(location) => {
+                if let Some(allowed) = &allowed_locations
+                    && !allowed.contains(&location)
+                {
                     facts.push(Fact {
                         key: format!("vault-disallowed-location-{index}"),
                         label: "BackupVault outside approved locations",
@@ -2248,8 +4232,11 @@ fn backupdr_vault_security_and_resilience(
                         source: BACKUP_DR_VAULT_SOURCE,
                     });
                 }
-                None => {
-                    undecided = true;
+                vault_locations.insert(location);
+            }
+            None => {
+                any_vault_unknown_location = true;
+                if allowed_locations.is_some() {
                     facts.push(Fact {
                         key: format!("vault-location-unknown-{index}"),
                         label: "BackupVault location unreadable",
@@ -2261,17 +4248,43 @@ fn backupdr_vault_security_and_resilience(
         }
     }
 
-    if parameters.require_backup_vault_cmek.is_none() || allowed_locations.is_none() {
-        undecided = true;
+    if require_cmek.is_none() {
         facts.push(Fact {
-            key: "vault-resilience-policy-unset".to_owned(),
-            label: "Vault resilience parameters unset",
-            detail: "Configure OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK and OPEN_COMPLIANCE_GCP_ALLOWED_BACKUP_VAULT_LOCATIONS to complete ISM-1811 resilience evaluation.".to_owned(),
+            key: "missing-require-backup-vault-cmek".to_owned(),
+            label: "BackupVault CMEK requirement unset",
+            detail: test_settings::missing_setting_detail(&REQUIRE_BACKUP_VAULT_CMEK),
+            source: BACKUP_DR_VAULT_SOURCE,
+        });
+    }
+    if allowed_locations.is_none() {
+        let is_confirmed_none = matches!(
+            settings
+                .get(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
+                .map(|s| &s.state),
+            Some(State::None)
+        );
+        facts.push(Fact {
+            key: "missing-allowed-backup-vault-locations".to_owned(),
+            label: "Allowed BackupVault locations unset",
+            detail: if is_confirmed_none {
+                empty_required_list_detail(&ALLOWED_BACKUP_VAULT_LOCATIONS)
+            } else {
+                test_settings::missing_setting_detail(&ALLOWED_BACKUP_VAULT_LOCATIONS)
+            },
             source: BACKUP_DR_VAULT_SOURCE,
         });
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    let inputs = BackupVaultResilienceInputs {
+        no_active_vaults: false,
+        unconditional_failure,
+        has_unparseable_retention,
+        any_vault_missing_cmek,
+        any_vault_unknown_location,
+        vault_locations: vault_locations.into_iter().collect(),
+    };
+    let outcome = backupdr_vault_resilience_outcome(&inputs, settings);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3163,34 +5176,144 @@ pub(crate) fn classify_app_control_event(entry: &Value) -> (bool, bool) {
     (allowed, blocked)
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CloudLoggingAppControlInputs {
+    reference_time: DateTime<Utc>,
+    sinks_readable: bool,
+    active_routing_sinks: usize,
+    undecidable_sinks: usize,
+    entries_readable: bool,
+    entry_time_invalid: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    latest_allowed_entry_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    latest_blocked_entry_at: Option<DateTime<Utc>>,
+}
+
+impl CloudLoggingAppControlInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.reference_time > finished_at {
+            return false;
+        }
+        if !self.sinks_readable && (self.active_routing_sinks > 0 || self.undecidable_sinks > 0) {
+            return false;
+        }
+        if !self.entries_readable
+            && (self.entry_time_invalid
+                || self.latest_allowed_entry_at.is_some()
+                || self.latest_blocked_entry_at.is_some())
+        {
+            return false;
+        }
+        let Some(window_end) = DateTime::from_timestamp(self.reference_time.timestamp(), 0) else {
+            return false;
+        };
+        self.latest_allowed_entry_at
+            .is_none_or(|ts| ts <= window_end)
+            && self
+                .latest_blocked_entry_at
+                .is_none_or(|ts| ts <= window_end)
+    }
+}
+
+fn cloud_logging_app_control_outcome(
+    inputs: &CloudLoggingAppControlInputs,
+    settings: &Settings,
+) -> Outcome {
+    let mut failed = false;
+    let mut undecided = !inputs.sinks_readable || !inputs.entries_readable;
+
+    if inputs.sinks_readable && inputs.active_routing_sinks == 0 {
+        if inputs.undecidable_sinks == 0 {
+            failed = true;
+        } else {
+            undecided = true;
+        }
+    }
+
+    let Some(window_hours) =
+        test_settings::parse_hours_setting(settings, APP_CONTROL_LOG_WINDOW_HOURS.key)
+    else {
+        return if failed {
+            Outcome::Failed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+    };
+
+    let Some((cutoff, window_end)) = log_window_bounds(inputs.reference_time, window_hours) else {
+        return if failed {
+            Outcome::Failed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+    };
+
+    if inputs.entry_time_invalid {
+        undecided = true;
+    }
+
+    if inputs.entries_readable && !inputs.entry_time_invalid {
+        let saw_allowed = inputs
+            .latest_allowed_entry_at
+            .is_some_and(|ts| (cutoff..=window_end).contains(&ts));
+        let saw_blocked = inputs
+            .latest_blocked_entry_at
+            .is_some_and(|ts| (cutoff..=window_end).contains(&ts));
+        if !saw_allowed {
+            failed = true;
+        } else if !saw_blocked {
+            undecided = true;
+        }
+    }
+
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_cloud_logging_app_control(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<CloudLoggingAppControlInputs>(judged, PARAMETERS[7].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| cloud_logging_app_control_outcome(&inputs, &judged.settings)),
+    }
+}
+
 fn cloud_logging_app_control_events(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     now: DateTime<Utc>,
-) -> Evaluation {
+) -> RuleEvaluation {
     let mut gaps = snapshot.logging_sinks.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.logging_app_control_entries.gaps);
     let mut facts = gap_facts(LOGGING_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
     let observed_any = !snapshot.logging_sinks.items.is_empty()
         || !snapshot.logging_app_control_entries.items.is_empty();
 
-    if snapshot.logging_sinks.gaps.is_empty() {
-        let mut active_sinks = 0usize;
-        let mut undecidable_sinks = Vec::new();
+    let sinks_readable = snapshot.logging_sinks.gaps.is_empty();
+    let mut active_routing_sinks = 0usize;
+    let mut undecidable_sinks = 0usize;
+    if sinks_readable {
+        let mut undecidable_names = Vec::new();
         for sink in listed(&snapshot.logging_sinks) {
             match evaluate_sink_app_control(sink, &snapshot.project.id) {
-                SinkAppControlStatus::Routes => active_sinks += 1,
+                SinkAppControlStatus::Routes => active_routing_sinks += 1,
                 SinkAppControlStatus::Undecidable => {
-                    undecidable_sinks.push(sink_display_name(sink));
+                    undecidable_names.push(sink_display_name(sink));
                 }
                 SinkAppControlStatus::DoesNotRoute => {}
             }
         }
-        if active_sinks == 0 {
-            if undecidable_sinks.is_empty() {
-                failed = true;
+        undecidable_sinks = undecidable_names.len();
+        if active_routing_sinks == 0 {
+            if undecidable_names.is_empty() {
                 facts.push(Fact {
                     key: "no-active-app-control-sink".to_owned(),
                     label: "No active log sink for application control",
@@ -3198,8 +5321,7 @@ fn cloud_logging_app_control_events(
                     source: LOGGING_SOURCE,
                 });
             } else {
-                undecided = true;
-                for (index, sink_name) in undecidable_sinks.into_iter().enumerate() {
+                for (index, sink_name) in undecidable_names.into_iter().enumerate() {
                     facts.push(Fact {
                         key: format!("undecidable-app-control-sink-{index}"),
                         label: "Log sink filter could not be evaluated",
@@ -3213,58 +5335,94 @@ fn cloud_logging_app_control_events(
         }
     }
 
-    let Some(window_hours) = parameters.app_control_log_window_hours else {
+    let entries_readable = snapshot.logging_app_control_entries.gaps.is_empty();
+    let Some(window_hours) =
+        test_settings::parse_hours_setting(settings, APP_CONTROL_LOG_WINDOW_HOURS.key)
+    else {
         facts.push(Fact {
-            key: "app-control-log-window-unset".to_owned(),
+            key: "missing-app-control-log-window-hours".to_owned(),
             label: "Application control log window unset",
-            detail: "OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS is not set; ISM-1660 states no fixed recency window.".to_owned(),
+            detail: test_settings::missing_setting_detail(&APP_CONTROL_LOG_WINDOW_HOURS),
             source: LOGGING_SOURCE,
         });
-        return finalize(failed, true, observed_any, &gaps, facts);
-    };
-    let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
-        return finalize(failed, true, observed_any, &gaps, facts);
-    };
-    let Some(window_end) = DateTime::from_timestamp(now.timestamp(), 0) else {
-        return finalize(failed, true, observed_any, &gaps, facts);
-    };
-    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
-        return finalize(failed, true, observed_any, &gaps, facts);
-    };
-    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
-        return finalize(failed, true, observed_any, &gaps, facts);
+        let inputs = CloudLoggingAppControlInputs {
+            reference_time: now,
+            sinks_readable,
+            active_routing_sinks,
+            undecidable_sinks,
+            entries_readable,
+            entry_time_invalid: false,
+            latest_allowed_entry_at: None,
+            latest_blocked_entry_at: None,
+        };
+        let outcome = cloud_logging_app_control_outcome(&inputs, settings);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     };
 
-    let mut saw_allowed = false;
-    let mut saw_blocked = false;
-    let mut entry_time_undecided = false;
-    for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
-        let Some(timestamp) = entry["timestamp"]
-            .as_str()
-            .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
-            .map(|ts| ts.with_timezone(&Utc))
-        else {
-            entry_time_undecided = true;
-            facts.push(Fact {
-                key: format!("log-entry-time-invalid-{index}"),
-                label: "Log entry timestamp unreadable",
-                detail: "An application control log entry had a missing or invalid timestamp."
-                    .to_owned(),
-                source: LOGGING_SOURCE,
-            });
-            continue;
+    let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
+        facts.push(Fact {
+            key: "invalid-app-control-log-window".to_owned(),
+            label: "Application control log window unreadable",
+            detail: format!(
+                "Could not compute valid UTC lookback bounds for app_control_log_window_hours={window_hours}."
+            ),
+            source: LOGGING_SOURCE,
+        });
+        let inputs = CloudLoggingAppControlInputs {
+            reference_time: now,
+            sinks_readable,
+            active_routing_sinks,
+            undecidable_sinks,
+            entries_readable,
+            entry_time_invalid: false,
+            latest_allowed_entry_at: None,
+            latest_blocked_entry_at: None,
         };
-        if !(cutoff..=window_end).contains(&timestamp) {
-            continue;
+        let outcome = cloud_logging_app_control_outcome(&inputs, settings);
+        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+    };
+
+    let mut entry_time_invalid = false;
+    let mut latest_allowed_entry_at: Option<DateTime<Utc>> = None;
+    let mut latest_blocked_entry_at: Option<DateTime<Utc>> = None;
+    if entries_readable {
+        for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
+            let Some(timestamp) = entry["timestamp"]
+                .as_str()
+                .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
+                .map(|ts| ts.with_timezone(&Utc))
+            else {
+                entry_time_invalid = true;
+                facts.push(Fact {
+                    key: format!("log-entry-time-invalid-{index}"),
+                    label: "Log entry timestamp unreadable",
+                    detail: "An application control log entry had a missing or invalid timestamp."
+                        .to_owned(),
+                    source: LOGGING_SOURCE,
+                });
+                continue;
+            };
+            if timestamp > window_end {
+                continue;
+            }
+            let (allowed, blocked) = classify_app_control_event(entry);
+            if allowed {
+                latest_allowed_entry_at =
+                    Some(latest_allowed_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
+            }
+            if blocked {
+                latest_blocked_entry_at =
+                    Some(latest_blocked_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
+            }
         }
-        let (allowed, blocked) = classify_app_control_event(entry);
-        saw_allowed |= allowed;
-        saw_blocked |= blocked;
     }
 
-    if snapshot.logging_app_control_entries.gaps.is_empty() && !entry_time_undecided {
+    if entries_readable && !entry_time_invalid {
+        let saw_allowed =
+            latest_allowed_entry_at.is_some_and(|ts| (cutoff..=window_end).contains(&ts));
+        let saw_blocked =
+            latest_blocked_entry_at.is_some_and(|ts| (cutoff..=window_end).contains(&ts));
         if !saw_allowed && !saw_blocked {
-            failed = true;
             facts.push(Fact {
                 key: "no-app-control-entries".to_owned(),
                 label: "No application control events logged",
@@ -3274,7 +5432,6 @@ fn cloud_logging_app_control_events(
                 source: LOGGING_SOURCE,
             });
         } else if !saw_allowed {
-            failed = true;
             facts.push(Fact {
                 key: "missing-allowed-app-control-entries".to_owned(),
                 label: "Allowed application control events missing",
@@ -3284,7 +5441,6 @@ fn cloud_logging_app_control_events(
                 source: LOGGING_SOURCE,
             });
         } else if !saw_blocked {
-            undecided = true;
             facts.push(Fact {
                 key: "missing-blocked-app-control-entries".to_owned(),
                 label: "Blocked application control events not observed",
@@ -3296,42 +5452,103 @@ fn cloud_logging_app_control_events(
         }
     }
 
-    finalize(
-        failed,
-        undecided || entry_time_undecided,
-        observed_any,
-        &gaps,
-        facts,
-    )
+    let inputs = CloudLoggingAppControlInputs {
+        reference_time: now,
+        sinks_readable,
+        active_routing_sinks,
+        undecidable_sinks,
+        entries_readable,
+        entry_time_invalid,
+        latest_allowed_entry_at,
+        latest_blocked_entry_at,
+    };
+    let outcome = cloud_logging_app_control_outcome(&inputs, settings);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
-fn storage_bucket_lock_immutability(
-    snapshot: &Snapshot,
-    parameters: &Parameters,
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StorageBucketLockRecord {
+    name: String,
+    found: bool,
+    has_retention_policy: bool,
+    is_locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retention_seconds: Option<i64>,
+    has_unparseable_retention: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effective_time: Option<DateTime<Utc>>,
+    has_unparseable_effective_time: bool,
+}
+
+impl StorageBucketLockRecord {
+    fn consistent(&self) -> bool {
+        if self.name.is_empty() || self.name.bytes().any(|b| b.is_ascii_uppercase()) {
+            return false;
+        }
+        if !self.found {
+            return !self.has_retention_policy
+                && !self.is_locked
+                && self.retention_seconds.is_none()
+                && !self.has_unparseable_retention
+                && self.effective_time.is_none()
+                && !self.has_unparseable_effective_time;
+        }
+        self.retention_seconds.is_none_or(|secs| secs >= 0)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StorageBucketLockInputs {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    buckets: Vec<StorageBucketLockRecord>,
+}
+
+impl StorageBucketLockInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        if !self.buckets.iter().all(StorageBucketLockRecord::consistent) {
+            return false;
+        }
+        let names_in_order = self
+            .buckets
+            .windows(2)
+            .all(|pair| pair[0].name < pair[1].name);
+        if !names_in_order {
+            return false;
+        }
+        match settings.get(BACKUP_BUCKETS.key).map(|s| &s.state) {
+            Some(State::Operator {
+                value: SettingValue::Names { names },
+            }) if !names.is_empty() => {
+                self.buckets.len() == names.len()
+                    && self
+                        .buckets
+                        .iter()
+                        .zip(names.iter())
+                        .all(|(record, expected)| record.name == *expected)
+            }
+            _ => self.buckets.is_empty(),
+        }
+    }
+}
+
+fn storage_bucket_lock_outcome(
+    inputs: &StorageBucketLockInputs,
+    settings: &Settings,
     now: DateTime<Utc>,
-) -> Evaluation {
-    let gaps = snapshot.buckets.gaps.clone();
-    let mut facts = gap_facts(STORAGE_LOCK_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
-    let observed_any = !snapshot.buckets.items.is_empty();
+) -> Outcome {
+    match settings.get(BACKUP_BUCKETS.key).map(|s| &s.state) {
+        Some(State::None) => return Outcome::NotApplicable,
+        Some(State::Operator {
+            value: SettingValue::Names { names },
+        }) if !names.is_empty() => {}
+        _ => return Outcome::InsufficientEvidence,
+    }
 
-    let designated = parameters
-        .backup_buckets
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
-    let Some(designated) = designated else {
-        facts.push(Fact {
-            key: "backup-buckets-unset".to_owned(),
-            label: "Backup buckets unset",
-            detail: "OPEN_COMPLIANCE_GCP_BACKUP_BUCKETS is not configured; Cloud Storage backup buckets must be named explicitly for ISM-1708.".to_owned(),
-            source: STORAGE_LOCK_SOURCE,
-        });
-        return finalize(false, true, observed_any, &gaps, facts);
-    };
-
-    let min_retention_secs = match parameters.min_backup_retention_days {
+    let min_days = settings.days(BUCKET_MIN_BACKUP_RETENTION_DAYS.key);
+    let mut undecided = min_days.is_none();
+    let min_retention_secs = match min_days {
         Some(days) => match days_to_seconds(i64::from(days)) {
             Some(secs) => Some(secs),
             None => {
@@ -3342,6 +5559,107 @@ fn storage_bucket_lock_immutability(
         None => None,
     };
 
+    let mut failed = false;
+    for record in &inputs.buckets {
+        if !record.found {
+            undecided = true;
+            continue;
+        }
+        if !record.has_retention_policy {
+            failed = true;
+            continue;
+        }
+        if !record.is_locked {
+            failed = true;
+        }
+        if record.has_unparseable_retention {
+            undecided = true;
+        } else {
+            match record.retention_seconds {
+                Some(0) => failed = true,
+                Some(secs) => {
+                    if let Some(min_secs) = min_retention_secs
+                        && secs < min_secs
+                    {
+                        failed = true;
+                    }
+                }
+                None => undecided = true,
+            }
+        }
+        if record.has_unparseable_effective_time {
+            undecided = true;
+        } else if let Some(eff) = record.effective_time {
+            match now.timestamp().checked_sub(eff.timestamp()) {
+                Some(delta) if delta < 0 => failed = true,
+                Some(_) => {}
+                None => undecided = true,
+            }
+        }
+    }
+
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_storage_bucket_lock(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<StorageBucketLockInputs>(judged, PARAMETERS[8].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(&judged.settings)
+            .then(|| storage_bucket_lock_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+fn storage_bucket_lock_immutability(
+    snapshot: &Snapshot,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> RuleEvaluation {
+    let gaps = snapshot.buckets.gaps.clone();
+    let mut facts = gap_facts(STORAGE_LOCK_SOURCE, &gaps);
+    let observed_any = !snapshot.buckets.items.is_empty();
+
+    let designated = match settings.get(BACKUP_BUCKETS.key).map(|s| &s.state) {
+        Some(State::None) => {
+            facts.push(Fact {
+                key: "no-backup-buckets-confirmed".to_owned(),
+                label: "No Cloud Storage backup buckets",
+                detail: "The operator confirmed no Cloud Storage buckets are used for backups; Bucket Lock immutability is not applicable.".to_owned(),
+                source: STORAGE_LOCK_SOURCE,
+            });
+            let inputs = StorageBucketLockInputs {
+                buckets: Vec::new(),
+            };
+            let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
+            return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        }
+        Some(State::Operator {
+            value: SettingValue::Names { names },
+        }) if !names.is_empty() => names.clone(),
+        _ => {
+            facts.push(Fact {
+                key: "missing-backup-buckets".to_owned(),
+                label: "Backup buckets unset",
+                detail: test_settings::missing_setting_detail(&BACKUP_BUCKETS),
+                source: STORAGE_LOCK_SOURCE,
+            });
+            let inputs = StorageBucketLockInputs {
+                buckets: Vec::new(),
+            };
+            let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
+            return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        }
+    };
+
+    let min_days = settings.days(BUCKET_MIN_BACKUP_RETENTION_DAYS.key);
+    let min_retention_secs = min_days.and_then(|days| days_to_seconds(i64::from(days)));
+
     let buckets_by_name: BTreeMap<String, &Value> = listed(&snapshot.buckets)
         .filter_map(|bucket| {
             let name = bucket["name"].as_str().and_then(normalize_token_lower)?;
@@ -3349,9 +5667,9 @@ fn storage_bucket_lock_immutability(
         })
         .collect();
 
+    let mut records = Vec::with_capacity(designated.len());
     for (index, bucket_name) in designated.iter().enumerate() {
         let Some(bucket) = buckets_by_name.get(bucket_name) else {
-            undecided = true;
             facts.push(Fact {
                 key: format!("backup-bucket-not-found-{index}"),
                 label: "Backup bucket not found",
@@ -3360,11 +5678,20 @@ fn storage_bucket_lock_immutability(
                 ),
                 source: STORAGE_LOCK_SOURCE,
             });
+            records.push(StorageBucketLockRecord {
+                name: bucket_name.clone(),
+                found: false,
+                has_retention_policy: false,
+                is_locked: false,
+                retention_seconds: None,
+                has_unparseable_retention: false,
+                effective_time: None,
+                has_unparseable_effective_time: false,
+            });
             continue;
         };
         let policy = &bucket["retentionPolicy"];
         if !policy.is_object() {
-            failed = true;
             facts.push(Fact {
                 key: format!("bucket-no-retention-{index}"),
                 label: "No bucket retention policy",
@@ -3373,10 +5700,20 @@ fn storage_bucket_lock_immutability(
                 ),
                 source: STORAGE_LOCK_SOURCE,
             });
+            records.push(StorageBucketLockRecord {
+                name: bucket_name.clone(),
+                found: true,
+                has_retention_policy: false,
+                is_locked: false,
+                retention_seconds: None,
+                has_unparseable_retention: false,
+                effective_time: None,
+                has_unparseable_effective_time: false,
+            });
             continue;
         }
-        if policy["isLocked"] != Value::Bool(true) {
-            failed = true;
+        let is_locked = policy["isLocked"] == Value::Bool(true);
+        if !is_locked {
             facts.push(Fact {
                 key: format!("bucket-unlocked-{index}"),
                 label: "Bucket Lock not enabled",
@@ -3386,9 +5723,10 @@ fn storage_bucket_lock_immutability(
                 source: STORAGE_LOCK_SOURCE,
             });
         }
-        match parse_retention_seconds(&policy["retentionPeriod"]) {
+        let (retention_seconds, has_unparseable_retention) = match parse_retention_seconds(
+            &policy["retentionPeriod"],
+        ) {
             None => {
-                undecided = true;
                 facts.push(Fact {
                     key: format!("bucket-bad-retention-{index}"),
                     label: "Unparseable retention period",
@@ -3397,9 +5735,9 @@ fn storage_bucket_lock_immutability(
                     ),
                     source: STORAGE_LOCK_SOURCE,
                 });
+                (None, true)
             }
             Some(0) => {
-                failed = true;
                 facts.push(Fact {
                     key: format!("bucket-zero-retention-{index}"),
                     label: "Zero retention period",
@@ -3408,12 +5746,12 @@ fn storage_bucket_lock_immutability(
                     ),
                     source: STORAGE_LOCK_SOURCE,
                 });
+                (Some(0), false)
             }
             Some(secs) => {
                 if let Some(min_secs) = min_retention_secs
                     && secs < min_secs
                 {
-                    failed = true;
                     facts.push(Fact {
                         key: format!("bucket-short-retention-{index}"),
                         label: "Retention below minimum",
@@ -3423,16 +5761,24 @@ fn storage_bucket_lock_immutability(
                         source: STORAGE_LOCK_SOURCE,
                     });
                 }
+                (Some(secs), false)
             }
-        }
+        };
+        let mut effective_time = None;
+        let mut has_unparseable_effective_time = false;
         if let Some(raw_time) = policy["effectiveTime"]
             .as_str()
             .filter(|ts| !ts.trim().is_empty())
         {
-            match timestamp_relation(raw_time, now) {
-                Some(TimestampRelation::ElapsedSeconds(_)) => {}
-                Some(TimestampRelation::FutureSeconds(_)) => {
-                    failed = true;
+            let parsed = DateTime::parse_from_rfc3339(raw_time.trim())
+                .ok()
+                .map(|dt| dt.with_timezone(&Utc));
+            match (parsed, timestamp_relation(raw_time, now)) {
+                (Some(eff), Some(TimestampRelation::ElapsedSeconds(_))) => {
+                    effective_time = Some(eff);
+                }
+                (Some(eff), Some(TimestampRelation::FutureSeconds(_))) => {
+                    effective_time = Some(eff);
                     facts.push(Fact {
                         key: format!("bucket-future-lock-{index}"),
                         label: "Bucket retention effectiveTime in future",
@@ -3442,8 +5788,8 @@ fn storage_bucket_lock_immutability(
                         source: STORAGE_LOCK_SOURCE,
                     });
                 }
-                None => {
-                    undecided = true;
+                _ => {
+                    has_unparseable_effective_time = true;
                     facts.push(Fact {
                         key: format!("bucket-invalid-effective-time-{index}"),
                         label: "Unparseable effectiveTime",
@@ -3455,87 +5801,260 @@ fn storage_bucket_lock_immutability(
                 }
             }
         }
+        records.push(StorageBucketLockRecord {
+            name: bucket_name.clone(),
+            found: true,
+            has_retention_policy: true,
+            is_locked,
+            retention_seconds,
+            has_unparseable_retention,
+            effective_time,
+            has_unparseable_effective_time,
+        });
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if min_days.is_none() {
+        facts.push(Fact {
+            key: "missing-min-backup-retention-days".to_owned(),
+            label: "Minimum backup retention unset",
+            detail: test_settings::missing_setting_detail(&BUCKET_MIN_BACKUP_RETENTION_DAYS),
+            source: STORAGE_LOCK_SOURCE,
+        });
+    }
+
+    let inputs = StorageBucketLockInputs { buckets: records };
+    let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
-fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RuntimeJudgedItem {
+    service: String,
+    runtime_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    catalog_no_published_end_date: bool,
+}
+
+impl RuntimeJudgedItem {
+    fn consistent(&self) -> bool {
+        if !matches!(
+            self.service.as_str(),
+            "cloud-functions" | "app-engine" | "gke"
+        ) || self.runtime_id.is_empty()
+            || self.runtime_id.bytes().any(|b| b.is_ascii_uppercase())
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_end_of_support_date.is_some()
+                        != self.catalog_no_published_end_date)
+            }
+            None => {
+                self.catalog_end_of_support_date.is_none() && !self.catalog_no_published_end_date
+            }
+        }
+    }
+
+    fn status(
+        &self,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> SupportStatus {
+        if self.service == "gke" {
+            let ver_part = self
+                .runtime_id
+                .strip_prefix("gke:")
+                .unwrap_or(&self.runtime_id);
+            for key in normalize_gke_version_keys(ver_part).into_iter().rev() {
+                if let Some(date) = find_exact_override(overrides, &key) {
+                    return lifecycle_catalog::status_for_date(date, run_date);
+                }
+            }
+        } else {
+            let qualified = format!("{}:{}", self.service, self.runtime_id);
+            if let Some(date) = find_exact_override(overrides, &qualified) {
+                return lifecycle_catalog::status_for_date(date, run_date);
+            }
+            if let Some(date) = find_exact_override(overrides, &self.runtime_id) {
+                return lifecycle_catalog::status_for_date(date, run_date);
+            }
+        }
+        if let Some(date) = self.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(date, run_date)
+        } else if self.catalog_no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OnlineRuntimeInputs {
+    catalog_version: String,
+    missing_runtime_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<RuntimeJudgedItem>,
+}
+
+impl OnlineRuntimeInputs {
+    fn consistent(&self) -> bool {
+        !self.catalog_version.is_empty()
+            && is_strictly_sorted(&self.items)
+            && self.items.iter().all(RuntimeJudgedItem::consistent)
+    }
+}
+
+fn online_runtimes_outcome(
+    inputs: &OnlineRuntimeInputs,
+    settings: &Settings,
+    run_date: NaiveDate,
+) -> Outcome {
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let mut failed = false;
+    let mut undecided = inputs.missing_runtime_count > 0;
+    for item in &inputs.items {
+        match item.status(run_date, &overrides) {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => failed = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_unsupported_online_service_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<OnlineRuntimeInputs>(judged, PARAMETERS[9].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs.consistent().then(|| {
+            online_runtimes_outcome(&inputs, &judged.settings, judged.finished_at.date_naive())
+        }),
+    }
+}
+
+fn unsupported_online_service_runtimes(
+    snapshot: &Snapshot,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> RuleEvaluation {
     let mut gaps = snapshot.cloud_functions.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.app_engine_services.gaps);
     push_unique_gaps(&mut gaps, &snapshot.app_engine_versions.gaps);
     push_unique_gaps(&mut gaps, &snapshot.gke_clusters.gaps);
-    let mut facts = gap_facts(RUNTIMES_SOURCE, &gaps);
-    let mut failed = false;
-    let mut undecided = false;
+    let gap_observations = gap_facts(RUNTIMES_SOURCE, &gaps);
+    let mut failure_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut supported_facts = Vec::new();
     let observed_any = !snapshot.cloud_functions.items.is_empty()
         || !snapshot.app_engine_services.items.is_empty()
         || !snapshot.app_engine_versions.items.is_empty()
         || !snapshot.gke_clusters.items.is_empty();
 
-    let supported = parameters
-        .supported_online_service_runtimes
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
-    let unsupported = parameters
-        .unsupported_online_service_runtimes
-        .as_deref()
-        .map(normalize_list_lower)
-        .filter(|list| !list.is_empty());
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = now.date_naive();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
 
-    if supported.is_none() {
-        undecided = true;
-        facts.push(Fact {
-            key: "supported-runtimes-unset".to_owned(),
-            label: "Supported runtime catalog unset",
-            detail: "OPEN_COMPLIANCE_GCP_SUPPORTED_ONLINE_SERVICE_RUNTIMES is not configured; Google Cloud runtime support cannot be decided without an operator catalog (ISM-1905).".to_owned(),
-            source: RUNTIMES_SOURCE,
-        });
-    }
+    let mut missing_runtime_count = 0usize;
+    let mut judged_items = BTreeSet::new();
 
-    let mut judge_runtime = |key_prefix: &str,
+    let mut judge_runtime = |service_slug: &str,
+                             key_prefix: &str,
                              index: usize,
                              resource_label: &str,
-                             keys: Vec<String>| {
-        if keys.is_empty() {
-            undecided = true;
-            facts.push(Fact {
+                             runtime_raw: Option<String>| {
+        let Some(runtime_id) = runtime_raw
+            .as_deref()
+            .map(lifecycle_catalog::normalize_identifier)
+            .filter(|id| !id.is_empty())
+        else {
+            missing_runtime_count = missing_runtime_count.saturating_add(1);
+            indeterminate_facts.push(Fact {
                 key: format!("{key_prefix}-missing-{index}"),
                 label: "Runtime unreadable",
                 detail: format!("{resource_label} did not report a runtime or version."),
                 source: RUNTIMES_SOURCE,
             });
             return;
-        }
-        if unsupported
-            .as_ref()
-            .is_some_and(|catalog| keys.iter().any(|k| catalog.contains(k)))
-        {
-            failed = true;
-            facts.push(Fact {
-                key: format!("{key_prefix}-unsupported-{index}"),
-                label: "Unsupported online service runtime",
-                detail: format!(
-                    "{resource_label} uses unsupported runtime {} (ISM-1905).",
-                    keys[0]
-                ),
-                source: RUNTIMES_SOURCE,
-            });
-        } else if !supported
-            .as_ref()
-            .is_some_and(|catalog| keys.iter().any(|k| catalog.contains(k)))
-        {
-            undecided = true;
-            facts.push(Fact {
-                key: format!("{key_prefix}-unmapped-{index}"),
-                label: "Unmapped online service runtime",
-                detail: format!(
-                    "{resource_label} uses runtime {}, which is not listed in the operator runtime catalog.",
-                    keys[0]
-                ),
-                source: RUNTIMES_SOURCE,
-            });
+        };
+
+        let decision =
+            catalog.evaluate_gcp_runtime(service_slug, &runtime_id, run_date, &overrides);
+        let provenance = decision.provenance_summary();
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+            decision.provenance,
+            DecisionProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline =
+                catalog.evaluate_gcp_runtime(service_slug, &runtime_id, run_date, &no_overrides);
+            catalog_metadata_from_decision(&baseline)
+        } else {
+            catalog_metadata_from_decision(&decision)
+        };
+
+        judged_items.insert(RuntimeJudgedItem {
+            service: service_slug.to_owned(),
+            runtime_id: runtime_id.clone(),
+            catalog_entry_id,
+            catalog_end_of_support_date,
+            catalog_no_published_end_date,
+        });
+
+        match decision.status {
+            SupportStatus::Supported => {
+                supported_facts.push(Fact {
+                    key: format!("{key_prefix}-supported-{index}"),
+                    label: "Supported online service runtime",
+                    detail: format!(
+                        "{resource_label} uses runtime {runtime_id}, supported as of {run_date}; decided by {provenance}."
+                    ),
+                    source: RUNTIMES_SOURCE,
+                });
+            }
+            SupportStatus::Unsupported => {
+                failure_facts.push(Fact {
+                    key: format!("{key_prefix}-unsupported-{index}"),
+                    label: "Unsupported online service runtime",
+                    detail: format!(
+                        "{resource_label} uses runtime {runtime_id}, unsupported as of {run_date}; decided by {provenance} (ISM-1905)."
+                    ),
+                    source: RUNTIMES_SOURCE,
+                });
+            }
+            SupportStatus::NoPublishedEndDate => {
+                indeterminate_facts.push(Fact {
+                    key: format!("{key_prefix}-no-published-eos-{index}"),
+                    label: "Runtime end-of-support date not published",
+                    detail: format!(
+                        "{resource_label} uses runtime {runtime_id}, which has no published end-of-support date; decided by {provenance}."
+                    ),
+                    source: RUNTIMES_SOURCE,
+                });
+            }
+            SupportStatus::Unknown => {
+                indeterminate_facts.push(Fact {
+                    key: format!("{key_prefix}-unmapped-{index}"),
+                    label: "Unmapped online service runtime",
+                    detail: format!(
+                        "{resource_label} uses runtime {runtime_id}, which is not mapped in the lifecycle catalog; decided by {provenance}."
+                    ),
+                    source: RUNTIMES_SOURCE,
+                });
+            }
         }
     };
 
@@ -3547,10 +6066,14 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         let name = func["name"].as_str().unwrap_or("unnamed-function");
         let runtime = func["buildConfig"]["runtime"]
             .as_str()
-            .and_then(normalize_token_lower)
-            .into_iter()
-            .collect();
-        judge_runtime("cf", index, &format!("Cloud Function {name}"), runtime);
+            .and_then(normalize_token_lower);
+        judge_runtime(
+            "cloud-functions",
+            "cf",
+            index,
+            &format!("Cloud Function {name}"),
+            runtime,
+        );
     }
 
     for (index, version) in listed(&snapshot.app_engine_versions).enumerate() {
@@ -3566,12 +6089,14 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             .as_str()
             .or_else(|| version["name"].as_str())
             .unwrap_or("unnamed-version");
-        let runtime = version["runtime"]
-            .as_str()
-            .and_then(normalize_token_lower)
-            .into_iter()
-            .collect();
-        judge_runtime("gae", index, &format!("App Engine version {id}"), runtime);
+        let runtime = version["runtime"].as_str().and_then(normalize_token_lower);
+        judge_runtime(
+            "app-engine",
+            "gae",
+            index,
+            &format!("App Engine version {id}"),
+            runtime,
+        );
     }
 
     for (index, cluster) in listed(&snapshot.gke_clusters).enumerate() {
@@ -3584,11 +6109,10 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             continue;
         }
         let name = cluster["name"].as_str().unwrap_or("unnamed-cluster");
-        let keys = cluster["currentMasterVersion"]
+        let master = cluster["currentMasterVersion"]
             .as_str()
-            .map(normalize_gke_version_keys)
-            .unwrap_or_default();
-        judge_runtime("gke", index, &format!("GKE cluster {name}"), keys);
+            .and_then(normalize_token_lower);
+        judge_runtime("gke", "gke", index, &format!("GKE cluster {name}"), master);
         for (pool_index, pool) in cluster["nodePools"]
             .as_array()
             .into_iter()
@@ -3604,65 +6128,88 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
                 continue;
             }
             let pool_name = pool["name"].as_str().unwrap_or("unnamed-pool");
-            let pool_keys = pool["version"]
-                .as_str()
-                .map(normalize_gke_version_keys)
-                .unwrap_or_default();
+            let pool_version = pool["version"].as_str().and_then(normalize_token_lower);
             judge_runtime(
+                "gke",
                 &format!("gke-pool-{index}"),
                 pool_index,
                 &format!("GKE cluster {name} node pool {pool_name}"),
-                pool_keys,
+                pool_version,
             );
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    let mut facts = Vec::with_capacity(
+        failure_facts.len()
+            + indeterminate_facts.len()
+            + gap_observations.len()
+            + supported_facts.len(),
+    );
+    facts.extend(failure_facts);
+    facts.extend(indeterminate_facts);
+    facts.extend(gap_observations);
+    facts.extend(supported_facts);
+
+    let inputs = OnlineRuntimeInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        missing_runtime_count,
+        items: judged_items.into_iter().collect(),
+    };
+    let outcome = online_runtimes_outcome(&inputs, settings, run_date);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
 pub(crate) fn evaluate(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &EssentialEightSettings,
     now: DateTime<Utc>,
-) -> Option<Evaluation> {
+) -> Option<RuleEvaluation> {
     Some(match rule.id {
         id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => {
-            backupdr_vault_iam_controls(snapshot, parameters)
+            backupdr_vault_iam_controls(snapshot, &settings.backupdr_vault_iam)
         }
         id if id == VM_OS_VULNERABILITY_REMEDIATION_SLA.id => {
-            vm_os_vulnerability_remediation_sla(snapshot, now)
+            RuleEvaluation::from(vm_os_vulnerability_remediation_sla(snapshot, now))
         }
         id if id == VULNERABILITY_SCANNING_CADENCE.id => {
-            vulnerability_scanning_cadence(snapshot, now)
+            RuleEvaluation::from(vulnerability_scanning_cadence(snapshot, now))
         }
-        id if id == SCC_VULNERABILITY_SLA.id => scc_vulnerability_sla(snapshot, now),
+        id if id == SCC_VULNERABILITY_SLA.id => {
+            RuleEvaluation::from(scc_vulnerability_sla(snapshot, now))
+        }
         id if id == OSCONFIG_APP_CONTROL_POLICIES.id => {
-            osconfig_app_control_policies(snapshot, parameters)
+            osconfig_app_control_policies(snapshot, &settings.osconfig_app_control)
         }
-        id if id == OSCONFIG_WINDOWS_INVENTORY.id => osconfig_windows_inventory(snapshot),
-        id if id == VM_OS_VERSION_AND_EOL.id => vm_os_version_and_eol(snapshot, parameters),
+        id if id == OSCONFIG_WINDOWS_INVENTORY.id => {
+            RuleEvaluation::from(osconfig_windows_inventory(snapshot))
+        }
+        id if id == VM_OS_VERSION_AND_EOL.id => {
+            vm_os_version_and_eol(snapshot, &settings.vm_os_version_and_eol, now)
+        }
         id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => {
-            backupdr_plan_coverage_and_jobs(snapshot, parameters, now)
+            backupdr_plan_coverage_and_jobs(snapshot, &settings.backupdr_plan_coverage, now)
         }
         id if id == BACKUPDR_RESTORE_OPERATIONS.id => {
-            backupdr_restore_operations(snapshot, parameters, now)
+            backupdr_restore_operations(snapshot, &settings.backupdr_restore_operations, now)
         }
         id if id == BACKUPDR_VAULT_IMMUTABILITY_LOCK.id => {
-            backupdr_vault_immutability_lock(snapshot, parameters, now)
+            backupdr_vault_immutability_lock(snapshot, &settings.backupdr_vault_immutability, now)
         }
         id if id == BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id => {
-            backupdr_vault_security_and_resilience(snapshot, parameters)
+            backupdr_vault_security_and_resilience(snapshot, &settings.backupdr_vault_security)
         }
         id if id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id => {
-            cloud_logging_app_control_events(snapshot, parameters, now)
+            cloud_logging_app_control_events(snapshot, &settings.cloud_logging_app_control, now)
         }
         id if id == STORAGE_BUCKET_LOCK_IMMUTABILITY.id => {
-            storage_bucket_lock_immutability(snapshot, parameters, now)
+            storage_bucket_lock_immutability(snapshot, &settings.storage_bucket_lock, now)
         }
-        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => {
-            unsupported_online_service_runtimes(snapshot, parameters)
-        }
+        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => unsupported_online_service_runtimes(
+            snapshot,
+            &settings.unsupported_online_service_runtimes,
+            now,
+        ),
         _ => return None,
     })
 }

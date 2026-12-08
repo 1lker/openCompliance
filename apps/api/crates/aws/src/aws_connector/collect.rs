@@ -13,7 +13,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
-    essential_eight_constants::EssentialEightParameters,
+    essential_eight_settings::{EssentialEightSettings, unreadable_judged},
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
@@ -21,9 +21,12 @@ use super::{
         TrailStatus,
     },
 };
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-    RuleIdentity, Target, portable,
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        RuleIdentity, Target, portable,
+    },
+    test_settings::Settings,
 };
 
 mod ec2;
@@ -36,6 +39,7 @@ mod rds;
 mod redshift;
 mod storage;
 
+pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
 
 const COLLECTOR_VERSION: &str = "aws-collector@1";
@@ -55,6 +59,8 @@ pub(crate) enum Weight {
     Unproven,
     /// A read that left a gap.
     Gap,
+    /// Informational per-resource provenance kept when space allows and trimmed first.
+    Info,
 }
 
 /// One sentence of a fact that lists what a Region held.
@@ -102,16 +108,28 @@ pub(crate) struct Evaluation {
     pub(crate) facts: Vec<Fact>,
     /// Regions this test could not read.
     pub(crate) unread: Vec<String>,
+    /// Resolved workspace test settings recorded on judged `@2` rules.
+    pub(crate) settings: Option<Settings>,
+    /// Compact judged inputs recorded on judged `@2` rules for offline replay.
+    pub(crate) judged: Option<serde_json::Value>,
 }
 
 impl Evaluation {
-    fn account(outcome: Outcome, facts: Vec<Fact>) -> Self {
+    pub(crate) fn account(outcome: Outcome, facts: Vec<Fact>) -> Self {
         Self {
             outcome,
             coverage: Coverage::complete(),
             facts,
             unread: Vec::new(),
+            settings: None,
+            judged: None,
         }
+    }
+
+    pub(crate) fn with_judging(mut self, settings: Settings, judged: serde_json::Value) -> Self {
+        self.settings = Some(settings);
+        self.judged = Some(judged);
+        self
     }
 
     fn unreadable(call: &str, error: CallError) -> Self {
@@ -125,7 +143,24 @@ impl Evaluation {
                 call,
             )],
             unread: Vec::new(),
+            settings: None,
+            judged: None,
         }
+    }
+
+    pub(crate) fn unreadable_for(
+        rule_id: &str,
+        call: &str,
+        error: CallError,
+        essential_eight: &EssentialEightSettings,
+    ) -> Self {
+        let mut eval = Self::unreadable(call, error);
+        if let Some(rule_settings) = essential_eight.for_rule(rule_id)
+            && let Some(judged) = unreadable_judged(rule_id, call)
+        {
+            eval = eval.with_judging(rule_settings.clone(), judged);
+        }
+        eval
     }
 }
 
@@ -202,6 +237,15 @@ pub(crate) enum RegionVerdict {
         read: bool,
         gaps: Vec<Gap>,
     },
+    /// Like [`RegionVerdict::Findings`], plus informational sentences (such as per-server
+    /// lifecycle provenance) kept in the Region observation and trimmed first if oversized.
+    Detailed {
+        failures: Vec<String>,
+        unproven: Vec<String>,
+        read: bool,
+        gaps: Vec<Gap>,
+        info: Vec<String>,
+    },
 }
 
 /// What one Region's findings add to a test's result.
@@ -216,6 +260,15 @@ struct Listed {
 
 impl Listed {
     fn new(failures: Vec<String>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
+        Self::with_info(failures, unproven, gaps, Vec::new())
+    }
+
+    fn with_info(
+        failures: Vec<String>,
+        unproven: Vec<String>,
+        gaps: Vec<Gap>,
+        info: Vec<String>,
+    ) -> Self {
         Self {
             failed: !failures.is_empty(),
             unproven: !unproven.is_empty(),
@@ -237,6 +290,11 @@ impl Listed {
                     call: Some((gap.call, gap.reason)),
                     text: gap.detail,
                 }))
+                .chain(info.into_iter().map(|text| Sentence {
+                    weight: Weight::Info,
+                    call: None,
+                    text,
+                }))
                 .collect(),
         }
     }
@@ -245,7 +303,9 @@ impl Listed {
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
     let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
         RegionVerdict::Unread(..) => false,
-        RegionVerdict::Gaps { read, .. } | RegionVerdict::Findings { read, .. } => *read,
+        RegionVerdict::Gaps { read, .. }
+        | RegionVerdict::Findings { read, .. }
+        | RegionVerdict::Detailed { read, .. } => *read,
         _ => true,
     });
     let mut coverage = Coverage::complete();
@@ -284,6 +344,16 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 gaps,
                 ..
             } => (String::new(), Some(Listed::new(failures, unproven, gaps))),
+            RegionVerdict::Detailed {
+                failures,
+                unproven,
+                gaps,
+                info,
+                ..
+            } => (
+                String::new(),
+                Some(Listed::with_info(failures, unproven, gaps, info)),
+            ),
         };
         let (detail, sentences) = match listed {
             None => (detail, Vec::new()),
@@ -323,6 +393,8 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         coverage,
         facts,
         unread,
+        settings: None,
+        judged: None,
     }
 }
 
@@ -701,6 +773,8 @@ pub(crate) fn password_policy(
                     REPORT,
                 )],
                 unread: Vec::new(),
+                settings: None,
+                judged: None,
             };
         }
     }
@@ -975,16 +1049,19 @@ async fn test_by(deadline: Instant, test: impl Future<Output = Evaluation>) -> E
         .unwrap_or_else(|_| Evaluation::unreadable(BUDGET, CallError::Unavailable))
 }
 
-/// Runs every test by the deadline and returns each with its rule, in [`rules::ALL`] order.
+/// Runs every test by the deadline and returns each with its rule (in [`rules::ALL`] order)
+/// alongside the single `finished_at` timestamp minted after all provider reads complete so
+/// time-sensitive evaluations and offline replay judges observe the exact same UTC instant.
 /// The credential report is requested first and read last, so IAM generates it while the
 /// other tests read.
 pub(crate) async fn run_all<S: Source>(
     source: &S,
     regions: &[String],
     standard: &PasswordStandard,
-    essential_eight: &EssentialEightParameters,
+    essential_eight: &EssentialEightSettings,
+    started_at: DateTime<Utc>,
     deadline: Instant,
-) -> Vec<(RuleIdentity, Evaluation)> {
+) -> (Vec<(RuleIdentity, Evaluation)>, DateTime<Utc>) {
     let requested = by(deadline, source.request_credential_report()).await;
     let s3 = test_by(deadline, s3_public_access(source)).await;
     let trails = test_by(deadline, cloudtrail(source, regions)).await;
@@ -1050,14 +1127,8 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
-    let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
-        source,
-        &vault_details,
-        &authorization,
-        essential_eight,
-        deadline,
-    )
-    .await;
+    let backup_vault_policies =
+        essential_eight_backup::read_vault_access_policies(source, &vault_details, deadline).await;
     let inspector_coverage = essential_eight::inspector_scanning_coverage(
         source,
         &ec2_instances,
@@ -1076,52 +1147,35 @@ pub(crate) async fn run_all<S: Source>(
         source,
         &ec2_instances,
         &managed_instances,
-        essential_eight,
+        &essential_eight.ssm_app_control,
         deadline,
     )
     .await;
-    let ssm_os_eol = essential_eight::ssm_os_version_and_eol(
-        &ec2_instances,
-        &managed_instances,
-        essential_eight,
-    );
-    let backup_plan_coverage = essential_eight_backup::backup_plan_coverage_and_jobs(
-        source,
-        &backup_plans,
-        &protected_resources,
-        essential_eight,
-        deadline,
-    )
-    .await;
-    let backup_restore_test = essential_eight_backup::backup_restore_testing(
-        source,
-        &protected_resources,
-        essential_eight,
-        deadline,
-    )
-    .await;
-    let backup_vault_lock = essential_eight_backup::backup_vault_lock_immutability(
-        &vault_details,
-        essential_eight,
-        source.utc_now(),
-    );
+    let backup_plan_reads =
+        essential_eight_backup::read_plan_selections_and_jobs(source, &backup_plans, deadline)
+            .await;
+    let restore_jobs = essential_eight_backup::read_restore_jobs(source, regions, deadline).await;
     let backup_vault_resilience = essential_eight_backup::backup_vault_security_and_resilience(
         source,
         &vault_details,
         &backup_plans,
-        essential_eight,
+        &essential_eight.backup_vault_resilience,
         deadline,
     )
     .await;
     let cw_app_control_logs = essential_eight::cloudwatch_app_control_event_logging(
         source,
         regions,
-        essential_eight,
+        &essential_eight.cw_app_control_logging,
         deadline,
     )
     .await;
-    let s3_object_lock =
-        essential_eight_backup::s3_object_lock_compliance(source, essential_eight, deadline).await;
+    let s3_object_lock = essential_eight_backup::s3_object_lock_compliance(
+        source,
+        &essential_eight.s3_object_lock,
+        deadline,
+    )
+    .await;
     let unsupported_runtimes =
         essential_eight::unsupported_online_service_runtimes(source, regions, deadline).await;
     let iam = IamFacts {
@@ -1129,91 +1183,136 @@ pub(crate) async fn run_all<S: Source>(
         summary,
         authorization,
     };
-    vec![
-        (rules::S3_PUBLIC_ACCESS, s3),
-        (rules::CLOUDTRAIL, trails),
-        (rules::ROOT_MFA, root_mfa(&iam)),
-        (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
-        (
-            rules::PASSWORD_POLICY,
-            password_policy(policy, &iam, standard),
-        ),
-        (rules::GUARDDUTY, guardduty),
-        (rules::EBS_ENCRYPTION, ebs),
-        (rules::ACCESS_ANALYZER, analyzer),
-        (rules::CONFIG_RECORDER, recorder),
-        (rules::SECURITY_HUB, hub),
-        (rules::CONSOLE_USERS_MFA, iam::console_users_mfa(&iam)),
-        (rules::ADMIN_USERS_MFA, iam::admin_users_mfa(&iam)),
-        (
-            rules::FULL_ADMIN_POLICIES,
-            iam::full_admin_policies(&iam.authorization),
-        ),
-        (rules::ADMIN_PORTS, admin_ports),
-        (rules::HIGH_RISK_PORTS, high_risk_ports),
-        (rules::VOLUMES_ENCRYPTED, volumes),
-        (rules::PUBLIC_SNAPSHOTS, snapshots),
-        (rules::PUBLIC_IMAGES, images),
-        (rules::RDS_NOT_PUBLIC, rds_public),
-        (rules::RDS_ENCRYPTED, rds_encrypted),
-        (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
-        (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
-        (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
-        (
-            rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
-            documentdb_snapshots_public,
-        ),
-        (rules::NEPTUNE_ENCRYPTED, neptune_encrypted),
-        (
-            rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
-            neptune_snapshots_public,
-        ),
-        (rules::QUEUE_POLICY, queues),
-        (rules::TOPIC_POLICY, topics),
-        (rules::KEY_POLICY, keys),
-        (rules::FUNCTION_POLICY, functions),
-        (rules::FUNCTION_URL_AUTH, function_urls),
-        (rules::REPOSITORY_POLICY, repositories),
-        (rules::PUBLIC_DOCUMENTS, documents),
-        (rules::EFS_ENCRYPTED, file_systems),
-        (rules::ELASTICACHE_ENCRYPTED, replication_groups),
-        (rules::OPENSEARCH_ENCRYPTED, domains),
-        (rules::REDSHIFT_ENCRYPTED, redshift),
-        (rules::DAX_ENCRYPTED, dax),
-        (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
-        (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
-        (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
-        (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
-        (rules::INSPECTOR_VULNERABILITY_SLA, inspector_sla),
-        (rules::BACKUP_VAULT_ACCESS_CONTROLS, backup_vault_access),
-        (rules::INSPECTOR_SCANNING_COVERAGE, inspector_coverage),
-        (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
-        (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
-        (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
-        (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
-        (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
-        (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
-        (
-            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            backup_vault_resilience,
-        ),
-        (
-            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-            cw_app_control_logs,
-        ),
-        (rules::S3_OBJECT_LOCK_COMPLIANCE, s3_object_lock),
-        (
-            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-            unsupported_runtimes,
-        ),
-    ]
+    let finished_at = source.utc_now().max(started_at);
+    let backup_vault_access = essential_eight_backup::backup_vault_access_controls(
+        source.account_id(),
+        &vault_details,
+        &backup_vault_policies,
+        &iam.authorization,
+        &essential_eight.backup_vault_access,
+        finished_at,
+    );
+    let ssm_os_eol = essential_eight::ssm_os_version_and_eol(
+        &ec2_instances,
+        &managed_instances,
+        &essential_eight.ssm_os_eol,
+        finished_at,
+    );
+    let backup_plan_coverage = essential_eight_backup::backup_plan_coverage_and_jobs(
+        &backup_plans,
+        &backup_plan_reads,
+        &protected_resources,
+        &essential_eight.backup_plan_coverage,
+        finished_at,
+    );
+    let backup_restore_test = essential_eight_backup::backup_restore_testing(
+        &protected_resources,
+        &restore_jobs,
+        &essential_eight.backup_restore_testing,
+        finished_at,
+    );
+    let backup_vault_lock = essential_eight_backup::backup_vault_lock_immutability(
+        &vault_details,
+        &essential_eight.backup_vault_lock,
+        finished_at,
+    );
+    (
+        vec![
+            (rules::S3_PUBLIC_ACCESS, s3),
+            (rules::CLOUDTRAIL, trails),
+            (rules::ROOT_MFA, root_mfa(&iam)),
+            (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
+            (
+                rules::PASSWORD_POLICY,
+                password_policy(policy, &iam, standard),
+            ),
+            (rules::GUARDDUTY, guardduty),
+            (rules::EBS_ENCRYPTION, ebs),
+            (rules::ACCESS_ANALYZER, analyzer),
+            (rules::CONFIG_RECORDER, recorder),
+            (rules::SECURITY_HUB, hub),
+            (rules::CONSOLE_USERS_MFA, iam::console_users_mfa(&iam)),
+            (rules::ADMIN_USERS_MFA, iam::admin_users_mfa(&iam)),
+            (
+                rules::FULL_ADMIN_POLICIES,
+                iam::full_admin_policies(&iam.authorization),
+            ),
+            (rules::ADMIN_PORTS, admin_ports),
+            (rules::HIGH_RISK_PORTS, high_risk_ports),
+            (rules::VOLUMES_ENCRYPTED, volumes),
+            (rules::PUBLIC_SNAPSHOTS, snapshots),
+            (rules::PUBLIC_IMAGES, images),
+            (rules::RDS_NOT_PUBLIC, rds_public),
+            (rules::RDS_ENCRYPTED, rds_encrypted),
+            (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
+            (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
+            (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
+            (
+                rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+                documentdb_snapshots_public,
+            ),
+            (rules::NEPTUNE_ENCRYPTED, neptune_encrypted),
+            (
+                rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+                neptune_snapshots_public,
+            ),
+            (rules::QUEUE_POLICY, queues),
+            (rules::TOPIC_POLICY, topics),
+            (rules::KEY_POLICY, keys),
+            (rules::FUNCTION_POLICY, functions),
+            (rules::FUNCTION_URL_AUTH, function_urls),
+            (rules::REPOSITORY_POLICY, repositories),
+            (rules::PUBLIC_DOCUMENTS, documents),
+            (rules::EFS_ENCRYPTED, file_systems),
+            (rules::ELASTICACHE_ENCRYPTED, replication_groups),
+            (rules::OPENSEARCH_ENCRYPTED, domains),
+            (rules::REDSHIFT_ENCRYPTED, redshift),
+            (rules::DAX_ENCRYPTED, dax),
+            (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
+            (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
+            (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
+            (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
+            (rules::INSPECTOR_VULNERABILITY_SLA, inspector_sla),
+            (rules::BACKUP_VAULT_ACCESS_CONTROLS, backup_vault_access),
+            (rules::INSPECTOR_SCANNING_COVERAGE, inspector_coverage),
+            (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
+            (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
+            (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
+            (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
+            (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
+            (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
+            (
+                rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+                backup_vault_resilience,
+            ),
+            (
+                rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+                cw_app_control_logs,
+            ),
+            (rules::S3_OBJECT_LOCK_COMPLIANCE, s3_object_lock),
+            (
+                rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+                unsupported_runtimes,
+            ),
+        ],
+        finished_at,
+    )
 }
 
 /// Every test recorded as insufficient evidence for a run that could not read the account.
-pub(crate) fn not_read(error: CallError, call: &str) -> Vec<(RuleIdentity, Evaluation)> {
+pub(crate) fn not_read(
+    error: CallError,
+    call: &str,
+    essential_eight: &EssentialEightSettings,
+) -> Vec<(RuleIdentity, Evaluation)> {
     rules::ALL
         .iter()
-        .map(|rule| (*rule, Evaluation::unreadable(call, error)))
+        .map(|rule| {
+            (
+                *rule,
+                Evaluation::unreadable_for(rule.id, call, error, essential_eight),
+            )
+        })
         .collect()
 }
 
@@ -1513,7 +1612,7 @@ fn build(
     } else {
         format!("{} for AWS account {account}.", rule.title)
     };
-    CheckResult::new(
+    let mut result = CheckResult::new(
         Collection {
             rule,
             target: Target {
@@ -1533,5 +1632,12 @@ fn build(
         evaluation.outcome,
         observations(evaluation, kept, finished_at),
         description,
-    )
+    );
+    if let Some(settings) = &evaluation.settings {
+        result = result.with_settings(settings.clone());
+    }
+    if let Some(judged) = &evaluation.judged {
+        result = result.with_judged(judged.clone());
+    }
+    result
 }

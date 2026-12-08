@@ -7,6 +7,25 @@ import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const complianceManager = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
+const controlOwner = {
+  workspaceId: "northwind",
+  memberId: "omar-haddad",
+  role: "operator",
+  presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+} satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 const path = "**/api/connectors/aws";
 const finishedAt = "2026-12-04T09:00:00Z";
@@ -208,6 +227,7 @@ test("verify names the permissions the role is missing and lists verified permis
       { action: "guardduty:ListDetectors", granted: false },
     ],
     missing: ["guardduty:ListDetectors"],
+    notChecked: [],
     health: "degraded",
   } as AwsVerification;
   await page.route(`${path}/verify`, (route) => route.fulfill({ json: verification }));
@@ -215,7 +235,7 @@ test("verify names the permissions the role is missing and lists verified permis
   await page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" }).click();
   const warning = page.getByRole("status").filter({ hasText: "1 permission is missing" });
   await expect(warning).toContainText("guardduty:ListDetectors");
-  const permissions = page.getByRole("list", { name: "AWS permissions" });
+  const permissions = page.getByRole("list", { name: "AWS permissions", exact: true });
   await expect(permissions.getByRole("listitem")).toHaveCount(2);
   await expect(permissions).toContainText("iam:GetAccountSummary");
 });
@@ -374,3 +394,190 @@ test("reviewers have no AWS view and read nothing", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   expect(reads).toBe(0);
 });
+
+test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and configured AWS pages", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  let current = connection({
+    configured: false,
+    accountId: null,
+    roleName: null,
+    regions: [],
+    health: "not_configured",
+    latestRun: null,
+  });
+  await page.route(path, (route) => route.fulfill({ json: current }));
+
+  await page.goto("/aws");
+  const policyRegion = page.getByRole("region", { name: /ISM-1660/i });
+  await expect(policyRegion).toBeVisible();
+  await expect(policyRegion).toContainText("OpenComplianceAppControlLoggingReadOnly");
+  await expect(policyRegion).toContainText("ssm:GetParameter");
+  await expect(policyRegion).toContainText("logs:FilterLogEvents");
+  await expect(policyRegion).toContainText("arn:aws:ssm:<region>:<account-id>:parameter/<parameter-name>");
+  await expect(policyRegion).toContainText("arn:aws:logs:<region>:<account-id>:log-group:<log-group-name>:*");
+  await expect(policyRegion.getByRole("link").filter({ hasText: /Settings/i }))
+    .toHaveAttribute("href", "/tests?rule=aws-cloudwatch-app-control-event-logging&tab=settings");
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  current = connection({ roleName: "CustomAuditReadOnly", latestRun: null });
+  await page.goto("/aws");
+  await expect(policyRegion).toBeVisible();
+  await expect(policyRegion).toContainText("OpenComplianceAppControlLoggingReadOnly");
+  await expect(policyRegion).toContainText("CustomAuditReadOnly");
+  await expect(policyRegion).toContainText("ssm:GetParameter");
+  await expect(policyRegion).toContainText("logs:FilterLogEvents");
+  await expect(policyRegion.getByRole("link").filter({ hasText: /Settings/i }))
+    .toHaveAttribute("href", "/tests?rule=aws-cloudwatch-app-control-event-logging&tab=settings");
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+});
+
+test("verify shows notChecked opt-in permissions as Not checked yet alongside verified permissions without a missing warning", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({
+    json: connection({
+      latestRun: {
+        trigger: "manual",
+        startedAt: "2026-12-04T08:59:30Z",
+        finishedAt,
+        complete: true,
+        regions: ["eu-west-1", "us-east-1"],
+        unreadRegions: [],
+        failure: null,
+      },
+    }),
+  }));
+  let reply: AwsVerification = {
+    access: operator,
+    accountId: "111122223333",
+    regions: ["eu-west-1", "us-east-1"],
+    permissions: [
+      { action: "iam:GetAccountSummary", granted: true },
+      { action: "backup:ListBackupVaults", granted: true },
+    ],
+    missing: [],
+    notChecked: [
+      { action: "ssm:GetParameter", reason: "Checked once cw_app_control_parameter is configured." },
+      { action: "logs:FilterLogEvents", reason: "Checked once cw_app_control_parameter and log group are configured." },
+    ],
+    health: "verified",
+  } as AwsVerification;
+  await page.route(`${path}/verify`, (route) => route.fulfill({ json: reply }));
+
+  await page.goto("/aws");
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
+  await accessRegion.getByRole("button", { name: "Verify connection" }).click();
+
+  const verifiedList = page.getByRole("list", { name: "AWS permissions", exact: true });
+  await expect(verifiedList.getByRole("listitem")).toHaveCount(2);
+  await expect(verifiedList).toContainText("iam:GetAccountSummary");
+  await expect(verifiedList).toContainText("backup:ListBackupVaults");
+
+  const optInList = page.getByRole("list", { name: "Opt-in AWS permissions", exact: true });
+  await expect(optInList.getByRole("listitem")).toHaveCount(2);
+  const ssmItem = optInList.getByRole("listitem").filter({ hasText: "ssm:GetParameter" });
+  await expect(ssmItem).toContainText("Checked once cw_app_control_parameter is configured.");
+  await expect(ssmItem).toContainText("Not checked yet");
+  const logsItem = optInList.getByRole("listitem").filter({ hasText: "logs:FilterLogEvents" });
+  await expect(logsItem).toContainText("Checked once cw_app_control_parameter and log group are configured.");
+  await expect(logsItem).toContainText("Not checked yet");
+
+  await expect(page.getByRole("status").filter({ hasText: /missing/i })).toHaveCount(0);
+  await expect(fact(page, "Verified Regions")).toContainText("eu-west-1, us-east-1");
+  await expect(fact(page, "Opt-in permissions")).toContainText(/2\b.*not checked/i);
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  // When both missing and notChecked permissions are returned, both lists and the opt-in fact stay visible.
+  reply = {
+    ...reply,
+    permissions: [
+      { action: "iam:GetAccountSummary", granted: true },
+      { action: "guardduty:ListDetectors", granted: false },
+    ],
+    missing: ["guardduty:ListDetectors"],
+    notChecked: [
+      { action: "ssm:GetParameter", reason: "Checked once cw_app_control_parameter is configured." },
+    ],
+    health: "degraded",
+  } as AwsVerification;
+  await accessRegion.getByRole("button", { name: "Verify connection" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /1 permission is missing/i })).toBeVisible();
+  await expect(verifiedList.getByRole("listitem")).toHaveCount(2);
+  await expect(optInList.getByRole("listitem")).toHaveCount(1);
+  await expect(fact(page, "Opt-in permissions")).toContainText(/1\b.*not checked/i);
+});
+
+test("verify refuses missing, null, or malformed notChecked entries and shows a verification error", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: null }) }));
+  const base = {
+    access: operator,
+    accountId: "111122223333",
+    regions: ["eu-west-1"],
+    permissions: [{ action: "iam:GetAccountSummary", granted: true }],
+    missing: [],
+    health: "verified",
+  };
+  const validPayload: Record<string, unknown> = {
+    ...base,
+    notChecked: [{ action: "ssm:GetParameter", reason: "Opt-in parameter unset." }],
+  };
+  const malformedPayloads: Record<string, unknown>[] = [
+    base,
+    { ...base, notChecked: null },
+    { ...base, notChecked: "none" },
+    { ...base, notChecked: [null] },
+    { ...base, notChecked: ["ssm:GetParameter"] },
+    { ...base, notChecked: [{ action: "", reason: "Opt-in parameter unset." }] },
+    { ...base, notChecked: [{ action: "   ", reason: "x" }] },
+    { ...base, notChecked: [{ action: "ssm:GetParameter" }] },
+    { ...base, notChecked: [{ action: 123, reason: "Opt-in parameter unset." }] },
+    { ...base, notChecked: [{ action: "ssm:GetParameter", reason: 123 }] },
+    { ...base, notChecked: [{ action: "ssm:GetParameter", reason: "   " }] },
+  ];
+
+  let nextPayload: Record<string, unknown> = validPayload;
+  await page.route(`${path}/verify`, (route) => route.fulfill({ json: nextPayload }));
+  await page.goto("/aws");
+  const verifyButton = page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" });
+  const waitForVerify = () => page.waitForResponse((response) =>
+    response.url().includes("/api/connectors/aws/verify") && response.request().method() === "POST");
+
+  // Start from a valid verify reply so we confirm malformed replies clear prior results.
+  await Promise.all([waitForVerify(), verifyButton.click()]);
+  await expect(page.getByRole("list", { name: "AWS permissions", exact: true }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Opt-in AWS permissions", exact: true }).getByRole("listitem")).toHaveCount(1);
+
+  for (const payload of malformedPayloads) {
+    nextPayload = payload;
+    await Promise.all([waitForVerify(), verifyButton.click()]);
+    await expect(page.getByRole("alert").filter({ hasText: /\S/ }), JSON.stringify(payload.notChecked)).toBeVisible();
+    await expect(page.getByRole("list", { name: "AWS permissions", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Opt-in AWS permissions", exact: true })).toHaveCount(0);
+  }
+});
+
+for (const [label, access, expectUnavailableHeading] of [
+  ["compliance manager", complianceManager, true],
+  ["control owner", controlOwner, true],
+  ["reviewer", reviewer, false],
+] as const) {
+  test(`a ${label} makes zero AWS connector requests and sees no AWS actions or setup policy`, async ({ page }) => {
+    await mockSession(page, access);
+    let reads = 0;
+    await page.route(`${path}**`, (route) => {
+      reads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+    await page.goto("/aws");
+    if (expectUnavailableHeading) {
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("link", { name: "AWS", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Run (now|again)|Verify connection/ })).toHaveCount(0);
+    await expect(page.getByText("OpenComplianceAppControlLoggingReadOnly")).toHaveCount(0);
+    expect(reads).toBe(0);
+  });
+}

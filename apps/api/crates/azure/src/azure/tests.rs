@@ -19,6 +19,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity, portable,
     },
+    test_settings::{State, Value as SettingValue},
 };
 
 use super::{
@@ -30,7 +31,7 @@ use super::{
         GroupResolutionError,
     },
     routes::{action_matches, missing_permissions},
-    rules::{self, critical, essential_eight},
+    rules::{self, EssentialEightSettings, critical, essential_eight},
     source::{Fetch, RESOURCE_MANAGER, SourceError, classify, classify_graph},
 };
 
@@ -159,28 +160,23 @@ fn sub_url() -> String {
     )
 }
 
-fn configured_params() -> Parameters {
-    Parameters {
-        approved_backup_admin_principals: Some(vec![ADMIN_PRINCIPAL.to_owned()]),
-        required_machine_config_packages: Some(vec![
-            "e8-app-control".to_owned(),
-            "e8-windows-hardening".to_owned(),
-        ]),
-        supported_vm_os_releases: Some(vec![
-            "windows server 2025".to_owned(),
-            "windows server 2022".to_owned(),
-            "ubuntu 24.04".to_owned(),
-        ]),
-        backup_min_retention_days: Some(30),
-        backup_max_age_hours: Some(24),
-        backup_restore_test_interval_days: Some(30),
-        backup_job_history_days: Some(30),
-        backup_required_redundancy: Some(vec!["GeoRedundant".to_owned()]),
-        backup_soft_delete_min_days: Some(14),
-        require_backup_mua: false,
-        supported_online_runtimes: Some(vec!["node|22-lts".to_owned(), "aks:1.34".to_owned()]),
-        ..Parameters::default()
-    }
+fn configured_params() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[ADMIN_PRINCIPAL])
+        .with_machine_config_packages(&["e8-app-control", "e8-windows-hardening"])
+        .with_supported_vm_os_releases(&[
+            "windows server 2025",
+            "windows server 2022",
+            "ubuntu 24.04",
+        ])
+        .with_backup_min_retention_days(30)
+        .with_backup_max_age_hours("24")
+        .with_backup_restore_test_interval_days(30)
+        .with_backup_job_history_days(30)
+        .with_backup_required_redundancy(&["GeoRedundant"])
+        .with_backup_soft_delete_min_days(14)
+        .with_require_backup_mua(false)
+        .with_supported_online_runtimes(&["node|22-lts", "aks:1.34"])
 }
 
 fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
@@ -810,24 +806,42 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
     mock
 }
 
+trait ToRunInputs {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings);
+}
+
+impl ToRunInputs for Parameters {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
+        (self.clone(), EssentialEightSettings::defaults())
+    }
+}
+
+impl ToRunInputs for EssentialEightSettings {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
+        (Parameters::default(), self.clone())
+    }
+}
+
 async fn evaluate_all(
     mock: &MockFetch,
-    params: &Parameters,
+    inputs: &impl ToRunInputs,
     as_of: DateTime<Utc>,
 ) -> Vec<CheckResult> {
-    let snap = collect::snapshot(mock, SUBSCRIPTION, TENANT, params, as_of).await;
-    rules::results("northwind", &snap, params, as_of, as_of)
+    let (params, e8_settings) = inputs.to_run_inputs();
+    let snap = collect::snapshot(mock, SUBSCRIPTION, TENANT, &e8_settings, as_of).await;
+    rules::results("northwind", &snap, &params, &e8_settings, as_of, as_of)
 }
 
 async fn evaluate_all_with_groups(
     fetch: &MockFetch,
-    params: &Parameters,
+    inputs: &impl ToRunInputs,
     now: DateTime<Utc>,
     groups: GroupContext<'_>,
 ) -> Vec<CheckResult> {
+    let (params, e8_settings) = inputs.to_run_inputs();
     let snap =
-        collect::snapshot_with_groups(fetch, SUBSCRIPTION, TENANT, params, now, groups).await;
-    rules::results("northwind", &snap, params, now, now)
+        collect::snapshot_with_groups(fetch, SUBSCRIPTION, TENANT, &e8_settings, now, groups).await;
+    rules::results("northwind", &snap, &params, &e8_settings, now, now)
 }
 
 fn find_rule(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -845,18 +859,42 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
     assert_eq!(constants::DAILY_SCAN_INTERVAL_HOURS, 24);
     assert_eq!(constants::FORTNIGHTLY_SCAN_INTERVAL_DAYS, 14);
 
-    let defaults = Parameters::default();
-    assert!(defaults.approved_backup_admin_principals.is_none());
-    assert!(defaults.required_machine_config_packages.is_none());
-    assert!(defaults.supported_vm_os_releases.is_none());
-    assert!(defaults.backup_min_retention_days.is_none());
-    assert!(defaults.backup_max_age_hours.is_none());
-    assert!(defaults.backup_restore_test_interval_days.is_none());
-    assert!(defaults.backup_job_history_days.is_none());
-    assert!(defaults.backup_required_redundancy.is_none());
-    assert!(defaults.backup_soft_delete_min_days.is_none());
-    assert!(!defaults.require_backup_mua);
-    assert!(defaults.supported_online_runtimes.is_none());
+    let total_params: usize = essential_eight::PARAMETERS
+        .iter()
+        .map(|rule| rule.parameters.len())
+        .sum();
+    assert_eq!(total_params, 11);
+    for rule in &essential_eight::PARAMETERS {
+        for parameter in rule.parameters {
+            assert!(
+                parameter.default.is_none(),
+                "Azure Essential Eight parameter {} must have no default",
+                parameter.key
+            );
+        }
+    }
+    let defaults = EssentialEightSettings::defaults();
+    for settings in [
+        &defaults.backup_vault_rbac,
+        &defaults.machine_config,
+        &defaults.vm_os,
+        &defaults.backup_coverage,
+        &defaults.backup_restore,
+        &defaults.backup_immutability,
+        &defaults.backup_resilience,
+        &defaults.online_runtimes,
+    ] {
+        for setting in settings.all() {
+            assert_eq!(
+                setting.state,
+                State::Unset,
+                "setting {} must default to Unset",
+                setting.key
+            );
+        }
+    }
+    assert!(!defaults.approved_backup_admins_configured());
+    assert!(defaults.backup_restore_test_interval_days().is_none());
 }
 
 #[test]
@@ -1031,89 +1069,265 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         Config::from_settings(&policy, true, |key| map.get(key).cloned())
     };
 
-    let principals_input = format!(
-        " {} , {} , {} ",
-        UNAPPROVED_PRINCIPAL.to_uppercase(),
-        ADMIN_PRINCIPAL.to_uppercase(),
-        UNAPPROVED_PRINCIPAL
-    );
+    // Removed Azure Essential Eight deployment env vars are ignored by Config::from_settings
+    // even when populated with previously invalid values.
     let cfg = read(&[
-        ("APPROVED_BACKUP_ADMIN_PRINCIPALS", &principals_input),
-        ("MACHINE_CONFIG_PACKAGES", " Pkg-B , pkg-a , PKG-B "),
-        (
-            "SUPPORTED_VM_OS_RELEASES",
-            " Ubuntu 24.04 , Windows Server 2025 , ubuntu 24.04 ",
-        ),
-        ("BACKUP_MIN_RETENTION_DAYS", "30"),
-        ("BACKUP_MAX_AGE_HOURS", "24"),
-        ("BACKUP_RESTORE_TEST_INTERVAL_DAYS", "14"),
-        ("BACKUP_JOB_HISTORY_DAYS", "30"),
-        (
-            "BACKUP_REDUNDANCY",
-            "zoneredundant, GeoRedundant, georedundant, readaccessgeoredundant, ReadAccessGeoZoneRedundant",
-        ),
-        ("BACKUP_SOFT_DELETE_MIN_DAYS", "14"),
-        ("REQUIRE_BACKUP_MUA", "true"),
-        (
-            "SUPPORTED_ONLINE_RUNTIMES",
-            " NODE|22-lts , AKS:1.34 , node|22-lts ",
-        ),
-    ])
-    .unwrap()
-    .unwrap();
-
-    assert_eq!(
-        cfg.parameters.approved_backup_admin_principals,
-        Some(vec![
-            ADMIN_PRINCIPAL.to_owned(),
-            UNAPPROVED_PRINCIPAL.to_owned()
-        ])
-    );
-    assert_eq!(
-        cfg.parameters.required_machine_config_packages,
-        Some(vec!["pkg-a".to_owned(), "pkg-b".to_owned()])
-    );
-    assert_eq!(
-        cfg.parameters.supported_vm_os_releases,
-        Some(vec![
-            "ubuntu 24.04".to_owned(),
-            "windows server 2025".to_owned()
-        ])
-    );
-    assert_eq!(cfg.parameters.backup_min_retention_days, Some(30));
-    assert_eq!(cfg.parameters.backup_max_age_hours, Some(24));
-    assert_eq!(cfg.parameters.backup_restore_test_interval_days, Some(14));
-    assert_eq!(cfg.parameters.backup_job_history_days, Some(30));
-    assert_eq!(
-        cfg.parameters.backup_required_redundancy,
-        Some(vec![
-            "GeoRedundant".to_owned(),
-            "ReadAccessGeoRedundant".to_owned(),
-            "ReadAccessGeoZoneRedundant".to_owned(),
-            "ZoneRedundant".to_owned()
-        ])
-    );
-    assert_eq!(cfg.parameters.backup_soft_delete_min_days, Some(14));
-    assert!(cfg.parameters.require_backup_mua);
-    assert_eq!(
-        cfg.parameters.supported_online_runtimes,
-        Some(vec!["aks:1.34".to_owned(), "node|22-lts".to_owned()])
-    );
-
-    // Invalid numeric, GUID, empty list and enum values are rejected.
-    for (key, bad) in [
-        ("APPROVED_BACKUP_ADMIN_PRINCIPALS", ","),
-        ("APPROVED_BACKUP_ADMIN_PRINCIPALS", "   "),
         ("APPROVED_BACKUP_ADMIN_PRINCIPALS", "not-a-guid"),
+        ("MACHINE_CONFIG_PACKAGES", "   "),
+        ("SUPPORTED_VM_OS_RELEASES", ","),
         ("BACKUP_MIN_RETENTION_DAYS", "0"),
         ("BACKUP_MAX_AGE_HOURS", "not-a-number"),
         ("BACKUP_RESTORE_TEST_INTERVAL_DAYS", "0"),
         ("BACKUP_JOB_HISTORY_DAYS", "0"),
-        ("BACKUP_SOFT_DELETE_MIN_DAYS", "0"),
         ("BACKUP_REDUNDANCY", "LocallyRedundant"),
+        ("BACKUP_SOFT_DELETE_MIN_DAYS", "0"),
         ("REQUIRE_BACKUP_MUA", "maybe"),
-    ] {
-        assert!(read(&[(key, bad)]).is_err(), "{key}={bad} must be refused");
+        ("SUPPORTED_ONLINE_RUNTIMES", "node|22-lts"),
+    ])
+    .unwrap()
+    .unwrap();
+    assert_eq!(cfg.parameters, Parameters::default());
+
+    // Valid Essential Eight test setting values are accepted and normalized canonically.
+    let principals_val = SettingValue::Names {
+        names: vec![
+            format!(" {} ", UNAPPROVED_PRINCIPAL.to_uppercase()),
+            format!(" {} ", ADMIN_PRINCIPAL.to_uppercase()),
+            UNAPPROVED_PRINCIPAL.to_owned(),
+        ],
+    };
+    assert!(essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS.accepts(&principals_val));
+    assert_eq!(
+        essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS.normalized(principals_val),
+        SettingValue::Names {
+            names: vec![ADMIN_PRINCIPAL.to_owned(), UNAPPROVED_PRINCIPAL.to_owned()],
+        }
+    );
+
+    let mc_val = SettingValue::Names {
+        names: vec![" Pkg-B ".into(), "pkg-a".into(), "PKG-B".into()],
+    };
+    assert!(essential_eight::REQUIRED_MACHINE_CONFIG_PACKAGES.accepts(&mc_val));
+    assert_eq!(
+        essential_eight::REQUIRED_MACHINE_CONFIG_PACKAGES.normalized(mc_val),
+        SettingValue::Names {
+            names: vec!["pkg-a".into(), "pkg-b".into()],
+        }
+    );
+
+    let vm_os_val = SettingValue::Names {
+        names: vec![
+            " Ubuntu 24.04 ".into(),
+            " Windows Server 2025 ".into(),
+            "ubuntu 24.04".into(),
+        ],
+    };
+    assert!(essential_eight::SUPPORTED_VM_OS_RELEASES.accepts(&vm_os_val));
+    assert_eq!(
+        essential_eight::SUPPORTED_VM_OS_RELEASES.normalized(vm_os_val),
+        SettingValue::Names {
+            names: vec!["ubuntu 24.04".into(), "windows server 2025".into()],
+        }
+    );
+
+    let redundancy_val = SettingValue::Names {
+        names: vec![
+            "zoneredundant".into(),
+            "GeoRedundant".into(),
+            "georedundant".into(),
+            "readaccessgeoredundant".into(),
+            "ReadAccessGeoZoneRedundant".into(),
+        ],
+    };
+    assert!(essential_eight::BACKUP_REQUIRED_REDUNDANCY.accepts(&redundancy_val));
+    assert_eq!(
+        essential_eight::BACKUP_REQUIRED_REDUNDANCY.normalized(redundancy_val),
+        SettingValue::Names {
+            names: vec![
+                "georedundant".into(),
+                "readaccessgeoredundant".into(),
+                "readaccessgeozoneredundant".into(),
+                "zoneredundant".into(),
+            ],
+        }
+    );
+
+    let runtimes_val = SettingValue::Names {
+        names: vec![
+            " NODE|22-lts ".into(),
+            "AKS:1.34".into(),
+            "node|22-lts".into(),
+        ],
+    };
+    assert!(essential_eight::SUPPORTED_ONLINE_RUNTIMES.accepts(&runtimes_val));
+    assert_eq!(
+        essential_eight::SUPPORTED_ONLINE_RUNTIMES.normalized(runtimes_val),
+        SettingValue::Names {
+            names: vec!["aks:1.34".into(), "node|22-lts".into()],
+        }
+    );
+
+    assert!(essential_eight::BACKUP_MIN_RETENTION_DAYS.accepts(&SettingValue::Days { days: 1 }));
+    assert!(
+        essential_eight::BACKUP_MIN_RETENTION_DAYS.accepts(&SettingValue::Days { days: 36_135 })
+    );
+    assert!(
+        essential_eight::BACKUP_MAX_AGE_HOURS.accepts(&SettingValue::Label { label: "1".into() })
+    );
+    assert!(
+        essential_eight::BACKUP_MAX_AGE_HOURS.accepts(&SettingValue::Label { label: "24".into() })
+    );
+    assert!(
+        essential_eight::BACKUP_RESTORE_TEST_INTERVAL_DAYS.accepts(&SettingValue::Days { days: 1 })
+    );
+    assert!(essential_eight::BACKUP_JOB_HISTORY_DAYS.accepts(&SettingValue::Days { days: 1 }));
+    assert!(essential_eight::BACKUP_SOFT_DELETE_MIN_DAYS.accepts(&SettingValue::Days { days: 14 }));
+    assert!(
+        essential_eight::BACKUP_SOFT_DELETE_MIN_DAYS.accepts(&SettingValue::Days { days: 180 })
+    );
+    let mua_true = SettingValue::Label {
+        label: " TRUE ".into(),
+    };
+    let mua_false = SettingValue::Label {
+        label: "False".into(),
+    };
+    assert!(essential_eight::REQUIRE_BACKUP_MUA.accepts(&mua_true));
+    assert!(essential_eight::REQUIRE_BACKUP_MUA.accepts(&mua_false));
+    assert_eq!(
+        essential_eight::REQUIRE_BACKUP_MUA.normalized(mua_true),
+        SettingValue::Label {
+            label: "true".into()
+        }
+    );
+    assert_eq!(
+        essential_eight::REQUIRE_BACKUP_MUA.normalized(mua_false),
+        SettingValue::Label {
+            label: "false".into()
+        }
+    );
+
+    // Out-of-range, non-GUID, control-char, invalid redundancy, invalid hours and non-bool values are rejected.
+    let invalid_cases: &[(&crate::test_settings::Parameter, SettingValue, &str)] = &[
+        (
+            &essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS,
+            SettingValue::Names {
+                names: vec!["not-a-guid".into()],
+            },
+            "non-GUID principal",
+        ),
+        (
+            &essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS,
+            SettingValue::Names {
+                names: vec!["   ".into()],
+            },
+            "blank principal",
+        ),
+        (
+            &essential_eight::REQUIRED_MACHINE_CONFIG_PACKAGES,
+            SettingValue::Names {
+                names: vec!["pkg\n1".into()],
+            },
+            "control char in package",
+        ),
+        (
+            &essential_eight::SUPPORTED_VM_OS_RELEASES,
+            SettingValue::Names {
+                names: vec!["ubuntu\t24.04".into()],
+            },
+            "control char in VM OS",
+        ),
+        (
+            &essential_eight::SUPPORTED_ONLINE_RUNTIMES,
+            SettingValue::Names {
+                names: vec!["".into()],
+            },
+            "blank runtime",
+        ),
+        (
+            &essential_eight::BACKUP_MIN_RETENTION_DAYS,
+            SettingValue::Days { days: 0 },
+            "retention 0 days",
+        ),
+        (
+            &essential_eight::BACKUP_MIN_RETENTION_DAYS,
+            SettingValue::Days { days: 36_136 },
+            "retention 36136 days (> 99 years)",
+        ),
+        (
+            &essential_eight::BACKUP_MAX_AGE_HOURS,
+            SettingValue::Label { label: "0".into() },
+            "max age 0 hours",
+        ),
+        (
+            &essential_eight::BACKUP_MAX_AGE_HOURS,
+            SettingValue::Label { label: "-1".into() },
+            "negative hours",
+        ),
+        (
+            &essential_eight::BACKUP_MAX_AGE_HOURS,
+            SettingValue::Label { label: "01".into() },
+            "leading-zero hours",
+        ),
+        (
+            &essential_eight::BACKUP_MAX_AGE_HOURS,
+            SettingValue::Label {
+                label: "24h".into(),
+            },
+            "non-numeric hours",
+        ),
+        (
+            &essential_eight::BACKUP_RESTORE_TEST_INTERVAL_DAYS,
+            SettingValue::Days { days: 0 },
+            "restore interval 0 days",
+        ),
+        (
+            &essential_eight::BACKUP_JOB_HISTORY_DAYS,
+            SettingValue::Days { days: 0 },
+            "job history 0 days",
+        ),
+        (
+            &essential_eight::BACKUP_REQUIRED_REDUNDANCY,
+            SettingValue::Names {
+                names: vec!["LocallyRedundant".into()],
+            },
+            "LocallyRedundant",
+        ),
+        (
+            &essential_eight::BACKUP_SOFT_DELETE_MIN_DAYS,
+            SettingValue::Days { days: 13 },
+            "soft delete 13 days (< 14)",
+        ),
+        (
+            &essential_eight::BACKUP_SOFT_DELETE_MIN_DAYS,
+            SettingValue::Days { days: 181 },
+            "soft delete 181 days (> 180)",
+        ),
+        (
+            &essential_eight::REQUIRE_BACKUP_MUA,
+            SettingValue::Label {
+                label: "yes".into(),
+            },
+            "require_backup_mua yes",
+        ),
+        (
+            &essential_eight::REQUIRE_BACKUP_MUA,
+            SettingValue::Label { label: "1".into() },
+            "require_backup_mua 1",
+        ),
+        (
+            &essential_eight::REQUIRE_BACKUP_MUA,
+            SettingValue::Label {
+                label: "maybe".into(),
+            },
+            "require_backup_mua maybe",
+        ),
+    ];
+    for (parameter, bad, label) in invalid_cases {
+        assert!(
+            !parameter.accepts(bad),
+            "{} must reject {label}",
+            parameter.key
+        );
     }
 }
 
@@ -1821,11 +2035,9 @@ async fn test_8_backup_restore_jobs_pass_fail_insufficient_and_not_applicable() 
         collect::recovery_restore_jobs_url(RSV_ID, Some((now - Duration::days(30), now))),
         Ok(json!({ "value": [] })),
     );
-    let longer_interval = Parameters {
-        backup_restore_test_interval_days: Some(90),
-        backup_job_history_days: Some(30),
-        ..configured_params()
-    };
+    let longer_interval = configured_params()
+        .with_backup_restore_test_interval_days(90)
+        .with_backup_job_history_days(30);
     let res = evaluate_all(&mock, &longer_interval, now).await;
     assert_eq!(
         find_rule(&res, essential_eight::BACKUP_RESTORE_JOBS).outcome(),
@@ -1866,9 +2078,24 @@ async fn test_8_backup_restore_jobs_pass_fail_insufficient_and_not_applicable() 
 async fn test_9_backup_vault_immutability_lock_pass_fail_and_insufficient() {
     let now = fixed_now();
 
-    // PASS with default parameters (no operator numbers needed for ISM-1708).
+    // INSUFFICIENT when require_backup_mua is unset (no default), naming the setting & Settings page.
     let mock = compliant_mock(now);
     let res = evaluate_all(&mock, &Parameters::default(), now).await;
+    let unset_immut = find_rule(&res, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
+    assert_eq!(unset_immut.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        unset_immut
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("require_backup_mua")
+                && obs.detail.contains("Settings page")),
+        "expected missing require_backup_mua observation; got: {:?}",
+        unset_immut.observations()
+    );
+
+    // PASS when require_backup_mua is explicitly set to false.
+    let mua_false = EssentialEightSettings::defaults().with_require_backup_mua(false);
+    let res = evaluate_all(&mock, &mua_false, now).await;
     assert_eq!(
         find_rule(&res, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK).outcome(),
         Outcome::Passed
@@ -1927,10 +2154,7 @@ async fn test_9_backup_vault_immutability_lock_pass_fail_and_insufficient() {
         ),
         Ok(json!({ "value": [] })),
     );
-    let mua_params = Parameters {
-        require_backup_mua: true,
-        ..Parameters::default()
-    };
+    let mua_params = EssentialEightSettings::defaults().with_require_backup_mua(true);
     let res = evaluate_all(&mock, &mua_params, now).await;
     assert_eq!(
         find_rule(&res, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK).outcome(),
@@ -2436,10 +2660,7 @@ async fn vm_os_instance_view_error_stays_insufficient_and_release_matching_is_bo
             "statuses": [{ "code": "PowerState/running" }]
         })),
     );
-    let loose_params = Parameters {
-        supported_vm_os_releases: Some(vec!["ubuntu 2".to_owned(), "22".to_owned()]),
-        ..configured_params()
-    };
+    let loose_params = configured_params().with_supported_vm_os_releases(&["ubuntu 2", "22"]);
     let res = evaluate_all(&mock, &loose_params, now).await;
     assert_eq!(
         find_rule(&res, essential_eight::VM_OS_VERSION_AND_EOL).outcome(),
@@ -2524,7 +2745,7 @@ fn oauth_refused_credential_matches_connector_health_missing_permission() {
         tenant_id: TENANT.into(),
         subscriptions: vec![SUBSCRIPTION.into()],
         credentials: super::Credentials::AzureCli,
-        parameters: configured_params(),
+        parameters: Parameters::default(),
     };
     let health = super::run::Summary {
         refused: true,
@@ -2588,14 +2809,8 @@ async fn p1_283_1_azure_observation_keys_are_unique_across_collisions() {
         ),
         Ok(json!({ "name": "web", "properties": { "phpVersion": "8.3", "nodeVersion": "22-lts" } })),
     );
-    let multi_rt_params = Parameters {
-        supported_online_runtimes: Some(vec![
-            "php:8.3".to_owned(),
-            "node:22-lts".to_owned(),
-            "aks:1.34".to_owned(),
-        ]),
-        ..configured_params()
-    };
+    let multi_rt_params =
+        configured_params().with_supported_online_runtimes(&["php:8.3", "node:22-lts", "aks:1.34"]);
     let res = evaluate_all(&mock, &multi_rt_params, now).await;
     assert_unique_observation_keys(find_rule(
         &res,
@@ -3023,10 +3238,8 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
     );
 
     // 2. Windows App Service running EOL Java 8 must Fail even when dotnet:v4.0 is allowlisted.
-    let dotnet_params = Parameters {
-        supported_online_runtimes: Some(vec!["dotnet:v4.0".to_owned(), "aks:1.34".to_owned()]),
-        ..configured_params()
-    };
+    let dotnet_params =
+        configured_params().with_supported_online_runtimes(&["dotnet:v4.0", "aks:1.34"]);
     let mut mock = compliant_mock(now);
     mock.list(
         "Microsoft.Web/sites",
@@ -3716,10 +3929,7 @@ async fn p2_283_16_empty_primary_resources_not_applicable_and_mua_proxy_gap_gate
     assert_eq!(immut.collection().coverage.state(), CoverageState::Complete);
 
     // When require_backup_mua = true, the same proxy gap produces InsufficientEvidence/MissingPermission.
-    let mua_params = Parameters {
-        require_backup_mua: true,
-        ..configured_params()
-    };
+    let mua_params = configured_params().with_require_backup_mua(true);
     let res = evaluate_all(&mock, &mua_params, now).await;
     let immut = find_rule(&res, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
     assert_eq!(immut.outcome(), Outcome::InsufficientEvidence);
@@ -8122,14 +8332,8 @@ async fn ian_219_sql_tde_enabled_master_skip_pass_fail_and_gaps() {
 #[tokio::test]
 async fn ian_445_backup_vault_rbac_group_resolution_pass_and_fail_cases() {
     let now = fixed_now();
-    let approved_params = Parameters {
-        approved_backup_admin_principals: Some(vec![
-            ADMIN_PRINCIPAL.to_owned(),
-            USER_1.to_owned(),
-            SP_1.to_owned(),
-        ]),
-        ..configured_params()
-    };
+    let approved_params =
+        configured_params().with_approved_backup_admins(&[ADMIN_PRINCIPAL, USER_1, SP_1]);
 
     // 1. Entra connected, matching tenant, Group assigned Backup Operator on RSV and Owner on DPV,
     //    all transitive members (User + ServicePrincipal) approved -> Passed with unique keys.
@@ -8612,10 +8816,11 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
     assert!(
-        rbac.observations()
-            .iter()
-            .any(|obs| obs.detail.contains("approvedBackupAdminPrincipals")),
-        "expected approvedBackupAdminPrincipals missing parameter observation; got: {:?}",
+        rbac.observations().iter().any(|obs| obs
+            .detail
+            .contains("approved_backup_admin_principals")
+            && obs.detail.contains("Settings page")),
+        "expected approved_backup_admin_principals missing setting observation; got: {:?}",
         rbac.observations()
     );
 }
@@ -8757,7 +8962,14 @@ async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete
             .and_then(|g| g.error)
             .is_some()
     );
-    let direct_res = rules::results("northwind", &snap, &unset_params, now, now);
+    let direct_res = rules::results(
+        "northwind",
+        &snap,
+        &unset_params,
+        &EssentialEightSettings::defaults(),
+        now,
+        now,
+    );
     let direct_rbac = find_rule(&direct_res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(direct_rbac.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
@@ -8809,10 +9021,8 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
     }]));
     let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
     dir.set_group(GROUP_1, GroupMembers::resolved(approved_members));
-    let approved_params = Parameters {
-        approved_backup_admin_principals: Some(all_approved_ids),
-        ..configured_params()
-    };
+    let all_approved_refs: Vec<&str> = all_approved_ids.iter().map(String::as_str).collect();
+    let approved_params = configured_params().with_approved_backup_admins(&all_approved_refs);
     let res = evaluate_all_with_groups(
         &mock,
         &approved_params,
@@ -8827,9 +9037,14 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
     assert_eq!(rbac.outcome(), Outcome::Passed);
     assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
     assert!(portable::fits("northwind", rbac));
-    assert_eq!(rbac.observations().len(), 1);
-    assert_eq!(rbac.observations()[0].key, "approved-backup-admins-summary");
-    assert!(rbac.observations()[0].detail.contains(&COUNT.to_string()));
+    let non_setting_obs: Vec<_> = rbac
+        .observations()
+        .iter()
+        .filter(|obs| !obs.key.starts_with("setting-"))
+        .collect();
+    assert_eq!(non_setting_obs.len(), 1);
+    assert_eq!(non_setting_obs[0].key, "approved-backup-admins-summary");
+    assert!(non_setting_obs[0].detail.contains(&COUNT.to_string()));
 
     // (b) 300 privileged groups failing with tenant/token-wide 403 / 401 / 429 -> recorded ONCE.
     let many_group_assignments: Value = (0..COUNT)
@@ -8878,16 +9093,17 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
         assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(rbac.collection().coverage.reasons(), [expected_reason]);
         assert!(portable::fits("northwind", rbac));
+        let non_setting_obs: Vec<_> = rbac
+            .observations()
+            .iter()
+            .filter(|obs| !obs.key.starts_with("setting-"))
+            .collect();
         assert_eq!(
-            rbac.observations().len(),
+            non_setting_obs.len(),
             1,
             "tenant/token-wide Entra failure {err:?} must be recorded once, not per group"
         );
-        assert!(
-            rbac.observations()[0]
-                .detail
-                .contains(&(COUNT - 1).to_string())
-        );
+        assert!(non_setting_obs[0].detail.contains(&(COUNT - 1).to_string()));
     }
 
     // (c) 300 unapproved failing group members -> trimmed to largest fitting prefix + omitted count.
@@ -8927,7 +9143,7 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
     assert_eq!(
         portable::export("northwind", rbac)
             .unwrap()
-            .replay(rules::RULES)
+            .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap()
             .outcome,
         Outcome::Failed
@@ -8980,7 +9196,7 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
     let kept_other = rbac
         .observations()
         .iter()
-        .filter(|obs| obs.key != "observations-not-listed")
+        .filter(|obs| obs.key != "observations-not-listed" && !obs.key.starts_with("setting-"))
         .count();
     assert!(kept_other > 0 && kept_other < COUNT);
     let notice = rbac
@@ -9020,7 +9236,7 @@ async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
     let kept_404 = rbac
         .observations()
         .iter()
-        .filter(|obs| obs.key != "observations-not-listed")
+        .filter(|obs| obs.key != "observations-not-listed" && !obs.key.starts_with("setting-"))
         .count();
     assert!(kept_404 > 0 && kept_404 < COUNT);
     let notice = rbac
@@ -9351,4 +9567,905 @@ async fn b219c_312_13_entra_unavailable_error_uses_entra_specific_wording() {
             obs.detail
         );
     }
+}
+
+#[tokio::test]
+async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantics() {
+    let now = fixed_now();
+    let v2_rules: [RuleIdentity; 8] = [
+        essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
+        essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+        essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::BACKUP_COVERAGE_AND_JOBS,
+        essential_eight::BACKUP_RESTORE_JOBS,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ];
+
+    assert_eq!(essential_eight::V1_RULES.len(), 8);
+    assert_eq!(essential_eight::PARAMETERS.len(), 8);
+    assert_eq!(essential_eight::JUDGES.len(), 8);
+
+    for (idx, rule) in v2_rules.iter().enumerate() {
+        assert!(
+            rule.version.ends_with("@2"),
+            "{} must be @2, got {}",
+            rule.id,
+            rule.version
+        );
+        let v1 = essential_eight::V1_RULES[idx];
+        assert_eq!(v1.id, rule.id);
+        assert!(v1.version.ends_with("@1"));
+        assert_eq!(essential_eight::PARAMETERS[idx].rule_id, rule.id);
+        assert_eq!(essential_eight::JUDGES[idx].rule_id, rule.id);
+        assert_eq!(essential_eight::JUDGES[idx].rule_version, rule.version);
+
+        let catalog = essential_eight::CATALOG
+            .iter()
+            .find(|entry| entry.rule.id == rule.id)
+            .expect("missing catalog entry");
+        assert_eq!(catalog.versions.len(), 2, "{} must keep @2 and @1", rule.id);
+        assert_eq!(catalog.versions[0].version, rule.version);
+        assert_eq!(catalog.versions[1].version, v1.version);
+        for text in [
+            catalog.how_to_fix,
+            catalog.versions[0].checks,
+            catalog.versions[0].passes_when,
+            catalog.versions[0].fails_when,
+            catalog.versions[0].insufficient_when,
+        ] {
+            assert!(
+                !text.contains("OPEN_COMPLIANCE_AZURE_"),
+                "{} @2 catalog text must not reference removed env vars: {text}",
+                rule.id
+            );
+        }
+    }
+
+    // All 8 parameterized rules return InsufficientEvidence when unset, naming the unset
+    // parameter key and "Settings page", without any non-setting observation key colliding with
+    // `setting-`.
+    let mock = compliant_mock(now);
+    let unset_res = evaluate_all(&mock, &EssentialEightSettings::defaults(), now).await;
+    let expected_keys: [(RuleIdentity, &[&str]); 8] = [
+        (
+            essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
+            &["approved_backup_admin_principals"],
+        ),
+        (
+            essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+            &["required_machine_config_packages"],
+        ),
+        (
+            essential_eight::VM_OS_VERSION_AND_EOL,
+            &["supported_vm_os_releases"],
+        ),
+        (
+            essential_eight::BACKUP_COVERAGE_AND_JOBS,
+            &["backup_min_retention_days", "backup_max_age_hours"],
+        ),
+        (
+            essential_eight::BACKUP_RESTORE_JOBS,
+            &["backup_restore_test_interval_days"],
+        ),
+        (
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+            &["require_backup_mua"],
+        ),
+        (
+            essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            &["backup_required_redundancy", "backup_soft_delete_min_days"],
+        ),
+        (
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            &["supported_online_runtimes"],
+        ),
+    ];
+
+    for (rule, param_keys) in expected_keys {
+        let check = find_rule(&unset_res, rule);
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence,
+            "{} must be InsufficientEvidence when unset",
+            rule.id
+        );
+        assert_unique_observation_keys(check);
+        for obs in check.observations() {
+            if let Some(suffix) = obs.key.strip_prefix("setting-") {
+                assert!(
+                    check.settings().iter().any(|s| s.key == suffix),
+                    "{} emitted unexpected setting-prefixed observation key {}",
+                    rule.id,
+                    obs.key
+                );
+            }
+        }
+        for key in param_keys {
+            assert!(
+                check
+                    .observations()
+                    .iter()
+                    .any(|obs| !obs.key.starts_with("setting-")
+                        && obs.detail.contains(key)
+                        && obs.detail.contains("Settings page")),
+                "{} must explain unset {key} and point to Settings page; got: {:?}",
+                rule.id,
+                check.observations()
+            );
+        }
+    }
+
+    // backup_job_history_days is required only when zero Restore jobs and no older history return.
+    let mut no_restore_mock = compliant_mock(now);
+    no_restore_mock.set(
+        collect::recovery_restore_jobs_url(RSV_ID, Some((now - Duration::days(30), now))),
+        Ok(json!({ "value": [] })),
+    );
+    let interval_only =
+        EssentialEightSettings::defaults().with_backup_restore_test_interval_days(30);
+    let res = evaluate_all(&no_restore_mock, &interval_only, now).await;
+    let restore = find_rule(&res, essential_eight::BACKUP_RESTORE_JOBS);
+    assert_eq!(restore.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        restore
+            .observations()
+            .iter()
+            .any(|obs| !obs.key.starts_with("setting-")
+                && obs.detail.contains("backup_job_history_days")
+                && obs.detail.contains("Settings page")),
+        "expected missing backup_job_history_days detail; got: {:?}",
+        restore.observations()
+    );
+}
+
+#[tokio::test]
+async fn ian_441_state_none_semantics_for_all_five_azure_names_parameters() {
+    let now = fixed_now();
+    const READER_ROLE: &str = "acdd72a7-3385-48ef-bd42-f606fba81ae7";
+
+    // 1a. approved_backup_admin_principals = State::None passes when vaults hold only ReadOnly roles.
+    let mut readonly_mock = compliant_mock(now);
+    let readonly_assignment = json!([{
+        "name": "readonly-1",
+        "properties": {
+            "principalId": ADMIN_PRINCIPAL,
+            "principalType": "User",
+            "roleDefinitionId": role_def_id(READER_ROLE),
+            "scope": RSV_ID
+        }
+    }]);
+    readonly_mock.set(
+        collect::vault_role_assignments_url(RSV_ID),
+        Ok(json!({ "value": readonly_assignment })),
+    );
+    readonly_mock.set(
+        collect::vault_role_assignments_url(DPV_ID),
+        Ok(json!({ "value": [] })),
+    );
+    let none_admins = EssentialEightSettings::defaults().with_no_approved_backup_admins();
+    let res = evaluate_all(&readonly_mock, &none_admins, now).await;
+    let rbac_pass = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac_pass.outcome(), Outcome::Passed);
+    assert_eq!(
+        portable::export("northwind", rbac_pass)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // 1b. approved_backup_admin_principals = State::None fails on any direct privileged principal.
+    let res = evaluate_all(&compliant_mock(now), &none_admins, now).await;
+    let rbac_fail = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac_fail.outcome(), Outcome::Failed);
+    assert_eq!(
+        portable::export("northwind", rbac_fail)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 1c. approved_backup_admin_principals = State::None activates Entra group resolution and fails
+    //     when a group holds a privileged vault role with any member.
+    let group_mock = vault_group_mock(now, RSV_ID, "Group", BACKUP_OPERATOR_ROLE_GUID);
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::resolved(vec![GroupMember {
+            id: ADMIN_PRINCIPAL.to_owned(),
+            kind: GroupMemberKind::User,
+            display_name: Some("Backup Admin".to_owned()),
+        }]),
+    );
+    let res = evaluate_all_with_groups(
+        &group_mock,
+        &none_admins,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(dir.calls(), 1);
+    let rbac_group_fail = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac_group_fail.outcome(), Outcome::Failed);
+    assert_eq!(
+        portable::export("northwind", rbac_group_fail)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 2-5. The remaining 4 Names parameters return InsufficientEvidence under State::None.
+    let none_others = configured_params()
+        .with_no_machine_config_packages()
+        .with_no_supported_vm_os_releases()
+        .with_no_backup_required_redundancy()
+        .with_no_supported_online_runtimes();
+    let res = evaluate_all(&compliant_mock(now), &none_others, now).await;
+    for (rule, key) in [
+        (
+            essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+            "required_machine_config_packages",
+        ),
+        (
+            essential_eight::VM_OS_VERSION_AND_EOL,
+            "supported_vm_os_releases",
+        ),
+        (
+            essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            "backup_required_redundancy",
+        ),
+        (
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            "supported_online_runtimes",
+        ),
+    ] {
+        let check = find_rule(&res, rule);
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence,
+            "{} must be InsufficientEvidence when {key} is State::None",
+            rule.id
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|obs| !obs.key.starts_with("setting-")
+                    && obs.detail.contains(key)
+                    && obs.detail.contains("Settings page")),
+            "{} must name {key} and Settings page under State::None; got: {:?}",
+            rule.id,
+            check.observations()
+        );
+        assert_eq!(
+            portable::export("northwind", check)
+                .unwrap()
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    // 5b. Unhealthy Defender EOL assessment still fails even when supported_online_runtimes is State::None.
+    let mut eol_mock = compliant_mock(now);
+    eol_mock.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([{
+            "id": format!("{WEBAPP_ID}/providers/Microsoft.Security/assessments/eol-app"),
+            "name": "eol-app",
+            "properties": {
+                "displayName": "App Service apps should not run an unsupported runtime",
+                "status": { "code": "Unhealthy" }
+            }
+        }]),
+    );
+    let res = evaluate_all(&eol_mock, &none_others, now).await;
+    let eol = find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES);
+    assert_eq!(eol.outcome(), Outcome::Failed);
+    assert_eq!(
+        portable::export("northwind", eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
+    use sha2::{Digest as _, Sha256};
+
+    let now = fixed_now();
+    let v2_rules: [RuleIdentity; 8] = [
+        essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
+        essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+        essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::BACKUP_COVERAGE_AND_JOBS,
+        essential_eight::BACKUP_RESTORE_JOBS,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ];
+
+    let readdress = |bundle: &mut portable::Bundle, rule: RuleIdentity| {
+        let mut doc = bundle.record.clone();
+        doc.sort_all_objects();
+        let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
+        bundle.check_id = format!("{}-{digest:x}", rule.check_prefix);
+    };
+
+    // 1. Passing bundles for all 8 @2 rules replay deterministically and reject tampering.
+    let pass_res = evaluate_all(&compliant_mock(now), &configured_params(), now).await;
+    for rule in v2_rules {
+        let check = find_rule(&pass_res, rule);
+        assert_eq!(check.outcome(), Outcome::Passed, "{}", rule.id);
+        let bundle = portable::export("northwind", check).unwrap();
+        assert!(
+            bundle.replay(rules::RULES).is_err(),
+            "{} @2 judged bundle must refuse unjudged replay",
+            rule.id
+        );
+        let verified = bundle.replay_judged(rules::RULES, &rules::JUDGES).unwrap();
+        assert_eq!(verified.outcome, Outcome::Passed);
+
+        // Tampered outcome (even with recomputed check_id) is refused.
+        let mut tampered_outcome = portable::export("northwind", check).unwrap();
+        tampered_outcome.record["outcome"] = json!("failed");
+        readdress(&mut tampered_outcome, rule);
+        assert!(
+            tampered_outcome
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .is_err(),
+            "{} must refuse tampered outcome",
+            rule.id
+        );
+
+        // Tampered judged payload with unknown field is refused.
+        let mut tampered_judged = portable::export("northwind", check).unwrap();
+        tampered_judged.record["judged"]["extra"] = json!(true);
+        readdress(&mut tampered_judged, rule);
+        assert!(
+            tampered_judged
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .is_err(),
+            "{} must refuse unknown field in judged",
+            rule.id
+        );
+
+        // Missing judged payload is refused.
+        let mut missing_judged = portable::export("northwind", check).unwrap();
+        missing_judged
+            .record
+            .as_object_mut()
+            .unwrap()
+            .remove("judged");
+        readdress(&mut missing_judged, rule);
+        assert!(
+            missing_judged
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .is_err(),
+            "{} must refuse missing judged payload",
+            rule.id
+        );
+
+        // Tampered non-conforming settings (wrong label) is refused.
+        let mut bad_setting = portable::export("northwind", check).unwrap();
+        bad_setting.record["settings"][0]["label"] = json!("Tampered Label");
+        readdress(&mut bad_setting, rule);
+        assert!(
+            bad_setting
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .is_err(),
+            "{} must refuse non-conforming settings",
+            rule.id
+        );
+
+        // Tampered valid settings flipping verdict (setting unset on passing record) is refused.
+        let mut flipped = portable::export("northwind", check).unwrap();
+        let key = flipped.record["settings"][0]["key"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let label = flipped.record["settings"][0]["label"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        flipped.record["settings"][0] = json!({
+            "key": key,
+            "label": label,
+            "state": "unset"
+        });
+        readdress(&mut flipped, rule);
+        assert!(
+            flipped.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+            "{} must refuse valid settings that contradict recorded outcome",
+            rule.id
+        );
+    }
+
+    // 2. Unset InsufficientEvidence bundles for all 8 @2 rules replay cleanly.
+    let unset_res = evaluate_all(
+        &compliant_mock(now),
+        &EssentialEightSettings::defaults(),
+        now,
+    )
+    .await;
+    for rule in v2_rules {
+        let check = find_rule(&unset_res, rule);
+        let verified = portable::export("northwind", check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap();
+        assert_eq!(
+            verified.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+    }
+
+    // 3. Empty subscription replays NotApplicable (or InsufficientEvidence for immutability/resilience).
+    let mut empty_mock = compliant_mock(now);
+    empty_mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([]),
+    );
+    empty_mock.list(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        json!([]),
+    );
+    empty_mock.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        json!([]),
+    );
+    empty_mock.list("Microsoft.Web/sites", collect::WEB_APPS_API, json!([]));
+    empty_mock.list(
+        "Microsoft.ContainerService/managedClusters",
+        collect::AKS_API,
+        json!([]),
+    );
+    let empty_res = evaluate_all(&empty_mock, &configured_params(), now).await;
+    for (rule, expected) in [
+        (
+            essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
+            Outcome::NotApplicable,
+        ),
+        (
+            essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+            Outcome::NotApplicable,
+        ),
+        (
+            essential_eight::VM_OS_VERSION_AND_EOL,
+            Outcome::NotApplicable,
+        ),
+        (
+            essential_eight::BACKUP_COVERAGE_AND_JOBS,
+            Outcome::NotApplicable,
+        ),
+        (essential_eight::BACKUP_RESTORE_JOBS, Outcome::NotApplicable),
+        (
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            Outcome::NotApplicable,
+        ),
+    ] {
+        let check = find_rule(&empty_res, rule);
+        assert_eq!(check.outcome(), expected, "{}", rule.id);
+        let verified = portable::export("northwind", check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap();
+        assert_eq!(verified.outcome, expected, "{}", rule.id);
+    }
+
+    // 4. Unread (pre-collection auth failure) records replay via the Unreadable judged variant.
+    let config = Config {
+        workspace: "northwind".into(),
+        tenant_id: TENANT.into(),
+        subscriptions: vec![SUBSCRIPTION.into()],
+        credentials: super::Credentials::AzureCli,
+        parameters: Parameters::default(),
+    };
+    for unread_checks in [
+        super::run::unread(&config, AuthError::Refused),
+        super::run::unread_with_settings(&config, AuthError::Unavailable, &configured_params()),
+    ] {
+        assert_eq!(unread_checks.len(), rules::RULES.len());
+        for check in &unread_checks {
+            let verified = portable::export("northwind", check)
+                .unwrap()
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .unwrap();
+            assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        }
+        // Tampering an unread @2 record's settings to non-conforming is refused.
+        let unread_immut = find_rule(
+            &unread_checks,
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        );
+        let mut tampered_unread = portable::export("northwind", unread_immut).unwrap();
+        tampered_unread.record["settings"][0] = json!({
+            "key": "require_backup_mua",
+            "label": "Require Multi-User Authorization",
+            "state": "operator",
+            "value": { "kind": "label", "label": "maybe" }
+        });
+        readdress(
+            &mut tampered_unread,
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        );
+        assert!(
+            tampered_unread
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .is_err(),
+            "unread @2 bundle must refuse non-conforming settings"
+        );
+    }
+
+    // 5. Time-sensitive and threshold tampering on passing records (finished_at & threshold values).
+    let mut no_proxy_mock = compliant_mock(now);
+    no_proxy_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupResourceGuardProxies?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({ "value": [] })),
+    );
+    let res = evaluate_all(&no_proxy_mock, &configured_params(), now).await;
+    let immut_pass = find_rule(&res, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
+    assert_eq!(immut_pass.outcome(), Outcome::Passed);
+    let mut flip_mua = portable::export("northwind", immut_pass).unwrap();
+    flip_mua.record["settings"][0]["value"]["label"] = json!("true");
+    readdress(
+        &mut flip_mua,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+    );
+    assert!(
+        flip_mua
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "flipping require_backup_mua to true when proxy is absent must fail replay"
+    );
+
+    // Threshold flip on backup_min_retention_days (30 -> 60) and backup_soft_delete_min_days (14 -> 30).
+    let cov_pass = find_rule(&pass_res, essential_eight::BACKUP_COVERAGE_AND_JOBS);
+    let mut flip_ret = portable::export("northwind", cov_pass).unwrap();
+    flip_ret.record["settings"][0]["value"]["days"] = json!(60);
+    readdress(&mut flip_ret, essential_eight::BACKUP_COVERAGE_AND_JOBS);
+    assert!(
+        flip_ret
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "raising backup_min_retention_days above observed retention must fail replay"
+    );
+
+    let resil_pass = find_rule(
+        &pass_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
+    let mut flip_sd = portable::export("northwind", resil_pass).unwrap();
+    flip_sd.record["settings"][1]["value"]["days"] = json!(30);
+    readdress(
+        &mut flip_sd,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
+    assert!(
+        flip_sd.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+        "raising backup_soft_delete_min_days above observed 14 days must fail replay"
+    );
+}
+
+fn readdress_bundle(bundle: &mut portable::Bundle, rule: RuleIdentity) {
+    use sha2::{Digest as _, Sha256};
+
+    let mut doc = bundle.record.clone();
+    doc.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
+    bundle.check_id = format!("{}-{digest:x}", rule.check_prefix);
+}
+
+#[tokio::test]
+async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
+    let now = fixed_now();
+    let pass_res = evaluate_all(&compliant_mock(now), &configured_params(), now).await;
+
+    // B-9: stripping minSoftDeleteDays or observedRedundancies while vaultsPresent == true
+    // must be refused by judge_backup_resilience.
+    let resil_rule = essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE;
+    let resil_check = find_rule(&pass_res, resil_rule);
+    for omit in [
+        &["minSoftDeleteDays"][..],
+        &["observedRedundancies"][..],
+        &["minSoftDeleteDays", "observedRedundancies"][..],
+    ] {
+        let mut bundle = portable::export("northwind", resil_check).unwrap();
+        let data = bundle.record["judged"]["data"].as_object_mut().unwrap();
+        for key in omit {
+            data.remove(*key);
+        }
+        readdress_bundle(&mut bundle, resil_rule);
+        assert!(
+            bundle.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+            "B-9: omitting {omit:?} on resilience bundle must fail replay"
+        );
+    }
+
+    // B-10: stripping observedOsSets when vmsPresent == true and supported_vm_os_releases is set
+    // must be refused by judge_vm_os, while unset still replays as InsufficientEvidence.
+    let vm_rule = essential_eight::VM_OS_VERSION_AND_EOL;
+    let vm_check = find_rule(&pass_res, vm_rule);
+    let mut vm_bundle = portable::export("northwind", vm_check).unwrap();
+    vm_bundle.record["judged"]["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("observedOsSets");
+    readdress_bundle(&mut vm_bundle, vm_rule);
+    assert!(
+        vm_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-10: omitting observedOsSets with configured supported_vm_os_releases must fail replay"
+    );
+
+    let unset_res = evaluate_all(
+        &compliant_mock(now),
+        &EssentialEightSettings::defaults(),
+        now,
+    )
+    .await;
+    let vm_unset = find_rule(&unset_res, vm_rule);
+    assert_eq!(
+        portable::export("northwind", vm_unset)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // B-11: stripping appServiceRuntimes and aksVersions when appsOrAksPresent == true and
+    // supported_online_runtimes is set must be refused by judge_online_runtimes, while unset
+    // still replays as InsufficientEvidence.
+    let rt_rule = essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES;
+    let rt_check = find_rule(&pass_res, rt_rule);
+    let mut rt_bundle = portable::export("northwind", rt_check).unwrap();
+    let rt_data = rt_bundle.record["judged"]["data"].as_object_mut().unwrap();
+    rt_data.remove("appServiceRuntimes");
+    rt_data.remove("aksVersions");
+    readdress_bundle(&mut rt_bundle, rt_rule);
+    assert!(
+        rt_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-11: omitting appServiceRuntimes and aksVersions with configured runtimes must fail replay"
+    );
+
+    let rt_unset = find_rule(&unset_res, rt_rule);
+    assert_eq!(
+        portable::export("northwind", rt_unset)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // M-1: stripping oldestBackupTime, minObservedRetentionDays, or protectedItemsPresent when
+    // protected items exist must be refused by judge_backup_coverage.
+    let cov_rule = essential_eight::BACKUP_COVERAGE_AND_JOBS;
+    let cov_check = find_rule(&pass_res, cov_rule);
+    let cov_valid = portable::export("northwind", cov_check).unwrap();
+    assert_eq!(
+        cov_valid.record["judged"]["data"]["protectedItemsPresent"],
+        json!(true)
+    );
+    for omit in [
+        &["oldestBackupTime"][..],
+        &["minObservedRetentionDays"][..],
+        &["oldestBackupTime", "minObservedRetentionDays"][..],
+        &["protectedItemsPresent"][..],
+    ] {
+        let mut bundle = portable::export("northwind", cov_check).unwrap();
+        let data = bundle.record["judged"]["data"].as_object_mut().unwrap();
+        for key in omit {
+            data.remove(*key);
+        }
+        readdress_bundle(&mut bundle, cov_rule);
+        assert!(
+            bundle.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+            "M-1: omitting {omit:?} on coverage bundle must fail replay"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ian_441_gate2_future_backup_and_restore_timestamps_never_pass_b12() {
+    let now = fixed_now();
+    let future = "2099-01-01T00:00:00Z";
+    let params = configured_params();
+
+    // 1. Live backup_coverage_and_jobs rejects a future lastBackupTime with InsufficientEvidence
+    //    and replays consistently.
+    let mut future_cov_mock = compliant_mock(now);
+    future_cov_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupProtectedItems?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "value": [
+                {
+                    "name": "vm-web",
+                    "properties": {
+                        "sourceResourceId": VM_PUBLIC_ID,
+                        "policyId": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                        "protectionState": "Protected",
+                        "lastBackupStatus": "Completed",
+                        "lastBackupTime": future
+                    }
+                },
+                {
+                    "name": "vm-app",
+                    "properties": {
+                        "sourceResourceId": VM_INTERNAL_ID,
+                        "policyId": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                        "protectionState": "Protected",
+                        "lastBackupStatus": "Healthy",
+                        "lastBackupTime": future
+                    }
+                }
+            ]
+        })),
+    );
+    let cov_rule = essential_eight::BACKUP_COVERAGE_AND_JOBS;
+    let res = evaluate_all(&future_cov_mock, &params, now).await;
+    let cov = find_rule(&res, cov_rule);
+    assert_eq!(cov.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        cov.observations()
+            .iter()
+            .any(|obs| obs.label == "Future backup timestamp"),
+        "expected Future backup timestamp observation; got: {:?}",
+        cov.observations()
+    );
+    assert_eq!(
+        portable::export("northwind", cov)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. Replay rejects tampered future oldestBackupTime on backup_coverage_and_jobs.
+    let pass_res = evaluate_all(&compliant_mock(now), &params, now).await;
+    let mut tampered_cov = portable::export("northwind", find_rule(&pass_res, cov_rule)).unwrap();
+    tampered_cov.record["judged"]["data"]["oldestBackupTime"] = json!(future);
+    readdress_bundle(&mut tampered_cov, cov_rule);
+    assert!(
+        tampered_cov
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future oldestBackupTime must fail coverage replay"
+    );
+
+    // 3. Live backup_restore_jobs rejects a future-only Completed Restore job with
+    //    InsufficientEvidence and replays consistently.
+    let restore_rule = essential_eight::BACKUP_RESTORE_JOBS;
+    let restore_url =
+        collect::recovery_restore_jobs_url(RSV_ID, Some((now - Duration::days(30), now)));
+    let mut future_restore_mock = compliant_mock(now);
+    future_restore_mock.set(
+        restore_url.clone(),
+        Ok(json!({
+            "value": [{
+                "name": "future-restore",
+                "properties": {
+                    "operation": "Restore",
+                    "status": "Completed",
+                    "startTime": future,
+                    "endTime": future
+                }
+            }]
+        })),
+    );
+    let res = evaluate_all(&future_restore_mock, &params, now).await;
+    let restore = find_rule(&res, restore_rule);
+    assert_eq!(restore.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        portable::export("northwind", restore)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. A future Completed Restore job MUST NOT shadow a genuine Failed Restore job from yesterday.
+    let yesterday = (now - Duration::days(1)).to_rfc3339();
+    let mut shadowed_mock = compliant_mock(now);
+    shadowed_mock.set(
+        restore_url,
+        Ok(json!({
+            "value": [
+                {
+                    "name": "real-failed-restore",
+                    "properties": {
+                        "operation": "Restore",
+                        "status": "Failed",
+                        "startTime": yesterday,
+                        "endTime": yesterday
+                    }
+                },
+                {
+                    "name": "bogus-future-restore",
+                    "properties": {
+                        "operation": "Restore",
+                        "status": "Completed",
+                        "startTime": future,
+                        "endTime": future
+                    }
+                }
+            ]
+        })),
+    );
+    let res = evaluate_all(&shadowed_mock, &params, now).await;
+    let shadowed = find_rule(&res, restore_rule);
+    assert_eq!(shadowed.outcome(), Outcome::Failed);
+    assert_eq!(
+        portable::export("northwind", shadowed)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 5. Replay rejects tampered future oldestJobTime / newestRestore.timestamp on restore jobs.
+    let restore_pass = find_rule(&pass_res, restore_rule);
+    let mut tampered_both = portable::export("northwind", restore_pass).unwrap();
+    tampered_both.record["judged"]["data"]["activeVaults"][0]["oldestJobTime"] = json!(future);
+    tampered_both.record["judged"]["data"]["activeVaults"][0]["newestRestore"]["timestamp"] =
+        json!(future);
+    readdress_bundle(&mut tampered_both, restore_rule);
+    assert!(
+        tampered_both
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future oldestJobTime and newestRestore.timestamp must fail restore replay"
+    );
+
+    let mut tampered_newest = portable::export("northwind", restore_pass).unwrap();
+    tampered_newest.record["judged"]["data"]["activeVaults"][0]["newestRestore"]["timestamp"] =
+        json!(future);
+    readdress_bundle(&mut tampered_newest, restore_rule);
+    assert!(
+        tampered_newest
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future newestRestore.timestamp must fail restore replay"
+    );
 }
