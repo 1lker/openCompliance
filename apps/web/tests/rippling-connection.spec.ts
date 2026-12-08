@@ -217,7 +217,7 @@ function coverageOf(page: Page) {
     .last();
 }
 
-test("Tests table lists every test that runs on or reads Rippling and links each to its test page", { tag: "@matrix" }, async ({ page }) => {
+test("Tests table lists every test that runs on or reads Rippling and links each to its test page", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/rippling");
@@ -260,7 +260,7 @@ test("Tests table lists every test that runs on or reads Rippling and links each
   await expectAccessible(page);
 });
 
-test("each device in scope shows its own standing, and devices out of scope are not listed", { tag: "@matrix" }, async ({ page }) => {
+test("each device in scope shows its own standing, and devices out of scope are not listed", async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -289,7 +289,7 @@ test("each device in scope shows its own standing, and devices out of scope are 
   await expectAccessible(page);
 });
 
-test("the roster counts people by status", { tag: "@matrix" }, async ({ page }) => {
+test("the roster counts people by status", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/rippling");
@@ -385,7 +385,7 @@ test("an unset parameter reads Not set and the page warns before any other notic
   await expect(deviceRows(page).filter({ hasText: "Not decided" })).toHaveCount(4);
 });
 
-test("joiners and leavers are asked for only once both days are chosen, with exactly that period", { tag: "@matrix" }, async ({ page }) => {
+test("joiners and leavers are asked for only once both days are chosen, with exactly that period", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   const asked: string[] = [];
@@ -558,7 +558,7 @@ test("a refused token is an error notice, shows no devices or roster, and leaves
   await expect(page.getByText("token_refused")).toHaveCount(0);
 });
 
-test("a scope the token lacks is marked missing in the access list", { tag: "@matrix" }, async ({ page }) => {
+test("a scope the token lacks is marked missing in the access list", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({}, ["devices.read"]) }));
   await page.goto("/rippling");
@@ -919,7 +919,7 @@ test("a connection the page cannot read in full is a load failure, and the undec
   for (const code of ["lifecycle_unknown", "platform_unknown"]) await expect(page.getByText(code)).toHaveCount(0);
 });
 
-test("an operator whose server has no Rippling company sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
+test("an operator whose server has no Rippling company sees Not set up and no actions", async ({ page }) => {
   await mockSession(page, operator);
   let catalogReads = 0;
   await page.route(catalogPath, (route) => {

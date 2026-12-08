@@ -55,7 +55,7 @@ function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized
   });
 }
 
-test("downloads the exact scoped verification bundle and preserves the JSON action", { tag: "@matrix" }, async ({ page }) => {
+test("downloads the exact scoped verification bundle and preserves the JSON action", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await routeChecks(page, (route) => route.fulfill({ json: {
     checks: [jsonCheck, bundledCheck], access,
   } }));
@@ -88,7 +88,7 @@ test("downloads the exact scoped verification bundle and preserves the JSON acti
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 });
 
-test("keeps bundle access scoped and sanitizes unavailable responses", { tag: "@matrix" }, async ({ page }) => {
+test("keeps bundle access scoped and sanitizes unavailable responses", async ({ page }) => {
   let session: "demo" | "authenticated" | "expired" = "demo";
   let status = 403;
   let downloads = 0;
@@ -127,7 +127,7 @@ test("keeps bundle access scoped and sanitizes unavailable responses", { tag: "@
   expect(downloads).toBe(0);
 });
 
-test("cancels a pending bundle when session revalidation reports expiry", { tag: "@matrix" }, async ({ page }) => {
+test("cancels a pending bundle when session revalidation reports expiry", async ({ page }) => {
   let authorized = true;
   let releaseBundle!: () => void;
   let bundleSettled!: () => void;

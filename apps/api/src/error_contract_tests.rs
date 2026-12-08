@@ -3,8 +3,7 @@ use std::{
     fs, io,
     num::NonZeroU64,
     path::{Path, PathBuf},
-    process::Command,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
 };
 
 use axum::{
@@ -928,29 +927,12 @@ async fn db_pool() -> PgPool {
         .connect(&url)
         .await
         .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    crate::test_support::migrate_once(&url, &pool).await;
     pool
 }
 
 fn fixture_rsa_pem() -> &'static [u8] {
-    static PEM: OnceLock<Vec<u8>> = OnceLock::new();
-    PEM.get_or_init(|| {
-        let key = Command::new("openssl")
-            .args([
-                "genpkey",
-                "-algorithm",
-                "RSA",
-                "-pkeyopt",
-                "rsa_keygen_bits:2048",
-            ])
-            .output()
-            .unwrap();
-        assert!(key.status.success(), "openssl genpkey failed");
-        key.stdout
-    })
+    crate::test_support::rsa_private_key_pem()
 }
 
 fn fixture_github_connection(workspace: &str) -> Arc<Connection> {

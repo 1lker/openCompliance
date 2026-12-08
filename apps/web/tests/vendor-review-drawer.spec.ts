@@ -319,7 +319,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(reviewDrawer).toHaveCount(0);
 });
 
-test("the in-drawer document picker retries a failed document load, restores focus on Escape, and has no accessibility violations", { tag: "@matrix" }, async ({ page }) => {
+test("the in-drawer document picker retries a failed document load, restores focus on Escape, and has no accessibility violations", { tag: "@webkit" }, async ({ page }) => {
   await openVendorRecord(page);
   let failDocuments = true;
   await page.route(/\/api\/documents(?:\?|$)/, (route) => {

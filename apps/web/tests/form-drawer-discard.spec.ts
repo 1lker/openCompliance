@@ -205,6 +205,7 @@ const typed = "A decision still in progress";
 
 for (const kind of kinds) {
   test(`${kind.name}: closing with typed input asks first, and a drawer with nothing typed closes at once`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await kind.setup(page);
     const open = async () => {
       await kind.opener(page).click();

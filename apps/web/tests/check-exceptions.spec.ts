@@ -131,7 +131,7 @@ async function enterDecision(page: Page) {
   return form;
 }
 
-test("an operator records an owned UTC proposal with a stable canonical retry", { tag: "@matrix" }, async ({ page }) => {
+test("an operator records an owned UTC proposal with a stable canonical retry", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const writes: unknown[] = [];
   await page.route(readPath, (request) => {
@@ -252,7 +252,7 @@ test("an internal approver decides while Failed and the legacy disposition remai
   }]);
 });
 
-test("the proposer approves their own exception only as a marked approval without an independent approver", { tag: "@matrix" }, async ({ page }) => {
+test("the proposer approves their own exception only as a marked approval without an independent approver", async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let current: CheckException = proposal;
   await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, current) }));
@@ -288,7 +288,7 @@ test("the proposer approves their own exception only as a marked approval withou
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("an approver the server refuses as a control owner is told why and may then approve alone", { tag: "@matrix" }, async ({ page }) => {
+test("an approver the server refuses as a control owner is told why and may then approve alone", async ({ page }) => {
   await mockWorkspace(page, () => approver);
   await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
   const writes: Record<string, unknown>[] = [];
@@ -583,7 +583,7 @@ test("refuses a read that marks an external reviewer's decision as approved with
   await expect(currentResult(page)).toBeVisible();
 });
 
-test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@matrix" }, async ({ page }) => {
+test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let catalogReads = 0;
   let historyReads = 0;
@@ -1038,7 +1038,7 @@ test("shows check exception activity alongside the original recorded review even
   await expect(table).not.toContainText(`Audit item`);
 });
 
-test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@matrix" }, async ({ page }) => {
+test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const expired: CheckException = { ...proposal, state: "expired", decision: approval, expiresAt: "2026-12-03T13:14:00Z" };
   const renewal: CheckException = {
@@ -1095,7 +1095,7 @@ test("a decided exception offers renewal; a pending one does not", async ({ page
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
 });
 
-test("requires a structured reason code alongside the rationale, submits both and renders the reason label", { tag: "@matrix" }, async ({ page }) => {
+test("requires a structured reason code alongside the rationale, submits both and renders the reason label", { tag: "@webkit" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const writes: Record<string, unknown>[] = [];
   const chosen = "PROPORTIONALITY_COST_VS_IMPACT" as const;

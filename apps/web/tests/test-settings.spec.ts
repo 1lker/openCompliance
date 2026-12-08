@@ -339,7 +339,7 @@ async function workspaceNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
 }
 
-test("a compliance manager sets, confirms none and returns each setting to its default, and each value shows where it comes from", { tag: "@matrix" }, async ({ page }) => {
+test("a compliance manager sets, confirms none and returns each setting to its default, and each value shows where it comes from", async ({ page }) => {
   const api = await mockTest(page, complianceManager);
   const section = await openSettings(page);
   await expect(section.getByRole("table", { name: "Settings" })).toBeVisible();
@@ -387,7 +387,7 @@ test("a compliance manager sets, confirms none and returns each setting to its d
 });
 
 for (const [who, access] of [["an administrator", administrator], ["a compliance manager", complianceManager]] as const) {
-  test(`${who} finds Tests in the navigation, opens a test and changes its setting`, { tag: "@matrix" }, async ({ page }) => {
+  test(`${who} finds Tests in the navigation, opens a test and changes its setting`, { tag: "@narrow" }, async ({ page }) => {
     const api = await mockTest(page, access);
     await page.goto("/tests");
     const navigation = await workspaceNavigation(page);
@@ -1058,7 +1058,7 @@ test("malformed TestSettingView control, bounds, or options metadata fails the r
   }
 });
 
-test("Essential Eight test settings table and control dialogs meet WCAG 2.1 AA", { tag: "@matrix" }, async ({ page }) => {
+test("Essential Eight test settings table and control dialogs meet WCAG 2.1 AA", { tag: "@narrow" }, async ({ page }) => {
   await mockTest(page, complianceManager, {
     entries: [azureBackupResilience, awsOsEol],
   });

@@ -750,7 +750,7 @@ fn ledger_error(error: sqlx::Error) -> Database {
 
 #[cfg(test)]
 mod tests {
-    use std::{os::unix::fs::PermissionsExt, process::Command};
+    use std::os::unix::fs::PermissionsExt;
 
     use rcgen::{CertificateParams, KeyPair};
 
@@ -802,21 +802,7 @@ mod tests {
     }
 
     fn rsa_certificate_pem() -> String {
-        let directory = tempfile::tempdir().unwrap();
-        let (key, certificate) = (
-            directory.path().join("key.pem"),
-            directory.path().join("certificate.pem"),
-        );
-        let generated = Command::new("openssl")
-            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-            .arg(&key)
-            .arg("-out")
-            .arg(&certificate)
-            .args(["-subj", "/CN=open-compliance-offline-check", "-days", "1"])
-            .output()
-            .unwrap();
-        assert!(generated.status.success());
-        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+        crate::test_support::rsa_certificate_pem().to_owned()
     }
 
     fn ec_certificate_pem() -> String {

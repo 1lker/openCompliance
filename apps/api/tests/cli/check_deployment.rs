@@ -194,18 +194,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
 }
 
 fn rsa_private_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    open_compliance_core::test_support::rsa_private_key_pem().to_vec()
 }
 
 fn github_settings(key_file: &str) -> [(&str, &str); 5] {
@@ -1180,21 +1169,7 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
 }
 
 fn rsa_certificate_pem() -> String {
-    let directory = tempfile::tempdir().unwrap();
-    let (key, certificate) = (
-        directory.path().join("key.pem"),
-        directory.path().join("certificate.pem"),
-    );
-    let generated = Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-cli-check", "-days", "1"])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    fs::read_to_string(&key).unwrap() + &fs::read_to_string(&certificate).unwrap()
+    open_compliance_core::test_support::rsa_certificate_pem().to_owned()
 }
 
 fn ec_certificate_pem() -> String {

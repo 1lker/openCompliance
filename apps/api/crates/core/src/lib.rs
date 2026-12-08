@@ -22,6 +22,8 @@ pub mod route_guard;
 pub mod scratch_database;
 pub mod server_secret;
 pub mod signin_throttle;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod validation;
 
 pub use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};

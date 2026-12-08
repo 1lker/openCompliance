@@ -80,7 +80,7 @@ async function mockControlRecord(page: Page) {
   });
 }
 
-test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", { tag: "@matrix" }, async ({ page }) => {
+test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
@@ -489,7 +489,7 @@ test("the create form reaches controls and pinned documents beyond the first pag
   expect(pinReads).toEqual(["", "47"]);
 });
 
-test("the operator adds a policy and a document to a released engagement, and both read as pinned", { tag: "@matrix" }, async ({ page }) => {
+test("the operator adds a policy and a document to a released engagement, and both read as pinned", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await routeAssuranceChoices(page, operator);
   await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } });
@@ -587,7 +587,7 @@ async function browseDocuments(page: Page) {
   return { drawer, picker, row: (title: string) => picker.getByRole("listitem").filter({ hasText: title }).getByRole("button") };
 }
 
-test("on a point-in-time engagement the drawer offers a document dated before the as-of date", { tag: "@matrix" }, async ({ page }) => {
+test("on a point-in-time engagement the drawer offers a document dated before the as-of date", async ({ page }) => {
   const pointInTime = { ...engagement, assuranceType: "soc2_type1", asOfOn: "2026-10-01", periodFrom: "2026-10-01", periodUntil: "2026-10-02" };
   const previews: Array<Record<string, unknown>> = [];
   await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } }, previews);
@@ -612,7 +612,7 @@ test("on a point-in-time engagement the drawer offers a document dated before th
   expect(writes.map((body) => body.documentVersionSelections)).toEqual([[{ controlId: control.id, pinId: pin.id }]]);
 });
 
-test("the drawer reads only policies, every page of them, shows the read in progress and retries a failed one", { tag: "@matrix" }, async ({ page }) => {
+test("the drawer reads only policies, every page of them, shows the read in progress and retries a failed one", async ({ page }) => {
   await mockEngagementForEvidence(page, engagement);
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -741,7 +741,7 @@ test("policies the workspace no longer answers for are not offered a Retry that 
   await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
-test("a version the engagement holds cannot be chosen again, and adding what it already held is not reported as added", { tag: "@matrix" }, async ({ page }) => {
+test("a version the engagement holds cannot be chosen again, and adding what it already held is not reported as added", async ({ page }) => {
   await mockPeriodPreview(page, {
     [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" }, [otherPin.id]: { date: otherPin.evidenceOn, kind: "evidence_dated" },
   });
@@ -769,7 +769,7 @@ test("a version the engagement holds cannot be chosen again, and adding what it 
   expect(toasts[0]).not.toBe(toasts[1]);
 });
 
-test("the limit counts each held policy once and the vendors the engagement holds", { tag: "@matrix" }, async ({ page }) => {
+test("the limit counts each held policy once and the vendors the engagement holds", async ({ page }) => {
   await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" } });
   // 48 vendors and one policy with two revisions in force: 49 of the 50 records.
   const vendorIds = Array.from({ length: 48 }, (_, index) => String(101 + index));
@@ -789,7 +789,7 @@ test("the limit counts each held policy once and the vendors the engagement hold
   await expect(row(pin.documentTitle)).toBeDisabled();
 });
 
-test("adding evidence to an engagement that is gone closes the drawer and reads the engagement again", { tag: "@matrix" }, async ({ page }) => {
+test("adding evidence to an engagement that is gone closes the drawer and reads the engagement again", async ({ page }) => {
   let gone = false;
   let detailReads = 0;
   await mockEngagementForEvidence(page, engagement);

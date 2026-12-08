@@ -537,7 +537,7 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
     use super::{
         archive::{parse_ciso_backup_file, parse_ciso_backup_reader},
         constants::{MAX_ARCHIVE_TAR_BYTES, MAX_ARCHIVE_UPLOAD_BYTES},
-        test_support::{build_tar_gz, incompressible_pdf_bytes},
+        test_support::{build_tar_gz_stored, incompressible_pdf_bytes},
     };
 
     // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB upload limit) AND
@@ -555,7 +555,7 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
         ]))
         .unwrap(),
     );
-    let archive = build_tar_gz(&[
+    let archive = build_tar_gz_stored(&[
         ("backup.json.gz", &dump),
         ("attachments/evidence-revisions/ev1_v1_part1.pdf", &pdf1),
         ("attachments/evidence-revisions/ev2_v1_part2.pdf", &pdf2),
@@ -685,14 +685,15 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
         test_support::{build_tar_gz, incompressible_pdf_bytes},
     };
 
-    // Two 4.5 MiB high-entropy PDFs + four 4 MiB compressible CSVs -> > 8 MiB compressed,
-    // > 25 MiB decompressed (> 2x ratio), every individual file <= 4.5 MiB (< 8 MiB).
-    let pdf1 = incompressible_pdf_bytes(4_718_592, 401);
-    let pdf2 = incompressible_pdf_bytes(4_718_592, 402);
-    let csv1 = compressible_csv_bytes(4 * 1024 * 1024, "q1");
-    let csv2 = compressible_csv_bytes(4 * 1024 * 1024, "q2");
-    let csv3 = compressible_csv_bytes(4 * 1024 * 1024, "q3");
-    let csv4 = compressible_csv_bytes(4 * 1024 * 1024, "q4");
+    // Two 4.25 MiB high-entropy PDFs + four 3.34 MiB compressible CSVs -> > 8 MiB compressed,
+    // > 21 MiB decompressed (> 2x ratio), every individual file <= 4.25 MiB (< 8 MiB).
+    const CSV_BYTES: usize = 3_500_000;
+    let pdf1 = incompressible_pdf_bytes(4_456_448, 401);
+    let pdf2 = incompressible_pdf_bytes(4_456_448, 402);
+    let csv1 = compressible_csv_bytes(CSV_BYTES, "q1");
+    let csv2 = compressible_csv_bytes(CSV_BYTES, "q2");
+    let csv3 = compressible_csv_bytes(CSV_BYTES, "q3");
+    let csv4 = compressible_csv_bytes(CSV_BYTES, "q4");
     let payload_total = pdf1.len() + pdf2.len() + csv1.len() + csv2.len() + csv3.len() + csv4.len();
 
     let dump = gzip_bytes(
@@ -762,7 +763,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
 
     // A <= 8 MiB compressed archive whose decompressed tar exceeds 16 MiB still fails the
     // single-request parser (`MAX_ARCHIVE_TAR_BYTES`) while succeeding via the staged file parser.
-    let csv5 = compressible_csv_bytes(4 * 1024 * 1024, "q5");
+    let csv5 = compressible_csv_bytes(CSV_BYTES, "q5");
     let compact_archive = build_tar_gz(&[
         ("backup.json.gz", &dump),
         ("attachments/evidence-revisions/ev1_v1_q1.csv", &csv1),

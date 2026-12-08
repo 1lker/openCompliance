@@ -253,7 +253,7 @@ const pickerRows = (page: Page) => pickerTable(page).getByRole("checkbox", { nam
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search checks" });
 const loadMore = (page: Page) => page.getByRole("button", { name: "Load more checks" });
 
-test("finds one of 1,000 checks by search in the engagement picker and pins it", { tag: "@matrix" }, async ({ page }) => {
+test("finds one of 1,000 checks by search in the engagement picker and pins it", { tag: "@narrow" }, async ({ page }) => {
   const searches: Array<string | null> = [];
   const created: Array<Record<string, unknown>> = [];
   page.on("request", (request) => {

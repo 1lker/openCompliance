@@ -146,7 +146,7 @@ async function returnToFindingsList(page: Page) {
   await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
 }
 
-test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@matrix" }, async ({ page }) => {
+test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@narrow" }, async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
 
   const createdFinding: Finding = {
@@ -352,7 +352,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await expectAccessible(page);
 });
 
-test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", { tag: "@matrix" }, async ({ page }) => {
+test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", { tag: "@narrow" }, async ({ page }) => {
   await setupCommonRoutes(page, testerAccess);
 
   let reports: Report[] = [];

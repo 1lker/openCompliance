@@ -3,7 +3,6 @@
 use std::{
     num::NonZeroU64,
     path::Path,
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -208,15 +207,10 @@ async fn harness_with_unmerged(
     merged: Vec<DateTime<Utc>>,
     unmerged: Vec<DateTime<Utc>>,
 ) -> Harness {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let generation = crate::oidc_store::activate_policy(&pool, Some(&[0x4a; 32]), false)
         .await
         .unwrap()
@@ -242,17 +236,6 @@ async fn harness_with_unmerged(
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     let workspace = access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
         .bind(&workspace)
@@ -264,7 +247,7 @@ async fn harness_with_unmerged(
         AppCredentials::new(
             NonZeroU64::MIN,
             NonZeroU64::new(INSTALLATION_ID).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(api).unwrap(),

@@ -172,10 +172,14 @@ export type SyntheticCisoArchive = {
  * - Outside observation period (`[2026-07-01, 2026-10-01)`): evidence dated `2026-03-20` and `2026-10-01`.
  * - Provenance-only (no-inferred-pass): compliant RequirementAssessments and a completed TaskNode.
  */
+const cachedSyntheticArchives = new Map<boolean, SyntheticCisoArchive>();
+
 export function buildSyntheticCisoAssistantArchive(options?: {
   includeOversizedPdf?: boolean;
 }): SyntheticCisoArchive {
   const includeOversizedPdf = options?.includeOversizedPdf ?? true;
+  const cached = cachedSyntheticArchives.get(includeOversizedPdf);
+  if (cached) return cached;
   const ids = CISO_FIXTURE_IDS;
 
   const validPdf = Buffer.from("%PDF-1.7\n% Northwind synthetic Q3 2026 access review sign-off\n", "utf8");
@@ -788,7 +792,7 @@ export function buildSyntheticCisoAssistantArchive(options?: {
   ];
 
   const bytes = buildTarGz(entries);
-  return {
+  const archive: SyntheticCisoArchive = {
     fileName: CISO_FIXTURE_FILE_NAME,
     bytes,
     archiveDigest: sha256Prefixed(bytes),
@@ -796,6 +800,8 @@ export function buildSyntheticCisoAssistantArchive(options?: {
     outsideBeforeCsvDigest: sha256Prefixed(outsideBeforeCsv),
     outsideBoundaryTxtDigest: sha256Prefixed(outsideBoundaryTxt),
   };
+  cachedSyntheticArchives.set(includeOversizedPdf, archive);
+  return archive;
 }
 
 export const LARGE_CISO_FIXTURE_FILE_NAME = "northwind-ciso-assistant-large-backup.tar.gz";
@@ -830,13 +836,18 @@ function deterministicIncompressiblePdf(seed: number, payloadBytes: number): Buf
  * 8 MiB (each individual PDF stays below the 8 MiB evidence-object cap, while the combined archive
  * exceeds the single-request limit and requires chunked upload per IAN-436).
  */
-export function buildLargeSyntheticCisoAssistantArchive(): {
+type LargeSyntheticCisoArchive = {
   fileName: string;
   bytes: Buffer;
   archiveDigest: string;
   part1Digest: string;
   part2Digest: string;
-} {
+};
+
+let cachedLargeSyntheticArchive: LargeSyntheticCisoArchive | undefined;
+
+export function buildLargeSyntheticCisoAssistantArchive(): LargeSyntheticCisoArchive {
+  if (cachedLargeSyntheticArchive) return cachedLargeSyntheticArchive;
   const ids = CISO_FIXTURE_IDS;
   const part1Pdf = deterministicIncompressiblePdf(0x51a7_2026, 4_600_000);
   const part2Pdf = deterministicIncompressiblePdf(0x88c3_2026, 4_600_000);
@@ -935,11 +946,12 @@ export function buildLargeSyntheticCisoAssistantArchive(): {
   bytes.writeUInt32LE(0, 4);
   bytes[9] = 3;
 
-  return {
+  cachedLargeSyntheticArchive = {
     fileName: LARGE_CISO_FIXTURE_FILE_NAME,
     bytes,
     archiveDigest: sha256Prefixed(bytes),
     part1Digest: sha256Prefixed(part1Pdf),
     part2Digest: sha256Prefixed(part2Pdf),
   };
+  return cachedLargeSyntheticArchive;
 }
