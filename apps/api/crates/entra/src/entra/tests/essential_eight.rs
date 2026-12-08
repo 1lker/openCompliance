@@ -15,13 +15,15 @@ use crate::{
             BACKUP_CAPABLE_ROLES, ISM_1407_1501_DEVICE_ACTIVE_WINDOW_DAYS,
             ISM_1407_1501_SUPPORTED_OS_RELEASES, ISM_1511_MIN_RETENTION_DAYS,
             ISM_1515_RESTORE_TEST_INTERVAL_DAYS, backup_capable_role, normalize_observed_device_os,
-            os_version_matches_allowed, valid_supported_os_release,
+            os_version_matches_allowed, valid_entra_os_currency_override_entry,
+            valid_entra_os_override_entry, valid_supported_os_release,
         },
-        essential_eight::SUPPORTED_OS_RELEASES,
+        essential_eight::{OS_RELEASE_CURRENCY_OVERRIDES, OS_SUPPORT_DATE_OVERRIDES},
         rules::{
-            self, BACKUP_ROLE_ASSIGNMENT_CONTROLS, DEVICE_OS_VERSION_INVENTORY,
-            EssentialEightSettings, JUDGES, M365_BACKUP_POLICIES, M365_BACKUP_RESTORE_SESSIONS,
-            PARAMETERS, ReadState,
+            self, BACKUP_ROLE_ASSIGNMENT_CONTROLS, DEVICE_OS_RELEASE_CURRENCY,
+            DEVICE_OS_VERSION_INVENTORY, DEVICE_OS_VERSION_INVENTORY_V1, EssentialEightSettings,
+            HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES, M365_BACKUP_POLICIES,
+            M365_BACKUP_RESTORE_SESSIONS, PARAMETERS, ReadState,
         },
         run,
         source::{
@@ -211,7 +213,7 @@ pub(super) fn base_tenant_for_e8() -> Recorded {
 pub(super) async fn run_e8(
     fetch: &Recorded,
     settings: &EssentialEightSettings,
-) -> [CheckResult; 4] {
+) -> [CheckResult; 5] {
     let cfg = config(&[PRIYA]);
     let snapshot = collect::snapshot(fetch, &cfg).await;
     let at = fixed_time();
@@ -566,11 +568,11 @@ async fn refused_oauth_token_maps_to_source_unavailable_on_essential_eight_check
     let cfg = config(&[PRIYA]);
     let settings = EssentialEightSettings::defaults()
         .with_approved_backup_admins(&[BACKUP_ADMIN_1])
-        .with_device_os_settings(30, &["windows:10.0.26300"])
+        .with_active_device_window_days(30)
         .with_backup_policy_settings(&["exchange"], 180)
         .with_restore_session_settings(&["exchange"], 90);
     let results = run::unread_all(&cfg, &settings, AuthError::Refused);
-    assert_eq!(results.additional.len(), 4);
+    assert_eq!(results.additional.len(), 5);
     for check in &results.additional {
         let rule_id = check.collection().rule.id;
         assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
@@ -631,12 +633,30 @@ fn supported_os_release_validation_and_platform_normalization_are_canonical() {
     ] {
         assert!(valid_supported_os_release(valid), "expected valid: {valid}");
     }
-    assert!(SUPPORTED_OS_RELEASES.accepts(&SettingValue::Names {
+    assert!(OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
         names: vec![
-            "  Windows:10.0.26300  ".into(),
-            "Windows-Server:10.0.26100".into()
+            "  Windows:10.0.26100=2027-10-12  ".into(),
+            "Windows-Server:10.0.26100=2034-10-10".into(),
+            "macos:26=2028-09-30".into(),
         ],
     }));
+    assert!(!OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+        names: vec![
+            "windows:10.0.26100=2027-10-12".into(),
+            "WINDOWS:10.0.26100=2028-10-12".into(),
+        ],
+    }));
+    assert!(OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+        names: vec![
+            "  linux:6.8=previous  ".into(),
+            "windows-server:10.0.17763=OLDER".into(),
+        ],
+    }));
+    assert!(
+        !OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec!["linux:6.8=current".into()],
+        })
+    );
 
     for invalid in [
         "",
@@ -658,9 +678,25 @@ fn supported_os_release_validation_and_platform_normalization_are_canonical() {
             !valid_supported_os_release(invalid),
             "expected invalid: {invalid}"
         );
+        let date_entry = format!("{invalid}=2028-10-10");
         assert!(
-            !SUPPORTED_OS_RELEASES.accepts(&SettingValue::Names {
-                names: vec![invalid.to_owned()],
+            !valid_entra_os_override_entry(&date_entry),
+            "expected invalid override: {date_entry}"
+        );
+        assert!(
+            !OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![date_entry],
+            }),
+            "Parameter::accepts must reject {invalid}"
+        );
+        let currency_entry = format!("{invalid}=previous");
+        assert!(
+            !valid_entra_os_currency_override_entry(&currency_entry),
+            "expected invalid currency override: {currency_entry}"
+        );
+        assert!(
+            !OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![currency_entry],
             }),
             "Parameter::accepts must reject {invalid}"
         );
@@ -720,16 +756,9 @@ fn supported_os_release_validation_and_platform_normalization_are_canonical() {
 #[tokio::test]
 async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixtures() {
     let fetch = base_tenant_for_e8();
-    let supported = &[
-        "  Windows:10.0.26300 ",
-        "windows:10.0.26200",
-        "Windows-Server:10.0.26100",
-        "MACOS:26",
-        "macos:27",
-        "macos:26",
-    ];
+    let macos_override = &["  MACOS:26=2028-09-30 "];
 
-    // Insufficient evidence when both settings are unset, or when only one of the two is set.
+    // Insufficient evidence when active_device_window_days is unset, even if overrides are set.
     let unset = run_e8(&fetch, &EssentialEightSettings::defaults()).await;
     assert_eq!(
         unset[1].collection().rule.id,
@@ -741,30 +770,42 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
         Outcome::InsufficientEvidence
     );
 
-    let window_only = EssentialEightSettings::defaults().with_active_device_window_days(30);
-    let ie_no_catalog = run_e8(&fetch, &window_only).await;
-    assert_eq!(ie_no_catalog[1].outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(
-        replay_e8(&ie_no_catalog[1]).unwrap().outcome,
-        Outcome::InsufficientEvidence
-    );
-
-    let catalog_only = EssentialEightSettings::defaults().with_supported_os_releases(supported);
-    let ie_no_window = run_e8(&fetch, &catalog_only).await;
+    let overrides_only =
+        EssentialEightSettings::defaults().with_os_support_date_overrides(macos_override);
+    let ie_no_window = run_e8(&fetch, &overrides_only).await;
     assert_eq!(ie_no_window[1].outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         replay_e8(&ie_no_window[1]).unwrap().outcome,
         Outcome::InsufficientEvidence
     );
 
-    // Pass when all enabled active devices match configured releases (disabled EOL device excluded).
-    let settings = EssentialEightSettings::defaults().with_device_os_settings(30, supported);
+    // Without a macOS override, base_tenant_for_e8 (Windows 11 26H2 + macOS 26) returns
+    // InsufficientEvidence on ISM-1501 (Apple publishes no fixed EOS date) while passing ISM-1407.
+    let window_only = EssentialEightSettings::defaults().with_active_device_window_days(30);
+    let ie_no_macos_eos = run_e8(&fetch, &window_only).await;
+    assert_eq!(ie_no_macos_eos[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_no_macos_eos[1]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(ie_no_macos_eos[4].outcome(), Outcome::Passed);
+    assert_eq!(
+        replay_e8(&ie_no_macos_eos[4]).unwrap().outcome,
+        Outcome::Passed
+    );
+
+    // Pass when all enabled active devices are vendor-supported via shipped catalog or overrides
+    // (disabled EOL device excluded).
+    let settings = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(macos_override);
     let passed = run_e8(&fetch, &settings).await;
     assert_eq!(passed[1].outcome(), Outcome::Passed);
     assert_eq!(replay_e8(&passed[1]).unwrap().outcome, Outcome::Passed);
 
-    // Hybrid "WindowsServer" build 26100 matches windows-server:10.0.26100 (PASS), whereas
-    // client "Windows" build 26100 does NOT match windows:10.0.26300/26200 (FAIL).
+    // Hybrid "WindowsServer" build 26100 (Windows Server 2025, EOS 2034-10-10) passes via shipped
+    // catalog, whereas client "Windows" build 26100 (Windows 11 24H2 Home/Pro, EOS 2026-10-13)
+    // fails on 2026-12-06 unless an Enterprise/Education override is configured.
     let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
     let mut hybrid_server = base_tenant_for_e8();
     hybrid_server.set(
@@ -773,7 +814,7 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
             device_json("d-srv", "dc01", Some("WindowsServer"), Some("10.0.26100.33828"), Some(true), Some(&recent))
         ] })),
     );
-    let srv_passed = run_e8(&hybrid_server, &settings).await;
+    let srv_passed = run_e8(&hybrid_server, &window_only).await;
     assert_eq!(srv_passed[1].outcome(), Outcome::Passed);
     assert_eq!(replay_e8(&srv_passed[1]).unwrap().outcome, Outcome::Passed);
 
@@ -784,11 +825,20 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
             device_json("d-24h2", "win11-24h2", Some("Windows"), Some("10.0.26100.9974"), Some(true), Some(&recent))
         ] })),
     );
-    let client_failed = run_e8(&client_26100, &settings).await;
+    let client_failed = run_e8(&client_26100, &window_only).await;
     assert_eq!(client_failed[1].outcome(), Outcome::Failed);
     assert_eq!(
         replay_e8(&client_failed[1]).unwrap().outcome,
         Outcome::Failed
+    );
+    let enterprise_override = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["windows:10.0.26100=2027-10-12"]);
+    let client_enterprise_passed = run_e8(&client_26100, &enterprise_override).await;
+    assert_eq!(client_enterprise_passed[1].outcome(), Outcome::Passed);
+    assert_eq!(
+        replay_e8(&client_enterprise_passed[1]).unwrap().outcome,
+        Outcome::Passed
     );
 
     // Fail when an active enabled device runs a vendor-unsupported OS (Windows 10 22H2).
@@ -877,7 +927,7 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
             .contains(&CoverageReason::MissingPermission)
     );
 
-    // Platform with no configured releases (Linux) yields IE until configured, then PASS.
+    // Unmapped platform (generic Linux kernel version) yields IE until overridden, then PASS.
     let mut linux = base_tenant_for_e8();
     linux.set(
         collect::devices_url(),
@@ -889,7 +939,9 @@ async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixture
         run_e8(&linux, &settings).await[1].outcome(),
         Outcome::InsufficientEvidence
     );
-    let with_linux = EssentialEightSettings::defaults().with_device_os_settings(30, &["linux:6.8"]);
+    let with_linux = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["linux:6.8=2029-05-31"]);
     let linux_passed = run_e8(&linux, &with_linux).await;
     assert_eq!(linux_passed[1].outcome(), Outcome::Passed);
     assert_eq!(
@@ -1089,7 +1141,8 @@ async fn m365_backup_policies_pass_fail_and_insufficient_evidence_fixtures() {
         let full_settings = settings
             .clone()
             .with_approved_backup_admins(&[BACKUP_ADMIN_1, BACKUP_ADMIN_2])
-            .with_device_os_settings(30, &["windows:10.0.26300", "macos:26"])
+            .with_active_device_window_days(30)
+            .with_os_support_date_overrides(&["macos:26=2028-09-30"])
             .with_restore_session_settings(&["exchange"], 90);
         let results = rules::essential_eight_results(
             &snapshot,
@@ -1319,7 +1372,8 @@ async fn replay_refuses_tampered_outcomes_impossible_counts_and_unnormalized_set
     let fetch = base_tenant_for_e8();
     let settings = EssentialEightSettings::defaults()
         .with_approved_backup_admins(&[BACKUP_ADMIN_1, BACKUP_ADMIN_2])
-        .with_device_os_settings(30, &["windows:10.0.26300", "macos:26"])
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["macos:26=2028-09-30"])
         .with_backup_policy_settings(&["exchange"], 180)
         .with_restore_session_settings(&["exchange"], 90);
     let checks = run_e8(&fetch, &settings).await;
@@ -1346,15 +1400,36 @@ async fn replay_refuses_tampered_outcomes_impossible_counts_and_unnormalized_set
             .is_err()
     );
 
-    // Tampered supported_os_releases on a Passed device OS bundle is caught by Judge re-evaluation!
+    // Tampered support_date_overrides on a Passed device OS bundle is caught by Judge re-evaluation!
     let mut os_setting_bundle = portable::export("northwind", &checks[1]).unwrap();
     os_setting_bundle.record["settings"][1]["value"] = json!({
         "kind": "names",
-        "names": ["macos:26", "windows:10.0.26200"]
+        "names": ["macos:26=2026-01-01"]
     });
     let os_setting_bundle = readdress(os_setting_bundle, DEVICE_OS_VERSION_INVENTORY.check_prefix);
     assert!(
         os_setting_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered release_currency_overrides on a Passed ISM-1407 bundle is caught by Judge re-evaluation!
+    let mut currency_setting_bundle = portable::export("northwind", &checks[4]).unwrap();
+    currency_setting_bundle.record["settings"][1] = json!({
+        "key": OS_RELEASE_CURRENCY_OVERRIDES.key,
+        "label": OS_RELEASE_CURRENCY_OVERRIDES.label,
+        "state": "operator",
+        "value": {
+            "kind": "names",
+            "names": ["macos:26=older"]
+        }
+    });
+    let currency_setting_bundle = readdress(
+        currency_setting_bundle,
+        DEVICE_OS_RELEASE_CURRENCY.check_prefix,
+    );
+    assert!(
+        currency_setting_bundle
             .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
             .is_err()
     );
@@ -1762,10 +1837,14 @@ async fn entra_large_device_and_holder_fleets_stay_within_portable_export_limit_
 
     let settings = EssentialEightSettings::defaults()
         .with_approved_backup_admins(&[BACKUP_ADMIN_1])
-        .with_device_os_settings(30, &["windows:10.0.26300"]);
+        .with_active_device_window_days(30);
     let results = run_e8(&fetch, &settings).await;
 
-    for (idx, label) in [(0, "backup-roles"), (1, "device-os")] {
+    for (idx, label) in [
+        (0, "backup-roles"),
+        (1, "device-os"),
+        (4, "device-os-currency"),
+    ] {
         let check = &results[idx];
         assert_eq!(check.outcome(), Outcome::Failed, "{label}");
         assert!(
@@ -1803,8 +1882,7 @@ async fn entra_duplicate_device_ids_produce_unique_observation_keys() {
             device_json("d-dup", "laptop-b", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent))
         ] })),
     );
-    let settings =
-        EssentialEightSettings::defaults().with_device_os_settings(30, &["windows:10.0.26300"]);
+    let settings = EssentialEightSettings::defaults().with_active_device_window_days(30);
     let results = run_e8(&fetch, &settings).await;
     let keys: std::collections::BTreeSet<&str> = results[1]
         .observations()
@@ -2350,6 +2428,13 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
             "10.0.20348.2849",
             Some("windows-server:10.0.20348.2849"),
         ),
+        // 349-9: Hybrid Entra-joined Windows Server 2022 often reports operatingSystem="Windows";
+        // build 10.0.20348.* is exclusively Windows Server 2022 LTSC.
+        (
+            "Windows",
+            "10.0.20348.2849",
+            Some("windows-server:10.0.20348.2849"),
+        ),
         // Canonical version segments strip leading zeros (`22.04.4` -> `linux:22.4.4`) so they
         // match `is_canonical_os_release` and `SUPPORTED_OS_RELEASES` (`linux:22.4`).
         ("Ubuntu 22.04.4 LTS", "22.04.4", Some("linux:22.4.4")),
@@ -2367,7 +2452,8 @@ async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and
 
     let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
     let settings = EssentialEightSettings::defaults()
-        .with_device_os_settings(30, &["windows:10.0.26300", "linux:22.4"]);
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["linux:22.4=2027-04-30"]);
 
     // Legacy hybrid-joined Windows 7 fails as EOL instead of degrading to missing_telemetry.
     let mut win7 = base_tenant_for_e8();
@@ -2499,4 +2585,213 @@ async fn devices_url_requests_graph_max_top_999_and_list_all_follows_pages_witho
     );
     let broken = list_all(&bad_page, base).await;
     assert_eq!(broken.gap, Some(SourceError::Unavailable));
+}
+
+#[tokio::test]
+async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
+    let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let base_settings = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_no_os_support_date_overrides()
+        .with_no_os_release_currency_overrides();
+
+    // 1. Windows 11 26H2 (Latest, EOS 2028-10-10) + Windows 11 25H2 (Previous, EOS 2027-10-12)
+    //    pass BOTH ISM-1501 and ISM-1407 with unset or confirmed-none overrides.
+    let mut current_win = base_tenant_for_e8();
+    current_win.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-26h2", "win11-26h2", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d-25h2", "win11-25h2", Some("Windows"), Some("10.0.26200.4100"), Some(true), Some(&recent))
+        ] })),
+    );
+    for settings in [
+        EssentialEightSettings::defaults().with_active_device_window_days(30),
+        base_settings.clone(),
+    ] {
+        let res = run_e8(&current_win, &settings).await;
+        assert_eq!(res[1].collection().rule.id, DEVICE_OS_VERSION_INVENTORY.id);
+        assert_eq!(res[1].outcome(), Outcome::Passed);
+        assert_eq!(replay_e8(&res[1]).unwrap().outcome, Outcome::Passed);
+        assert_eq!(res[4].collection().rule.id, DEVICE_OS_RELEASE_CURRENCY.id);
+        assert_eq!(res[4].outcome(), Outcome::Passed);
+        assert_eq!(replay_e8(&res[4]).unwrap().outcome, Outcome::Passed);
+    }
+
+    // 2. Windows Server 2019 (10.0.17763, extended support until 2029-01-09, Older than N-1):
+    //    PASSES ISM-1501 (vendor-supported) while FAILING ISM-1407 (older than Server 2025/2022).
+    let mut win_server_2019 = base_tenant_for_e8();
+    win_server_2019.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-2019", "app-srv-2019", Some("WindowsServer"), Some("10.0.17763.6189"), Some(true), Some(&recent))
+        ] })),
+    );
+    let split = run_e8(&win_server_2019, &base_settings).await;
+    assert_eq!(split[1].outcome(), Outcome::Passed, "ISM-1501 must pass");
+    assert_eq!(replay_e8(&split[1]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(split[4].outcome(), Outcome::Failed, "ISM-1407 must fail");
+    assert_eq!(replay_e8(&split[4]).unwrap().outcome, Outcome::Failed);
+
+    // 3. Windows 11 24H2 (10.0.26100): Home/Pro ended 2026-10-13 -> fails both on 2026-12-06;
+    //    Enterprise override extends EOS to 2027-10-12 so ISM-1501 passes while ISM-1407 still fails.
+    let mut win11_24h2 = base_tenant_for_e8();
+    win11_24h2.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-24h2", "ent-laptop", Some("Windows"), Some("10.0.26100.9974"), Some(true), Some(&recent))
+        ] })),
+    );
+    let ent_settings = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["windows:10.0.26100=2027-10-12"]);
+    let ent_res = run_e8(&win11_24h2, &ent_settings).await;
+    assert_eq!(ent_res[1].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&ent_res[1]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(ent_res[4].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&ent_res[4]).unwrap().outcome, Outcome::Failed);
+
+    // 4. Apple/Android devices (macOS 26, iOS 26, Android 17): no published fixed vendor EOS date
+    //    (InsufficientEvidence on ISM-1501), yet current N / N-1 releases PASS ISM-1407.
+    let mut apple_android = base_tenant_for_e8();
+    apple_android.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-mac", "macbook", Some("macOS"), Some("26.7.3"), Some(true), Some(&recent)),
+            device_json("d-ios", "iphone", Some("iOS"), Some("26.2"), Some(true), Some(&recent)),
+            device_json("d-and", "pixel", Some("AndroidEnterprise"), Some("17.0"), Some(true), Some(&recent))
+        ] })),
+    );
+    let mobile_res = run_e8(&apple_android, &base_settings).await;
+    assert_eq!(mobile_res[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&mobile_res[1]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(mobile_res[4].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&mobile_res[4]).unwrap().outcome, Outcome::Passed);
+
+    // 5. Older macOS 15 and Android 15 fail ISM-1407.
+    let mut older_apple_android = base_tenant_for_e8();
+    older_apple_android.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-mac15", "old-mac", Some("macOS"), Some("15.7"), Some(true), Some(&recent)),
+            device_json("d-and15", "old-and", Some("Android"), Some("15.0"), Some(true), Some(&recent))
+        ] })),
+    );
+    let old_res = run_e8(&older_apple_android, &base_settings).await;
+    assert_eq!(old_res[4].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&old_res[4]).unwrap().outcome, Outcome::Failed);
+
+    // 6. Generic Linux kernel stays InsufficientEvidence on both until overridden.
+    let mut linux = base_tenant_for_e8();
+    linux.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-lin", "linux-ws", Some("Linux"), Some("6.8.0"), Some(true), Some(&recent))
+        ] })),
+    );
+    let lin_ie = run_e8(&linux, &base_settings).await;
+    assert_eq!(lin_ie[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(lin_ie[4].outcome(), Outcome::InsufficientEvidence);
+
+    let lin_pass_settings = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_support_date_overrides(&["linux:6.8=2029-05-31"])
+        .with_os_release_currency_overrides(&["linux:6.8=previous"]);
+    let lin_pass = run_e8(&linux, &lin_pass_settings).await;
+    assert_eq!(lin_pass[1].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&lin_pass[1]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(lin_pass[4].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&lin_pass[4]).unwrap().outcome, Outcome::Passed);
+
+    let lin_fail_currency = EssentialEightSettings::defaults()
+        .with_active_device_window_days(30)
+        .with_os_release_currency_overrides(&["linux:6.8=older"]);
+    let lin_fail = run_e8(&linux, &lin_fail_currency).await;
+    assert_eq!(lin_fail[4].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&lin_fail[4]).unwrap().outcome, Outcome::Failed);
+
+    // 7. Historical @1 bundle (microsoft-entra-id-device-os-version-inventory@1) remains replayable.
+    let mut v1_bundle = portable::export("northwind", &split[1]).unwrap();
+    v1_bundle.record["rule"]["id"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.id);
+    v1_bundle.record["rule"]["version"] = json!(DEVICE_OS_VERSION_INVENTORY_V1.version);
+    v1_bundle.record["outcome"] = json!("passed");
+    v1_bundle.record["settings"] = json!([
+        {
+            "key": "active_device_window_days",
+            "label": "Active device sign-in window",
+            "state": "operator",
+            "value": { "kind": "days", "days": 30 }
+        },
+        {
+            "key": "supported_os_releases",
+            "label": "Supported OS releases",
+            "state": "operator",
+            "value": { "kind": "names", "names": ["windows-server:10.0.17763"] }
+        }
+    ]);
+    v1_bundle.record["judged"] = json!({
+        "listed": true,
+        "totalDevices": 1,
+        "disabledDevices": 0,
+        "missingTelemetry": 0,
+        "unclassifiedSignIn": 0,
+        "staleDevices": 0,
+        "activeDevices": 1,
+        "observedActiveReleases": ["windows-server:10.0.17763.6189"],
+        "oldestActiveSignIn": recent,
+        "newestActiveSignIn": recent,
+        "newestStaleSignIn": null
+    });
+    let v1_bundle = readdress(v1_bundle, DEVICE_OS_VERSION_INVENTORY_V1.check_prefix);
+    let verified = v1_bundle
+        .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+        .expect("historical @1 Entra device OS bundle must replay cleanly");
+    assert_eq!(verified.outcome, Outcome::Passed);
+
+    // Tampering the @1 supported_os_releases list must fail historical replay!
+    let mut v1_tampered = v1_bundle;
+    v1_tampered.record["settings"][1]["value"] = json!({
+        "kind": "names",
+        "names": ["windows-server:10.0.26100"]
+    });
+    let v1_tampered = readdress(v1_tampered, DEVICE_OS_VERSION_INVENTORY_V1.check_prefix);
+    assert!(
+        v1_tampered
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .is_err()
+    );
+
+    // 8. 349-9: Hybrid Entra-joined Windows Server 2022 reporting operatingSystem="Windows" with
+    //    server-only build 10.0.20348.* resolves to entra-windows-server-2022 and passes both
+    //    ISM-1501 and ISM-1407 with clean offline replay.
+    let mut hybrid_ws2022 = base_tenant_for_e8();
+    hybrid_ws2022.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json(
+                "d-ws2022",
+                "srv-2022",
+                Some("Windows"),
+                Some("10.0.20348.2849"),
+                Some(true),
+                Some(&recent),
+            )
+        ] })),
+    );
+    let ws2022_res = run_e8(&hybrid_ws2022, &base_settings).await;
+    assert_eq!(ws2022_res[1].outcome(), Outcome::Passed);
+    assert_eq!(ws2022_res[4].outcome(), Outcome::Passed);
+    assert!(
+        ws2022_res[1]
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("entra-windows-server-2022")),
+        "expected entra-windows-server-2022 provenance: {:?}",
+        ws2022_res[1].observations()
+    );
+    assert_eq!(replay_e8(&ws2022_res[1]).unwrap().outcome, Outcome::Passed);
+    assert_eq!(replay_e8(&ws2022_res[4]).unwrap().outcome, Outcome::Passed);
 }

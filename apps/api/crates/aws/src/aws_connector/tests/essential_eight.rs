@@ -661,13 +661,15 @@ async fn default_parameters_leave_org_specific_rules_insufficient_and_pass_non_p
     let fake = healthy();
     let defaults = EssentialEightSettings::defaults();
 
-    // Non-parameterized E8 rules plus `aws-ssm-os-version-and-eol` (which reads the shipped
-    // lifecycle catalog when `support_date_overrides` is unset) pass under default settings.
+    // Non-parameterized E8 rules plus `aws-ssm-os-version-and-eol` and
+    // `aws-ssm-os-release-currency` (which read the shipped lifecycle catalog when overrides are
+    // unset) pass under default settings.
     for rule in [
         rules::INSPECTOR_VULNERABILITY_SLA,
         rules::INSPECTOR_SCANNING_COVERAGE,
         rules::SSM_WINDOWS_FEATURE_INVENTORY,
         rules::SSM_OS_VERSION_AND_EOL,
+        rules::SSM_OS_RELEASE_CURRENCY,
         rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ] {
         assert_eq!(
@@ -856,6 +858,40 @@ fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
             ],
         }),
         "case-insensitive duplicate override keys must be rejected"
+    );
+
+    // release_currency_overrides (349-13)
+    assert!(
+        essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:22.04=previous".to_owned(),
+                "Amazon Linux:2023=Latest".to_owned(),
+            ],
+        })
+    );
+    for bad in [
+        "Ubuntu 22.04=older",
+        "Ubuntu:=older",
+        ":22.04=older",
+        "Ubuntu:22.04=current",
+        "Ubuntu:22.04 = older",
+        "Ubuntu:22.04:extra=older",
+    ] {
+        assert!(
+            !essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()],
+            }),
+            "expected currency override {bad:?} to be rejected"
+        );
+    }
+    assert!(
+        !essential_eight_settings::RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "Ubuntu:22.04=previous".to_owned(),
+                "ubuntu:22.04=older".to_owned(),
+            ],
+        }),
+        "case-insensitive duplicate currency override keys must be rejected"
     );
 
     // backup_min_retention_days (plan + vault lock) & s3_object_lock_min_retention_days: 1..=36500
@@ -1149,11 +1185,12 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 55);
-    let unparameterized = [
+    assert_eq!(rules::ALL.len(), 56);
+    let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_INSPECTOR_SCANNING_COVERAGE,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::CATALOG_SSM_OS_RELEASE_CURRENCY,
         rules::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ];
     let parameterized = [
@@ -1167,7 +1204,7 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
     ];
-    for exported in unparameterized {
+    for exported in v1_only {
         assert!(
             rules::ALL.iter().any(|r| r.id == exported.rule.id),
             "{} must be registered in rules::ALL",
@@ -1217,8 +1254,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 9);
-    assert_eq!(rule_parameters().len(), 9);
-    assert_eq!(replay_judges().len(), 9);
+    assert_eq!(rule_parameters().len(), 10);
+    assert_eq!(replay_judges().len(), 10);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -2198,6 +2235,177 @@ async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance(
         settled(&macos_host, rules::SSM_OS_VERSION_AND_EOL).await.0,
         Outcome::Failed
     );
+}
+
+#[tokio::test]
+async fn ssm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
+    // 1. N-2 vendor-supported OS (Ubuntu 22.04 EOS 2027-05-31, Windows Server 2019 EOS 2029-01-09)
+    //    PASSES ISM-1501 (aws-ssm-os-version-and-eol@2) while FAILING ISM-1407
+    //    (aws-ssm-os-release-currency@1) on 2026-12-08.
+    let mut n_minus_2 = healthy();
+    n_minus_2.now_utc = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    n_minus_2.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Ubuntu".to_owned()),
+                platform_version: Some("22.04".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2019 Datacenter".to_owned()),
+                platform_version: Some("10.0.17763".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
+    );
+    let defaults = EssentialEightSettings::defaults();
+    let (eol_eval, eol_finished) =
+        evaluated_with(&n_minus_2, rules::SSM_OS_VERSION_AND_EOL, &defaults).await;
+    assert_eq!(eol_eval.outcome, Outcome::Passed);
+    let eol_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_VERSION_AND_EOL,
+        eol_eval,
+        n_minus_2.now_utc,
+        eol_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&eol_check).unwrap(),
+            rules::SSM_OS_VERSION_AND_EOL.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
+    let (curr_eval, curr_finished) =
+        evaluated_with(&n_minus_2, rules::SSM_OS_RELEASE_CURRENCY, &defaults).await;
+    assert_eq!(curr_eval.outcome, Outcome::Failed);
+    let curr_text = details(&curr_eval);
+    assert!(
+        curr_text.contains("aws-ssm-ubuntu-22-04")
+            && curr_text.contains("older")
+            && curr_text.contains("N / N-1"),
+        "ISM-1407 failure must explain catalog provenance and N / N-1 status: {curr_text}"
+    );
+    let curr_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_RELEASE_CURRENCY,
+        curr_eval,
+        n_minus_2.now_utc,
+        curr_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&curr_check).unwrap(),
+            rules::SSM_OS_RELEASE_CURRENCY.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Failed
+    );
+
+    // 2. Workspace release_currency_overrides override the catalog and replay cleanly.
+    let overridden = defaults.clone().with_release_currency_overrides(&[
+        "Ubuntu:22.04=previous",
+        "Microsoft Windows Server 2019 Datacenter:10.0.17763=previous",
+    ]);
+    let (ovr_eval, ovr_finished) =
+        evaluated_with(&n_minus_2, rules::SSM_OS_RELEASE_CURRENCY, &overridden).await;
+    assert_eq!(ovr_eval.outcome, Outcome::Passed);
+    assert!(
+        details(&ovr_eval).contains("release_currency_overrides"),
+        "override provenance must be recorded"
+    );
+    let ovr_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_RELEASE_CURRENCY,
+        ovr_eval,
+        n_minus_2.now_utc,
+        ovr_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&ovr_check).unwrap(),
+            rules::SSM_OS_RELEASE_CURRENCY.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+    // Tampering release_currency_overrides back to older on a Passed bundle must fail replay.
+    let mut tampered_ovr = serde_json::to_value(&ovr_check).unwrap();
+    tampered_ovr["settings"][0]["value"]["names"] = serde_json::json!([
+        "Ubuntu:22.04=older",
+        "Microsoft Windows Server 2019 Datacenter:10.0.17763=previous"
+    ]);
+    assert!(
+        replayed(tampered_ovr, rules::SSM_OS_RELEASE_CURRENCY.check_prefix).is_err(),
+        "tampering release_currency_overrides on a Passed bundle must fail replay"
+    );
+
+    // 3. Rolling OS without discrete N / N-1 release tracks (Bottlerocket) -> InsufficientEvidence.
+    let mut rolling = healthy();
+    rolling.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Bottlerocket OS".to_owned()),
+                platform_version: Some("1.25.0".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+        ]),
+    );
+    let (roll_eval, _) = evaluated_with(&rolling, rules::SSM_OS_RELEASE_CURRENCY, &defaults).await;
+    assert_eq!(roll_eval.outcome, Outcome::InsufficientEvidence);
+    assert!(details(&roll_eval).contains("release_currency_overrides"));
+
+    // 4. Tightening override on healthy N / N-1 fleet fails ISM-1407 without affecting ISM-1501,
+    //    while explicit State::None (confirmed empty overrides) uses the shipped catalog and passes.
+    let no_ovr = defaults.clone().with_no_release_currency_overrides();
+    let (none_eval, none_finished) =
+        evaluated_with(&healthy(), rules::SSM_OS_RELEASE_CURRENCY, &no_ovr).await;
+    assert_eq!(none_eval.outcome, Outcome::Passed);
+    let none_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_RELEASE_CURRENCY,
+        none_eval,
+        healthy().now_utc,
+        none_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&none_check).unwrap(),
+            rules::SSM_OS_RELEASE_CURRENCY.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
+    let tightened = defaults.with_release_currency_overrides(&["Amazon Linux:2023=older"]);
+    let (tight_eval, _) =
+        evaluated_with(&healthy(), rules::SSM_OS_RELEASE_CURRENCY, &tightened).await;
+    assert_eq!(tight_eval.outcome, Outcome::Failed);
 }
 
 // ---------------------------------------------------------------------------
@@ -3771,6 +3979,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::BACKUP_VAULT_ACCESS_CONTROLS,
         rules::SSM_APP_CONTROL_COMPLIANCE,
         rules::SSM_OS_VERSION_AND_EOL,
+        rules::SSM_OS_RELEASE_CURRENCY,
         rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
         rules::BACKUP_RESTORE_TESTING,
         rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
@@ -3870,8 +4079,8 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         }
     }
 
-    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 9
-    // judged @2 rules and rejects outcome tampering to Passed.
+    // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 10
+    // judged Essential Eight rules and rejects outcome tampering to Passed.
     let now = fixed_now();
     for (rule, eval) in
         collect::not_read(CallError::Unavailable, "EC2 DescribeRegions", &healthy_cfg)

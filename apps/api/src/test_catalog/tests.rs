@@ -615,6 +615,7 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
         "azure-defender-vulnerability-scanning-coverage",
         "azure-monitor-dcr-windows-event-logging",
         "azure-vm-os-version-and-eol",
+        "azure-vm-os-release-currency",
         "azure-backup-coverage-and-jobs",
         "azure-backup-restore-jobs",
         "azure-backup-vault-immutability-lock",
@@ -624,12 +625,14 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
     let entra_ids = [
         "microsoft-entra-id-backup-role-assignment-controls",
         "microsoft-entra-id-device-os-version-inventory",
+        "microsoft-entra-id-device-os-release-currency",
         "microsoft-entra-id-m365-backup-policies",
         "microsoft-entra-id-m365-backup-restore-sessions",
     ];
     let gws_ids = [
         "google-workspace.chrome-browser-policies",
         "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chromeos-mobile-os-release-currency",
         "google-workspace.chrome-browser-version-extensions",
     ];
     let all_new: Vec<&str> = azure_ids
@@ -2515,6 +2518,15 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
     for rule_id in PARAMETERIZED_RULES {
         let v1 = format!("{rule_id}@1");
         let v2 = format!("{rule_id}@2");
+        let is_v3 = matches!(
+            rule_id,
+            "azure-vm-os-version-and-eol" | "azure-unsupported-online-service-runtimes"
+        );
+        let current = if is_v3 {
+            format!("{rule_id}@3")
+        } else {
+            v2.clone()
+        };
 
         let params = super::parameters(rule_id)
             .unwrap_or_else(|| panic!("{rule_id} missing from test_catalog::parameters"));
@@ -2546,21 +2558,40 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
             "{v2} must be registered in replayable_rules"
         );
         assert!(
+            replayable_versions.contains(current.as_str()),
+            "{current} must be registered in replayable_rules"
+        );
+        assert!(
             judge_versions.contains(&(rule_id, v2.as_str())),
             "{v2} must have a registered offline replay judge"
+        );
+        assert!(
+            judge_versions.contains(&(rule_id, current.as_str())),
+            "{current} must have a registered offline replay judge"
         );
 
         let catalog_rule = SHIPPED
             .iter()
             .find(|entry| entry.rule.id == rule_id)
             .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
-        assert_eq!(catalog_rule.rule.version, v2);
-        assert!(
-            catalog_rule.versions.len() >= 2,
-            "{rule_id} must keep @1 alongside @2"
-        );
-        assert_eq!(catalog_rule.versions[0].version, v2);
-        assert_eq!(catalog_rule.versions[1].version, v1);
+        assert_eq!(catalog_rule.rule.version, current);
+        if is_v3 {
+            assert_eq!(
+                catalog_rule.versions.len(),
+                3,
+                "{rule_id} must keep @1, @2, @3"
+            );
+            assert_eq!(catalog_rule.versions[0].version, current);
+            assert_eq!(catalog_rule.versions[1].version, v2);
+            assert_eq!(catalog_rule.versions[2].version, v1);
+        } else {
+            assert!(
+                catalog_rule.versions.len() >= 2,
+                "{rule_id} must keep @1 alongside @2"
+            );
+            assert_eq!(catalog_rule.versions[0].version, v2);
+            assert_eq!(catalog_rule.versions[1].version, v1);
+        }
 
         for text in [
             catalog_rule.how_to_fix,
@@ -2571,9 +2602,37 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         ] {
             assert!(
                 !text.contains("OPEN_COMPLIANCE_"),
-                "{v2} catalog text must not reference removed env vars: {text}"
+                "{current} catalog text must not reference removed env vars: {text}"
             );
         }
+    }
+
+    // Entra ID & Google Workspace lifecycle rules bumped to @2 keep @1 replayable and judged.
+    for rule_id in [
+        "microsoft-entra-id-device-os-version-inventory",
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
+    ] {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+        assert!(replayable_versions.contains(v1.as_str()), "{v1}");
+        assert!(replayable_versions.contains(v2.as_str()), "{v2}");
+        assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
+        assert!(judge_versions.contains(&(rule_id, v2.as_str())), "{v2}");
+    }
+
+    // All five ISM-1407 OS release-currency rules are registered, parameterized, and judged.
+    for rule_id in [
+        "aws-ssm-os-release-currency",
+        "google-cloud.vm-os-release-currency",
+        "azure-vm-os-release-currency",
+        "microsoft-entra-id-device-os-release-currency",
+        "google-workspace.chromeos-mobile-os-release-currency",
+    ] {
+        let v1 = format!("{rule_id}@1");
+        assert!(replayable_versions.contains(v1.as_str()), "{v1}");
+        assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
+        assert!(super::parameters(rule_id).is_some(), "{rule_id}");
     }
 }
 
@@ -3131,8 +3190,8 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         }
     }
 
-    // Explicitly verify all 25 Essential Eight parameters with specialized controls, bounds, or
-    // allowed options across AWS, Google Cloud, and Azure.
+    // Explicitly verify all 30 Essential Eight parameters with specialized controls, bounds, or
+    // allowed options across AWS, Google Cloud, Azure, Microsoft Entra ID, and Google Workspace.
     struct ExpectedInput(
         &'static str,
         &'static str,
@@ -3140,7 +3199,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         Option<Bounds>,
         &'static [&'static str],
     );
-    let expected_e8_inputs: [ExpectedInput; 25] = [
+    let expected_e8_inputs: [ExpectedInput; 30] = [
         // AWS (9)
         ExpectedInput(
             "aws-ssm-os-version-and-eol",
@@ -3301,7 +3360,21 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
             None,
             &[],
         ),
-        // Azure (7)
+        // Azure (9)
+        ExpectedInput(
+            "azure-vm-os-version-and-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "azure-unsupported-online-service-runtimes",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
         ExpectedInput(
             "azure-backup-coverage-and-jobs",
             "backup_min_retention_days",
@@ -3366,6 +3439,29 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
                 min: 14,
                 max: Some(180),
             }),
+            &[],
+        ),
+        // Microsoft Entra ID (1)
+        ExpectedInput(
+            "microsoft-entra-id-device-os-version-inventory",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        // Google Workspace (2)
+        ExpectedInput(
+            "google-workspace.chromeos-mobile-os-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "google-workspace.chrome-browser-version-extensions",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
             &[],
         ),
     ];
@@ -4338,7 +4434,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             Run as DirectoryRun,
             essential_eight::{
                 self, CHROMEOS_MOBILE_OS_EOL, EssentialEightTestSettings, MAX_SYNC_AGE_DAYS,
-                SUPPORTED_OS_RELEASES,
+                OS_SUPPORT_DATE_OVERRIDES,
             },
             leavers::{self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED},
         },
@@ -4632,8 +4728,8 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         EXCLUDED_DEVICE_IDS.label
     );
 
-    // Scenario 3: Partially configured `State::Operator` list (`supported_os_releases` covering
-    // only ChromeOS while an active Android device is observed) IS named across all 3 endpoints.
+    // Scenario 3: Configured optional `os_support_date_overrides` while required
+    // `max_sync_age_days` stays unset names only `max_sync_age_days` across all 3 endpoints.
     let started = time("2026-12-02T09:00:00Z");
     let finished = time("2026-12-02T09:00:05Z");
     let granted: Vec<String> = SCOPES.iter().map(ToString::to_string).collect();
@@ -4664,22 +4760,19 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         chrome_reports: Err(SourceError::ScopeDenied),
     };
     let mut e8_settings = EssentialEightTestSettings::defaults();
-    e8_settings.device_os_eol = e8_settings
-        .device_os_eol
-        .with(
-            SUPPORTED_OS_RELEASES.key,
-            SUPPORTED_OS_RELEASES.normalized(SettingValue::Names {
-                names: vec!["chromeos:132".to_owned()],
-            }),
-        )
-        .with(MAX_SYNC_AGE_DAYS.key, SettingValue::Days { days: 7 });
-    let [_, os_eol_result, _] = essential_eight::results(&dir_run, &e8_reading, &e8_settings);
+    e8_settings.device_os_eol = e8_settings.device_os_eol.with(
+        OS_SUPPORT_DATE_OVERRIDES.key,
+        OS_SUPPORT_DATE_OVERRIDES.normalized(SettingValue::Names {
+            names: vec!["android:15=2028-06-01".to_owned()],
+        }),
+    );
+    let [_, os_eol_result, _, _] = essential_eight::results(&dir_run, &e8_reading, &e8_settings);
     keep(&pool, &workspace, &os_eol_result).await;
     assert_unset_across_endpoints(
         &app,
         &operator,
         CHROMEOS_MOBILE_OS_EOL.id,
-        &[SUPPORTED_OS_RELEASES.label],
+        &[MAX_SYNC_AGE_DAYS.label],
     )
     .await;
 

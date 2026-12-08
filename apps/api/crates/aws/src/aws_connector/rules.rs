@@ -645,8 +645,21 @@ pub(crate) const SSM_OS_VERSION_AND_EOL: RuleIdentity = identity(
         "ec2:DescribeInstances",
         "ssm:DescribeInstanceInformation",
     ],
-    "Supported and current operating systems on SSM-managed servers",
+    "Vendor-supported operating systems on SSM-managed servers",
     "Every running EC2 and SSM-managed server runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides.",
+);
+
+pub(crate) const SSM_OS_RELEASE_CURRENCY: RuleIdentity = identity(
+    "aws-ssm-os-release-currency",
+    "aws-ssm-os-release-currency@1",
+    "aws-ssm-os-release-currency",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "ssm:DescribeInstanceInformation",
+    ],
+    "Latest or previous operating system releases on SSM-managed servers",
+    "Every running EC2 and SSM-managed server runs the latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides.",
 );
 
 pub const SSM_OS_VERSION_AND_EOL_V1: RuleIdentity = identity(
@@ -844,7 +857,7 @@ pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 55] = [
+pub const ALL: [RuleIdentity; 56] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -893,6 +906,7 @@ pub const ALL: [RuleIdentity; 55] = [
     SSM_WINDOWS_FEATURE_INVENTORY,
     SSM_APP_CONTROL_COMPLIANCE,
     SSM_OS_VERSION_AND_EOL,
+    SSM_OS_RELEASE_CURRENCY,
     BACKUP_PLAN_COVERAGE_AND_JOBS,
     BACKUP_RESTORE_TESTING,
     BACKUP_VAULT_LOCK_IMMUTABILITY,
@@ -1642,7 +1656,7 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-ssm-os-version-and-eol@2",
-            checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the shipped versioned OS lifecycle catalog and any per-workspace support_date_overrides set on this test's Settings page (ISM-1407, ISM-1501). Each server's observation records whether the versioned lifecycle catalog entry or a workspace override decided its status.",
+            checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the shipped versioned OS lifecycle catalog and any per-workspace support_date_overrides set on this test's Settings page (ISM-1501). Each server's observation records whether the versioned lifecycle catalog entry or a workspace override decided its status.",
             passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date.",
             fails_when: "Any managed server runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
             insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server's operating system has no published vendor end-of-support date (such as macOS or Bottlerocket without a workspace override) or is unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
@@ -1655,6 +1669,19 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
             insufficient_when: "No OS lifecycle catalog is configured, a running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion or is absent from the configured catalog, or an SSM or EC2 call could not be read.",
         },
     ],
+);
+
+pub const CATALOG_SSM_OS_RELEASE_CURRENCY: CatalogRule = catalog(
+    SSM_OS_RELEASE_CURRENCY,
+    REGION_SCOPE,
+    "Enroll all running EC2 instances in SSM, upgrade servers running operating system releases older than the vendor's latest or previous (N or N-1) release, and configure release_currency_overrides on this test's Settings page if a custom release currency classification applies.",
+    &[RuleVersion {
+        version: "aws-ssm-os-release-currency@1",
+        checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated for latest or previous (N or N-1) OS release currency against the shipped versioned lifecycle catalog and any per-workspace release_currency_overrides set on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so long-term support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
+        passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override.",
+        fails_when: "Any managed server runs an operating system classified as older than the vendor's latest or previous (N or N-1) release by the shipped lifecycle catalog or a workspace override.",
+        insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server runs a rolling OS without discrete N / N-1 release tracks (such as Bottlerocket without an override) or an OS unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
+    }],
 );
 
 pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
