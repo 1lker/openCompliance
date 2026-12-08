@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref } from "./route";
 import { riskRatingCompact, riskRatingPair, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
 import type { Risk } from "./transport";
@@ -19,12 +20,16 @@ function ownerFact(risk: Risk): string {
  * Below 640 px a register row stacks into three layers (DESIGN.md 4.3, DESIGN-GATE check 5):
  * title link straight to the full risk record page, one supporting line of separated facts, and status.
  */
-function NarrowRiskRow({ risk }: { risk: Risk }) {
+function NarrowRiskRow({ risk, isCurrent }: { risk: Risk; isCurrent: boolean }) {
   const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   return (
     <ItemLines
-      lead={<Link href={riskRecordHref(risk.id)}>{risk.title}</Link>}
+      lead={(
+        <Link href={riskRecordHref(risk.id)} aria-current={isCurrent ? "true" : undefined}>
+          {risk.title}
+        </Link>
+      )}
       supporting={<InlineFacts items={[ownerFact(risk), rating, treatment]} />}
     >
       <RiskStatusCell risk={risk} />
@@ -36,17 +41,18 @@ function NarrowRiskRow({ risk }: { risk: Risk }) {
  * The Risk register as one row per risk (DESIGN.md 1.9, 4.3): title link, owner, likelihood and impact,
  * treatment, and status. Clicking a title opens the peek beside the list (or the full page below 640 px).
  */
-export default function RiskRegisterTable({ risks, currentId, pagination }: {
+export default function RiskRegisterTable({ risks, currentId, onOpenPeek, pagination }: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
+  onOpenPeek?: (riskId: string) => void;
   pagination?: ReactNode;
 }) {
   const narrowColumns: TableColumn<Risk>[] = [{
     key: "risk",
     header: "Risk",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (risk) => <NarrowRiskRow risk={risk} />,
+    renderCell: (risk) => <NarrowRiskRow risk={risk} isCurrent={currentId === risk.id} />,
   }];
 
   const columns: TableColumn<Risk>[] = [
@@ -55,7 +61,15 @@ export default function RiskRegisterTable({ risks, currentId, pagination }: {
       header: "Risk",
       width: proportional(3, { minWidth: 140 }),
       renderCell: (risk) => (
-        <Link href={riskPeekHref(risk.id)} aria-current={currentId === risk.id ? "true" : undefined}>
+        <Link
+          href={riskPeekHref(risk.id)}
+          aria-current={currentId === risk.id ? "true" : undefined}
+          onClick={onOpenPeek ? (event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            onOpenPeek(risk.id);
+          } : undefined}
+        >
           {risk.title}
         </Link>
       ),
