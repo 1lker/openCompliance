@@ -61,6 +61,10 @@ export const RUN_FAILURES: Record<string, { title: string; description: string }
     title: "Azure DevOps rate limited the run",
     description: "The run stopped before reading the full organisation. Run again after a short wait.",
   },
+  run_budget_reached: {
+    title: "The Azure DevOps run stopped at its time budget",
+    description: "The run stopped before reading the full organisation. Run again to continue collection.",
+  },
   unavailable: {
     title: "Azure DevOps could not be reached",
     description: "Nothing was read. Run again; connection health shows when Azure DevOps answers.",

@@ -3,7 +3,12 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
-import { canAdministerAzureDevOps, canReadAzureDevOpsTests, EMERGENCY_RULE_ID } from "./model";
+import {
+  canAdministerAzureDevOps,
+  canChangeEmergencySettings,
+  canReadAzureDevOpsTests,
+  EMERGENCY_RULE_ID,
+} from "./model";
 import {
   azureDevOpsConnectionQuery,
   azureDevOpsEmergencyRuleQuery,
@@ -25,10 +30,15 @@ import {
 
 export function useAzureDevOpsConnection(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
-  const canAdminister = canAdministerAzureDevOps(access);
-  const canReadTests = canReadAzureDevOpsTests(access);
+  const sessionCanAdminister = canAdministerAzureDevOps(access);
 
-  const connectionQuery = useQuery(azureDevOpsConnectionQuery(access, canAdminister));
+  const connectionQuery = useQuery(azureDevOpsConnectionQuery(access, sessionCanAdminister));
+  const effectiveAccess = connectionQuery.data?.access ?? access;
+
+  const canAdminister = sessionCanAdminister && canAdministerAzureDevOps(effectiveAccess);
+  const canReadTests = canReadAzureDevOpsTests(access) && canReadAzureDevOpsTests(effectiveAccess);
+  const canChangeSettings = canChangeEmergencySettings(access) && canChangeEmergencySettings(effectiveAccess);
+
   const shouldReadEmergencyRule =
     canAdminister
     && canReadTests
@@ -128,6 +138,7 @@ export function useAzureDevOpsConnection(access: WorkspaceAccess) {
   return {
     canAdminister,
     canReadTests,
+    canChangeSettings,
     connectionQuery,
     emergencyRuleQuery,
     refreshConnection,

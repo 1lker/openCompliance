@@ -1,4 +1,4 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
 
@@ -247,23 +247,31 @@ function isRun(value: unknown): value is AzureDevopsRun {
     && Array.isArray(receipt.entries);
 }
 
-function requireOperatorScope(payload: unknown, access: WorkspaceAccess): asserts payload is Record<string, unknown> {
+function requireOperatorScope(payload: unknown, access: WorkspaceAccess): WorkspaceAccess {
+  if (!isRecord(payload) || access.role !== "operator") {
+    throw new ControlScopeError();
+  }
+  let returned: WorkspaceAccess;
+  try {
+    returned = decodeWorkspaceAccess(payload.access);
+  } catch {
+    throw new ControlScopeError();
+  }
   if (
-    !isRecord(payload)
-    || !isRecord(payload.access)
-    || access.role !== "operator"
-    || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== "operator"
+    returned.role !== "operator"
+    || returned.workspaceId !== access.workspaceId
+    || returned.memberId !== access.memberId
   ) {
     throw new ControlScopeError();
   }
+  return returned;
 }
 
 function decodeConnectionView(payload: unknown, access: WorkspaceAccess): AzureDevopsConnectionView {
-  requireOperatorScope(payload, access);
+  const returnedAccess = requireOperatorScope(payload, access);
   if (
-    typeof payload.configured !== "boolean"
+    !isRecord(payload)
+    || typeof payload.configured !== "boolean"
     || !(payload.configuredAuthKind === null || isAuthKind(payload.configuredAuthKind))
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || typeof payload.health !== "string"
@@ -278,7 +286,10 @@ function decodeConnectionView(payload: unknown, access: WorkspaceAccess): AzureD
   ) {
     throw new Error("Invalid Azure DevOps connection");
   }
-  return payload as unknown as AzureDevopsConnectionView;
+  return {
+    ...(payload as unknown as AzureDevopsConnectionView),
+    access: returnedAccess,
+  };
 }
 
 function decodeRepository(payload: unknown): AzureDevopsRepository {

@@ -287,40 +287,43 @@ export function RepositoriesSection({
     />
   );
 
-  const narrowColumns: TableColumn<AzureDevopsRepository>[] = [{
-    key: "repository",
-    header: "Repository",
-    width: proportional(1),
-    renderCell: (repo) => (
-      <TightStack>
-        <InlineRow justify="between" vAlign="start">
+  const actionsColumn: TableColumn<AzureDevopsRepository> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (repo) => <Actions align="end">{rowMenu(repo)}</Actions>,
+  };
+
+  const narrowColumns: TableColumn<AzureDevopsRepository>[] = [
+    {
+      key: "repository",
+      header: "Repository",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (repo) => (
+        <TightStack>
           {nameCell(repo)}
-          {canDecide && rowMenu(repo)}
-        </InlineRow>
-        <InlineRow>
-          {decisionCell(repo)}
-          {coverageCell(repo)}
-        </InlineRow>
-        {repo.decision !== "out_of_scope" && (
-          <Text type="supporting" color="secondary">
-            Branch: {repo.productionBranch ? shortBranch(repo.productionBranch) : "Not set yet"}
-          </Text>
-        )}
-      </TightStack>
-    ),
-  }];
+          <InlineRow>
+            {decisionCell(repo)}
+            {coverageCell(repo)}
+          </InlineRow>
+          {repo.decision !== "out_of_scope" && (
+            <Text type="supporting" color="secondary">
+              Branch: {repo.productionBranch ? shortBranch(repo.productionBranch) : "Not set yet"}
+            </Text>
+          )}
+        </TightStack>
+      ),
+    },
+    ...(canDecide ? [actionsColumn] : []),
+  ];
 
   const columns: TableColumn<AzureDevopsRepository>[] = [
     { key: "repository", header: "Repository", width: proportional(1.5, { minWidth: 0 }), renderCell: nameCell },
     { key: "decision", header: "Decision", width: proportional(1.1, { minWidth: 0 }), renderCell: decisionCell },
     { key: "branch", header: "Production branch", width: proportional(1, { minWidth: 0 }), renderCell: branchCell },
     { key: "coverage", header: "Coverage", width: proportional(1.2, { minWidth: 0 }), renderCell: coverageCell },
-    ...(canDecide ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(96),
-      renderCell: (repo: AzureDevopsRepository) => <Actions align="end">{rowMenu(repo)}</Actions>,
-    }] : []),
+    ...(canDecide ? [actionsColumn] : []),
   ];
 
   return (
@@ -442,30 +445,33 @@ export function EmergencyChangesSection({
     />
   );
 
-  const settingNarrowColumns: TableColumn<TestSetting>[] = [{
-    key: "key",
-    header: "Setting",
-    width: proportional(1),
-    renderCell: (setting) => (
-      <TightStack>
-        <InlineRow justify="between" vAlign="start">
+  const settingActionsColumn: TableColumn<TestSetting> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (setting) => <Actions align="end">{settingMenu(setting)}</Actions>,
+  };
+
+  const settingNarrowColumns: TableColumn<TestSetting>[] = [
+    {
+      key: "key",
+      header: "Setting",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (setting) => (
+        <TightStack>
           {settingAbout(setting)}
-          {canChangeSettings && settingMenu(setting)}
-        </InlineRow>
-        {settingValue(setting)}
-      </TightStack>
-    ),
-  }];
+          {settingValue(setting)}
+        </TightStack>
+      ),
+    },
+    ...(canChangeSettings ? [settingActionsColumn] : []),
+  ];
 
   const settingColumns: TableColumn<TestSetting>[] = [
     { key: "label", header: "Setting", width: proportional(1.5, { minWidth: 0 }), renderCell: settingAbout },
     { key: "value", header: "Value", width: proportional(1.3, { minWidth: 0 }), renderCell: settingValue },
-    ...(canChangeSettings ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(96),
-      renderCell: (setting: TestSetting) => <Actions align="end">{settingMenu(setting)}</Actions>,
-    }] : []),
+    ...(canChangeSettings ? [settingActionsColumn] : []),
   ];
 
   const prRows: EmergencyPrRow[] = emergencyPrs.map((receipt) => ({
@@ -496,10 +502,16 @@ export function EmergencyChangesSection({
   const prApproval = (row: EmergencyPrRow) => {
     const approval = row.retrospectiveApproval;
     if (!approval) return <Text color="secondary">None recorded</Text>;
+    const approverId = approval.approverAdoId?.trim();
     return (
       <TightStack>
         <DateText value={approval.approvedAt} withTime />
-        <SupportingLine facts={[approval.approverAdoId ?? approval.approverMemberId, approval.reason]} />
+        <SupportingLine facts={[
+          approverId
+            ? <MachineText key="approver" type="supporting">{approverId}</MachineText>
+            : "Approver recorded",
+          approval.reason,
+        ]} />
       </TightStack>
     );
   };
@@ -515,32 +527,35 @@ export function EmergencyChangesSection({
     />
   );
 
-  const prNarrowColumns: TableColumn<EmergencyPrRow>[] = [{
-    key: "rowId",
-    header: "Pull request",
-    width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <InlineRow justify="between" vAlign="start">
+  const prActionsColumn: TableColumn<EmergencyPrRow> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (row) => <Actions align="end">{prMenu(row)}</Actions>,
+  };
+
+  const prNarrowColumns: TableColumn<EmergencyPrRow>[] = [
+    {
+      key: "rowId",
+      header: "Pull request",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (row) => (
+        <TightStack>
           {prTitle(row)}
-          {canRecordApproval && prMenu(row)}
-        </InlineRow>
-        {prOutcome(row)}
-        {prApproval(row)}
-      </TightStack>
-    ),
-  }];
+          {prOutcome(row)}
+          {prApproval(row)}
+        </TightStack>
+      ),
+    },
+    ...(canRecordApproval ? [prActionsColumn] : []),
+  ];
 
   const prColumns: TableColumn<EmergencyPrRow>[] = [
     { key: "pr", header: "Pull request", width: proportional(1.2, { minWidth: 0 }), renderCell: prTitle },
     { key: "outcome", header: "Outcome", width: proportional(1.4, { minWidth: 0 }), renderCell: prOutcome },
     { key: "approval", header: "Retrospective approval", width: proportional(1.3, { minWidth: 0 }), renderCell: prApproval },
-    ...(canRecordApproval ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(96),
-      renderCell: (row: EmergencyPrRow) => <Actions align="end">{prMenu(row)}</Actions>,
-    }] : []),
+    ...(canRecordApproval ? [prActionsColumn] : []),
   ];
 
   const regionActions = canRecordApproval && hasRepositories ? (

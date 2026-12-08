@@ -42,7 +42,6 @@ import {
   AUTH_KIND_LABELS,
   AZURE_DEVOPS_MARK,
   buildAzureDevOpsTestRows,
-  canChangeEmergencySettings,
   connectErrorMessage,
   disconnectErrorMessage,
   filterEmergencyPullRequests,
@@ -98,6 +97,7 @@ export default function AzureDevOpsConnection({ access }: {
   const {
     canAdminister,
     canReadTests,
+    canChangeSettings,
     connectionQuery,
     emergencyRuleQuery,
     refreshConnection,
@@ -110,8 +110,6 @@ export default function AzureDevOpsConnection({ access }: {
     retrospectiveApprovalMutation,
     emergencySettingMutation,
   } = useAzureDevOpsConnection(access);
-
-  const canChangeSettings = canChangeEmergencySettings(access);
 
   const load: LoadState = !canAdminister
     ? { kind: "unauthorized" }

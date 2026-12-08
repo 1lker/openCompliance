@@ -870,3 +870,95 @@ test("member with workspace_administration only (no test_settings or contributio
   await expect(page.getByRole("table", { name: "Emergency change settings" })).toHaveCount(0);
   expect(ruleReads).toBe(0);
 });
+
+test("narrows capabilities when the connection payload is narrower than the session", async ({ page }) => {
+  // Server removes test_settings:workspace while keeping test-read capability: settings render read-only.
+  const narrowedReadOnly: WorkspaceAccess = {
+    ...administrator,
+    presets: ["administrator", "control_owner"],
+    capabilities: [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "contribution", reach: "own_controls" },
+    ],
+  };
+  await mockSession(page, administrator);
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(narrowedReadOnly) }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail(narrowedReadOnly) }));
+
+  await page.goto("/azure-devops");
+  const settingsTable = page.getByRole("table", { name: "Emergency change settings" });
+  await expect(settingsTable).toContainText(/not set yet/i);
+  await expect(settingsTable.getByRole("button", { name: /More actions for/i })).toHaveCount(0);
+
+  // Server removes test-read capabilities completely: no test-catalog read and no settings table.
+  await page.unrouteAll();
+  const narrowedNoTests: WorkspaceAccess = {
+    ...administrator,
+    presets: ["administrator"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+  };
+  let ruleReads = 0;
+  await mockSession(page, administrator);
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(narrowedNoTests) }));
+  await page.route(`${RULE_PATH}**`, (route) => {
+    ruleReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  await page.goto("/azure-devops");
+  await expect(page.getByRole("region", { name: "Emergency changes" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Emergency change settings" })).toHaveCount(0);
+  expect(ruleReads).toBe(0);
+
+  // Server removes workspace_administration:workspace: admin controls are hidden behind the refusal banner.
+  await page.unrouteAll();
+  const narrowedNoAdmin: WorkspaceAccess = {
+    ...administrator,
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await mockSession(page, administrator);
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(narrowedNoAdmin) }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail(narrowedNoAdmin) }));
+
+  await page.goto("/azure-devops");
+  await expect(page.getByRole("heading", { level: 2, name: /Workspace administration required/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Run (now|again)|Disconnect|Record retrospective approval/i })).toHaveCount(0);
+});
+
+test("retrospective approval row omits raw member ID when Azure DevOps approver ID is absent", async ({ page }) => {
+  await mockSession(page, administrator);
+  const approvalWithoutAdoId = makeEmergencyPr({
+    verdict: "emergency_retro_approved",
+    outcome: "passed",
+    retrospectiveApproval: {
+      approverMemberId: "internal-member-id-8842",
+      approverAdoId: null,
+      approvedAt: FINISHED_AT,
+      reason: "Post-incident review completed by on-call lead",
+    },
+  });
+  await page.route(API_PATH, (route) =>
+    route.fulfill({
+      json: makeView(administrator, {
+        latestRun: makeRun({
+          receipt: {
+            organization: "northwind",
+            startedAt: "2026-12-07T08:59:00Z",
+            finishedAt: FINISHED_AT,
+            prReceipts: [approvalWithoutAdoId],
+            entries: [],
+          },
+        }),
+      }),
+    }),
+  );
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+
+  await page.goto("/azure-devops");
+  const prTable = page.getByRole("table", { name: "Emergency pull requests" });
+  await expect(prTable).toBeVisible();
+  await expect(prTable).toContainText("Post-incident review completed by on-call lead");
+  await expect(prTable).not.toContainText(/none recorded/i);
+  await expect(prTable).not.toContainText("internal-member-id-8842");
+});
