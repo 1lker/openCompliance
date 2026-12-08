@@ -600,22 +600,32 @@ pub(crate) fn valid_backup_redundancy(value: &str) -> bool {
         .any(|tier| tier.eq_ignore_ascii_case(value))
 }
 
+fn valid_azure_vm_override_key(key: &str) -> bool {
+    match key.split_once(':') {
+        Some((platform, version)) => {
+            !platform.is_empty() && !version.is_empty() && !version.contains(':')
+        }
+        None => lifecycle_catalog::is_recognized_azure_vm_license(key),
+    }
+}
+
 /// Validates an Azure VM OS `support_date_overrides` entry (`<platform>:<version>=<YYYY-MM-DD>`
-/// or `<license-or-id>=<YYYY-MM-DD>`): at most one `:` and a strict 10-char ISO calendar date.
+/// or recognized versioned license token `<license-token>=<YYYY-MM-DD>`): requires a versioned
+/// key and a strict 10-char ISO calendar date.
 pub(crate) fn valid_azure_vm_override_entry(value: &str) -> bool {
     let Some((key, _)) = test_settings::parse_override_entry(value) else {
         return false;
     };
-    key.split(':').count() <= 2
+    valid_azure_vm_override_key(key)
 }
 
 /// Validates an Azure VM OS `release_currency_overrides` entry
-/// (`<platform>:<version>=<latest|previous|older>` or `<license-or-id>=<latest|previous|older>`).
+/// (`<platform>:<version>=<latest|previous|older>` or recognized versioned license token).
 pub(crate) fn valid_azure_vm_currency_override_entry(value: &str) -> bool {
     let Some((key, _)) = test_settings::parse_currency_override_entry(value) else {
         return false;
     };
-    key.split(':').count() <= 2
+    valid_azure_vm_override_key(key)
 }
 
 /// Validates an Azure online-service runtime `support_date_overrides` entry

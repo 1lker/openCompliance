@@ -1445,6 +1445,23 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
             .status,
         CurrencyStatus::NoPublishedCurrencyRule
     );
+    // Q3: an already-EOL N-1 release (Azure Linux 2.0, EOS 2025-11-30) fails ISM-1501 while
+    // keeping releaseCurrency = previous for ISM-1407.
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("Azure Linux", "2.0", "", "", run_date, &empty_dates)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert!(matches!(
+        catalog
+            .evaluate_azure_vm_currency("Azure Linux", "2.0", "", "", &empty_currency)
+            .provenance,
+        CurrencyProvenance::LifecycleCatalog {
+            release_currency: Some(ReleaseCurrency::Previous),
+            ..
+        }
+    ));
 
     // 4. Entra ID: macOS 27 & 26 / Android 17 & 16 are Current (even without EOS dates!),
     //    whereas macOS 15 / Android 15 / Windows Server 2019 are Outdated.
@@ -1570,6 +1587,13 @@ fn azure_app_service_netfx_v4_0_v2_0_and_patch_version_fallbacks() {
         ("python:3.10.14", SupportStatus::Unsupported),
         ("powershell:7.6.1", SupportStatus::Supported),
         ("powershell:7.4.6", SupportStatus::Unsupported),
+        ("java:1.8.0_392", SupportStatus::Supported),
+        ("java:1.8.0", SupportStatus::Supported),
+        ("dotnet-isolated|8.0", SupportStatus::Unsupported),
+        ("dotnet-isolated|10.0", SupportStatus::Supported),
+        ("java|8", SupportStatus::Supported),
+        ("java|17", SupportStatus::Supported),
+        ("java|21", SupportStatus::Supported),
     ] {
         assert_eq!(
             catalog
@@ -1656,6 +1680,80 @@ fn azure_vm_blank_version_and_stale_ubuntu_pro_override_never_bypass_os_version(
     );
     assert_eq!(upgraded_curr.status, CurrencyStatus::Outdated);
     assert!(upgraded_curr.matched_license.is_none());
+
+    // Bare OS-name and bare SKU overrides must never match a blank or EOL VM version (349-3).
+    let mut bare_dates = BTreeMap::new();
+    bare_dates.insert("ubuntu".to_owned(), date(2030, 12, 31));
+    bare_dates.insert("gen2".to_owned(), date(2030, 12, 31));
+    let mut bare_curr = BTreeMap::new();
+    bare_curr.insert("ubuntu".to_owned(), ReleaseCurrency::Latest);
+    bare_curr.insert("gen2".to_owned(), ReleaseCurrency::Latest);
+
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("Ubuntu", "", "", "", run_date, &bare_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("Ubuntu", "", "", "", &bare_curr)
+            .status,
+        CurrencyStatus::Unknown
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("Ubuntu", "16.04", "", "", run_date, &bare_dates)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("Ubuntu", "16.04", "", "", &bare_curr)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("", "", "custom-unknown", "gen2", run_date, &bare_dates)
+            .status,
+        SupportStatus::Unknown
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("", "", "custom-unknown", "gen2", &bare_curr)
+            .status,
+        CurrencyStatus::Unknown
+    );
+
+    // Stale version in osName ("Ubuntu 20.04 LTS") must yield to newer osVersion ("24.04") so
+    // an in-place-upgraded Ubuntu Pro VM resolves to 24.04 and never satisfies 20.04 Pro gating.
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+    let stale_name_eos = catalog.evaluate_azure_vm(
+        "Ubuntu 20.04 LTS",
+        "24.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(stale_name_eos.status, SupportStatus::Supported);
+    assert!(stale_name_eos.matched_license.is_none());
+    assert!(matches!(
+        stale_name_eos.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-ubuntu-24-04"
+    ));
+    let stale_name_curr = catalog.evaluate_azure_vm_currency(
+        "Ubuntu 20.04 LTS",
+        "24.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        &empty_curr,
+    );
+    assert_eq!(stale_name_curr.status, CurrencyStatus::Current);
+    assert!(stale_name_curr.matched_license.is_none());
 }
 
 #[test]
@@ -1675,6 +1773,14 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
         &empty_dates,
     );
     assert_eq!(win11_nt.status, SupportStatus::Supported);
+    assert!(matches!(
+        win11_nt.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            end_of_support_date: Some(eos),
+            ..
+        } if entry_id == "azure-vm-windows-11-enterprise-25h2-build" && eos == date(2028, 10, 10)
+    ));
     assert_eq!(
         catalog
             .evaluate_azure_vm_currency(
@@ -1686,6 +1792,84 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
             )
             .status,
         CurrencyStatus::Current
+    );
+
+    // Q4: Edition-specific Windows 11 24H2 dates on azure-vm (Enterprise/Education -> 2027-10-12,
+    // Home/Pro/Pro Education/SE/unknown -> 2026-10-13; releaseCurrency stays older; overrides win).
+    for ent_name in [
+        "Windows 11 Enterprise",
+        "Windows 11 Enterprise multi-session",
+        "Windows 11 Education",
+    ] {
+        let ent = catalog.evaluate_azure_vm(
+            ent_name,
+            "Microsoft Windows NT 10.0.26100.0",
+            "",
+            "",
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(ent.status, SupportStatus::Supported, "osName={ent_name}");
+        assert!(matches!(
+            ent.provenance,
+            DecisionProvenance::LifecycleCatalog {
+                ref entry_id,
+                end_of_support_date: Some(eos),
+                ..
+            } if entry_id == "azure-vm-windows-11-enterprise-24h2-build" && eos == date(2027, 10, 12)
+        ));
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm_currency(
+                    ent_name,
+                    "Microsoft Windows NT 10.0.26100.0",
+                    "",
+                    "",
+                    &empty_curr,
+                )
+                .status,
+            CurrencyStatus::Outdated
+        );
+    }
+    for pro_name in [
+        "Windows 11 Pro",
+        "Windows 11 Pro Education",
+        "Windows 11 Pro for Workstations",
+        "Windows 11 SE",
+        "Windows 11",
+    ] {
+        let pro = catalog.evaluate_azure_vm(
+            pro_name,
+            "Microsoft Windows NT 10.0.26100.0",
+            "",
+            "",
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(pro.status, SupportStatus::Unsupported, "osName={pro_name}");
+        assert!(matches!(
+            pro.provenance,
+            DecisionProvenance::LifecycleCatalog {
+                ref entry_id,
+                end_of_support_date: Some(eos),
+                ..
+            } if entry_id == "azure-vm-windows-11-24h2-build" && eos == date(2026, 10, 13)
+        ));
+    }
+    let mut win11_ovr = BTreeMap::new();
+    win11_ovr.insert("windows 11:10.0.26100".to_owned(), date(2025, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm(
+                "Windows 11 Enterprise",
+                "Microsoft Windows NT 10.0.26100.0",
+                "",
+                "",
+                run_date,
+                &win11_ovr,
+            )
+            .status,
+        SupportStatus::Unsupported
     );
 
     let win2022_nt = catalog.evaluate_azure_vm(
@@ -1798,6 +1982,125 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
             .status,
         CurrencyStatus::Current
     );
+
+    // 349-2: Deallocated openSUSE must match opensuse-leap (never shadowed by suse), and
+    // hyphenated <major>-<minor> tokens in SUSE/openSUSE Marketplace offers/SKUs must resolve.
+    let leap_15_6 = catalog.evaluate_azure_vm("", "", "openSUSE-Leap", "15_6", run_date, &empty_dates);
+    assert_eq!(leap_15_6.status, SupportStatus::Unsupported);
+    assert!(matches!(
+        leap_15_6.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            end_of_support_date: Some(eos),
+            ..
+        } if entry_id == "azure-vm-opensuse-leap-15-6" && eos == date(2026, 4, 30)
+    ));
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("", "", "openSUSE-Leap", "15_6", &empty_curr)
+            .status,
+        CurrencyStatus::Current
+    );
+
+    let leap_15_6_hyphen = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "opensuse-leap-15-6",
+        "gen2",
+        run_date,
+        &empty_dates,
+    );
+    assert!(matches!(
+        leap_15_6_hyphen.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-opensuse-leap-15-6"
+    ));
+
+    let leap_16_0_hyphen = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "opensuse-leap-16-0",
+        "gen2",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(leap_16_0_hyphen.status, SupportStatus::Supported);
+    assert!(matches!(
+        leap_16_0_hyphen.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-opensuse-leap-16-0"
+    ));
+
+    let sles_16_0_hyphen =
+        catalog.evaluate_azure_vm("", "", "sles-16-0", "gen2", run_date, &empty_dates);
+    assert_eq!(sles_16_0_hyphen.status, SupportStatus::Supported);
+    assert!(matches!(
+        sles_16_0_hyphen.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-sles-16-0"
+    ));
+
+    // 349-5: Canonical unified Ubuntu 24.04 Pro SKUs (`ubuntu-pro`, `ubuntu-pro-*`, `*-pro`).
+    for sku in ["ubuntu-pro", "ubuntu-pro-gen1", "server-pro"] {
+        let unified_running = catalog.evaluate_azure_vm(
+            "Ubuntu",
+            "24.04",
+            "ubuntu-24_04-lts",
+            sku,
+            date(2031, 1, 1),
+            &empty_dates,
+        );
+        assert_eq!(unified_running.status, SupportStatus::Supported, "sku={sku}");
+        assert_eq!(
+            unified_running.matched_license.as_deref(),
+            Some("ubuntu-pro-2404-lts"),
+            "sku={sku}"
+        );
+        assert!(matches!(
+            unified_running.provenance,
+            DecisionProvenance::LifecycleCatalog {
+                ref entry_id,
+                end_of_support_date: Some(eos),
+                ..
+            } if entry_id == "azure-vm-ubuntu-pro-24-04" && eos == date(2034, 5, 31)
+        ));
+    }
+    let unified_dealloc = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "ubuntu-24_04-lts",
+        "ubuntu-pro",
+        date(2031, 1, 1),
+        &empty_dates,
+    );
+    assert_eq!(unified_dealloc.status, SupportStatus::Supported);
+    assert_eq!(
+        unified_dealloc.matched_license.as_deref(),
+        Some("ubuntu-pro-2404-lts")
+    );
+
+    // 349-6: Single-digit Oracle Linux SKUs (`ol7`, `ol9`) while keeping `10` ahead of single digits.
+    let ol7 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol7-lvm-gen2", run_date, &empty_dates);
+    assert_eq!(ol7.status, SupportStatus::Unsupported);
+    assert!(matches!(
+        ol7.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-oracle-linux-7"
+    ));
+    let ol9 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol9-lvm-gen2", run_date, &empty_dates);
+    assert_eq!(ol9.status, SupportStatus::Supported);
+    assert!(matches!(
+        ol9.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-oracle-linux-9"
+    ));
+    let ol10 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol10-lvm-gen2", run_date, &empty_dates);
+    assert_eq!(ol10.status, SupportStatus::Supported);
+    assert!(matches!(
+        ol10.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-oracle-linux-10"
+    ));
 }
 
 #[test]

@@ -4917,6 +4917,272 @@
       "dateRead": "2026-12-08"
     },
     {
+      "id": "azure-vm-windows-11-enterprise-26h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "26h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-10-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "latest",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-26h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.26300",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-10-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "latest",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-26h1",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "26h1",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-03-13",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-26h1-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.28000",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-03-13",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-25h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "25h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2028-10-10",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-25h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.26200",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2028-10-10",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-24h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "24h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-10-12",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-24h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.26100",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-10-12",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-23h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "23h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2026-11-10",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-23h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.22631",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2026-11-10",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-22h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "22h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2025-10-14",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-22h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.22621",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2025-10-14",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-21h2",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "21h2",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2024-10-08",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-21h2-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise",
+      "platformAliases": [
+        "Windows 11 Education"
+      ],
+      "version": "10.0.22000",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2024-10-08",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education",
+      "dateRead": "2026-12-08"
+    },
+    {
       "id": "azure-vm-windows-10-22h2",
       "service": "azure-vm",
       "vendor": "microsoft",

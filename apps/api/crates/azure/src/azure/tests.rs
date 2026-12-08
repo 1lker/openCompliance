@@ -1113,6 +1113,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         names: vec![
             " Ubuntu:20.04=2030-04-30 ".into(),
             " Windows Server:2019=2031-01-09 ".into(),
+            "ubuntu-pro-2404-lts=2034-05-31".into(),
             "ubuntu:20.04=2030-04-30".into(),
         ],
     };
@@ -1121,6 +1122,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES.normalized(vm_os_val),
         SettingValue::Names {
             names: vec![
+                "ubuntu-pro-2404-lts=2034-05-31".into(),
                 "ubuntu:20.04=2030-04-30".into(),
                 "windows server:2019=2031-01-09".into(),
             ],
@@ -1130,6 +1132,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
     let vm_currency_val = SettingValue::Names {
         names: vec![
             " Ubuntu:22.04=Previous ".into(),
+            "ubuntu-pro-2404-lts=previous".into(),
             "ubuntu:22.04=previous".into(),
         ],
     };
@@ -1137,7 +1140,10 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
     assert_eq!(
         essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES.normalized(vm_currency_val),
         SettingValue::Names {
-            names: vec!["ubuntu:22.04=previous".into()],
+            names: vec![
+                "ubuntu-pro-2404-lts=previous".into(),
+                "ubuntu:22.04=previous".into(),
+            ],
         }
     );
 
@@ -1251,6 +1257,37 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
             "invalid calendar date in VM OS override",
         ),
         (
+            &essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["ubuntu=2030-12-31".into()],
+            },
+            "bare OS name without version in VM OS override",
+        ),
+        (
+            &essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["gen2=2030-12-31".into()],
+            },
+            "bare SKU without version in VM OS override",
+        ),
+        (
+            &essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["ubuntu:20.04:extra=2030-04-30".into()],
+            },
+            "multi-colon key in VM OS override",
+        ),
+        (
+            &essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec![
+                    "ubuntu:20.04=2030-04-30".into(),
+                    "Ubuntu:20.04=2031-04-30".into(),
+                ],
+            },
+            "conflicting duplicate keys in VM OS override",
+        ),
+        (
             &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
             SettingValue::Names {
                 names: vec!["ubuntu:24.04=current".into()],
@@ -1258,11 +1295,52 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
             "invalid currency value in VM OS currency override",
         ),
         (
+            &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["ubuntu=latest".into()],
+            },
+            "bare OS name without version in VM OS currency override",
+        ),
+        (
+            &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["ubuntu:20.04:extra=previous".into()],
+            },
+            "multi-colon key in VM OS currency override",
+        ),
+        (
+            &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
+            SettingValue::Names {
+                names: vec![
+                    "ubuntu:20.04=previous".into(),
+                    "Ubuntu:20.04=older".into(),
+                ],
+            },
+            "conflicting duplicate keys in VM OS currency override",
+        ),
+        (
             &essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES,
             SettingValue::Names {
                 names: vec!["node|22-lts=not-a-date".into()],
             },
             "invalid date in runtime override",
+        ),
+        (
+            &essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["node 22=2030-01-01".into()],
+            },
+            "space in runtime override key",
+        ),
+        (
+            &essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec![
+                    "aks:1.34=2027-11-30".into(),
+                    "AKS:1.34=2028-11-30".into(),
+                ],
+            },
+            "conflicting duplicate keys in runtime override",
         ),
         (
             &essential_eight::BACKUP_MIN_RETENTION_DAYS,
@@ -10860,6 +10938,125 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     );
     assert_eq!(
         portable::export("northwind", win11_curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // 7. 349-3 Azure connector regressions:
+    //    (a) Blank osVersion returns InsufficientEvidence (never Passed, even with a raw bare-name
+    //        override); (b) Ubuntu Pro VM upgraded in-place with stale osName ("Ubuntu 20.04 LTS")
+    //        and newer osVersion ("24.04") resolves to 24.04 and passes both ISM-1501 and ISM-1407.
+    let mut blank_ver_mock = compliant_mock(dec8);
+    blank_ver_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_INTERNAL_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Ubuntu",
+            "osVersion": "",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let blank_default_res = evaluate_all(&blank_ver_mock, &defaults, dec8).await;
+    let blank_default_eol = find_rule(&blank_default_res, essential_eight::VM_OS_VERSION_AND_EOL);
+    let blank_default_curr = find_rule(&blank_default_res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(blank_default_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(blank_default_curr.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        portable::export("northwind", blank_default_eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        portable::export("northwind", blank_default_curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    let raw_bare_ovr = defaults
+        .clone()
+        .with_vm_os_support_date_overrides(&["ubuntu=2030-12-31"])
+        .with_vm_os_release_currency_overrides(&["ubuntu=latest"]);
+    let blank_res = evaluate_all(&blank_ver_mock, &raw_bare_ovr, dec8).await;
+    let blank_eol = find_rule(&blank_res, essential_eight::VM_OS_VERSION_AND_EOL);
+    let blank_curr = find_rule(&blank_res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(blank_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(blank_curr.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        portable::export("northwind", blank_eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "bare OS-name override must fail replay_judged conformance"
+    );
+    assert!(
+        portable::export("northwind", blank_curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "bare OS-name currency override must fail replay_judged conformance"
+    );
+
+    let mut upgraded_pro_mock = compliant_mock(dec8);
+    upgraded_pro_mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([{
+            "id": VM_PUBLIC_ID,
+            "name": "nw-pro-upgraded",
+            "properties": {
+                "storageProfile": {
+                    "imageReference": {
+                        "offer": "0001-com-ubuntu-pro-focal",
+                        "sku": "pro-20_04-lts-gen2"
+                    }
+                }
+            }
+        }]),
+    );
+    upgraded_pro_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_PUBLIC_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Ubuntu 20.04 LTS",
+            "osVersion": "24.04",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let upg_res = evaluate_all(&upgraded_pro_mock, &defaults, dec8).await;
+    let upg_eol = find_rule(&upg_res, essential_eight::VM_OS_VERSION_AND_EOL);
+    let upg_curr = find_rule(&upg_res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(upg_eol.outcome(), Outcome::Passed);
+    assert_eq!(upg_curr.outcome(), Outcome::Passed);
+    assert!(
+        upg_eol
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("azure-vm-ubuntu-24-04")),
+        "upgraded Ubuntu Pro VM must resolve to 24.04, not stale 20.04 Pro"
+    );
+    assert_eq!(
+        portable::export("northwind", upg_eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        portable::export("northwind", upg_curr)
             .unwrap()
             .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap()
