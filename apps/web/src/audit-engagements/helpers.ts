@@ -13,7 +13,6 @@ import type {
   PinnedSelection,
   EngagementReviewer,
   EngagementState,
-  ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
   PeriodRecord,
@@ -223,18 +222,6 @@ export function isExternalReport(value: unknown): value is ExternalReport {
     && isNonEmptyString(value.documentDigest)
     && typeof value.summary === "string"
     && isReportOutcome(value.outcome);
-}
-
-export function isExternalFinding(value: unknown): value is ExternalFinding {
-  return isRecord(value)
-    && isNonEmptyString(value.id)
-    && isNonEmptyString(value.workspaceId)
-    && isNonEmptyString(value.title)
-    && typeof value.scope === "string"
-    && isNonEmptyString(value.createdByMemberId)
-    && isNonEmptyString(value.testerMemberId)
-    && isNonEmptyString(value.remediationOwnerMemberId)
-    && isTimestamp(value.createdAt);
 }
 
 function isObservation(value: unknown): value is Observation {

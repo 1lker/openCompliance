@@ -636,12 +636,37 @@ export function EngagementEvidencePicker({
     return keys;
   }, [candidates.items, isSelected]);
 
+  const selectedCheckRefusals = useMemo(() => {
+    const map = new Map<string, RecordPeriod>();
+    for (const selection of canonicalSelections) {
+      if (selection.kind !== "check" || map.has(selection.checkId)) continue;
+      const refused = refusals.get(periodKey(selectionRecord(selection)));
+      if (refused) map.set(selection.checkId, refused);
+    }
+    return map;
+  }, [canonicalSelections, refusals]);
+
+  const refusedByCheckId = useMemo(() => {
+    const map = new Map<string, RecordPeriod>();
+    for (const entry of refusals.values()) {
+      if (entry.record.kind === "check" && !map.has(entry.record.checkId)) {
+        map.set(entry.record.checkId, entry);
+      }
+    }
+    return map;
+  }, [refusals]);
+
   const pickerRecords: PickerRecord[] = useMemo(() => candidates.items.map((item) => {
     const { detail } = item;
     const rowKey = candidateRowKey(item);
     const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
     const periodRecord = candidatePeriodRecord(detail);
-    const refusedAnswer = periodRecord ? refusals.get(periodKey(periodRecord)) : undefined;
+    const refusedAnswer = periodRecord
+      ? (refusals.get(periodKey(periodRecord))
+        ?? (periodRecord.kind === "check"
+          ? (selectedCheckRefusals.get(periodRecord.checkId) ?? refusedByCheckId.get(periodRecord.checkId))
+          : undefined))
+      : undefined;
 
     let disabledReason: string | undefined;
     let conflictGroup: string | undefined;
@@ -712,6 +737,8 @@ export function EngagementEvidencePicker({
     heldRiskSet,
     preview,
     refusals,
+    refusedByCheckId,
+    selectedCheckRefusals,
     selectedDocumentVersionKeys,
     selectedRowKeys,
   ]);

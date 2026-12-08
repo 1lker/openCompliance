@@ -86,7 +86,6 @@ export type WriteAuditFeedback =
   paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
 export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
 export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
-export type ExternalFinding = components["schemas"]["Finding"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
 export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportOutcome = components["schemas"]["ReportOutcome"];

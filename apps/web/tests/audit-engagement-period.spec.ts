@@ -153,6 +153,13 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
 
   const banner = page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." });
   await expect(banner).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  const pickerTable = drawer.getByRole("table", { name: "Evidence records", exact: true });
+  const checkTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: "Production change approval", exact: true }),
+  });
+  await expect(checkTableRow).toContainText("Merged 2 Nov 2025 · outside period");
+  await expect(checkTableRow).toContainText("Refused on submit");
   const row = page.locator("[data-refused-row]");
   await expect(row).toHaveCount(1);
   await expect(row.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
@@ -172,11 +179,26 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
 
   const banner = page.getByRole("alert").filter({ hasText: "2 selected records cannot be included." });
   await expect(banner).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  const pickerTable = drawer.getByRole("table", { name: "Evidence records", exact: true });
+  const githubTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: "Production change approval", exact: true }),
+  });
+  const withdrawnTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: "Withdrawn check", exact: true }),
+  });
+  await expect(githubTableRow).toContainText("Merged 2 Nov 2025 · outside period");
+  await expect(githubTableRow).toContainText("Refused on submit");
+  await expect(withdrawnTableRow).toContainText("Not available");
+  await expect(withdrawnTableRow).toContainText("Refused on submit");
   await expect(page.locator("[data-refused-row]")).toHaveCount(2);
 
   const selected = page.getByLabel("Selected items");
   await selected.getByRole("button", { name: "Remove Production change approval" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
+  await expect(githubTableRow).not.toContainText("Refused on submit");
+  await expect(withdrawnTableRow).toContainText("Not available");
+  await expect(withdrawnTableRow).toContainText("Refused on submit");
   await expect(page.locator("[data-refused-row]")).toHaveCount(1);
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(page.locator("[data-refused-row]")).toBeFocused();

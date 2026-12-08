@@ -1095,10 +1095,12 @@ test("retrying a failed check selection after reaching the 50-record limit never
   }));
 
   let failReview = true;
+  const retryReviewReads: string[] = [];
   await routeEvidenceCandidates(page, operator, [...failingChecks, ...policies]);
   await page.route(/\/api\/checks\/[^/]+\/review$/, (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!);
     if (failReview) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    retryReviewReads.push(id);
     const match = failingChecks.find((check) => check.key === id) ?? failingCheckA;
     return route.fulfill({
       json: {
@@ -1178,6 +1180,7 @@ test("retrying a failed check selection after reaching the 50-record limit never
   await expect(retry).toHaveCount(0);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
+  expect(retryReviewReads).toEqual([failingCheckA.key]);
   const presentA = await tokens(drawer).filter({ hasText: failingCheckA.title }).count();
   const presentB = await tokens(drawer).filter({ hasText: failingCheckB.title }).count();
   expect([presentA, presentB].sort()).toEqual([0, 1]);
