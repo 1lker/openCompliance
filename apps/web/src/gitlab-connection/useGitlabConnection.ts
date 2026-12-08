@@ -25,6 +25,39 @@ import {
 
 const ADMINISTER_REQUIRES = "workspace_administration:workspace";
 const READ_TESTS_REQUIRES = viewRequirements.tests?.requires ?? "contribution:own_controls | test_settings:workspace | reviewer";
+const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const;
+
+type Grant = NonNullable<WorkspaceAccess["capabilities"]>[number];
+type Reach = Grant["reach"];
+
+function maxReach(a: Reach, b: Reach): Reach {
+  return REACH_ORDER.indexOf(a) >= REACH_ORDER.indexOf(b) ? a : b;
+}
+
+function minReach(a: Reach, b: Reach): Reach {
+  return REACH_ORDER.indexOf(a) <= REACH_ORDER.indexOf(b) ? a : b;
+}
+
+function narrowCapabilities(
+  sessionCaps: readonly Grant[] | undefined,
+  statusCaps: readonly Grant[] | undefined,
+): Grant[] | undefined {
+  if (statusCaps === undefined) return sessionCaps ? [...sessionCaps] : undefined;
+  if (sessionCaps === undefined) return [...statusCaps];
+  const statusByCapability = new Map<Grant["capability"], Reach>();
+  for (const grant of statusCaps) {
+    const existing = statusByCapability.get(grant.capability);
+    statusByCapability.set(grant.capability, existing ? maxReach(existing, grant.reach) : grant.reach);
+  }
+  const narrowed: Grant[] = [];
+  for (const grant of sessionCaps) {
+    const statusReach = statusByCapability.get(grant.capability);
+    if (statusReach !== undefined) {
+      narrowed.push({ capability: grant.capability, reach: minReach(grant.reach, statusReach) });
+    }
+  }
+  return narrowed;
+}
 
 export type SessionRetrospectiveApproval = {
   key: string;
@@ -50,23 +83,34 @@ export function useGitlabConnection(access: WorkspaceAccess) {
 
   const connectionQuery = useQuery(gitlabConnectionQuery(access));
   const status = connectionQuery.data ?? null;
+  const statusAccess = status?.access ?? access;
 
-  // Merge capabilities from session and status payload so role gating never loosens if either restricts them.
+  // Require both session `access` and server-returned `status.access` (when present) to grant
+  // each capability, and narrow `effectiveAccess` to their intersection.
   const effectiveAccess: WorkspaceAccess = useMemo(() => {
-    const capabilities = access.capabilities ?? status?.access.capabilities;
+    const capabilities = narrowCapabilities(access.capabilities, status?.access.capabilities);
     return capabilities !== undefined ? { ...access, capabilities } : access;
   }, [access, status?.access.capabilities]);
 
-  const canAdminister = meets(effectiveAccess, ADMINISTER_REQUIRES);
-  const canReadTests = meets(effectiveAccess, READ_TESTS_REQUIRES);
-  const canChangeTestSettings = reachesSection(effectiveAccess, "changeTestSettings");
+  const canAdminister = useMemo(
+    () => meets(access, ADMINISTER_REQUIRES) && meets(statusAccess, ADMINISTER_REQUIRES),
+    [access, statusAccess],
+  );
+  const canReadTests = useMemo(
+    () => meets(access, READ_TESTS_REQUIRES) && meets(statusAccess, READ_TESTS_REQUIRES),
+    [access, statusAccess],
+  );
+  const canChangeTestSettings = useMemo(
+    () => reachesSection(access, "changeTestSettings") && reachesSection(statusAccess, "changeTestSettings"),
+    [access, statusAccess],
+  );
 
   const configured = status?.configured === true;
   const readTestsEnabled = configured && canReadTests;
 
-  const catalogQuery = useQuery(gitlabCatalogQuery(effectiveAccess, readTestsEnabled));
-  const mergedMrRuleQuery = useQuery(gitlabRuleQuery(effectiveAccess, MERGED_MR_RULE_ID, readTestsEnabled));
-  const approvalRuleQuery = useQuery(gitlabRuleQuery(effectiveAccess, APPROVAL_RULE_ID, readTestsEnabled));
+  const catalogQuery = useQuery(gitlabCatalogQuery(access, readTestsEnabled));
+  const mergedMrRuleQuery = useQuery(gitlabRuleQuery(access, MERGED_MR_RULE_ID, readTestsEnabled));
+  const approvalRuleQuery = useQuery(gitlabRuleQuery(access, APPROVAL_RULE_ID, readTestsEnabled));
 
   const setStatus = useCallback(
     (next: GitlabConnectionStatus) => {
@@ -77,8 +121,8 @@ export function useGitlabConnection(access: WorkspaceAccess) {
 
   const invalidateCatalog = useCallback(() => {
     if (!canReadTests) return;
-    void queryClient.invalidateQueries({ queryKey: gitlabConnectionKeys.catalog(effectiveAccess), exact: true });
-  }, [canReadTests, effectiveAccess, queryClient]);
+    void queryClient.invalidateQueries({ queryKey: gitlabConnectionKeys.catalog(access), exact: true });
+  }, [access, canReadTests, queryClient]);
 
   const refreshConnection = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: gitlabConnectionKeys.connection(access), exact: true });
@@ -182,10 +226,10 @@ export function useGitlabConnection(access: WorkspaceAccess) {
 
   const changeSettingMutation = useMutation({
     mutationFn: ({ ruleId, key, change }: { ruleId: string; key: string; change: SettingChange }) =>
-      changeSetting(effectiveAccess, ruleId, key, change),
+      changeSetting(access, ruleId, key, change),
     onSuccess: (nextSettings, { ruleId }) => {
       queryClient.setQueryData<TestRuleDetail>(
-        gitlabConnectionKeys.rule(effectiveAccess, ruleId),
+        gitlabConnectionKeys.rule(access, ruleId),
         (previous) => (previous ? { ...previous, settings: nextSettings } : previous),
       );
       invalidateCatalog();

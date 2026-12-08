@@ -16,7 +16,7 @@ import {
   type TestSetting,
 } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -137,7 +137,7 @@ export function GitlabSettingDialog({
       {setting.kind === "label" && (
         <TextInput
           label="Label"
-          placeholder={setting.nameHint || undefined}
+          type="text"
           description="Exact GitLab merge request label name (matched case-insensitively during evaluation)."
           value={labelText}
           onChange={setLabelText}
@@ -242,35 +242,40 @@ export function GitlabEmergencySettingsRegion({
   );
 
   const menuCell = (row: SettingRow) => (
-    <MoreMenu label={`Actions for ${row.setting.label.toLowerCase()}`} items={menuItems(row)} />
+    <MoreMenu
+      label={`Actions for ${row.setting.label.toLowerCase()}`}
+      alignment="end"
+      items={menuItems(row)}
+    />
   );
 
-  const narrowColumns: TableColumn<SettingRow>[] = [{
-    key: "setting",
-    header: "Setting",
-    width: proportional(1),
-    renderCell: (row) => (
-      <ContentStack>
-        {canChangeSettings ? (
-          <InlineRow justify="between" vAlign="start">
-            {aboutCell(row)}
-            {menuCell(row)}
-          </InlineRow>
-        ) : aboutCell(row)}
-        {valueCell(row)}
-      </ContentStack>
-    ),
-  }];
+  const actionsColumn: TableColumn<SettingRow> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (row) => <Actions align="end">{menuCell(row)}</Actions>,
+  };
+
+  const narrowColumns: TableColumn<SettingRow>[] = [
+    {
+      key: "setting",
+      header: "Setting",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (row) => (
+        <TightStack>
+          {aboutCell(row)}
+          {valueCell(row)}
+        </TightStack>
+      ),
+    },
+    ...(canChangeSettings ? [actionsColumn] : []),
+  ];
 
   const columns: TableColumn<SettingRow>[] = [
     { key: "setting", header: "Setting", width: proportional(1.6, { minWidth: 0 }), renderCell: aboutCell },
     { key: "value", header: "Value", width: proportional(1.4, { minWidth: 0 }), renderCell: valueCell },
-    ...(canChangeSettings ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(96),
-      renderCell: (row: SettingRow) => <Actions align="end">{menuCell(row)}</Actions>,
-    }] : []),
+    ...(canChangeSettings ? [actionsColumn] : []),
   ];
 
   return (

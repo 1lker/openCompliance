@@ -1,8 +1,8 @@
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -59,15 +59,18 @@ export function GitlabProjectsRegion({
     ? `${groups.size} ${groups.size === 1 ? "group" : "groups"} · ${selectedCount} of ${projects.length} selected`
     : undefined;
 
-  const decideButton = (project: GitlabProjectRecord) => {
+  const rowMenu = (project: GitlabProjectRecord) => {
     const decided = normalizeProjectDecision(project.decision) !== "undecided";
     return (
-      <Button
-        label={decided ? "Change decision" : "Decide"}
-        aria-label={`${decided ? "Change decision for" : "Decide"} ${project.pathWithNamespace}`}
-        variant="ghost"
+      <MoreMenu
+        label={`Actions for ${project.pathWithNamespace}`}
+        alignment="end"
         isDisabled={busy}
-        onClick={() => onDecide(project)}
+        items={[{
+          label: decided ? "Change decision" : "Decide project",
+          isDisabled: busy,
+          onClick: () => onDecide(project),
+        }]}
       />
     );
   };
@@ -109,44 +112,44 @@ export function GitlabProjectsRegion({
     );
   };
 
-  const narrowColumns: TableColumn<GitlabProjectRecord>[] = [{
-    key: "project",
-    header: "Project",
-    width: proportional(1),
-    renderCell: (project) => {
-      const branch = branchLabel(project);
-      return (
-        <TightStack>
-          <MachineText>{project.pathWithNamespace}</MachineText>
-          <InlineFacts
-            items={[
-              `Group ${projectGroupPath(project.pathWithNamespace)}`,
-              branch.name ? `Branch ${branch.name}` : "No production branch",
-              !project.accessible && "Not reachable",
-            ]}
-          />
-          {scopeCell(project)}
-          {canDecide && (
-            <Actions stretchBelow="narrow">
-              {decideButton(project)}
-            </Actions>
-          )}
-        </TightStack>
-      );
+  const actionsColumn: TableColumn<GitlabProjectRecord> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (project) => <Actions align="end">{rowMenu(project)}</Actions>,
+  };
+
+  const narrowColumns: TableColumn<GitlabProjectRecord>[] = [
+    {
+      key: "project",
+      header: "Project",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (project) => {
+        const branch = branchLabel(project);
+        return (
+          <TightStack>
+            <MachineText>{project.pathWithNamespace}</MachineText>
+            <InlineFacts
+              items={[
+                `Group ${projectGroupPath(project.pathWithNamespace)}`,
+                branch.name ? `Branch ${branch.name}` : "No production branch",
+                !project.accessible && "Not reachable",
+              ]}
+            />
+            {scopeCell(project)}
+          </TightStack>
+        );
+      },
     },
-  }];
+    ...(canDecide ? [actionsColumn] : []),
+  ];
 
   const columns: TableColumn<GitlabProjectRecord>[] = [
     { key: "project", header: "Project", width: proportional(1.8, { minWidth: 0 }), renderCell: projectCell },
     { key: "branch", header: "Production branch", width: proportional(1.2, { minWidth: 0 }), renderCell: branchCell },
     { key: "scope", header: "Scope", width: proportional(1.2, { minWidth: 0 }), renderCell: scopeCell },
-    ...(canDecide ? [{
-      key: "actions",
-      header: "Actions",
-      width: proportional(0.9, { minWidth: 0 }),
-      align: "end" as const,
-      renderCell: (project: GitlabProjectRecord) => <Actions align="end">{decideButton(project)}</Actions>,
-    }] : []),
+    ...(canDecide ? [actionsColumn] : []),
   ];
 
   return (
@@ -177,6 +180,7 @@ export function GitlabProjectsRegion({
             aria-label="GitLab projects"
             data={projects}
             idKey="projectId"
+            verticalAlign="top"
             columns={columns}
             narrowColumns={narrowColumns}
           />

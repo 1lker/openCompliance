@@ -397,6 +397,7 @@ test("connects GitLab without any browser token field and handles 409 target con
   });
 
   await page.goto("/gitlab");
+  await expect(page.getByRole("region", { name: "Instance" })).toBeVisible();
   await page.getByRole("button", { name: "Connect GitLab" }).click();
 
   const drawer = page.getByRole("dialog", { name: "Connect GitLab" });
@@ -484,7 +485,8 @@ test("decides GitLab project scope and production branch, and surfaces unreachab
   await page.goto("/gitlab");
   const projectsTable = page.getByRole("table", { name: "GitLab projects" });
   const undecidedRow = projectsTable.getByRole("row").filter({ hasText: "northwind/security/audit-scripts" });
-  await undecidedRow.getByRole("button", { name: "Decide northwind/security/audit-scripts" }).click();
+  await undecidedRow.getByRole("button", { name: "Actions for northwind/security/audit-scripts" }).click();
+  await page.getByRole("menuitem", { name: "Decide project" }).click();
 
   const drawer = page.getByRole("dialog", { name: "Decide GitLab project" });
   await drawer.getByRole("radio", { name: /Select this project/ }).check();
@@ -502,7 +504,8 @@ test("decides GitLab project scope and production branch, and surfaces unreachab
 
   // Mark project 101 out of scope and verify unreachable probe response surfaces in notifications.
   const billingRow = projectsTable.getByRole("row").filter({ hasText: "northwind/platform/billing-api" });
-  await billingRow.getByRole("button", { name: "Change decision for northwind/platform/billing-api" }).click();
+  await billingRow.getByRole("button", { name: "Actions for northwind/platform/billing-api" }).click();
+  await page.getByRole("menuitem", { name: "Change decision" }).click();
   const billingDrawer = page.getByRole("dialog", { name: "Decide GitLab project" });
   await billingDrawer.getByRole("radio", { name: /Mark out of scope/ }).check();
   await billingDrawer.getByLabel("Out-of-scope reason").fill("Sandbox mirror only");
@@ -744,14 +747,16 @@ test("runs collection, updates schedule and token expiry warning, shows expiry w
   expect(scheduleBodies[0]).toEqual({ intervalHours: 6, enabled: true });
   expect(scheduleBodies[0]).not.toHaveProperty("tokenExpiryWarningDays");
 
-  // Update token expiry warning threshold via Schedule region menu.
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  // Update token expiry warning threshold via the page header menu (no duplicate Schedule region).
+  await expect(page.getByRole("region", { name: "Schedule" })).toHaveCount(0);
+  await page.getByRole("button", { name: "GitLab connection actions" }).click();
   await page.getByRole("menuitem", { name: "Token expiry warning" }).click();
   const warningDialog = page.getByRole("dialog", { name: "Token expiry warning" });
   await warningDialog.getByLabel("Warning threshold (days)").fill("10");
   await warningDialog.getByRole("button", { name: "Save threshold" }).click();
   await expect(warningDialog).toBeHidden();
   expect(scheduleBodies[1]).toEqual({ intervalHours: 6, enabled: true, tokenExpiryWarningDays: 10 });
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("10 days before expiry");
 
   // Disconnect is only in the header overflow menu and requires confirmation.
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
@@ -759,6 +764,7 @@ test("runs collection, updates schedule and token expiry warning, shows expiry w
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirmDialog = page.getByRole("alertdialog", { name: "Disconnect GitLab?" });
   await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog).toContainText(/deleted|wiped|removed/i);
   await confirmDialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(confirmDialog).toBeHidden();
   expect(disconnects).toBe(1);
@@ -848,4 +854,78 @@ test("administrator with read-only test access reads unset emergency settings as
   await expect(settingsRegion.getByRole("row").filter({ hasText: "Retrospective approval window" })).toContainText(/not set yet/i);
   // Lacks test_settings:workspace, so no Change / Clear action menu is offered.
   await expect(settingsRegion.getByRole("button")).toHaveCount(0);
+});
+
+test("narrows GitLab administration, test-read, and test-setting actions when status.access.capabilities is narrower than the session", async ({ page }) => {
+  await mockSession(page, adminWithSettings);
+
+  // Server status omits test-read and test-setting grants still present in the cached session.
+  const serverAdminOnly: WorkspaceAccess = {
+    ...adminWithSettings,
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+  };
+  let catalogRequests = 0;
+  await page.route(`${catalogPath}**`, (route) => {
+    catalogRequests += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  let currentPayload = statusPayload(serverAdminOnly);
+  await page.route(gitlabPath, (route) => route.fulfill({ json: currentPayload }));
+
+  await page.goto("/gitlab");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  const settingsRegion = page.getByRole("region", { name: "Emergency-change settings" });
+  await expect(settingsRegion).toBeVisible();
+  await expect(settingsRegion.getByRole("button")).toHaveCount(0);
+  expect(catalogRequests).toBe(0);
+
+  // Server status keeps only read-only test access (revoking workspace_administration and test_settings).
+  await page.unroute(`${catalogPath}**`);
+  await mockCatalogAndRules(page, adminWithSettings);
+  const serverReadOnlyTests: WorkspaceAccess = {
+    ...adminWithSettings,
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  currentPayload = statusPayload(serverReadOnlyTests);
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(settingsRegion.getByRole("row").filter({ hasText: "Emergency change label" })).toContainText(/not set yet/i);
+  await expect(settingsRegion.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Run again|Run now|Enable schedule|GitLab connection actions|Record retrospective approval/ })).toHaveCount(0);
+  const projectsTable = page.getByRole("table", { name: "GitLab projects" });
+  await expect(projectsTable.getByRole("button")).toHaveCount(0);
+});
+
+test("renders plain-English failure messages instead of raw machine tokens such as run_budget_reached", async ({ page }) => {
+  await mockSession(page, adminWithSettings);
+  await mockCatalogAndRules(page, adminWithSettings);
+
+  const budgetFailureRun = runSummary({
+    complete: false,
+    failure: "run_budget_reached",
+  });
+
+  await page.route(gitlabPath, (route) => route.fulfill({
+    json: statusPayload(adminWithSettings, {
+      latestRun: budgetFailureRun,
+    }),
+  }));
+  await page.route(`${gitlabPath}/runs`, (route) => route.fulfill({
+    json: budgetFailureRun,
+  }));
+
+  await page.goto("/gitlab");
+
+  // Alert banner translates `run_budget_reached` into human-readable text.
+  const failureBanner = page.getByRole("main").getByRole("alert");
+  await expect(failureBanner).toBeVisible();
+  await expect(failureBanner).toContainText(/time limit|next run/i);
+  await expect(failureBanner).not.toContainText("run_budget_reached");
+
+  // Manual run returning `failure: "run_budget_reached"` also translates the failure toast.
+  await page.getByRole("button", { name: "Run again" }).click();
+  const toastRegion = notifications(page);
+  await expect(toastRegion).toContainText(/time limit|next run/i);
+  await expect(toastRegion).not.toContainText("run_budget_reached");
 });

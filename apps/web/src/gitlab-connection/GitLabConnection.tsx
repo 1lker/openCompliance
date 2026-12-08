@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -30,6 +29,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { runFailureDetails, runFailureToast } from "./copy";
 import {
   GitlabConnectDrawer,
   TokenExpiryWarningDialog,
@@ -155,13 +155,14 @@ function PageNotice({
     );
   }
 
-  if (status.latestRun?.failure) {
+  const runFailure = runFailureDetails(status.latestRun?.failure);
+  if (runFailure) {
     return (
       <Banner
         status="error"
         role="alert"
-        title="The latest GitLab run failed"
-        description={status.latestRun.failure}
+        title={runFailure.title}
+        description={runFailure.description}
       />
     );
   }
@@ -318,7 +319,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     runMutation.mutate({}, {
       onSuccess: (summary) => {
         if (summary.failure) {
-          toast.failed(summary.failure);
+          toast.failed(runFailureToast(summary.failure));
         } else {
           toast.done(summary.complete ? "GitLab collection completed" : "GitLab collection finished with gaps");
         }
@@ -636,6 +637,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
               ? "Stopped"
               : "Not scheduled"}
         </MetadataListItem>
+        <MetadataListItem label="Token expiry warning">
+          {formatWarningDays(connection.tokenExpiryWarningDays)}
+        </MetadataListItem>
       </Facts>
     </ContentStack>
   ) : undefined;
@@ -745,11 +749,19 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     >
       {connection === null ? (
         <>
-          <EmptyState
-            headingLevel={2}
-            title="Connect GitLab"
-            description="Connect verifies the read_api token from OPEN_COMPLIANCE_GITLAB_TOKEN_FILE on the server and discovers accessible GitLab groups and projects."
-          />
+          <Region
+            title="Instance"
+            description="Connect a GitLab instance to discover groups and projects and run compliance tests."
+          >
+            <EmptyState
+              headingLevel={3}
+              isCompact
+              title="No GitLab instance connected"
+              description={canAdminister
+                ? "Choose Connect GitLab above to verify the server read_api token file and discover accessible groups and projects."
+                : "Ask a workspace administrator to connect a GitLab instance."}
+            />
+          </Region>
 
           <Region
             title="Access"
@@ -818,54 +830,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
             busy={anyMutating}
             onOpenDrawer={openRetroDrawer}
           />
-
-          <Region
-            title="Schedule"
-            description="Scheduled runs collect merge request approvals and project approval settings on a repeating UTC interval."
-            menu={connected && canAdminister ? (
-              <MoreMenu
-                label="Schedule actions"
-                alignment="end"
-                isDisabled={anyMutating}
-                items={[
-                  {
-                    label: scheduleEnabled ? "Edit schedule" : "Enable schedule",
-                    isDisabled: anyMutating,
-                    onClick: openScheduleDialog,
-                  },
-                  ...(scheduleEnabled ? [{
-                    label: "Disable schedule",
-                    isDisabled: anyMutating,
-                    onClick: () => handleScheduleChange(intervalHours, false, false),
-                  }] : []),
-                  {
-                    label: "Token expiry warning",
-                    isDisabled: anyMutating,
-                    onClick: openWarningDialog,
-                  },
-                ]}
-              />
-            ) : undefined}
-          >
-            <Facts placement="page" aria-label="Schedule details">
-              <MetadataListItem label="Status">
-                <LifecycleText kind="test" state={scheduleEnabled ? "enabled" : "disabled"} />
-              </MetadataListItem>
-              <MetadataListItem label="Interval">
-                {scheduleEnabled && connection.intervalHours ? intervalText(connection.intervalHours) : "Not scheduled"}
-              </MetadataListItem>
-              <MetadataListItem label="Next run">
-                {connection.nextRunAt
-                  ? <DateText value={connection.nextRunAt} withTime />
-                  : !connected
-                    ? "Stopped"
-                    : "Not scheduled"}
-              </MetadataListItem>
-              <MetadataListItem label="Token expiry warning">
-                {formatWarningDays(connection.tokenExpiryWarningDays)}
-              </MetadataListItem>
-            </Facts>
-          </Region>
 
           <Region
             title="Access"
