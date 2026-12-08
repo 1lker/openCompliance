@@ -374,7 +374,7 @@ export default function GoogleDirectoryRunSection({
         <TestsTable latest={null} />
         <EmptyState
           title="No collection yet"
-          description="Connect Google Workspace to record the 2-Step Verification settings of the administrator roster and the check result."
+          description="Connect Google Workspace to collect settings from this tenant and record test results."
           headingLevel={3}
           isCompact
         />

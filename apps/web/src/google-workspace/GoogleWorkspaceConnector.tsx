@@ -1,10 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
@@ -16,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
+import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -25,12 +27,17 @@ import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleRosterSection from "./GoogleRosterSection";
 import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
-import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { GOOGLE_SCOPES } from "./transport";
-import type { GoogleConsentState, GoogleWorkspaceStatus } from "./types";
+import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 
 const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
+const GOOGLE_WORKSPACE_BREADCRUMBS = (
+  <Breadcrumbs label="Connector navigation">
+    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
+    <BreadcrumbItem isCurrent>Google Workspace</BreadcrumbItem>
+  </Breadcrumbs>
+);
 const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
@@ -62,18 +69,14 @@ function PageNotice({
   loadedAt,
   connector,
   revoked,
-  oidc,
   status,
-  consentState,
   onRefresh,
 }: {
   refreshFailed: boolean;
   loadedAt: string;
   connector: Connector | undefined;
   revoked: boolean;
-  oidc: boolean;
   status: GoogleWorkspaceStatus | null;
-  consentState: GoogleConsentState;
   onRefresh: () => void;
 }) {
   if (refreshFailed) {
@@ -100,27 +103,7 @@ function PageNotice({
       />
     );
   }
-  if (!oidc) {
-    return (
-      <Banner
-        status="info"
-        isDismissable
-        title="Shared sign-in is required to start a collection"
-        description="Starting a collection needs shared single sign-in with multi-factor authentication and the server settings below. Earlier collections stay readable and can still be exported."
-      />
-    );
-  }
-  if (status === null || consentState.kind === "unconfigured") {
-    return (
-      <Banner
-        status="warning"
-        role="alert"
-        title="Google Workspace is not set up for this workspace"
-        description="The server has no active Google Workspace settings for this workspace, so a new collection cannot start. Add the settings below and restart the app. Earlier collections stay readable and can still be exported."
-      />
-    );
-  }
-  if (status.grant && status.missingScopes.length > 0) {
+  if (status && status.grant && status.missingScopes.length > 0) {
     return (
       <Banner
         status="warning"
@@ -128,20 +111,11 @@ function PageNotice({
         description={(
           <TightStack>
             <Text as="p">
-              Coverage stays partial and the check cannot pass until an operator reconnects and grants:
+              Coverage stays partial and affected tests cannot pass until an operator reconnects and grants:
             </Text>
             <GoogleScopeList scopes={status.missingScopes} />
           </TightStack>
         )}
-      />
-    );
-  }
-  if (status.unattended === "not_set_up") {
-    return (
-      <Banner
-        status="warning"
-        title="Scheduled collection is not set up on this server"
-        description="A server administrator sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts Open Compliance. Until then an operator approves access in Google for each collection, and nothing is stored."
       />
     );
   }
@@ -155,6 +129,7 @@ export default function GoogleWorkspaceConnector({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const headingId = useId();
   const {
     viewState,
     consentState,
@@ -202,24 +177,23 @@ export default function GoogleWorkspaceConnector({
       <Page
         type="connection"
         mark={GWS_MARK}
+        breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
+        headingId={headingId}
         actions={null}
-        notice={(
-          <Banner
-            status="info"
-            isDismissable
-            title={<Heading level={2}>Google Workspace is not available in the demo workspace</Heading>}
-            description="Collections run only in private workspaces that use shared sign-in with multi-factor authentication. The setup below applies to your own installation."
-          />
-        )}
       >
-        <GoogleWorkspaceSetupGuidance />
+        <NotSetUp
+          capability="Google Workspace"
+          labelledBy={headingId}
+          consequence="Google Workspace is not available in the demo workspace. Collections run only in private workspaces that use shared sign-in with multi-factor authentication."
+          access={access}
+        />
       </Page>
     );
   }
 
   if (viewState.kind === "scope_unavailable") {
     return (
-      <Page type="connection" mark={GWS_MARK} actions={null}>
+      <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
         <EmptyState
           title="Google Workspace is unavailable"
           description="This workspace cannot run Google Workspace collections."
@@ -238,7 +212,7 @@ export default function GoogleWorkspaceConnector({
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={GWS_MARK} actions={null}>
+      <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
         <Banner
           status="error"
           role="alert"
@@ -251,7 +225,43 @@ export default function GoogleWorkspaceConnector({
   }
 
   const status = viewState.status;
-  const canStartConsent = viewState.oidc && status !== null && consentState.kind !== "unconfigured";
+  const notSetUp = !viewState.oidc || status === null || consentState.kind === "unconfigured";
+  const canStartConsent = !notSetUp;
+  const hasLatest = viewState.latest !== null;
+
+  if (notSetUp && !hasLatest) {
+    const consequence = !viewState.oidc
+      ? status === null
+        ? "Google Workspace tests cannot run until this server uses shared single sign-in with multi-factor authentication and has Google Workspace settings for this workspace."
+        : "Google Workspace tests cannot run until this server uses shared single sign-in with multi-factor authentication."
+      : "Google Workspace tests cannot run until the server has Google Workspace settings for this workspace.";
+    return (
+      <Page
+        type="connection"
+        mark={GWS_MARK}
+        breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
+        headingId={headingId}
+        actions={null}
+        notice={viewState.refreshFailed ? (
+          <Banner
+            status="warning"
+            role="status"
+            title="Google Workspace data could not be refreshed"
+            description={<>Showing results loaded at <DateText value={viewState.loadedAt} withTime />.</>}
+            endContent={<Button label="Retry" onClick={refresh} />}
+          />
+        ) : undefined}
+      >
+        <NotSetUp
+          capability="Google Workspace"
+          labelledBy={headingId}
+          consequence={consequence}
+          access={access}
+        />
+      </Page>
+    );
+  }
+
   const startingConsent = consentState.kind === "starting";
   const blocked = collectionBlock(viewState.connector) !== undefined;
   const canConnect = canStartConsent && !blocked;
@@ -260,7 +270,6 @@ export default function GoogleWorkspaceConnector({
   const schedule = status?.schedule ?? null;
   const scheduleEnabled = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const hasLatest = viewState.latest !== null;
   const hasGrant = Boolean(status?.grant);
   const connected = hasGrant || hasLatest;
   const busy = action !== null;
@@ -353,8 +362,6 @@ export default function GoogleWorkspaceConnector({
   }
 
   const customerId = viewState.latest?.receipt.customerId ?? viewState.connector?.resources[0] ?? null;
-  const needsServerSetup = !viewState.oidc || status === null || consentState.kind === "unconfigured"
-    || status.unattended === "not_set_up";
 
   const facts = (
     <ContentStack as="section" aria-label="Connection">
@@ -437,9 +444,10 @@ export default function GoogleWorkspaceConnector({
     <Page
       type="connection"
       mark={GWS_MARK}
+      breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
       status={viewState.connector
         ? <ConnectionStateText connector={viewState.connector} />
-        : <ConnectorHealthText state={status === null ? "not_configured" : viewState.health} />}
+        : <ConnectorHealthText state={status === null || consentState.kind === "unconfigured" ? "not_configured" : viewState.health} />}
       actions={headerActions}
       notice={(
         <PageNotice
@@ -447,15 +455,37 @@ export default function GoogleWorkspaceConnector({
           loadedAt={viewState.loadedAt}
           connector={viewState.connector}
           revoked={revoked}
-          oidc={viewState.oidc}
           status={status}
-          consentState={consentState}
           onRefresh={refresh}
         />
       )}
       facts={facts}
       overlays={overlays}
     >
+      {notSetUp && (
+        <ContentStack as="section" aria-label={!viewState.oidc ? "Shared sign-in" : "New collections"}>
+          <NotSetUp
+            capability={!viewState.oidc ? "Shared sign-in" : "New collections"}
+            headingLevel={2}
+            consequence={!viewState.oidc
+              ? "New Google Workspace collections cannot start until this server uses shared single sign-in with multi-factor authentication. Earlier collections stay readable and can still be exported."
+              : "New Google Workspace collections cannot start until the server has Google Workspace settings for this workspace. Earlier collections stay readable and can still be exported."}
+            access={access}
+          />
+        </ContentStack>
+      )}
+
+      {canStartConsent && status?.unattended === "not_set_up" && (
+        <ContentStack as="section" aria-label="Scheduled collection">
+          <NotSetUp
+            capability="Scheduled collection"
+            headingLevel={2}
+            consequence="Scheduled collections without a browser cannot run yet. Until then an operator approves read-only access in Google for each collection, and Open Compliance keeps no token."
+            access={access}
+          />
+        </ContentStack>
+      )}
+
       <GoogleDirectoryRunSection
         latest={viewState.latest}
         exportState={exportState}
@@ -478,8 +508,6 @@ export default function GoogleWorkspaceConnector({
       )}
 
       {status && <GoogleConnectionSection status={status} />}
-
-      {needsServerSetup && <GoogleWorkspaceSetupGuidance />}
     </Page>
   );
 }

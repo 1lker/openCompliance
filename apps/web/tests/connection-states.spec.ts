@@ -384,8 +384,8 @@ test("Google Workspace that the server has no settings for reads as not connecte
     route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }));
   await routeInventory(page, googleAccess, () => []);
   await page.goto("/google-workspace");
-  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
-  await expect(headerStatus(page)).not.toHaveAttribute("data-status-form", "on");
+  await expectNotSetUp(page.getByRole("group", { name: "Google Workspace", exact: true }), { isOperator: true });
+  await expect(headerStatus(page)).toHaveCount(0);
 });
 
 test("each connection page leaves for Connectors from its page menu", async ({ page }) => {
