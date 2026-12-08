@@ -538,7 +538,7 @@ export function RetrospectiveApprovalDrawer({
         status={submitted && prError ? { type: "error", message: prError } : undefined}
       />
       <TextInput
-        label="Approver Bitbucket UUID"
+        label="Bitbucket user UUID"
         type="text"
         description="Braced Bitbucket user UUID ({xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}) of a workspace member other than the PR author."
         value={approverUuid}

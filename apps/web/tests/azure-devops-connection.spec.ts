@@ -766,7 +766,7 @@ test("records retrospective approval from emergency PR row and surfaces 400 appr
   await expect(drawer.getByLabel("Pull request number")).toHaveValue("42");
 
   // First attempt rejected with 400 self_approval_not_allowed
-  await drawer.getByLabel("Approver Azure DevOps ID or email").fill("author@northwind.example");
+  await drawer.getByLabel("Azure DevOps identity (GUID or email)").fill("author@northwind.example");
   await drawer.getByLabel("Reason").fill("Incident mitigation hotfix reviewed post-deploy");
   await drawer.getByRole("button", { name: "Record approval" }).click();
   await expect(drawer).toBeVisible();
@@ -774,7 +774,7 @@ test("records retrospective approval from emergency PR row and surfaces 400 appr
 
   // Second attempt with independent approver succeeds with 201
   rejectApprover = false;
-  await drawer.getByLabel("Approver Azure DevOps ID or email").fill(APPROVER_GUID);
+  await drawer.getByLabel("Azure DevOps identity (GUID or email)").fill(APPROVER_GUID);
   await drawer.getByRole("button", { name: "Record approval" }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page).getByText("Retrospective approval recorded")).toBeVisible();

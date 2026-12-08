@@ -629,7 +629,7 @@ test("records retrospective approval without client approvedAt and shows 400 sel
   await expect(drawer.getByLabel(/approved at/i)).toHaveCount(0);
 
   await drawer.getByLabel("Merge request IID").fill("42");
-  await drawer.getByLabel("Approver GitLab username").fill("alice-author");
+  await drawer.getByLabel("GitLab username").fill("alice-author");
   await drawer.getByLabel("Reason").fill("Incident SEV-1 rollback reviewed in postmortem.");
   await drawer.getByRole("button", { name: "Record approval" }).click();
 
@@ -639,7 +639,7 @@ test("records retrospective approval without client approvedAt and shows 400 sel
   expect(retroPayloads[0]).not.toHaveProperty("approvedAt");
 
   // Retry with an independent project member succeeds.
-  await drawer.getByLabel("Approver GitLab username").fill("bob-reviewer");
+  await drawer.getByLabel("GitLab username").fill("bob-reviewer");
   await drawer.getByRole("button", { name: "Record approval" }).click();
 
   await expect(drawer).toBeHidden();

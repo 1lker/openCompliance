@@ -260,10 +260,10 @@ export function GitlabRetrospectiveApprovalDrawer({
       />
 
       <TextInput
-        label="Approver GitLab username"
+        label="GitLab username"
         type="text"
         placeholder="reviewer-handle"
-        description="Must be a GitLab project member read by the connector and not the merge request author."
+        description="GitLab username of the project member who approved this emergency change (must be read by the connector and not the merge request author)."
         value={approverUsername}
         onChange={(value) => {
           setApproverUsername(value);

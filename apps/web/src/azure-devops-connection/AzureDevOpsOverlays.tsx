@@ -499,7 +499,7 @@ export function RetrospectiveApprovalDrawer({
       />
 
       <TextInput
-        label="Approver Azure DevOps ID or email"
+        label="Azure DevOps identity (GUID or email)"
         description="GUID or email/UPN of an identity read from this organisation, distinct from the pull request author."
         value={approverAdoId}
         onChange={setApproverAdoId}

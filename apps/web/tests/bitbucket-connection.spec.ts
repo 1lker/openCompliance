@@ -673,7 +673,7 @@ test("records retrospective approvals without client timestamps and handles 400 
 
   const drawer = page.getByRole("dialog", { name: "Record retrospective approval" });
   await drawer.getByLabel("Pull request number").fill("42");
-  await drawer.getByLabel("Approver Bitbucket UUID").fill(AUTHOR_UUID);
+  await drawer.getByLabel("Bitbucket user UUID").fill(AUTHOR_UUID);
   await drawer.getByLabel("Reason").fill("Post-incident emergency hotfix review");
   await drawer.getByRole("button", { name: "Record approval" }).click();
 
@@ -682,7 +682,7 @@ test("records retrospective approvals without client timestamps and handles 400 
   await expect(drawer).not.toContainText("self_approval_not_allowed");
 
   // Retry with independent approver UUID succeeds.
-  await drawer.getByLabel("Approver Bitbucket UUID").fill(APPROVER_UUID);
+  await drawer.getByLabel("Bitbucket user UUID").fill(APPROVER_UUID);
   await drawer.getByRole("button", { name: "Record approval" }).click();
   await expect(drawer).toBeHidden();
 
