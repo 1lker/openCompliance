@@ -49,7 +49,7 @@ use crate::{
             ProtectedResource, RestoreJob, S3ObjectLockRead, Source,
         },
     },
-    connector_contract::{Coverage, CoverageReason, Outcome},
+    connector_contract::{Coverage, Outcome},
     test_settings::{self, Settings, State, Value as SettingValue},
 };
 
@@ -1408,7 +1408,7 @@ pub(crate) fn backup_vault_access_controls(
             eval,
             "backup-admin-principals",
             "Approved backup administrator principals",
-            &test_settings::missing_setting_detail(&BACKUP_ADMIN_PRINCIPALS),
+            &BACKUP_ADMIN_PRINCIPALS,
         );
     } else if total_vaults == 0 && !any_list_error {
         eval = downgrade_empty_pass(
@@ -1769,7 +1769,7 @@ pub(crate) fn backup_plan_coverage_and_jobs(
             eval,
             "backup-min-retention-days",
             "Minimum backup retention",
-            &test_settings::missing_setting_detail(&PLAN_BACKUP_MIN_RETENTION_DAYS),
+            &PLAN_BACKUP_MIN_RETENTION_DAYS,
         );
     }
     if max_job_age_days.is_none() {
@@ -1777,7 +1777,7 @@ pub(crate) fn backup_plan_coverage_and_jobs(
             eval,
             "backup-max-job-age-days",
             "Maximum backup job age",
-            &test_settings::missing_setting_detail(&BACKUP_MAX_JOB_AGE_DAYS),
+            &BACKUP_MAX_JOB_AGE_DAYS,
         );
     }
     if min_retention_days.is_some()
@@ -2105,7 +2105,7 @@ pub(crate) fn backup_restore_testing(
         verdicts,
     );
     if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
-        eval = eval.setting_not_set(true);
+        eval = eval.setting_not_set(true, [RESTORE_TEST_INTERVAL_DAYS.key]);
     }
     if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
         eval = downgrade_empty_pass(
@@ -2291,7 +2291,7 @@ pub(crate) fn backup_vault_lock_immutability(
             eval,
             "vault-lock-min-retention-days",
             "Minimum backup retention",
-            &test_settings::missing_setting_detail(&VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS),
+            &VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS,
         );
     } else if total_vaults == 0 && !any_list_error {
         eval = downgrade_empty_pass(
@@ -2628,7 +2628,7 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
             eval,
             "backup-resilience-mode",
             "Backup resilience mode",
-            &test_settings::missing_setting_detail(&BACKUP_RESILIENCE_MODE),
+            &BACKUP_RESILIENCE_MODE,
         );
     }
     if require_cmk.is_none() {
@@ -2636,7 +2636,7 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
             eval,
             "backup-require-cmk",
             "Require customer-managed KMS key",
-            &test_settings::missing_setting_detail(&BACKUP_REQUIRE_CMK),
+            &BACKUP_REQUIRE_CMK,
         );
     }
     if resilience_mode.is_some()
@@ -2703,7 +2703,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                     "Test settings",
                 )],
             )
-            .setting_not_set(false)
+            .setting_not_set(false, [S3_BACKUP_BUCKETS.key])
             .with_judging(
                 settings.clone(),
                 to_judged_value(S3ObjectLockInputs::default()),
@@ -2949,19 +2949,19 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
     } else {
         Outcome::Passed
     };
-    if min_retention_days.is_none() && outcome == Outcome::InsufficientEvidence {
-        let observed = coverage.state() != crate::connector_contract::CoverageState::Unknown;
-        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
-    }
-    Evaluation {
+    let mut eval = Evaluation {
         outcome,
         coverage,
         facts,
         unread: Vec::new(),
         settings: None,
+        blocking_settings: Vec::new(),
         judged: None,
+    };
+    if min_retention_days.is_none() && outcome == Outcome::InsufficientEvidence {
+        eval = eval.setting_not_set(true, [S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key]);
     }
-    .with_judging(
+    eval.with_judging(
         settings.clone(),
         to_judged_value(S3ObjectLockInputs {
             buckets: recorded_buckets,

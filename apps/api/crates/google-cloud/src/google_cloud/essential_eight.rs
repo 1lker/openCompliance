@@ -1377,16 +1377,23 @@ fn finalize_judged<T: Serialize>(
             facts,
         },
         settings: Some(settings.clone()),
+        blocking_settings: Vec::new(),
         judged: Some(serialize_evaluated(inputs)),
     }
 }
 
 fn with_setting_not_set(
     mut eval: RuleEvaluation,
-    missing_setting: bool,
+    blocking_settings: impl IntoIterator<Item = &'static str>,
     observed_any: bool,
 ) -> RuleEvaluation {
-    if missing_setting && eval.evaluation.outcome == Outcome::InsufficientEvidence {
+    let mut blocking = Vec::new();
+    for key in blocking_settings {
+        if !blocking.contains(&key) {
+            blocking.push(key);
+        }
+    }
+    if !blocking.is_empty() && eval.evaluation.outcome == Outcome::InsufficientEvidence {
         let observed = observed_any
             && eval.evaluation.coverage.state()
                 != crate::connector_contract::CoverageState::Unknown;
@@ -1394,6 +1401,7 @@ fn with_setting_not_set(
             .evaluation
             .coverage
             .and(observed, CoverageReason::SettingNotSet);
+        eval.blocking_settings = blocking;
     }
     eval
 }
@@ -1924,7 +1932,9 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        allowlist.is_none(),
+        allowlist
+            .is_none()
+            .then_some(APPROVED_BACKUP_ADMIN_PRINCIPALS.key),
         observed_any,
     )
 }
@@ -2867,7 +2877,9 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
     let outcome = osconfig_app_control_outcome(&inputs, settings);
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        configured_ids.is_none(),
+        configured_ids
+            .is_none()
+            .then_some(APP_CONTROL_POLICY_ASSIGNMENT_IDS.key),
         observed_any,
     )
 }
@@ -3627,9 +3639,16 @@ fn backupdr_plan_coverage_and_jobs(
         oldest_succeeded_backup_time,
     };
     let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
+    let mut blocking = Vec::new();
+    if min_days.is_none() {
+        blocking.push(PLAN_MIN_BACKUP_RETENTION_DAYS.key);
+    }
+    if max_age_hours.is_none() {
+        blocking.push(MAX_BACKUP_AGE_HOURS.key);
+    }
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        min_days.is_none() || max_age_hours.is_none(),
+        blocking,
         observed_any,
     )
 }
@@ -3796,7 +3815,9 @@ fn backupdr_restore_operations(
 
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        interval_days.is_none(),
+        interval_days
+            .is_none()
+            .then_some(RESTORE_TEST_INTERVAL_DAYS.key),
         observed_any,
     )
 }
@@ -4056,7 +4077,9 @@ fn backupdr_vault_immutability_lock(
     let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        min_days.is_none(),
+        min_days
+            .is_none()
+            .then_some(VAULT_MIN_BACKUP_RETENTION_DAYS.key),
         observed_any,
     )
 }
@@ -4321,9 +4344,16 @@ fn backupdr_vault_security_and_resilience(
         vault_locations: vault_locations.into_iter().collect(),
     };
     let outcome = backupdr_vault_resilience_outcome(&inputs, settings);
+    let mut blocking = Vec::new();
+    if require_cmek.is_none() {
+        blocking.push(REQUIRE_BACKUP_VAULT_CMEK.key);
+    }
+    if allowed_locations.is_none() {
+        blocking.push(ALLOWED_BACKUP_VAULT_LOCATIONS.key);
+    }
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        require_cmek.is_none() || allowed_locations.is_none(),
+        blocking,
         observed_any,
     )
 }
@@ -5399,7 +5429,7 @@ fn cloud_logging_app_control_events(
         let outcome = cloud_logging_app_control_outcome(&inputs, settings);
         return with_setting_not_set(
             finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-            true,
+            [APP_CONTROL_LOG_WINDOW_HOURS.key],
             observed_any,
         );
     };
@@ -5700,7 +5730,7 @@ fn storage_bucket_lock_immutability(
             let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
             return with_setting_not_set(
                 finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-                true,
+                [BACKUP_BUCKETS.key],
                 observed_any,
             );
         }
@@ -5875,7 +5905,9 @@ fn storage_bucket_lock_immutability(
     let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
     with_setting_not_set(
         finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
-        min_days.is_none(),
+        min_days
+            .is_none()
+            .then_some(BUCKET_MIN_BACKUP_RETENTION_DAYS.key),
         observed_any,
     )
 }

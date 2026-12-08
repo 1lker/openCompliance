@@ -225,6 +225,7 @@ fn settled(failed: bool, unread: bool, facts: Vec<Fact>) -> Evaluation {
         facts,
         unread: Vec::new(),
         settings: None,
+        blocking_settings: Vec::new(),
         judged: None,
     }
 }

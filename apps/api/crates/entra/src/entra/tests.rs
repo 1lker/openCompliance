@@ -1123,3 +1123,130 @@ async fn a_scoped_role_puts_the_account_on_the_roster_but_no_role_targeted_polic
     let (_, check) = evaluated(&fetch, &[PRIYA]).await;
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
 }
+
+#[tokio::test]
+async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_roster() {
+    use crate::{
+        connector_contract::CoverageState,
+        entra::{
+            essential_eight::{
+                ACTIVE_DEVICE_WINDOW_DAYS, APPROVED_BACKUP_ADMIN_PRINCIPALS,
+                MINIMUM_RETENTION_DAYS, POLICY_REQUIRED_WORKLOADS, RESTORE_REQUIRED_WORKLOADS,
+                RESTORE_TEST_INTERVAL_DAYS, SUPPORTED_OS_RELEASES,
+            },
+            rules::EssentialEightSettings,
+        },
+    };
+
+    let fetch = essential_eight::base_tenant_for_e8();
+    let unset = essential_eight::run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    let expected: [(usize, &[&str]); 4] = [
+        (0, &[APPROVED_BACKUP_ADMIN_PRINCIPALS.key]),
+        (
+            1,
+            &[ACTIVE_DEVICE_WINDOW_DAYS.key, SUPPORTED_OS_RELEASES.key],
+        ),
+        (
+            2,
+            &[POLICY_REQUIRED_WORKLOADS.key, MINIMUM_RETENTION_DAYS.key],
+        ),
+        (
+            3,
+            &[
+                RESTORE_REQUIRED_WORKLOADS.key,
+                RESTORE_TEST_INTERVAL_DAYS.key,
+            ],
+        ),
+    ];
+
+    for (index, blocking) in expected {
+        let check = &unset[index];
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            check.collection().rule.id
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            check.blocking_settings(),
+            blocking,
+            "{}",
+            check.collection().rule.id
+        );
+        assert_eq!(
+            essential_eight::replay_e8(check).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            check.collection().rule.id
+        );
+    }
+
+    // Partially configured supported_os_releases (Windows configured, active macOS device
+    // unconfigured) must attach SettingNotSet and blame only supported_os_releases.
+    let partial_os = EssentialEightSettings::defaults()
+        .with_device_os_settings(30, &["windows:10.0.26300"]);
+    let partial_res = essential_eight::run_e8(&fetch, &partial_os).await;
+    let device_os = &partial_res[1];
+    assert_eq!(device_os.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        device_os.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        device_os.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !device_os
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(device_os.blocking_settings(), [SUPPORTED_OS_RELEASES.key]);
+    assert_eq!(
+        essential_eight::replay_e8(device_os).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Setting only supported_os_releases leaves only active_device_window_days blocking.
+    let catalog_only = EssentialEightSettings::defaults()
+        .with_supported_os_releases(&["windows:10.0.26300", "macos:26"]);
+    let window_missing = essential_eight::run_e8(&fetch, &catalog_only).await;
+    assert_eq!(window_missing[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        window_missing[1].collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        window_missing[1].blocking_settings(),
+        [ACTIVE_DEVICE_WINDOW_DAYS.key]
+    );
+    assert_eq!(
+        essential_eight::replay_e8(&window_missing[1])
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+}

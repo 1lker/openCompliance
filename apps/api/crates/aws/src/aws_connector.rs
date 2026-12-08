@@ -747,7 +747,7 @@ async fn record(
         );
         let check_id = store::record(connection, &config.workspace, &result).await?;
         let coverage = &result.collection().coverage;
-        complete &= coverage.state() == CoverageState::Complete;
+        complete &= coverage.complete_for_connection();
         for region in &unread {
             if !unread_regions.contains(region) {
                 unread_regions.push(region.clone());

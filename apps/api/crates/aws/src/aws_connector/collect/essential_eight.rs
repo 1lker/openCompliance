@@ -35,7 +35,7 @@ use crate::{
     },
     connector_contract::Outcome,
     lifecycle_catalog::{self, DecisionProvenance, SupportStatus},
-    test_settings::{self, Settings},
+    test_settings::{self, Parameter, Settings},
 };
 
 const EC2_INSTANCES_CALL: &str = "EC2 DescribeInstances";
@@ -843,7 +843,10 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 "Test settings",
             )],
         )
-        .setting_not_set(false)
+        .setting_not_set(
+            false,
+            [APP_CONTROL_COMPLIANCE_TYPE.key, APP_CONTROL_ASSOCIATION.key],
+        )
         .with_judging(
             settings.clone(),
             to_judged_value(SsmAppControlInputs::default()),
@@ -867,7 +870,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 "Test settings",
             )],
         )
-        .setting_not_set(false)
+        .setting_not_set(false, [APP_CONTROL_ASSOCIATION.key])
         .with_judging(
             settings.clone(),
             to_judged_value(SsmAppControlInputs::default()),
@@ -1571,6 +1574,7 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             test_settings::missing_setting_detail(&CW_APP_CONTROL_PARAMETER),
             "Test settings",
         )];
+        let mut blocking = vec![CW_APP_CONTROL_PARAMETER.key];
         if window_hours.is_none() {
             facts.push(fact(
                 "cw-app-control-event-window",
@@ -1578,9 +1582,10 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                 test_settings::missing_setting_detail(&CW_APP_CONTROL_EVENT_WINDOW_HOURS),
                 "Test settings",
             ));
+            blocking.push(CW_APP_CONTROL_EVENT_WINDOW_HOURS.key);
         }
         return Evaluation::account(Outcome::InsufficientEvidence, facts)
-            .setting_not_set(false)
+            .setting_not_set(false, blocking)
             .with_judging(
                 settings.clone(),
                 to_judged_value(CloudWatchAppControlInputs::default()),
@@ -1776,7 +1781,7 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             eval,
             "cw-app-control-event-window",
             "Application control event window",
-            &test_settings::missing_setting_detail(&CW_APP_CONTROL_EVENT_WINDOW_HOURS),
+            &CW_APP_CONTROL_EVENT_WINDOW_HOURS,
         );
     }
     eval.with_judging(settings.clone(), to_judged_value(inputs))
@@ -1982,16 +1987,17 @@ pub(crate) fn downgrade_empty_pass(
 }
 
 /// Like [`downgrade_empty_pass`], for a required test setting that is not set: records
-/// `setting_not_set` in coverage when the outcome cannot be decided.
+/// `setting_not_set` in coverage and the blocking parameter key when the outcome cannot be decided.
 pub(crate) fn downgrade_missing_setting(
     evaluation: Evaluation,
     key: &str,
     label: &str,
-    detail: &str,
+    parameter: &Parameter,
 ) -> Evaluation {
-    let evaluation = downgrade_empty_pass(evaluation, key, label, detail, "Test settings");
+    let detail = test_settings::missing_setting_detail(parameter);
+    let evaluation = downgrade_empty_pass(evaluation, key, label, &detail, "Test settings");
     if evaluation.outcome == Outcome::InsufficientEvidence {
-        evaluation.setting_not_set(true)
+        evaluation.setting_not_set(true, [parameter.key])
     } else {
         evaluation
     }
