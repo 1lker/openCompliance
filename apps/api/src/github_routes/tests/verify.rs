@@ -169,15 +169,10 @@ async fn recorded_identity(pool: &sqlx::PgPool, workspace: &str) -> Option<Value
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn verifies_only_configured_read_scope_and_rechecks_access_without_recording_evidence() {
-    let pool = sqlx::PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let upstream = Arc::new(Fixture {
         probe: Mutex::new(Probe::Reachable),
         tokens: AtomicUsize::new(0),
@@ -196,17 +191,6 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let server = tokio::spawn(axum::serve(listener, fake).into_future());
 
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let code =
@@ -250,7 +234,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             AppCredentials::new(
                 NonZeroU64::new(1).unwrap(),
                 NonZeroU64::new(2).unwrap(),
-                &key.stdout,
+                crate::test_support::rsa_private_key_pem(),
             )
             .unwrap(),
             GitHubTransport::with_api(api.clone()).unwrap(),
@@ -503,7 +487,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
                     AppCredentials::new(
                         NonZeroU64::new(1).unwrap(),
                         NonZeroU64::new(installation).unwrap(),
-                        &key.stdout,
+                        crate::test_support::rsa_private_key_pem(),
                     )
                     .unwrap(),
                     GitHubTransport::with_api(api.clone()).unwrap(),

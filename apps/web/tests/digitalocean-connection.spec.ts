@@ -187,7 +187,7 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
-test("renders DigitalOcean connection facts, test results, links, and scopes on /digitalocean", { tag: "@matrix" }, async ({ page }) => {
+test("renders DigitalOcean connection facts, test results, links, and scopes on /digitalocean", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -266,7 +266,7 @@ test("navigates from Connectors to /digitalocean", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "DigitalOcean", level: 1 })).toBeVisible();
 });
 
-test("connects DigitalOcean using server PAT file without sending extra fields, and preserves parameters on plan update", { tag: "@matrix" }, async ({ page }) => {
+test("connects DigitalOcean using server PAT file without sending extra fields, and preserves parameters on plan update", async ({ page }) => {
   await mockSession(page, operator);
   const connectPosts: unknown[] = [];
   let current = makeConnection({
@@ -514,7 +514,7 @@ test("409 collection_paused explains paused collection across runs, verify, and 
   await expect(planDialog).not.toContainText("collection_paused");
 });
 
-test("enables, edits, and disables the schedule with exact DigitaloceanScheduleRequest payloads", { tag: "@matrix" }, async ({ page }) => {
+test("enables, edits, and disables the schedule with exact DigitaloceanScheduleRequest payloads", async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
   let scheduleStatus = 200;
@@ -574,7 +574,7 @@ test("enables, edits, and disables the schedule with exact DigitaloceanScheduleR
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
-test("Disconnect lives only in the header menu, confirms, posts to /disconnect, and keeps earlier results", { tag: "@matrix" }, async ({ page }) => {
+test("Disconnect lives only in the header menu, confirms, posts to /disconnect, and keeps earlier results", async ({ page }) => {
   await mockSession(page, operator);
   let disconnectCalls = 0;
   let current = makeConnection();
@@ -615,7 +615,7 @@ test("Disconnect lives only in the header menu, confirms, posts to /disconnect, 
   await expect(page.getByRole("table", { name: "DigitalOcean tests" })).toContainText("Passed");
 });
 
-test("shows Not set up when server has no DigitalOcean token file or answers 404, and offers Retry on load error", { tag: "@matrix" }, async ({ page }) => {
+test("shows Not set up when server has no DigitalOcean token file or answers 404, and offers Retry on load error", async ({ page }) => {
   await mockSession(page, operator);
   let mode: "unconfigured" | "not_found" | "server_error" | "ok" = "unconfigured";
 
@@ -702,7 +702,7 @@ test("403 from an API write goes through the session refusal path", async ({ pag
 
 for (const member of [reviewer, participant, controlOwner, complianceManager]) {
   const label = "presets" in member && member.presets ? member.presets.join(",") : member.role;
-  test(`non-operator role (${label}) cannot access /digitalocean and triggers zero API requests`, { tag: "@matrix" }, async ({ page }) => {
+  test(`non-operator role (${label}) cannot access /digitalocean and triggers zero API requests`, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {

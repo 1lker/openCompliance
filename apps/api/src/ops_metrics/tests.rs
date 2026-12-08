@@ -5,7 +5,6 @@ use std::{
     num::NonZeroU64,
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -49,6 +48,7 @@ const REPOSITORY_ID: u64 = 987;
 
 fn lazy_pool() -> PgPool {
     PgPoolOptions::new()
+        .acquire_timeout(Duration::from_millis(250))
         .connect_lazy("postgres://unused@127.0.0.1:9/unused")
         .unwrap()
 }
@@ -917,18 +917,6 @@ async fn paused_synthetic_github_source_moves_scheduler_lag_and_failed_run_count
         axum::serve(source_listener, source_router).await.unwrap();
     });
 
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-
     let workspace = access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
         .bind(&workspace)
@@ -941,7 +929,7 @@ async fn paused_synthetic_github_source_moves_scheduler_lag_and_failed_run_count
         AppCredentials::new(
             NonZeroU64::MIN,
             NonZeroU64::new(INSTALLATION_ID).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(source_url).unwrap(),

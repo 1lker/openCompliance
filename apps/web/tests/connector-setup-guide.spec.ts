@@ -9,7 +9,7 @@ function headingAnchors(markdown: string) {
   const anchors = new Set<string>();
   const seen = new Map<string, number>();
   let inFence = false;
-  for (const line of markdown.split("\n")) {
+  for (const line of markdown.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     const heading = inFence ? undefined : /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
     if (!heading) continue;

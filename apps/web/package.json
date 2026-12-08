@@ -14,7 +14,8 @@
     "astryx:skills": "astryx init --to skills",
     "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
     "lint": "eslint src",
-    "test": "playwright test"
+    "test": "node scripts/run-playwright.mjs",
+    "test:matrix": "playwright test"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

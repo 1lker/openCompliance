@@ -114,13 +114,7 @@ fn every(hours: i32, enabled: bool) -> Result<Json<ScheduleRequest>, JsonRejecti
 }
 
 async fn setup() -> (PgPool, AppState) {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -607,23 +601,7 @@ mod microsoft {
 
 /// A fresh RSA certificate and its key, as one multi-line PEM file holds them.
 fn certificate_pem() -> String {
-    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
-    // files in a fresh directory.
-    let directory = tempfile::tempdir().unwrap();
-    let (key, certificate) = (
-        directory.path().join("key.pem"),
-        directory.path().join("certificate.pem"),
-    );
-    let generated = std::process::Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-entra-test", "-days", "1"])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+    crate::test_support::rsa_certificate_pem().to_owned()
 }
 
 #[tokio::test]

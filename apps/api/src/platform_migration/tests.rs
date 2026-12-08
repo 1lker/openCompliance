@@ -49,16 +49,8 @@ fn sha256_prefixed(bytes: &[u8]) -> String {
 }
 
 async fn db_pool() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 fn temp_store() -> (tempfile::TempDir, EvidenceStore) {
@@ -2462,7 +2454,7 @@ async fn put_upload_chunk(
 }
 
 fn build_large_ciso_backup_over_16_mib() -> (Vec<u8>, [String; 3]) {
-    use super::test_support::incompressible_pdf_bytes;
+    use super::test_support::{build_tar_gz_stored, incompressible_pdf_bytes};
 
     // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB single-request limit)
     // AND > 18 MiB decompressed (exceeds 16 MiB single-request tar cap).
@@ -2547,7 +2539,7 @@ fn build_large_ciso_backup_over_16_mib() -> (Vec<u8>, [String; 3]) {
         .unwrap(),
     );
 
-    let archive = build_tar_gz(&[
+    let archive = build_tar_gz_stored(&[
         ("backup.json.gz", &dump),
         (
             "attachments/evidence-revisions/50000000-0000-4000-8000-000000000431_v1_q1-pack.pdf",

@@ -135,7 +135,7 @@ test("a version a token uploaded names the token, and a member's upload does not
   await expect(member).not.toContainText(/API token/);
 });
 
-test("uploads a document, adds a version and keeps the first version downloadable with its hash", { tag: "@matrix" }, async ({ page }) => {
+test("uploads a document, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);
   await api.install();

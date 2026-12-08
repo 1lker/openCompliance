@@ -202,7 +202,7 @@ function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Cloudflare tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("configured view lists all 10 Cloudflare checks, account facts, and permissions", { tag: "@matrix" }, async ({ page }) => {
+test("configured view lists all 10 Cloudflare checks, account facts, and permissions", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/cloudflare");
@@ -519,7 +519,7 @@ test("refresh failure keeps loaded results visible and Retry reloads", async ({ 
   expect(reads).toBeGreaterThan(before);
 });
 
-test("unconfigured server shows Not set up, no actions, and skips catalog read", { tag: "@matrix" }, async ({ page }) => {
+test("unconfigured server shows Not set up, no actions, and skips catalog read", async ({ page }) => {
   await mockSession(page, operator);
   let catalogReads = 0;
   await page.route(catalogPath, (route) => {

@@ -32,29 +32,11 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const BOOTSTRAP_KEY: &str = "/run/secrets/github_app_key";
 
 async fn pool() -> sqlx::PgPool {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 fn private_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 /// A recognisable part of a key: its first base64 line, which no output may ever contain.
@@ -1310,7 +1292,10 @@ async fn a_rotated_key_survives_restarts_and_an_unreadable_one_never_stops_the_s
     let workspace = access::random_token().unwrap();
     let directory = tempfile::tempdir().unwrap();
     let secrets = std::fs::canonicalize(directory.path()).unwrap();
-    let (old, new) = (private_key(), private_key());
+    let (old, new) = (
+        private_key(),
+        crate::test_support::secondary_rsa_private_key_pem().to_vec(),
+    );
     let signed = Arc::new(Mutex::new(Vec::new()));
     let api = keyed_source(&new, Arc::clone(&signed)).await;
 
@@ -1386,7 +1371,10 @@ async fn a_restored_key_file_reaches_validation_and_manual_collection_without_a_
     let workspace = access::random_token().unwrap();
     let directory = tempfile::tempdir().unwrap();
     let secrets = std::fs::canonicalize(directory.path()).unwrap();
-    let (old, new) = (private_key(), private_key());
+    let (old, new) = (
+        private_key(),
+        crate::test_support::secondary_rsa_private_key_pem().to_vec(),
+    );
     let signed = Arc::new(Mutex::new(Vec::new()));
     let api = keyed_source(&new, Arc::clone(&signed)).await;
 

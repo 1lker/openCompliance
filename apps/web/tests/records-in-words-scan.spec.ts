@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { roleViewKeys, startHref, views, type ViewKey } from "../src/workspace-nav";
-import { violationsOnPage } from "./support/recordsInWords";
+import { trackInFlightReads, violationsOnPage } from "./support/recordsInWords";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -59,7 +59,8 @@ test.describe("the approval example", () => {
   test.skip(!project || !origin, "Run the isolated approval example to exercise this spec.");
   test.setTimeout(300_000);
   for (const role of roles) {
-    test(`${role}: no screen prints a long digest, a time with seconds or an ISO date`, { tag: "@matrix" }, async ({ page }) => {
+    test(`${role}: no screen prints a long digest, a time with seconds or an ISO date`, async ({ page }) => {
+      await trackInFlightReads(page);
       await page.goto("/");
       const chooser = page.getByRole("region", { name: "Example workspace" });
       await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();

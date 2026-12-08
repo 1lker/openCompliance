@@ -493,6 +493,52 @@ a:has(.oc-break-at-separators) {
   .oc-filter-bar input {
     min-block-size: var(--spacing-11);
   }
+
+  /*
+   * Breadcrumb items keep their text's own box so separators carry even space on both sides and wrapped trails
+   * leave no vertical gap between lines, while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
+   * Moving Astryx's single-step vertical padding (var(--spacing-1)) onto the list preserves desktop's exact vertical
+   * position and breadcrumb-to-title rhythm without adding layout height or inter-line wrap gap. Anchoring the
+   * hit area at the list's bottom edge lets its vertical overhang use the spacing already above the breadcrumb
+   * without covering headings below, and unclipping embedded SplitView panes keeps that overhang reachable.
+   */
+  nav > ol {
+    isolation: isolate;
+    row-gap: 0 !important;
+    padding-block: var(--spacing-1) !important;
+  }
+
+  .oc-split-embedded *:has([role="complementary"]),
+  .oc-split-embedded [role="complementary"] {
+    overflow: visible !important;
+  }
+
+  nav > ol > li {
+    pointer-events: none;
+  }
+
+  nav > ol > li > :is(a[href], button) {
+    pointer-events: auto;
+    position: relative;
+    min-block-size: 0;
+    min-inline-size: 0;
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > [aria-hidden="true"] {
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > :is(a[href], button)::after {
+    content: "";
+    position: absolute;
+    inset-block-end: calc(-1 * var(--spacing-1));
+    inset-inline-start: 50%;
+    inline-size: max(100%, var(--spacing-11));
+    block-size: max(100%, var(--spacing-11));
+    transform: translateX(-50%);
+    z-index: -1;
+  }
 }
 
 /*

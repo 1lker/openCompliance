@@ -75,7 +75,7 @@ async function openPanel(page: Page) {
   return page.getByRole("dialog", { name: "Export handoff package" });
 }
 
-test("lists every exported package with who exported it, when and its digest, beside the signing fingerprint", { tag: "@matrix" }, async ({ page }) => {
+test("lists every exported package with who exported it, when and its digest, beside the signing fingerprint", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: pastExports });
   const exports: unknown[] = [];
   await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
@@ -105,7 +105,7 @@ test("lists every exported package with who exported it, when and its digest, be
   await expect(page.getByLabel("Notifications").getByText("Package exported", { exact: true })).toBeVisible();
 });
 
-test("refuses to export until signing is set up, and says who sets it up", { tag: "@matrix" }, async ({ page }) => {
+test("refuses to export until signing is set up, and says who sets it up", async ({ page }) => {
   await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: [] });
   let exports = 0;
   await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
@@ -121,7 +121,7 @@ test("refuses to export until signing is set up, and says who sets it up", { tag
   await expectAccessible(page);
 });
 
-test("rotates the signing key after a confirmation, keeps the retired key listed and retries with the same request", { tag: "@matrix" }, async ({ page }) => {
+test("rotates the signing key after a confirmation, keeps the retired key listed and retries with the same request", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, nextStep: "open_evidence",
