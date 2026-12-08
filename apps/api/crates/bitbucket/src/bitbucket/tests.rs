@@ -2828,10 +2828,26 @@ fn workspace_2fa_and_admin_catalog_use_accurate_scope_and_access_management_path
         .find(|rule| rule.rule.id == WORKSPACE_2FA_REQUIRED.id)
         .expect("bitbucket-workspace-2fa-required must exist in CATALOG");
 
-    assert!(ws_2fa.rule.statement.to_ascii_lowercase().contains("private"));
+    assert!(
+        ws_2fa
+            .rule
+            .statement
+            .to_ascii_lowercase()
+            .contains("private")
+    );
     assert!(ws_2fa.rule.statement.contains("Git data"));
-    assert!(ws_2fa.rule.statement.contains("Require two-step verification"));
-    assert!(!ws_2fa.rule.statement.contains("Required two-step verification"));
+    assert!(
+        ws_2fa
+            .rule
+            .statement
+            .contains("Require two-step verification")
+    );
+    assert!(
+        !ws_2fa
+            .rule
+            .statement
+            .contains("Required two-step verification")
+    );
     assert!(ws_2fa.versions[0].checks.contains("Access Management"));
     assert!(ws_2fa.versions[0].checks.contains("Access controls"));
     assert!(

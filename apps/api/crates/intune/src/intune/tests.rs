@@ -1213,7 +1213,8 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
     let am_judge_v2 = JUDGES
         .iter()
         .find(|judge| {
-            judge.rule_id == ANTIMALWARE_POLICY.id && judge.rule_version == ANTIMALWARE_POLICY.version
+            judge.rule_id == ANTIMALWARE_POLICY.id
+                && judge.rule_version == ANTIMALWARE_POLICY.version
         })
         .unwrap();
     let am_judge_v1 = JUDGES
@@ -3716,7 +3717,9 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
     for summaries in [
         vec![],
         vec![json!({ "id": "s1", "settingName": "Windows10CompliancePolicy.BitLockerEnabled" })],
-        vec![json!({ "id": "s2", "settingName": "Windows10CompliancePolicy.EarlyLaunchAntiMalwareDriverEnabled" })],
+        vec![
+            json!({ "id": "s2", "settingName": "Windows10CompliancePolicy.EarlyLaunchAntiMalwareDriverEnabled" }),
+        ],
         vec![json!({ "id": "s3", "settingName": "Windows10CompliancePolicy.DefenderVersion" })],
         vec![json!({ "id": "s4", "settingName": "Windows10CompliancePolicy.AntiSpywareRequired" })],
     ] {
@@ -3747,11 +3750,9 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
             collected.started_at,
         );
         assert!(
-            checks
-                .antimalware_policy
-                .observations()
-                .iter()
-                .any(|obs| obs.key == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}"))
+            checks.antimalware_policy.observations().iter().any(
+                |obs| obs.key == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}")
+            )
         );
         assert_all_replay("acme", &collected);
     }
@@ -3827,7 +3828,8 @@ async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
     let am_judge_v2 = JUDGES
         .iter()
         .find(|judge| {
-            judge.rule_id == ANTIMALWARE_POLICY.id && judge.rule_version == ANTIMALWARE_POLICY.version
+            judge.rule_id == ANTIMALWARE_POLICY.id
+                && judge.rule_version == ANTIMALWARE_POLICY.version
         })
         .unwrap();
     let two_policy_settings = Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters)
@@ -4487,7 +4489,10 @@ async fn disk_encryption_evaluates_all_six_platforms_and_statement_avoids_mechan
 
     // All 6 platforms encrypted -> Passed.
     let all_encrypted = observe_with_fetch(&build_graph(None), TENANT_ID, &settings).await;
-    assert_eq!(all_encrypted.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(
+        all_encrypted.receipt.disk_encryption.outcome,
+        Outcome::Passed
+    );
     assert_eq!(all_encrypted.receipt.disk_encryption.in_scope, 6);
     assert_eq!(all_encrypted.receipt.disk_encryption.encrypted, 6);
     assert_eq!(all_encrypted.receipt.disk_encryption.not_encrypted, 0);
@@ -4495,7 +4500,8 @@ async fn disk_encryption_evaluates_all_six_platforms_and_statement_avoids_mechan
 
     // Every individual platform reporting isEncrypted = false fails disk encryption.
     for (id, _, _) in fleet_specs {
-        let one_unencrypted = observe_with_fetch(&build_graph(Some(id)), TENANT_ID, &settings).await;
+        let one_unencrypted =
+            observe_with_fetch(&build_graph(Some(id)), TENANT_ID, &settings).await;
         assert_eq!(
             one_unencrypted.receipt.disk_encryption.outcome,
             Outcome::Failed,
@@ -4515,7 +4521,11 @@ async fn disk_encryption_evaluates_all_six_platforms_and_statement_avoids_mechan
 
     // Rule statement and catalog disclosure reference managedDevice.isEncrypted across all six
     // platforms and do not claim BitLocker/FileVault-only proof.
-    assert!(DISK_ENCRYPTION.statement.contains("managedDevice.isEncrypted"));
+    assert!(
+        DISK_ENCRYPTION
+            .statement
+            .contains("managedDevice.isEncrypted")
+    );
     assert!(
         !DISK_ENCRYPTION
             .statement

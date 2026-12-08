@@ -948,13 +948,8 @@ mod microsoft {
                 );
                 tokio::spawn(async move {
                     if let Ok(mut stream) = acceptor.accept(tcp).await {
-                        let _ = serve(
-                            &mut stream,
-                            &seen_mode,
-                            &seen_remaining_429,
-                            &seen_requests,
-                        )
-                        .await;
+                        let _ = serve(&mut stream, &seen_mode, &seen_remaining_429, &seen_requests)
+                            .await;
                     }
                 });
             }
@@ -1296,9 +1291,8 @@ async fn transient_http_429_over_tls_honors_retry_after_and_recovers_to_passed()
         .iter()
         .filter(|req| req.starts_with("GET /v1.0/deviceManagement/managedDevices?"))
         .count();
-    let protection_prefix = format!(
-        "GET /v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState"
-    );
+    let protection_prefix =
+        format!("GET /v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState");
     let protection_state_gets = requests
         .iter()
         .filter(|req| req.starts_with(&protection_prefix))

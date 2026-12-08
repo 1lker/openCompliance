@@ -3575,7 +3575,8 @@ fn intune_gitlab_bumped_rules_and_ado_legacy_permissions_stay_replayable_in_cata
     );
 
     // Intune Defender protection state @1 and @2.
-    let intune_def_params = super::parameters("microsoft-intune.defender-protection-state").unwrap();
+    let intune_def_params =
+        super::parameters("microsoft-intune.defender-protection-state").unwrap();
     let intune_def_settings = Settings::defaults(intune_def_params.parameters)
         .with_for(
             intune_def_params.parameters,

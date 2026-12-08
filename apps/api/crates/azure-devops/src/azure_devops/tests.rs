@@ -3372,7 +3372,11 @@ async fn projects_list_and_rules_require_only_vso_project_not_vso_profile() {
     assert!(ALL_READ_ONLY_SCOPES.contains(&SCOPE_PROJECT));
     assert!(!ALL_READ_ONLY_SCOPES.contains(&"vso.profile"));
 
-    assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == SCOPE_PROJECT));
+    assert!(
+        SCOPE_PURPOSES
+            .iter()
+            .any(|(scope, _)| *scope == SCOPE_PROJECT)
+    );
     assert!(
         !SCOPE_PURPOSES
             .iter()
@@ -3424,7 +3428,10 @@ async fn projects_list_and_rules_require_only_vso_project_not_vso_profile() {
     );
     assert_portable_replay(&pub_check, Outcome::Passed);
     let pub_bundle = portable::export(WORKSPACE, &pub_check).unwrap();
-    assert_eq!(pub_bundle.record["rule"]["permissions"], json!(["vso.project"]));
+    assert_eq!(
+        pub_bundle.record["rule"]["permissions"],
+        json!(["vso.project"])
+    );
 
     let mut legacy_pub = pub_bundle;
     legacy_pub.record["rule"]["permissions"] = json!(["vso.project", "vso.profile"]);
@@ -3470,7 +3477,9 @@ async fn projects_list_and_rules_require_only_vso_project_not_vso_profile() {
     assert!(legacy_repo.replay_judged(RULES, &JUDGES).is_err());
     let replayed_repo = legacy_repo
         .replay_judged(RULES.into_iter().chain(LEGACY_PERMISSION_RULES), &JUDGES)
-        .expect("historical @1 ado-in-scope-repositories-covered bundle with vso.profile must replay");
+        .expect(
+            "historical @1 ado-in-scope-repositories-covered bundle with vso.profile must replay",
+        );
     assert_eq!(replayed_repo.outcome, Outcome::Passed);
 }
 
@@ -3480,11 +3489,23 @@ fn auditing_remediation_names_security_policies_log_audit_events() {
         .iter()
         .find(|entry| entry.rule.id == AUDITING_ON.id)
         .expect("ado-auditing-on catalog entry");
-    assert!(entry.how_to_fix.contains("Organization settings > Security > Policies"));
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Organization settings > Security > Policies")
+    );
     assert!(entry.how_to_fix.contains("Log Audit Events"));
-    assert!(entry.how_to_fix.contains("Organization settings > Permissions"));
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Organization settings > Permissions")
+    );
     assert!(entry.how_to_fix.contains("View audit log"));
-    assert!(!entry.how_to_fix.contains("Organisation Settings > Auditing"));
+    assert!(
+        !entry
+            .how_to_fix
+            .contains("Organisation Settings > Auditing")
+    );
 }
 
 #[test]
@@ -3557,9 +3578,17 @@ fn advsec_vulns_caveat_distinguishes_enablement_from_scan_execution() {
     assert!(pass_detail.contains("CodeQL"));
     assert!(pass_detail.contains("onlyDefaultBranch"));
 
-    assert!(ADVSEC_CRITICAL_HIGH_WITHIN_SLA.statement.contains("codeSecurityEnabled"));
+    assert!(
+        ADVSEC_CRITICAL_HIGH_WITHIN_SLA
+            .statement
+            .contains("codeSecurityEnabled")
+    );
     assert!(ADVSEC_CRITICAL_HIGH_WITHIN_SLA.statement.contains("CodeQL"));
-    assert!(ADVSEC_CRITICAL_HIGH_WITHIN_SLA.statement.contains("onlyDefaultBranch"));
+    assert!(
+        ADVSEC_CRITICAL_HIGH_WITHIN_SLA
+            .statement
+            .contains("onlyDefaultBranch")
+    );
 
     let entry = CATALOG
         .iter()

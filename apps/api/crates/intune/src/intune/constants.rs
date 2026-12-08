@@ -393,7 +393,10 @@ pub(crate) fn is_windows10_compliance_policy(odata_type: Option<&str>) -> bool {
 /// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-beta>
 /// - <https://learn.microsoft.com/en-us/intune/device-security/compliance/ref-windows-settings>
 pub(crate) fn is_antimalware_setting_name(setting_name: Option<&str>) -> bool {
-    let Some(raw) = setting_name.map(str::trim).filter(|value| !value.is_empty()) else {
+    let Some(raw) = setting_name
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
         return false;
     };
     let lower = raw.to_ascii_lowercase();
@@ -402,10 +405,7 @@ pub(crate) fn is_antimalware_setting_name(setting_name: Option<&str>) -> bool {
         .next()
         .map(str::trim)
         .unwrap_or(lower.as_str());
-    let normalized = tail
-        .strip_prefix("require ")
-        .map(str::trim)
-        .unwrap_or(tail);
+    let normalized = tail.strip_prefix("require ").map(str::trim).unwrap_or(tail);
     matches!(
         normalized,
         "defenderenabled"
@@ -482,9 +482,7 @@ pub(crate) enum ProductStatusVerdict {
 /// Evaluates `windowsProtectionState.productStatus` as comma-separated flag names (case-insensitive)
 /// and/or decimal `u32` bitmasks. Critical flags win over unknown tokens/bits; missing, empty, or
 /// unrecognized values fail closed to [`ProductStatusVerdict::Unknown`].
-pub(crate) fn assess_defender_product_status(
-    product_status: Option<&str>,
-) -> ProductStatusVerdict {
+pub(crate) fn assess_defender_product_status(product_status: Option<&str>) -> ProductStatusVerdict {
     let Some(raw) = product_status
         .map(str::trim)
         .filter(|value| !value.is_empty())

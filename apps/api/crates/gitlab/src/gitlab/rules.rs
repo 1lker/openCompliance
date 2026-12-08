@@ -1893,7 +1893,9 @@ impl ApprovalRuleJudgedV2 {
             return false;
         }
         if (self.plan_unavailable || self.source_incomplete || self.production_branch_unset)
-            && self.disable_overriding_approvers_per_merge_request.is_some()
+            && self
+                .disable_overriding_approvers_per_merge_request
+                .is_some()
         {
             return false;
         }

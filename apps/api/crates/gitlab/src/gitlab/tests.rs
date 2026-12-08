@@ -5435,13 +5435,11 @@ fn approval_rule_on_production_branch_fails_when_mr_override_is_allowed() {
         settings.clone(),
     );
     assert_replays(&fail_res, Outcome::Failed);
-    assert!(
-        fail_res.observations().iter().any(|o| {
-            o.key == "mr-override-setting"
-                && o.detail
-                    .contains("disable_overriding_approvers_per_merge_request=false")
-        })
-    );
+    assert!(fail_res.observations().iter().any(|o| {
+        o.key == "mr-override-setting"
+            && o.detail
+                .contains("disable_overriding_approvers_per_merge_request=false")
+    }));
     assert!(
         fail_res
             .observations()
@@ -5497,9 +5495,7 @@ fn approval_rule_on_production_branch_fails_when_mr_override_is_allowed() {
         settings.clone(),
     );
     let partial_bundle = assert_replays(&partial_pb_res, Outcome::InsufficientEvidence);
-    assert!(
-        partial_bundle.record["judged"]["disableOverridingApproversPerMergeRequest"].is_null()
-    );
+    assert!(partial_bundle.record["judged"]["disableOverridingApproversPerMergeRequest"].is_null());
 
     // (e) Qualifying rule exists AND per-MR overrides disabled (Some(true)) -> Passed,
     //     retaining BOTH mr-override-setting and approval-rule-5 observations.
@@ -5508,13 +5504,11 @@ fn approval_rule_on_production_branch_fails_when_mr_override_is_allowed() {
         settings,
     );
     assert_replays(&pass_res, Outcome::Passed);
-    assert!(
-        pass_res.observations().iter().any(|o| {
-            o.key == "mr-override-setting"
-                && o.detail
-                    .contains("disable_overriding_approvers_per_merge_request=true")
-        })
-    );
+    assert!(pass_res.observations().iter().any(|o| {
+        o.key == "mr-override-setting"
+            && o.detail
+                .contains("disable_overriding_approvers_per_merge_request=true")
+    }));
     assert!(
         pass_res
             .observations()
@@ -5526,7 +5520,10 @@ fn approval_rule_on_production_branch_fails_when_mr_override_is_allowed() {
     //     inconsistent partial-failure payload carrying a non-null override boolean.
     let mut tampered = portable::export("northwind", &pass_res).unwrap();
     tampered.record["judged"]["disableOverridingApproversPerMergeRequest"] = json!(false);
-    readdress_gitlab_bundle(&mut tampered, APPROVAL_RULE_ON_PRODUCTION_BRANCH.check_prefix);
+    readdress_gitlab_bundle(
+        &mut tampered,
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH.check_prefix,
+    );
     assert!(tampered.replay_judged(RULES, &JUDGES).is_err());
 
     let mut inconsistent = portable::export("northwind", &pass_res).unwrap();
