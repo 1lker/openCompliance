@@ -305,7 +305,7 @@ export function ProwlerFindingsRegion({
         key: "verification",
         header: "",
         align: "end",
-        width: pixel(88),
+        width: pixel(116),
         renderCell: (row) => (
           <Button
             label="Verify"

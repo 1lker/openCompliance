@@ -183,7 +183,7 @@ export function ProwlerExpectedScopeRegion({
         key: "action",
         header: "",
         align: "end",
-        width: pixel(140),
+        width: pixel(168),
         renderCell: (row) =>
           row.assessmentState === "assessed" ? (
             <Button

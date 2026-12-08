@@ -259,9 +259,11 @@ export default function ControlProwlerEvidence({
         />
       )}
       {canReadScans && (
-        <Link href={workspaceHref("prowler-scans")} hasUnderline>
-          {canImportScans ? "Import Prowler scan" : "Prowler scans"}
-        </Link>
+        <Button
+          label={canImportScans ? "Import Prowler scan" : "Prowler scans"}
+          variant="secondary"
+          href={workspaceHref("prowler-scans")}
+        />
       )}
     </>
   ) : undefined;
@@ -398,7 +400,7 @@ export default function ControlProwlerEvidence({
                         supporting={(
                           <InlineFacts
                             items={[
-                              <MachineText><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
+                              <MachineText type="supporting"><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
                               finding.region,
                               finding.service,
                               <>Observed <DateText value={finding.observedAt} withTime /></>,

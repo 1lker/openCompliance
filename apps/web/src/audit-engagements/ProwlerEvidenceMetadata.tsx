@@ -139,7 +139,12 @@ export function PinnedProwlerCheckMetadata({
       <InlineFacts
         items={[
           parsed.scannerVersion ? `Prowler ${parsed.scannerVersion}` : "Prowler scan",
-          parsed.accountId ? <>AWS account <MachineText><bdi>{parsed.accountId}</bdi></MachineText></> : undefined,
+          parsed.prowlerCheckId ? (
+            <MachineText type="supporting"><bdi>{parsed.prowlerCheckId}</bdi></MachineText>
+          ) : undefined,
+          parsed.accountId ? (
+            <>AWS account <MachineText type="supporting"><bdi>{parsed.accountId}</bdi></MachineText></>
+          ) : undefined,
           parsed.region,
           parsed.service,
           parsed.scannerSuppressed
@@ -153,20 +158,16 @@ export function PinnedProwlerCheckMetadata({
           ) : undefined,
         ]}
       />
+      <Text type="supporting" color="secondary">
+        Resource{" "}
+        <Code size="inherit">
+          <BreakAtSeparators value={parsed.resourceId} />
+        </Code>
+      </Text>
       {parsed.suppressionNote && (
         <Text as="p" color="secondary">{parsed.suppressionNote}</Text>
       )}
       <Facts placement="page">
-        <MetadataListItem label="Resource">
-          <Code size="inherit">
-            <BreakAtSeparators value={parsed.resourceId} />
-          </Code>
-        </MetadataListItem>
-        {parsed.prowlerCheckId && (
-          <MetadataListItem label="Scanner check">
-            <Code size="inherit"><bdi>{parsed.prowlerCheckId}</bdi></Code>
-          </MetadataListItem>
-        )}
         <MetadataListItem label="Evidence revision">
           <Identifier value={evidenceRevisionDigest} label="evidence revision fingerprint" />
         </MetadataListItem>
@@ -212,7 +213,7 @@ export default function ProwlerEvidenceMetadata({
         items={[
           controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`,
           `Revision ${evidence.controlRevision}`,
-          <>AWS account <MachineText><bdi>{evidence.accountId}</bdi></MachineText></>,
+          <>AWS account <MachineText type="supporting"><bdi>{evidence.accountId}</bdi></MachineText></>,
           <>Observed <CheckTimestamp value={evidence.observedAt} /></>,
           <>Recorded <CheckTimestamp value={evidence.recordedAt} /></>,
         ]}

@@ -132,7 +132,7 @@ function FindingChoiceList({
               </WrittenText>
               <InlineFacts
                 items={[
-                  <MachineText><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
+                  <MachineText type="supporting"><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
                   finding.region,
                   finding.service,
                   `Scan #${finding.scanId}`,
@@ -944,7 +944,7 @@ export function ProwlerEvidenceChoices({
                         <InlineFacts
                           items={[
                             `Prowler ${scan.scannerVersion}`,
-                            <>AWS account <MachineText><bdi>{scan.accountId}</bdi></MachineText></>,
+                            <>AWS account <MachineText type="supporting"><bdi>{scan.accountId}</bdi></MachineText></>,
                             `${scan.findingCount} ${scan.findingCount === 1 ? "finding" : "findings"}`,
                             <>Observed <CheckTimestamp value={scan.observedAt} /></>,
                           ]}
