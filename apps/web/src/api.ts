@@ -42,14 +42,14 @@ export function isConnectorProvider(value: unknown): value is CheckSource["provi
 }
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
-const validCoverageReasons = new Set<string>([
-  "missing_permission",
-  "pagination_gap",
-  "rate_limit",
-  "source_unavailable",
-  "out_of_licence",
-  "unconfirmed_roster",
-]);
+const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true> = {
+  missing_permission: true,
+  pagination_gap: true,
+  rate_limit: true,
+  source_unavailable: true,
+  out_of_licence: true,
+  unconfirmed_roster: true,
+};
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
 const validPresets = new Set<string>([
@@ -180,7 +180,8 @@ function decodeObservation(value: unknown): Observation {
 
 /** Whether `value` lists only coverage reasons the API names. */
 export function isCoverageReasons(value: unknown): value is CheckSource["coverageReasons"] {
-  return Array.isArray(value) && value.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason));
+  return Array.isArray(value)
+    && value.every((reason) => typeof reason === "string" && Object.hasOwn(validCoverageReasons, reason));
 }
 
 export function decodeCheckSource(value: unknown): CheckSource {

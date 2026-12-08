@@ -204,12 +204,16 @@ test("Evidence list and check detail load email_domain and google_cloud checks",
   await emailRow.click();
   const emailDetail = page.getByRole("article", { name: emailDomainCheck.title, exact: true });
   await expect(emailDetail).toBeVisible();
+  await expect(emailDetail.getByText("Email domain", { exact: true })).toBeVisible();
+  await expect(emailDetail.getByText("Repository", { exact: true })).toHaveCount(0);
   await expect(emailDetail).toContainText(emailDomainCheck.rule);
   await expect(emailDetail).toContainText(emailDomainCheck.observations[0]!.detail);
 
   await gcpRow.click();
   const gcpDetail = page.getByRole("article", { name: googleCloudCheck.title, exact: true });
   await expect(gcpDetail).toBeVisible();
+  await expect(gcpDetail.getByText("Google Cloud project", { exact: true })).toBeVisible();
+  await expect(gcpDetail.getByText("Repository", { exact: true })).toHaveCount(0);
   await expect(gcpDetail).toContainText(googleCloudCheck.rule);
   await expect(gcpDetail).toContainText(googleCloudCheck.observations[0]!.detail);
 });
@@ -253,6 +257,9 @@ for (const check of providerChecks) {
     await review.getByRole("button", { name: "Inspect prior snapshot", exact: true }).click();
     const snapshot = review.getByRole("region", { name: "Historical evidence snapshot", exact: true });
     await expect(snapshot).toBeVisible();
+    const expectedNoun = check.source!.provider === "email_domain" ? "Email domain" : "Google Cloud project";
+    await expect(snapshot.getByText(expectedNoun, { exact: true })).toBeVisible();
+    await expect(snapshot.getByText("Repository", { exact: true })).toHaveCount(0);
     await expect(snapshot).toContainText(priorObservation);
   });
 }
