@@ -1234,7 +1234,7 @@
     {
       "id": "awareness-training",
       "title": "Security and privacy awareness training",
-      "objective": "Staff complete security and privacy training when they join and each year after, role-specific competency gaps are assessed, and completion is tracked to the person.",
+      "objective": "Staff complete security and privacy training when they join and each year after, and completion is tracked to the person.",
       "scope": "Everyone who works for the organization, including contractors.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "yearly",
@@ -1276,8 +1276,7 @@
             "3.1.14.4",
             "3.3.1.3",
             "3.5.2.1",
-            "3.5.2.2",
-            "3.5.2.3"
+            "3.5.2.2"
           ]
         },
         {
@@ -3557,7 +3556,7 @@
     {
       "id": "endpoint-management",
       "title": "Managed endpoint devices",
-      "objective": "Work devices are selected from approved supported models, enrolled in management, encrypted, configured with automatic screen lock, kept up to date, segregated when portable devices access critical networks, and can be locked or wiped when lost.",
+      "objective": "Work devices are enrolled in management, encrypted, kept up to date and can be locked or wiped when lost.",
       "scope": "Laptops, phones and other devices used for work.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
@@ -3587,7 +3586,6 @@
           "edition": "2022",
           "requirements": [
             "A.8.1",
-            "A.7.7",
             "A.7.9"
           ]
         },
@@ -3614,8 +3612,7 @@
             "3.3.2.5",
             "3.3.2.6",
             "3.3.2.7",
-            "3.4.1.8",
-            "3.3.1.13"
+            "3.4.1.8"
           ]
         },
         {
@@ -4645,7 +4642,7 @@
     {
       "id": "encryption",
       "title": "Encryption in transit and at rest",
-      "objective": "Sensitive data is encrypted in transit and at rest with current algorithms, protected against unauthorised modification with cryptographic integrity controls where required, and keys are managed with restricted access.",
+      "objective": "Sensitive data is encrypted in transit and at rest with current algorithms, and keys are managed with restricted access.",
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -4789,8 +4786,7 @@
             "5.2.1.21",
             "5.3.1.11",
             "5.3.1.18",
-            "5.3.2.15",
-            "4.1.4.3"
+            "5.3.2.15"
           ]
         },
         {
@@ -5079,7 +5075,7 @@
     {
       "id": "data-leakage-prevention",
       "title": "Data masking and leakage prevention",
-      "objective": "Personal and confidential data is masked where full values are not needed, prohibited from storage on unauthorised shared directories or removable media unless approved secure storage is used, and outbound channels are watched for leaks.",
+      "objective": "Personal and confidential data is masked where full values are not needed, and outbound channels are watched for leaks.",
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -5166,8 +5162,7 @@
             "3.3.3.3",
             "4.1.1.4",
             "4.1.2.6",
-            "4.1.4.2",
-            "4.1.1.5"
+            "4.1.4.2"
           ]
         },
         {
@@ -10387,8 +10382,8 @@
     {
       "id": "coordinated-vulnerability-disclosure",
       "title": "Coordinated vulnerability disclosure and advisories",
-      "objective": "A written and enforced policy governs how internal and external vulnerability reports for services, systems or products are received, coordinated and resolved; where the organisation ships software or connected products, public advisories describe fixed flaws, affected products, impact, severity and remediation steps unless a documented security risk justifies a brief delay.",
-      "scope": "Externally or internally reported vulnerabilities affecting the organisation's services, systems or connected products.",
+      "objective": "A written and enforced policy governs how internal and external vulnerability reports for products are received, coordinated and resolved, and once a security update is issued, public advisories describe the fixed flaw, affected products, impact, severity and remediation steps unless a documented security risk justifies a brief delay.",
+      "scope": "Connected hardware and software products designed, developed or placed on the Union market.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "mappings": [
@@ -10399,20 +10394,6 @@
             "ART-13(8)",
             "ANNEX-I.P2.4",
             "ANNEX-I.P2.5"
-          ]
-        },
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC2.3"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.8.8"
           ]
         }
       ]
