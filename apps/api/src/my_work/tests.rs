@@ -16,7 +16,9 @@ use crate::{
 mod github_installation;
 mod operator_queue;
 mod queue;
+mod review_follow_ups;
 pub(crate) mod seed;
+mod setup;
 
 const MY_WORK: &str = "/api/my-work";
 const ALL_ROLES: [Role; 4] = [
@@ -113,6 +115,14 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
     (group.to_owned(), kind.to_owned(), title.to_owned())
 }
 
+/// Every non-setup item of the queue as (group, kind, title), in the order the response lists them.
+fn flat_without_setup(body: &Value) -> Vec<(String, String, String)> {
+    flat(body)
+        .into_iter()
+        .filter(|(_, kind, _)| kind != "setup_step")
+        .collect()
+}
+
 /// The kind of work of each source the member's queue reads, in source order. Two sources may give
 /// one kind of work to different members, so each source is found by its own items.
 fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
@@ -156,7 +166,8 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "control_review",
             "evidence_request",
             "remediation_task",
-            "corrective_action"
+            "corrective_action",
+            "setup_evidence",
         ]
     );
 }
@@ -174,7 +185,8 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
     };
     // A failed or insufficient check is followed up by a remediation task; an expired exception
-    // by a new exception or a remediation task.
+    // by a new exception or a remediation task; auditor follow-ups and per-control setup rows by
+    // their respective record actions.
     for (kind, method, path) in [
         (WorkKind::FailedCheck, "POST", "/remediations"),
         (WorkKind::InsufficientEvidence, "POST", "/remediations"),
@@ -184,6 +196,21 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             "/checks/{id}/exceptions",
         ),
         (WorkKind::ExpiredException, "POST", "/remediations"),
+        (
+            WorkKind::ReviewFollowUp,
+            "POST",
+            "/checks/{id}/review/follow-ups/{follow_up_id}/responses",
+        ),
+        (
+            WorkKind::SetupEvidence,
+            "POST",
+            "/controls/{id}/evidence-items/{item}/documents",
+        ),
+        (
+            WorkKind::SetupPolicy,
+            "POST",
+            "/program/policies/{id}/controls",
+        ),
     ] {
         let source = SOURCES
             .iter()
@@ -196,6 +223,23 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             kind.as_str()
         );
     }
+    // SetupStep has two disjoint sources: program steps (MANAGE_PROGRAM) and the connector step
+    // (ADMINISTER). Check every matching source instead of only the first.
+    let setup_steps: Vec<_> = SOURCES
+        .iter()
+        .filter(|source| source.kind.as_str() == WorkKind::SetupStep.as_str())
+        .collect();
+    assert_eq!(setup_steps.len(), 2);
+    assert_eq!(
+        setup_steps
+            .iter()
+            .map(|source| source.asks)
+            .collect::<Vec<_>>(),
+        [
+            requirement("POST", "/program/scope"),
+            requirement("POST", "/connectors/github/verify"),
+        ]
+    );
 }
 
 #[test]

@@ -1228,6 +1228,7 @@ mod prowler;
 
 mod program_scope_periods;
 
+mod bulk_owner;
 mod control_reviews;
 mod evidence_register;
 mod evidence_schedule;

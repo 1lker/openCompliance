@@ -1,9 +1,17 @@
-use std::time::Duration;
+use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+
+use axum::body::to_bytes;
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 
 use super::*;
-use crate::remediation_tasks::{
-    constants::REMEDIATION_DUE_DAYS_HIGH,
-    store::{ONE_TASK_PER_VENDOR_FINDING, SUBJECT_LOCK, SourceKind},
+use crate::{
+    capabilities::Preset,
+    evidence_store::EvidenceStore,
+    remediation_tasks::{
+        constants::REMEDIATION_DUE_DAYS_HIGH,
+        store::{ONE_TASK_PER_VENDOR_FINDING, SUBJECT_LOCK, SourceKind},
+    },
 };
 
 const TASKS: &str = "/api/remediations";
@@ -144,14 +152,7 @@ async fn vendor_finding_opens_a_task_that_closes_only_by_a_decision_with_a_note(
         .cloned()
         .unwrap_or_else(|| panic!("{work}"));
     assert_eq!(item["parentId"], vendor["id"]);
-    // No run or fix document closes it; only a decision with a note does.
-    let (status, _) = fx
-        .post(
-            &format!("{TASKS}/{id}/fix"),
-            json!({"workspaceId":fx.workspace,"memberId":"priya","documentId":"1","documentVersion":1}),
-        )
-        .await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    // A decision with a note closes an open vendor finding task when no fix is recorded.
     let close = format!("{TASKS}/{id}/close");
     let (status, _) = fx.post(&close, fx.closing("  ")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -185,13 +186,27 @@ async fn vendor_finding_opens_a_task_that_closes_only_by_a_decision_with_a_note(
     reassign["ownerMemberId"] = json!("omar");
     let (status, _) = fx.post(TASKS, reassign).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    let (status, _) = fx
+    let (status, refused) = fx
         .post(
             &format!("{TASKS}/{id}/fix"),
             json!({"workspaceId":fx.workspace,"memberId":"priya","documentId":"1","documentVersion":1}),
         )
         .await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    let (status, refused) = fx
+        .post(
+            &format!("{TASKS}/{id}/verify"),
+            json!({"workspaceId":fx.workspace,"memberId":"priya"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    let (status, refused) = fx
+        .post(
+            &format!("{TASKS}/{id}/send-back"),
+            json!({"workspaceId":fx.workspace,"memberId":"priya","reason":"Already decided."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(ids(&fx.finding_tasks(&finding).await), vec![id.clone()]);
     let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
     assert_eq!(linked["status"], "verified");
@@ -498,4 +513,838 @@ async fn an_open_item_whose_owner_left_shows_as_unowned_and_takes_a_new_owner() 
     assert_eq!(again["dueOn"], task["dueOn"]);
     let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
     assert_eq!(linked["unowned"], false, "{linked}");
+}
+
+async fn fixture_with_store() -> (Fixture, TempDir) {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(EvidenceStore::open(root.path().to_path_buf()).unwrap()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name)
+         VALUES ($1,'priya','Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let today = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    (
+        Fixture {
+            pool,
+            app,
+            workspace,
+            operator,
+            today,
+        },
+        root,
+    )
+}
+
+async fn set_presets(pool: &PgPool, workspace: &str, member: &str, presets: &[Preset]) {
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn sign_in_presets(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    presets: &[Preset],
+) -> String {
+    let cookie = sign_in(pool, app, workspace, member, Role::Operator).await;
+    set_presets(pool, workspace, member, presets).await;
+    cookie
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn upload_fix_document(
+    app: &Router,
+    workspace: &str,
+    task_id: &str,
+    member: &str,
+    cookie: Option<&str>,
+    request_id: &str,
+    bytes: &[u8],
+) -> (StatusCode, Value) {
+    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let path = format!(
+        "{TASKS}/{task_id}/documents?workspaceId={workspace}&memberId={member}\
+         &requestId={request_id}&title=Vendor%20addendum&classification=internal\
+         &fileName=addendum.pdf&sha256={sha256}"
+    );
+    let mut request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/pdf");
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(bytes.to_vec())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(Value::Null),
+    )
+}
+
+async fn my_work_task_items(app: &Router, cookie: &str, task_id: &str) -> Vec<(String, Value)> {
+    let (status, work) = call(app, "/api/my-work", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .flat_map(|group| {
+            work["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
+                .map(|item| (group.to_owned(), item.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_finding_fix_replaces_sends_back_verifies_and_moves_through_my_work() {
+    let (fx, _root) = fixture_with_store().await;
+    set_presets(
+        &fx.pool,
+        &fx.workspace,
+        "priya",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mona = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "mona",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let cara = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "cara",
+        &[Preset::Contributor],
+    )
+    .await;
+    let (vendor, finding) = fx.vendor_with_finding("Cloud payroll").await;
+    let mut open_body = fx.opening("open-vendor-fix", &finding);
+    open_body["ownerMemberId"] = json!("cara");
+    let (status, task) = fx.post(TASKS, open_body).await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+
+    // Before a fix is recorded, the assignee sees OpenCheck under the vendor; managers do not.
+    let cara_items = my_work_task_items(&fx.app, &cara, &id).await;
+    assert_eq!(cara_items.len(), 1, "{cara_items:?}");
+    assert_eq!(cara_items[0].1["primaryAction"], "open_check");
+    assert_eq!(cara_items[0].1["parentId"], vendor["id"]);
+    assert_eq!(cara_items[0].1["revision"], Value::Null);
+    assert_eq!(cara_items[0].1["checkId"], Value::Null);
+    assert_eq!(cara_items[0].1["detail"], "Cloud payroll");
+    assert!(
+        my_work_task_items(&fx.app, &fx.operator, &id)
+            .await
+            .is_empty()
+    );
+
+    // 1. Assignee uploads and records the first fix document.
+    let (status, doc1) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id,
+        "cara",
+        Some(&cara),
+        "fix-doc-1",
+        b"%PDF-1.7 first addendum",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc1}");
+    let (status, fixed) = call(
+        &fx.app,
+        &format!("{TASKS}/{id}/fix"),
+        Some(&cara),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "cara",
+            "documentId": doc1["document"]["id"],
+            "documentVersion": doc1["version"]["version"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["status"], "fixed");
+    assert_eq!(fixed["fixDocument"]["id"], doc1["document"]["id"]);
+    assert_eq!(fixed["fixedBy"]["id"], "cara");
+    assert_eq!(fixed["closedBy"], Value::Null);
+    assert_eq!(fixed["closureNote"], Value::Null);
+    assert_eq!(fixed["vendor"]["vendorId"], vendor["id"]);
+    assert_eq!(fixed["vendor"]["vendorName"], "Cloud payroll");
+
+    // Vendor detail reflects status = "fixed", assignee's row leaves, and verifiers see VerifyFix.
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["status"], "fixed", "{linked}");
+    assert_eq!(linked["closureNote"], Value::Null, "{linked}");
+    assert!(my_work_task_items(&fx.app, &cara, &id).await.is_empty());
+    for verifier in [&fx.operator, &mona] {
+        let items = my_work_task_items(&fx.app, verifier, &id).await;
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert_eq!(items[0].0, "waiting");
+        assert_eq!(items[0].1["primaryAction"], "verify_fix");
+        assert_eq!(items[0].1["parentId"], vendor["id"]);
+        assert_eq!(items[0].1["revision"], Value::Null);
+        assert_eq!(items[0].1["checkId"], Value::Null);
+        assert_eq!(items[0].1["detail"], "Cloud payroll");
+    }
+
+    // Dual-closure conflict: decision-close is refused while a fix document is recorded.
+    let (status, refused) = fx
+        .post(
+            &format!("{TASKS}/{id}/close"),
+            fx.closing("Trying to bypass fix verification."),
+        )
+        .await;
+    assert_eq!(
+        (status, refused),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "remediation_fix_recorded"})
+        )
+    );
+
+    // 2. Assignee replaces the recorded fix before verification.
+    let (status, doc2) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id,
+        "cara",
+        Some(&cara),
+        "fix-doc-2",
+        b"%PDF-1.7 replaced addendum",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc2}");
+    let (status, replaced) = call(
+        &fx.app,
+        &format!("{TASKS}/{id}/fix"),
+        Some(&cara),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "cara",
+            "documentId": doc2["document"]["id"],
+            "documentVersion": doc2["version"]["version"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert_eq!(replaced["status"], "fixed");
+    assert_eq!(replaced["fixDocument"]["id"], doc2["document"]["id"]);
+    assert_eq!(replaced["history"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        my_work_task_items(&fx.app, &fx.operator, &id).await.len(),
+        1
+    );
+
+    // 3. Verifier sends the fix back: task returns to open and back to assignee's OpenCheck row.
+    let (status, returned) = fx
+        .post(
+            &format!("{TASKS}/{id}/send-back"),
+            json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "reason": "Upload the countersigned DPA addendum.",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert_eq!(returned["status"], "open");
+    assert_eq!(returned["fixDocument"], Value::Null);
+    assert_eq!(returned["fixedAt"], Value::Null);
+    assert_eq!(returned["fixedBy"], Value::Null);
+    let last = returned["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["kind"], "returned");
+    assert_eq!(last["note"], "Upload the countersigned DPA addendum.");
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["status"], "open", "{linked}");
+    assert!(
+        my_work_task_items(&fx.app, &fx.operator, &id)
+            .await
+            .is_empty()
+    );
+    let cara_items = my_work_task_items(&fx.app, &cara, &id).await;
+    assert_eq!(cara_items.len(), 1, "{cara_items:?}");
+    assert_eq!(cara_items[0].1["primaryAction"], "open_check");
+
+    // 4. Assignee re-fixes and another program manager verifies, closing the task via evidence.
+    let (status, doc3) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id,
+        "cara",
+        Some(&cara),
+        "fix-doc-3",
+        b"%PDF-1.7 countersigned addendum",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc3}");
+    let (status, refixed) = call(
+        &fx.app,
+        &format!("{TASKS}/{id}/fix"),
+        Some(&cara),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "cara",
+            "documentId": doc3["document"]["id"],
+            "documentVersion": doc3["version"]["version"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{refixed}");
+    let (status, verified) = call(
+        &fx.app,
+        &format!("{TASKS}/{id}/verify"),
+        Some(&mona),
+        Some(json!({"workspaceId": fx.workspace, "memberId": "mona"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["status"], "verified");
+    assert_eq!(verified["closedBy"], "evidence");
+    assert_eq!(verified["closureNote"], Value::Null);
+    assert_eq!(verified["verifiedBy"]["id"], "mona");
+    assert_eq!(verified["selfVerified"], false);
+
+    // Vendor detail reads verified with closureNote = null, and the task leaves My work entirely.
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["status"], "verified", "{linked}");
+    assert_eq!(linked["closureNote"], Value::Null, "{linked}");
+    for cookie in [&cara, &fx.operator, &mona] {
+        assert!(my_work_task_items(&fx.app, cookie, &id).await.is_empty());
+    }
+
+    // Dual-closure conflict: decision-close is refused after fix verification.
+    let (status, refused) = fx
+        .post(
+            &format!("{TASKS}/{id}/close"),
+            fx.closing("Already verified."),
+        )
+        .await;
+    assert_eq!(
+        (status, refused),
+        (StatusCode::CONFLICT, json!({"error": "remediation_conflict"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_finding_fix_enforces_separation_of_duties_and_allows_solo_verifier() {
+    let (fx, _root) = fixture_with_store().await;
+    set_presets(
+        &fx.pool,
+        &fx.workspace,
+        "priya",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mona = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "mona",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let (_vendor, finding1) = fx.vendor_with_finding("SoD vendor one").await;
+    let (status, task1) = fx.post(TASKS, fx.opening("open-sod-1", &finding1)).await;
+    assert_eq!(status, StatusCode::OK, "{task1}");
+    let id1 = task1["id"].as_str().unwrap().to_owned();
+    let (status, doc1) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id1,
+        "priya",
+        Some(&fx.operator),
+        "sod-doc-1",
+        b"%PDF-1.7 sod fix 1",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc1}");
+    let (status, fixed1) = fx
+        .post(
+            &format!("{TASKS}/{id1}/fix"),
+            json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "documentId": doc1["document"]["id"],
+                "documentVersion": doc1["version"]["version"],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{fixed1}");
+    assert_eq!(fixed1["fixerMayVerify"], false);
+
+    // While another program manager exists, the fixer cannot self-verify.
+    let (status, refused) = fx
+        .post(
+            &format!("{TASKS}/{id1}/verify"),
+            json!({"workspaceId": fx.workspace, "memberId": "priya"}),
+        )
+        .await;
+    assert_eq!(
+        (status, refused),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "remediation_self_verification"})
+        )
+    );
+    assert!(
+        my_work_task_items(&fx.app, &fx.operator, &id1)
+            .await
+            .is_empty()
+    );
+    let mona_items = my_work_task_items(&fx.app, &mona, &id1).await;
+    assert_eq!(mona_items.len(), 1);
+    assert_eq!(mona_items[0].1["primaryAction"], "verify_fix");
+    let (status, verified1) = call(
+        &fx.app,
+        &format!("{TASKS}/{id1}/verify"),
+        Some(&mona),
+        Some(json!({"workspaceId": fx.workspace, "memberId": "mona"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{verified1}");
+    assert_eq!(verified1["selfVerified"], false);
+
+    // When no other program manager exists, the fixer is allowed to self-verify.
+    set_presets(&fx.pool, &fx.workspace, "mona", &[Preset::Contributor]).await;
+    let (vendor2, finding2) = fx.vendor_with_finding("Solo vendor two").await;
+    let (status, task2) = fx.post(TASKS, fx.opening("open-sod-2", &finding2)).await;
+    assert_eq!(status, StatusCode::OK, "{task2}");
+    let id2 = task2["id"].as_str().unwrap().to_owned();
+    let (status, doc2) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id2,
+        "priya",
+        Some(&fx.operator),
+        "sod-doc-2",
+        b"%PDF-1.7 solo fix 2",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc2}");
+    let (status, fixed2) = fx
+        .post(
+            &format!("{TASKS}/{id2}/fix"),
+            json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "documentId": doc2["document"]["id"],
+                "documentVersion": doc2["version"]["version"],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{fixed2}");
+    assert_eq!(fixed2["fixerMayVerify"], true);
+    let priya_items = my_work_task_items(&fx.app, &fx.operator, &id2).await;
+    assert_eq!(priya_items.len(), 1, "{priya_items:?}");
+    assert_eq!(priya_items[0].1["primaryAction"], "verify_fix");
+    assert_eq!(priya_items[0].1["parentId"], vendor2["id"]);
+    assert_eq!(priya_items[0].1["detail"], "Solo vendor two");
+
+    let (status, verified2) = fx
+        .post(
+            &format!("{TASKS}/{id2}/verify"),
+            json!({"workspaceId": fx.workspace, "memberId": "priya"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{verified2}");
+    assert_eq!(verified2["status"], "verified");
+    assert_eq!(verified2["selfVerified"], true);
+    assert!(
+        my_work_task_items(&fx.app, &fx.operator, &id2)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_finding_fix_enforces_auth_roles_assignee_and_workspace_scope() {
+    let (fx, _root) = fixture_with_store().await;
+    set_presets(
+        &fx.pool,
+        &fx.workspace,
+        "priya",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let cara = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "cara",
+        &[Preset::Contributor],
+    )
+    .await;
+    let dan = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "dan",
+        &[Preset::Contributor],
+    )
+    .await;
+    let omar = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "omar",
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let ada = sign_in_presets(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "ada",
+        &[Preset::Administrator],
+    )
+    .await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "ruth", Role::Reviewer).await;
+    let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "tara", Role::Tester).await;
+    let participant = sign_in(&fx.pool, &fx.app, &fx.workspace, "paul", Role::Participant).await;
+
+    let (_vendor, finding) = fx.vendor_with_finding("Scoped vendor").await;
+    let mut open_body = fx.opening("open-scoped", &finding);
+    open_body["ownerMemberId"] = json!("cara");
+    let (status, task) = fx.post(TASKS, open_body).await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+
+    // 401 unauthenticated on upload, fix, verify, and send-back.
+    let unauth = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error": "sign_in_required"}),
+    );
+    assert_eq!(
+        upload_fix_document(
+            &fx.app,
+            &fx.workspace,
+            &id,
+            "cara",
+            None,
+            "unauth-doc",
+            b"%PDF-1.7 unauth",
+        )
+        .await,
+        unauth
+    );
+    for (path, body) in [
+        (
+            format!("{TASKS}/{id}/fix"),
+            json!({
+                "workspaceId": fx.workspace,
+                "memberId": "cara",
+                "documentId": "1",
+                "documentVersion": 1,
+            }),
+        ),
+        (
+            format!("{TASKS}/{id}/verify"),
+            json!({"workspaceId": fx.workspace, "memberId": "priya"}),
+        ),
+        (
+            format!("{TASKS}/{id}/send-back"),
+            json!({"workspaceId": fx.workspace, "memberId": "priya", "reason": "No session."}),
+        ),
+    ] {
+        assert_eq!(
+            call(&fx.app, &path, None, Some(body)).await,
+            unauth,
+            "{path}"
+        );
+    }
+
+    // 403 for unadmitted roles/presets on upload/fix.
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for (member, cookie) in [
+        ("ada", &ada),
+        ("ruth", &reviewer),
+        ("tara", &tester),
+        ("paul", &participant),
+    ] {
+        assert_eq!(
+            upload_fix_document(
+                &fx.app,
+                &fx.workspace,
+                &id,
+                member,
+                Some(cookie),
+                "denied-doc",
+                b"%PDF-1.7 denied",
+            )
+            .await,
+            wrong_role,
+            "upload {member}"
+        );
+        assert_eq!(
+            call(
+                &fx.app,
+                &format!("{TASKS}/{id}/fix"),
+                Some(cookie),
+                Some(json!({
+                    "workspaceId": fx.workspace,
+                    "memberId": member,
+                    "documentId": "1",
+                    "documentVersion": 1,
+                })),
+            )
+            .await,
+            wrong_role,
+            "fix {member}"
+        );
+    }
+
+    // Non-assignee upload/fix: narrow-scope non-assignees get 404, managers get 409.
+    let not_found = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
+    for (member, cookie) in [("dan", &dan), ("omar", &omar)] {
+        assert_eq!(
+            upload_fix_document(
+                &fx.app,
+                &fx.workspace,
+                &id,
+                member,
+                Some(cookie),
+                "other-doc",
+                b"%PDF-1.7 other",
+            )
+            .await,
+            not_found,
+            "upload {member}"
+        );
+        assert_eq!(
+            call(
+                &fx.app,
+                &format!("{TASKS}/{id}/fix"),
+                Some(cookie),
+                Some(json!({
+                    "workspaceId": fx.workspace,
+                    "memberId": member,
+                    "documentId": "1",
+                    "documentVersion": 1,
+                })),
+            )
+            .await,
+            not_found,
+            "fix {member}"
+        );
+    }
+    let not_assignee = (
+        StatusCode::CONFLICT,
+        json!({"error": "remediation_not_assignee"}),
+    );
+    assert_eq!(
+        upload_fix_document(
+            &fx.app,
+            &fx.workspace,
+            &id,
+            "priya",
+            Some(&fx.operator),
+            "manager-doc",
+            b"%PDF-1.7 manager",
+        )
+        .await,
+        not_assignee
+    );
+    assert_eq!(
+        fx.post(
+            &format!("{TASKS}/{id}/fix"),
+            json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "documentId": "1",
+                "documentVersion": 1,
+            }),
+        )
+        .await,
+        not_assignee
+    );
+
+    // Assignee records fix so verify/send-back role & cross-workspace checks hit a fixed task.
+    let (status, doc) = upload_fix_document(
+        &fx.app,
+        &fx.workspace,
+        &id,
+        "cara",
+        Some(&cara),
+        "cara-doc",
+        b"%PDF-1.7 valid fix",
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc}");
+    let (status, fixed) = call(
+        &fx.app,
+        &format!("{TASKS}/{id}/fix"),
+        Some(&cara),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "cara",
+            "documentId": doc["document"]["id"],
+            "documentVersion": doc["version"]["version"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+
+    // 403 for every role/preset lacking MANAGE_PROGRAM on verify and send-back.
+    for (member, cookie) in [
+        ("cara", &cara),
+        ("dan", &dan),
+        ("omar", &omar),
+        ("ada", &ada),
+        ("ruth", &reviewer),
+        ("tara", &tester),
+        ("paul", &participant),
+    ] {
+        assert_eq!(
+            call(
+                &fx.app,
+                &format!("{TASKS}/{id}/verify"),
+                Some(cookie),
+                Some(json!({"workspaceId": fx.workspace, "memberId": member})),
+            )
+            .await,
+            wrong_role,
+            "verify {member}"
+        );
+        assert_eq!(
+            call(
+                &fx.app,
+                &format!("{TASKS}/{id}/send-back"),
+                Some(cookie),
+                Some(json!({
+                    "workspaceId": fx.workspace,
+                    "memberId": member,
+                    "reason": "Not permitted.",
+                })),
+            )
+            .await,
+            wrong_role,
+            "send-back {member}"
+        );
+    }
+
+    // 404 cross-workspace isolation on upload, fix, verify, and send-back (matching missing ID).
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(
+        &fx.pool,
+        &fx.app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+    )
+    .await;
+    let missing_id = "999999999";
+    assert_eq!(
+        upload_fix_document(
+            &fx.app,
+            &foreign_workspace,
+            &id,
+            "priya",
+            Some(&foreign),
+            "foreign-doc",
+            b"%PDF-1.7 foreign",
+        )
+        .await,
+        upload_fix_document(
+            &fx.app,
+            &foreign_workspace,
+            missing_id,
+            "priya",
+            Some(&foreign),
+            "foreign-doc",
+            b"%PDF-1.7 foreign",
+        )
+        .await
+    );
+    for (suffix, body) in [
+        (
+            "fix",
+            json!({
+                "workspaceId": foreign_workspace,
+                "memberId": "priya",
+                "documentId": "1",
+                "documentVersion": 1,
+            }),
+        ),
+        (
+            "verify",
+            json!({"workspaceId": foreign_workspace, "memberId": "priya"}),
+        ),
+        (
+            "send-back",
+            json!({"workspaceId": foreign_workspace, "memberId": "priya", "reason": "Foreign."}),
+        ),
+    ] {
+        let missing = call(
+            &fx.app,
+            &format!("{TASKS}/{missing_id}/{suffix}"),
+            Some(&foreign),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(missing, not_found, "{suffix}");
+        assert_eq!(
+            call(
+                &fx.app,
+                &format!("{TASKS}/{id}/{suffix}"),
+                Some(&foreign),
+                Some(body),
+            )
+            .await,
+            missing,
+            "{suffix}"
+        );
+    }
+    let (status, still_fixed) =
+        call(&fx.app, &format!("{TASKS}/{id}"), Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{still_fixed}");
+    assert_eq!(still_fixed["status"], "fixed");
 }

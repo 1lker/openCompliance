@@ -13,7 +13,7 @@ use crate::{
 const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const REMEDIATIONS: &str = "/api/remediations";
 
-fn test_rsa_key() -> Vec<u8> {
+pub(super) fn test_rsa_key() -> Vec<u8> {
     let key = Command::new("openssl")
         .args([
             "genpkey",
@@ -28,7 +28,7 @@ fn test_rsa_key() -> Vec<u8> {
     key.stdout
 }
 
-fn app_with_github(
+pub(super) fn app_with_github(
     pool: &PgPool,
     workspace: &str,
     key: &[u8],
@@ -59,7 +59,7 @@ fn app_with_github(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn record_github_check(
+pub(super) async fn record_github_check(
     pool: &PgPool,
     workspace: &str,
     check_id: &str,

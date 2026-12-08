@@ -673,6 +673,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::create,
         control_register::revisions::list,
         control_register::revisions::append,
+        control_register::revisions::bulk_reassign_owner,
         control_register::evidence_links::for_receipt,
         control_register::evidence_links::list,
         control_register::evidence_links::attach,
@@ -1134,7 +1135,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         my_work::WorkState,
         vendors::VendorView,
         incidents::ExerciseFilter,
-        audit_engagement::handoff::Handoff
+        audit_engagement::handoff::Handoff,
+        control_register::revisions::BulkReassignControlOwner,
+        control_register::revisions::BulkControlOwnerOutcome,
+        control_register::revisions::ReassignedControl,
+        control_register::revisions::SkippedControlOwner,
+        control_register::revisions::ControlOwnerSkipReason
     )),
     info(title = "Open Compliance API")
 )]
@@ -3003,6 +3009,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 MembersOrPublicDemo(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
                 workspace_overview,
             ),
+        )
+        .route(
+            "/controls/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::revisions::bulk_reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/revisions",
