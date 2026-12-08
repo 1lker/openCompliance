@@ -346,11 +346,15 @@ export default function WorkspaceActivity({
       />
       <DateField
         label="From (UTC)"
+        isLabelHidden
+        placeholder="From (UTC)"
         value={toDateFieldValue(parsed.from)}
         onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
       />
       <DateField
         label="To (UTC)"
+        isLabelHidden
+        placeholder="To (UTC)"
         value={toDateFieldValue(parsed.to)}
         onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
       />

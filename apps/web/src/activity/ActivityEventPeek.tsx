@@ -76,9 +76,6 @@ export function ActivityEventPeek({
           <MetadataListItem label="Event ID">
             <Identifier value={event.id} label="event ID" />
           </MetadataListItem>
-          <MetadataListItem label="Event type">
-            <Code size="inherit">{event.kind}</Code>
-          </MetadataListItem>
         </Facts>
       </PeekBlock>
 

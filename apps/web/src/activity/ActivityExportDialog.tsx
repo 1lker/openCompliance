@@ -133,6 +133,15 @@ export function ActivityExportDialog({
     ? filters.kinds.map(eventKindLabel).join(", ")
     : "All event types";
 
+  const hasNarrowingFilters = Boolean(
+    filters.from
+    || filters.to
+    || filters.actors.length > 0
+    || filters.recordType
+    || filters.kinds.length > 0
+    || filters.q.trim() !== "",
+  );
+
   return (
     <FormDialog
       isOpen={isOpen}
@@ -151,17 +160,6 @@ export function ActivityExportDialog({
         document files. The certification decision belongs to the independent auditor.
       </Text>
 
-      <Facts placement="stack">
-        <MetadataListItem label="Scope">{readsLabel(filters.reads)}</MetadataListItem>
-        <MetadataListItem label="Date range">{periodText}</MetadataListItem>
-        <MetadataListItem label="Actor">{actorsText}</MetadataListItem>
-        <MetadataListItem label="Record">{recordText}</MetadataListItem>
-        <MetadataListItem label="Event types">{eventTypesText}</MetadataListItem>
-        {filters.q.trim() !== "" && (
-          <MetadataListItem label="Search">{filters.q.trim()}</MetadataListItem>
-        )}
-      </Facts>
-
       <TightStack>
         <Text type="label">Format</Text>
         <SegmentedControl
@@ -175,6 +173,28 @@ export function ActivityExportDialog({
           <SegmentedControlItem value="json" label="JSON" />
         </SegmentedControl>
       </TightStack>
+
+      <Facts placement="stack">
+        <MetadataListItem label="Scope">{readsLabel(filters.reads)}</MetadataListItem>
+        {!hasNarrowingFilters && (
+          <MetadataListItem label="Filters">All dates, actors, records and event types</MetadataListItem>
+        )}
+        {(filters.from || filters.to) && (
+          <MetadataListItem label="Date range">{periodText}</MetadataListItem>
+        )}
+        {filters.actors.length > 0 && (
+          <MetadataListItem label="Actor">{actorsText}</MetadataListItem>
+        )}
+        {filters.recordType && (
+          <MetadataListItem label="Record">{recordText}</MetadataListItem>
+        )}
+        {filters.kinds.length > 0 && (
+          <MetadataListItem label="Event types">{eventTypesText}</MetadataListItem>
+        )}
+        {filters.q.trim() !== "" && (
+          <MetadataListItem label="Search">{filters.q.trim()}</MetadataListItem>
+        )}
+      </Facts>
 
       {receipt && (
         <Facts placement="stack">
