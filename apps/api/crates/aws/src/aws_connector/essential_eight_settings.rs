@@ -24,7 +24,7 @@ use super::{
         BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
         BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, S3_OBJECT_LOCK_COMPLIANCE,
-        SSM_APP_CONTROL_COMPLIANCE, SSM_OS_VERSION_AND_EOL,
+        SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
     },
 };
 use crate::{
@@ -32,7 +32,7 @@ use crate::{
         Outcome,
         portable::{Judge, Judged},
     },
-    lifecycle_catalog::{self, SupportStatus},
+    lifecycle_catalog::{self, CurrencyStatus, ReleaseCurrency, SupportStatus},
     test_settings::{
         self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
         RuleParameters, Settings, State, Value as SettingValue,
@@ -93,6 +93,17 @@ pub fn valid_ssm_document_name(value: &str) -> bool {
 /// Validates one AWS SSM OS support-date override entry: `<PlatformName>:<PlatformVersion>=<YYYY-MM-DD>`.
 pub fn valid_aws_ssm_override_entry(value: &str) -> bool {
     let Some((key, _date)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    let Some((platform, version)) = key.split_once(':') else {
+        return false;
+    };
+    !platform.is_empty() && !version.is_empty() && !version.contains(':')
+}
+
+/// Validates one AWS SSM OS release-currency override entry: `<PlatformName>:<PlatformVersion>=<latest|previous|older>`.
+pub fn valid_aws_ssm_currency_override_entry(value: &str) -> bool {
+    let Some((key, _currency)) = test_settings::parse_currency_override_entry(value) else {
         return false;
     };
     let Some((platform, version)) = key.split_once(':') else {
@@ -265,6 +276,17 @@ pub const SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     ignore_case: true,
 };
 
+pub const RELEASE_CURRENCY_OVERRIDES: Parameter = Parameter {
+    key: test_settings::RELEASE_CURRENCY_OVERRIDES_KEY,
+    label: "OS release currency overrides",
+    description: "Optional per-workspace latest or previous (N / N-1) release currency overrides in <PlatformName>:<PlatformVersion>=<latest|previous|older> form. Unset or confirmed none uses the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_ssm_currency_override_entry,
+    name_hint: "<PlatformName>:<PlatformVersion>=<latest|previous|older> (e.g. Ubuntu:22.04=older)",
+    ignore_case: true,
+};
+
 pub const PLAN_BACKUP_MIN_RETENTION_DAYS: Parameter = Parameter {
     key: "backup_min_retention_days",
     label: "Minimum backup retention",
@@ -390,6 +412,11 @@ pub const SSM_OS_EOL_PARAMS: RuleParameters = RuleParameters {
     parameters: &[SUPPORT_DATE_OVERRIDES],
 };
 
+pub const SSM_OS_CURRENCY_PARAMS: RuleParameters = RuleParameters {
+    rule_id: SSM_OS_RELEASE_CURRENCY.id,
+    parameters: &[RELEASE_CURRENCY_OVERRIDES],
+};
+
 pub const BACKUP_PLAN_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
     parameters: &[PLAN_BACKUP_MIN_RETENTION_DAYS, BACKUP_MAX_JOB_AGE_DAYS],
@@ -420,11 +447,12 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
     parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
 };
 
-/// Parameter definitions for all nine parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 9] = [
+/// Parameter definitions for all ten parameterized AWS Essential Eight rules.
+pub const PARAMETERS: [RuleParameters; 10] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     SSM_APP_CONTROL_PARAMS,
     SSM_OS_EOL_PARAMS,
+    SSM_OS_CURRENCY_PARAMS,
     BACKUP_PLAN_COVERAGE_PARAMS,
     BACKUP_VAULT_LOCK_PARAMS,
     BACKUP_RESTORE_TESTING_PARAMS,
@@ -534,8 +562,8 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     },
 ];
 
-/// Offline replay judges for all nine `@2` AWS Essential Eight rules.
-pub const JUDGES: [Judge; 9] = [
+/// Offline replay judges for all ten judged AWS Essential Eight rules.
+pub const JUDGES: [Judge; 10] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -550,6 +578,11 @@ pub const JUDGES: [Judge; 9] = [
         rule_id: SSM_OS_VERSION_AND_EOL.id,
         rule_version: SSM_OS_VERSION_AND_EOL.version,
         judge: judge_ssm_os_eol,
+    },
+    Judge {
+        rule_id: SSM_OS_RELEASE_CURRENCY.id,
+        rule_version: SSM_OS_RELEASE_CURRENCY.version,
+        judge: judge_ssm_os_currency,
     },
     Judge {
         rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
@@ -587,12 +620,13 @@ pub const JUDGES: [Judge; 9] = [
 // Resolved per-run workspace settings
 // ---------------------------------------------------------------------------
 
-/// Resolved per-workspace test settings for all nine parameterized AWS Essential Eight rules.
+/// Resolved per-workspace test settings for all ten parameterized AWS Essential Eight rules.
 #[derive(Clone, Debug)]
 pub(crate) struct EssentialEightSettings {
     pub(crate) backup_vault_access: Settings,
     pub(crate) ssm_app_control: Settings,
     pub(crate) ssm_os_eol: Settings,
+    pub(crate) ssm_os_currency: Settings,
     pub(crate) backup_plan_coverage: Settings,
     pub(crate) backup_vault_lock: Settings,
     pub(crate) backup_restore_testing: Settings,
@@ -609,6 +643,7 @@ impl EssentialEightSettings {
             backup_vault_access: Settings::defaults(BACKUP_VAULT_ACCESS_PARAMS.parameters),
             ssm_app_control: Settings::defaults(SSM_APP_CONTROL_PARAMS.parameters),
             ssm_os_eol: Settings::defaults(SSM_OS_EOL_PARAMS.parameters),
+            ssm_os_currency: Settings::defaults(SSM_OS_CURRENCY_PARAMS.parameters),
             backup_plan_coverage: Settings::defaults(BACKUP_PLAN_COVERAGE_PARAMS.parameters),
             backup_vault_lock: Settings::defaults(BACKUP_VAULT_LOCK_PARAMS.parameters),
             backup_restore_testing: Settings::defaults(BACKUP_RESTORE_TESTING_PARAMS.parameters),
@@ -618,7 +653,7 @@ impl EssentialEightSettings {
         }
     }
 
-    /// Loads stored test settings for all nine parameterized AWS Essential Eight rules from
+    /// Loads stored test settings for all ten parameterized AWS Essential Eight rules from
     /// Postgres in one pass before network collection starts.
     pub(crate) async fn resolve(
         connection: &mut PgConnection,
@@ -639,6 +674,12 @@ impl EssentialEightSettings {
             .await?,
             ssm_os_eol: test_settings::resolve(&mut *connection, workspace, &SSM_OS_EOL_PARAMS)
                 .await?,
+            ssm_os_currency: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &SSM_OS_CURRENCY_PARAMS,
+            )
+            .await?,
             backup_plan_coverage: test_settings::resolve(
                 &mut *connection,
                 workspace,
@@ -684,6 +725,7 @@ impl EssentialEightSettings {
             id if id == BACKUP_VAULT_ACCESS_CONTROLS.id => Some(&self.backup_vault_access),
             id if id == SSM_APP_CONTROL_COMPLIANCE.id => Some(&self.ssm_app_control),
             id if id == SSM_OS_VERSION_AND_EOL.id => Some(&self.ssm_os_eol),
+            id if id == SSM_OS_RELEASE_CURRENCY.id => Some(&self.ssm_os_currency),
             id if id == BACKUP_PLAN_COVERAGE_AND_JOBS.id => Some(&self.backup_plan_coverage),
             id if id == BACKUP_VAULT_LOCK_IMMUTABILITY.id => Some(&self.backup_vault_lock),
             id if id == BACKUP_RESTORE_TESTING.id => Some(&self.backup_restore_testing),
@@ -761,6 +803,28 @@ impl EssentialEightSettings {
         self.ssm_os_eol = self.ssm_os_eol.with_for(
             SSM_OS_EOL_PARAMS.parameters,
             SUPPORT_DATE_OVERRIDES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
+        self.ssm_os_currency = self.ssm_os_currency.with_for(
+            SSM_OS_CURRENCY_PARAMS.parameters,
+            RELEASE_CURRENCY_OVERRIDES.key,
+            SettingValue::Names {
+                names: overrides.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_release_currency_overrides(mut self) -> Self {
+        self.ssm_os_currency = self.ssm_os_currency.with_for(
+            SSM_OS_CURRENCY_PARAMS.parameters,
+            RELEASE_CURRENCY_OVERRIDES.key,
             SettingValue::Names { names: Vec::new() },
         );
         self
@@ -1027,17 +1091,17 @@ fn version_prefix_matches(observed: &str, prefix: &str) -> bool {
             && matches!(observed.as_bytes()[prefix.len()], b'.' | b'-'))
 }
 
-fn find_ssm_platform_override(
-    overrides: &BTreeMap<String, NaiveDate>,
+fn find_ssm_platform_override<T: Copy>(
+    overrides: &BTreeMap<String, T>,
     normalized_platform: &str,
     normalized_version: &str,
-) -> Option<NaiveDate> {
+) -> Option<T> {
     let exact_key = format!("{normalized_platform}:{normalized_version}");
-    if let Some(&date) = overrides.get(&exact_key) {
-        return Some(date);
+    if let Some(&value) = overrides.get(&exact_key) {
+        return Some(value);
     }
-    let mut best: Option<(usize, NaiveDate)> = None;
-    for (raw_key, &date) in overrides {
+    let mut best: Option<(usize, T)> = None;
+    for (raw_key, &value) in overrides {
         let Some((plat, prefix)) = raw_key.split_once(':') else {
             continue;
         };
@@ -1050,10 +1114,10 @@ fn find_ssm_platform_override(
                 .as_ref()
                 .is_none_or(|(len, _)| norm_prefix.len() > *len)
         {
-            best = Some((norm_prefix.len(), date));
+            best = Some((norm_prefix.len(), value));
         }
     }
-    best.map(|(_, date)| date)
+    best.map(|(_, value)| value)
 }
 
 // ---------------------------------------------------------------------------
@@ -1517,6 +1581,127 @@ fn judge_ssm_os_eol(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent()
             .then(|| ssm_os_eol_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3b. aws-ssm-os-release-currency@1 (ISM-1407 N / N-1 OS release currency)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedSsmOsCurrency {
+    pub(crate) platform: String,
+    pub(crate) version: String,
+    pub(crate) server_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) catalog_release_currency: Option<ReleaseCurrency>,
+    #[serde(default)]
+    pub(crate) no_published_currency_rule: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SsmOsCurrencyInputs {
+    pub(crate) catalog_version: String,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) unenrolled_or_offline_servers: usize,
+    pub(crate) missing_os_fields: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observed_os: Vec<RecordedSsmOsCurrency>,
+}
+
+impl SsmOsCurrencyInputs {
+    fn consistent(&self) -> bool {
+        if self.catalog_version.is_empty() || self.regions_with_gaps > self.region_count {
+            return false;
+        }
+        for obs in &self.observed_os {
+            if obs.platform.is_empty()
+                || obs.version.is_empty()
+                || obs.platform != lifecycle_catalog::normalize_identifier(&obs.platform)
+                || obs.version != lifecycle_catalog::normalize_identifier(&obs.version)
+                || obs.server_count == 0
+            {
+                return false;
+            }
+            match &obs.entry_id {
+                Some(id) => {
+                    if id.is_empty()
+                        || obs.catalog_release_currency.is_some() == obs.no_published_currency_rule
+                    {
+                        return false;
+                    }
+                }
+                None => {
+                    if obs.catalog_release_currency.is_some() || obs.no_published_currency_rule {
+                        return false;
+                    }
+                }
+            }
+        }
+        self.observed_os.windows(2).all(|pair| {
+            (&pair[0].platform, &pair[0].version) < (&pair[1].platform, &pair[1].version)
+        })
+    }
+}
+
+fn ssm_os_currency_outcome(inputs: &SsmOsCurrencyInputs, settings: &Settings) -> Outcome {
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES.key);
+    let mut any_outdated = false;
+    let mut any_indeterminate = false;
+
+    for obs in &inputs.observed_os {
+        let status = if let Some(override_currency) =
+            find_ssm_platform_override(&overrides, &obs.platform, &obs.version)
+        {
+            lifecycle_catalog::status_for_currency(override_currency)
+        } else if let Some(catalog_currency) = obs.catalog_release_currency {
+            lifecycle_catalog::status_for_currency(catalog_currency)
+        } else if obs.no_published_currency_rule {
+            CurrencyStatus::NoPublishedCurrencyRule
+        } else {
+            CurrencyStatus::Unknown
+        };
+        match status {
+            CurrencyStatus::Current => {}
+            CurrencyStatus::Outdated => any_outdated = true,
+            CurrencyStatus::NoPublishedCurrencyRule | CurrencyStatus::Unknown => {
+                any_indeterminate = true;
+            }
+        }
+    }
+
+    if any_outdated {
+        Outcome::Failed
+    } else if inputs.region_count == 0
+        || inputs.regions_with_gaps > 0
+        || inputs.unenrolled_or_offline_servers > 0
+        || inputs.missing_os_fields > 0
+        || any_indeterminate
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_ssm_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(SSM_OS_CURRENCY_PARAMS.parameters) {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<SsmOsCurrencyInputs>>(judged.judged.clone()).ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| ssm_os_currency_outcome(&inputs, &judged.settings)),
     }
 }
 

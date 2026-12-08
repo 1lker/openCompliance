@@ -25,8 +25,8 @@ use super::{
         normalize_iam_principal, normalize_os_release, normalize_token_lower,
         parse_protobuf_duration_seconds, parse_retention_seconds, resource_location,
         timestamp_relation, valid_gcp_iam_principal, valid_gcp_location_id,
-        valid_gcp_runtime_override_entry, valid_gcp_vm_override_entry, valid_gcs_bucket_name,
-        valid_os_policy_assignment_id_or_path,
+        valid_gcp_runtime_override_entry, valid_gcp_vm_currency_override_entry,
+        valid_gcp_vm_override_entry, valid_gcs_bucket_name, valid_os_policy_assignment_id_or_path,
     },
     rules::{
         COLLECTOR_VERSION, Evaluation, FOLDER_POLICY_PERMISSION, Fact,
@@ -41,10 +41,14 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         portable::{Judge, Judged},
     },
-    lifecycle_catalog::{self, DecisionProvenance, LifecycleDecision, SupportStatus},
+    lifecycle_catalog::{
+        self, CurrencyDecision, CurrencyProvenance, CurrencyStatus, DecisionProvenance,
+        LifecycleDecision, ReleaseCurrency, SupportStatus,
+    },
     test_settings::{
-        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
-        RuleParameters, SUPPORT_DATE_OVERRIDES_KEY, Settings, State, Value as SettingValue,
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput,
+        RELEASE_CURRENCY_OVERRIDES_KEY, RuleParameterInput, RuleParameters,
+        SUPPORT_DATE_OVERRIDES_KEY, Settings, State, Value as SettingValue,
     },
 };
 
@@ -200,8 +204,17 @@ pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
     "google-cloud.vm-os-version-and-eol@2",
     &["compute.instances.list", "osconfig.inventories.list"],
     "gcp-vm-os-version-and-eol",
-    "Compute Engine VMs run supported latest or previous operating system releases",
+    "Compute Engine VMs run vendor-supported operating system releases",
     "Every running Compute Engine VM reports an OS Config inventory whose operating system release is within its vendor end-of-support date in the shipped lifecycle catalog or workspace overrides.",
+);
+
+pub const VM_OS_RELEASE_CURRENCY: RuleIdentity = rule(
+    "google-cloud.vm-os-release-currency",
+    "google-cloud.vm-os-release-currency@1",
+    &["compute.instances.list", "osconfig.inventories.list"],
+    "gcp-vm-os-release-currency",
+    "Compute Engine VMs run latest or previous operating system releases",
+    "Every running Compute Engine VM reports an OS Config inventory matching the latest or previous (N or N-1) operating system release in the shipped lifecycle catalog or workspace release-currency overrides.",
 );
 
 pub const BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1: RuleIdentity = rule(
@@ -466,7 +479,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL.version,
-            checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1407, ISM-1501).",
+            checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
             passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date, or the project has no running VMs.",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
             insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
@@ -479,6 +492,19 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
             insufficient_when: "The OS lifecycle catalog is unset, any running VM lacks an OS Config inventory or runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
         },
     ],
+};
+
+pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
+    rule: VM_OS_RELEASE_CURRENCY,
+    resource_scope: "VM Manager OS Config OS release inventories and boot-disk licences of running Compute Engine VMs in each Google Cloud project.",
+    how_to_fix: "Upgrade Compute Engine VMs running operating system releases older than the vendor's latest or previous (N or N-1) release, enable VM Manager OS Inventory on running VMs, or configure per-workspace release-currency overrides on this test's Settings page.",
+    versions: &[RuleVersion {
+        version: VM_OS_RELEASE_CURRENCY.version,
+        checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
+        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override, or the project has no running VMs.",
+        fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
+        insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
+    }],
 };
 
 pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
@@ -643,6 +669,7 @@ pub const ESSENTIAL_EIGHT_RULES: &[RuleIdentity] = &[
     OSCONFIG_APP_CONTROL_POLICIES,
     OSCONFIG_WINDOWS_INVENTORY,
     VM_OS_VERSION_AND_EOL,
+    VM_OS_RELEASE_CURRENCY,
     BACKUPDR_PLAN_COVERAGE_AND_JOBS,
     BACKUPDR_RESTORE_OPERATIONS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK,
@@ -660,6 +687,7 @@ pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
     CATALOG_OSCONFIG_APP_CONTROL_POLICIES,
     CATALOG_OSCONFIG_WINDOWS_INVENTORY,
     CATALOG_VM_OS_VERSION_AND_EOL,
+    CATALOG_VM_OS_RELEASE_CURRENCY,
     CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS,
     CATALOG_BACKUPDR_RESTORE_OPERATIONS,
     CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK,
@@ -703,6 +731,17 @@ pub const VM_OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     default: None,
     valid_name: valid_gcp_vm_override_entry,
     name_hint: "<shortName>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>",
+    ignore_case: true,
+};
+
+pub const VM_OS_RELEASE_CURRENCY_OVERRIDES: Parameter = Parameter {
+    key: RELEASE_CURRENCY_OVERRIDES_KEY,
+    label: "OS release-currency overrides",
+    description: "Optional per-workspace latest or previous (N / N-1) release currency overrides (<shortName>:<version>=<latest|previous|older> or <license-token>=<latest|previous|older>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_gcp_vm_currency_override_entry,
+    name_hint: "<shortName>:<version>=<latest|previous|older> or <license-token>=<latest|previous|older>",
     ignore_case: true,
 };
 
@@ -821,7 +860,7 @@ pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const PARAMETERS: [RuleParameters; 10] = [
+pub const PARAMETERS: [RuleParameters; 11] = [
     RuleParameters {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
@@ -861,6 +900,10 @@ pub const PARAMETERS: [RuleParameters; 10] = [
     RuleParameters {
         rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
         parameters: &[RUNTIME_SUPPORT_DATE_OVERRIDES],
+    },
+    RuleParameters {
+        rule_id: VM_OS_RELEASE_CURRENCY.id,
+        parameters: &[VM_OS_RELEASE_CURRENCY_OVERRIDES],
     },
 ];
 
@@ -962,7 +1005,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     },
 ];
 
-pub const JUDGES: [Judge; 10] = [
+pub const JUDGES: [Judge; 11] = [
     Judge {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         rule_version: BACKUPDR_VAULT_IAM_CONTROLS.version,
@@ -1013,15 +1056,21 @@ pub const JUDGES: [Judge; 10] = [
         rule_version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
         judge: judge_unsupported_online_service_runtimes,
     },
+    Judge {
+        rule_id: VM_OS_RELEASE_CURRENCY.id,
+        rule_version: VM_OS_RELEASE_CURRENCY.version,
+        judge: judge_vm_os_release_currency,
+    },
 ];
 
-/// Resolved per-workspace operator settings for the 10 parameterized Google Cloud Essential Eight
+/// Resolved per-workspace operator settings for the 11 parameterized Google Cloud Essential Eight
 /// rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
     pub backupdr_vault_iam: Settings,
     pub osconfig_app_control: Settings,
     pub vm_os_version_and_eol: Settings,
+    pub vm_os_release_currency: Settings,
     pub backupdr_plan_coverage: Settings,
     pub backupdr_restore_operations: Settings,
     pub backupdr_vault_immutability: Settings,
@@ -1038,6 +1087,7 @@ impl EssentialEightSettings {
             backupdr_vault_iam: Settings::defaults(PARAMETERS[0].parameters),
             osconfig_app_control: Settings::defaults(PARAMETERS[1].parameters),
             vm_os_version_and_eol: Settings::defaults(PARAMETERS[2].parameters),
+            vm_os_release_currency: Settings::defaults(PARAMETERS[10].parameters),
             backupdr_plan_coverage: Settings::defaults(PARAMETERS[3].parameters),
             backupdr_restore_operations: Settings::defaults(PARAMETERS[4].parameters),
             backupdr_vault_immutability: Settings::defaults(PARAMETERS[5].parameters),
@@ -1048,7 +1098,7 @@ impl EssentialEightSettings {
         }
     }
 
-    /// Loads current stored test settings for all 10 parameterized Google Cloud Essential Eight
+    /// Loads current stored test settings for all 11 parameterized Google Cloud Essential Eight
     /// rules once at the start of a run.
     pub async fn resolve(
         connection: &mut PgConnection,
@@ -1067,6 +1117,12 @@ impl EssentialEightSettings {
                 &mut *connection,
                 workspace,
                 &PARAMETERS[2],
+            )
+            .await?,
+            vm_os_release_currency: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[10],
             )
             .await?,
             backupdr_plan_coverage: test_settings::resolve(
@@ -1138,6 +1194,7 @@ impl EssentialEightSettings {
             id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => Some(&self.backupdr_vault_iam),
             id if id == OSCONFIG_APP_CONTROL_POLICIES.id => Some(&self.osconfig_app_control),
             id if id == VM_OS_VERSION_AND_EOL.id => Some(&self.vm_os_version_and_eol),
+            id if id == VM_OS_RELEASE_CURRENCY.id => Some(&self.vm_os_release_currency),
             id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => Some(&self.backupdr_plan_coverage),
             id if id == BACKUPDR_RESTORE_OPERATIONS.id => Some(&self.backupdr_restore_operations),
             id if id == BACKUPDR_VAULT_IMMUTABILITY_LOCK.id => {
@@ -1205,6 +1262,21 @@ impl EssentialEightSettings {
 
     pub fn with_no_vm_os_support_date_overrides(self) -> Self {
         self.with_vm_os_support_date_overrides(&[])
+    }
+
+    pub fn with_vm_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
+        self.vm_os_release_currency = self.vm_os_release_currency.with_for(
+            PARAMETERS[10].parameters,
+            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
+            SettingValue::Names {
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_vm_os_release_currency_overrides(self) -> Self {
+        self.with_vm_os_release_currency_overrides(&[])
     }
 
     pub fn with_plan_min_backup_retention_days(mut self, days: u16) -> Self {
@@ -1385,7 +1457,9 @@ fn unread_source(rule_id: &str) -> &'static str {
     match rule_id {
         id if id == BACKUPDR_VAULT_IAM_CONTROLS.id => BACKUP_DR_IAM_SOURCE,
         id if id == OSCONFIG_APP_CONTROL_POLICIES.id => OS_CONFIG_POLICY_SOURCE,
-        id if id == VM_OS_VERSION_AND_EOL.id => OS_CONFIG_INVENTORY_SOURCE,
+        id if id == VM_OS_VERSION_AND_EOL.id || id == VM_OS_RELEASE_CURRENCY.id => {
+            OS_CONFIG_INVENTORY_SOURCE
+        }
         id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => BACKUP_DR_PLAN_SOURCE,
         id if id == BACKUPDR_RESTORE_OPERATIONS.id => BACKUP_DR_OPS_SOURCE,
         id if id == BACKUPDR_VAULT_IMMUTABILITY_LOCK.id
@@ -1468,15 +1542,15 @@ fn normalize_override_key(raw: &str) -> String {
         .join(":")
 }
 
-fn find_exact_override(
-    overrides: &BTreeMap<String, NaiveDate>,
+fn find_exact_override<T: Copy>(
+    overrides: &BTreeMap<String, T>,
     canonical_key: &str,
-) -> Option<NaiveDate> {
-    if let Some(&date) = overrides.get(canonical_key) {
-        return Some(date);
+) -> Option<T> {
+    if let Some(&value) = overrides.get(canonical_key) {
+        return Some(value);
     }
-    overrides.iter().find_map(|(raw_key, &date)| {
-        (normalize_override_key(raw_key) == canonical_key).then_some(date)
+    overrides.iter().find_map(|(raw_key, &value)| {
+        (normalize_override_key(raw_key) == canonical_key).then_some(value)
     })
 }
 
@@ -1487,17 +1561,17 @@ fn prefix_version_matches(observed: &str, prefix: &str) -> bool {
             && matches!(observed.as_bytes()[prefix.len()], b'.' | b'-'))
 }
 
-fn find_platform_override(
-    overrides: &BTreeMap<String, NaiveDate>,
+fn find_platform_override<T: Copy>(
+    overrides: &BTreeMap<String, T>,
     normalized_platform: &str,
     normalized_version: &str,
-) -> Option<NaiveDate> {
+) -> Option<T> {
     let exact_key = format!("{normalized_platform}:{normalized_version}");
-    if let Some(date) = find_exact_override(overrides, &exact_key) {
-        return Some(date);
+    if let Some(value) = find_exact_override(overrides, &exact_key) {
+        return Some(value);
     }
-    let mut best: Option<(usize, NaiveDate)> = None;
-    for (raw_key, &date) in overrides {
+    let mut best: Option<(usize, T)> = None;
+    for (raw_key, &value) in overrides {
         let normalized = normalize_override_key(raw_key);
         let Some((platform, prefix)) = normalized.split_once(':') else {
             continue;
@@ -1507,10 +1581,10 @@ fn find_platform_override(
             && prefix_version_matches(normalized_version, prefix)
             && best.as_ref().is_none_or(|(len, _)| prefix.len() > *len)
         {
-            best = Some((prefix.len(), date));
+            best = Some((prefix.len(), value));
         }
     }
-    best.map(|(_, date)| date)
+    best.map(|(_, value)| value)
 }
 
 fn vm_boot_disk_licenses(instance: &Value) -> Vec<String> {
@@ -1557,6 +1631,25 @@ fn catalog_metadata_from_decision(
             end_of_support_date.is_none(),
         ),
         DecisionProvenance::Unmapped { .. } | DecisionProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+fn catalog_currency_metadata_from_decision(
+    decision: &CurrencyDecision,
+) -> (Option<String>, Option<ReleaseCurrency>, bool) {
+    match &decision.provenance {
+        CurrencyProvenance::LifecycleCatalog {
+            entry_id,
+            release_currency,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *release_currency,
+            release_currency.is_none(),
+        ),
+        CurrencyProvenance::Unmapped { .. } | CurrencyProvenance::WorkspaceOverride { .. } => {
             (None, None, false)
         }
     }
@@ -3174,7 +3267,7 @@ fn vm_os_version_and_eol(
                     key: format!("unsupported-os-{vm_index}"),
                     label: "Unsupported OS release",
                     detail: format!(
-                        "Running VM {vm_name} runs {os_label}, unsupported as of {run_date}; decided by {provenance} (ISM-1407/ISM-1501)."
+                        "Running VM {vm_name} runs {os_label}, unsupported as of {run_date}; decided by {provenance} (ISM-1501)."
                     ),
                     source: OS_CONFIG_INVENTORY_SOURCE,
                 });
@@ -3220,6 +3313,261 @@ fn vm_os_version_and_eol(
         items: judged_items.into_iter().collect(),
     };
     let outcome = vm_os_version_outcome(&inputs, settings, run_date);
+    finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsCurrencyJudgedItem {
+    short_name: String,
+    version: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    boot_disk_licenses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_release_currency: Option<ReleaseCurrency>,
+    #[serde(default)]
+    catalog_no_published_currency_rule: bool,
+}
+
+impl VmOsCurrencyJudgedItem {
+    fn consistent(&self) -> bool {
+        if self.short_name.is_empty()
+            || self.version.is_empty()
+            || self.short_name.bytes().any(|b| b.is_ascii_uppercase())
+            || self.version.bytes().any(|b| b.is_ascii_uppercase())
+            || !is_strictly_sorted(&self.boot_disk_licenses)
+            || self
+                .boot_disk_licenses
+                .iter()
+                .any(|lic| lic.is_empty() || lic.bytes().any(|b| b.is_ascii_uppercase()))
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_release_currency.is_some()
+                        != self.catalog_no_published_currency_rule)
+            }
+            None => {
+                self.catalog_release_currency.is_none() && !self.catalog_no_published_currency_rule
+            }
+        }
+    }
+
+    fn status(&self, overrides: &BTreeMap<String, ReleaseCurrency>) -> CurrencyStatus {
+        if self.short_name.is_empty() || self.version.is_empty() {
+            return CurrencyStatus::Unknown;
+        }
+        for license in &self.boot_disk_licenses {
+            if let Some(currency) = find_exact_override(overrides, license) {
+                return lifecycle_catalog::status_for_currency(currency);
+            }
+        }
+        if let Some(currency) = find_platform_override(overrides, &self.short_name, &self.version) {
+            return lifecycle_catalog::status_for_currency(currency);
+        }
+        if let Some(currency) = self.catalog_release_currency {
+            lifecycle_catalog::status_for_currency(currency)
+        } else if self.catalog_no_published_currency_rule {
+            CurrencyStatus::NoPublishedCurrencyRule
+        } else {
+            CurrencyStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsCurrencyInputs {
+    catalog_version: String,
+    missing_inventory_count: usize,
+    unreadable_os_info_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<VmOsCurrencyJudgedItem>,
+}
+
+impl VmOsCurrencyInputs {
+    fn consistent(&self) -> bool {
+        !self.catalog_version.is_empty()
+            && is_strictly_sorted(&self.items)
+            && self.items.iter().all(VmOsCurrencyJudgedItem::consistent)
+    }
+}
+
+fn vm_os_currency_outcome(inputs: &VmOsCurrencyInputs, settings: &Settings) -> Outcome {
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
+    let mut failed = false;
+    let mut undecided = inputs.missing_inventory_count > 0 || inputs.unreadable_os_info_count > 0;
+    for item in &inputs.items {
+        match item.status(&overrides) {
+            CurrencyStatus::Current => {}
+            CurrencyStatus::Outdated => failed = true,
+            CurrencyStatus::NoPublishedCurrencyRule | CurrencyStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Outcome::Failed
+    } else if undecided {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_vm_os_release_currency(judged: &Judged<'_>) -> Option<Outcome> {
+    match parse_judged::<VmOsCurrencyInputs>(judged, PARAMETERS[10].parameters)? {
+        JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| vm_os_currency_outcome(&inputs, &judged.settings)),
+    }
+}
+
+fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvaluation {
+    let mut gaps = snapshot.compute_instances.gaps.clone();
+    push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
+    let gap_observations = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut failure_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut current_facts = Vec::new();
+    let vms = running_vms(snapshot);
+    let observed_any = !snapshot.compute_instances.items.is_empty()
+        || !snapshot.osconfig_inventories.items.is_empty();
+
+    let catalog = lifecycle_catalog::shipped();
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
+
+    let mut missing_inventory_count = 0usize;
+    let mut unreadable_os_info_count = 0usize;
+    let mut judged_items = BTreeSet::new();
+
+    for (vm_index, vm) in vms.iter().enumerate() {
+        let vm_name = vm["name"].as_str().unwrap_or("unnamed-vm");
+        let (vm_zone, ids) = vm_keys(vm);
+        let Some(inventory) =
+            find_instance_record(&snapshot.osconfig_inventories.items, &vm_zone, &ids)
+        else {
+            missing_inventory_count = missing_inventory_count.saturating_add(1);
+            indeterminate_facts.push(Fact {
+                key: format!("missing-os-inventory-{vm_index}"),
+                label: "OS inventory missing",
+                detail: format!(
+                    "Running VM {vm_name} has no VM Manager OS Config inventory record."
+                ),
+                source: OS_CONFIG_INVENTORY_SOURCE,
+            });
+            continue;
+        };
+        let short = inventory["osInfo"]["shortName"]
+            .as_str()
+            .unwrap_or_default();
+        let version = inventory["osInfo"]["version"].as_str().unwrap_or_default();
+        let boot_licenses = vm_boot_disk_licenses(vm);
+        let short_norm = lifecycle_catalog::normalize_identifier(short);
+        let version_norm = lifecycle_catalog::normalize_identifier(version);
+        if short_norm.is_empty() || version_norm.is_empty() {
+            unreadable_os_info_count = unreadable_os_info_count.saturating_add(1);
+            indeterminate_facts.push(Fact {
+                key: format!("missing-os-info-{vm_index}"),
+                label: "OS release unreadable",
+                detail: format!("VM {vm_name} inventory omits osInfo.shortName or osInfo.version."),
+                source: OS_CONFIG_INVENTORY_SOURCE,
+            });
+            continue;
+        }
+        let os_label = normalize_os_release(short, version).unwrap_or_else(|| short_norm.clone());
+        let decision =
+            catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &overrides);
+        let provenance = decision.provenance_summary();
+        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
+            if matches!(
+                decision.provenance,
+                CurrencyProvenance::WorkspaceOverride { .. }
+            ) {
+                let baseline =
+                    catalog.evaluate_gcp_vm_currency(short, version, &boot_licenses, &no_overrides);
+                catalog_currency_metadata_from_decision(&baseline)
+            } else {
+                catalog_currency_metadata_from_decision(&decision)
+            };
+
+        judged_items.insert(VmOsCurrencyJudgedItem {
+            short_name: short_norm,
+            version: version_norm,
+            boot_disk_licenses: boot_licenses,
+            catalog_entry_id,
+            catalog_release_currency,
+            catalog_no_published_currency_rule,
+        });
+
+        match decision.status {
+            CurrencyStatus::Current => {
+                current_facts.push(Fact {
+                    key: format!("current-os-{vm_index}"),
+                    label: "Latest or previous OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label} (latest or previous N / N-1 release); decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            CurrencyStatus::Outdated => {
+                failure_facts.push(Fact {
+                    key: format!("outdated-os-{vm_index}"),
+                    label: "Older OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, older than the vendor's latest or previous (N / N-1) release; decided by {provenance} (ISM-1407)."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            CurrencyStatus::NoPublishedCurrencyRule => {
+                indeterminate_facts.push(Fact {
+                    key: format!("no-currency-rule-os-{vm_index}"),
+                    label: "No discrete OS release currency rule",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, which has no discrete N / N-1 release track; decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+            CurrencyStatus::Unknown => {
+                indeterminate_facts.push(Fact {
+                    key: format!("unmapped-os-{vm_index}"),
+                    label: "Unmapped OS release",
+                    detail: format!(
+                        "Running VM {vm_name} runs {os_label}, which is not mapped in the lifecycle catalog; decided by {provenance}."
+                    ),
+                    source: OS_CONFIG_INVENTORY_SOURCE,
+                });
+            }
+        }
+    }
+
+    let mut facts = Vec::with_capacity(
+        failure_facts.len()
+            + indeterminate_facts.len()
+            + gap_observations.len()
+            + current_facts.len(),
+    );
+    facts.extend(failure_facts);
+    facts.extend(indeterminate_facts);
+    facts.extend(gap_observations);
+    facts.extend(current_facts);
+
+    let inputs = VmOsCurrencyInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        missing_inventory_count,
+        unreadable_os_info_count,
+        items: judged_items.into_iter().collect(),
+    };
+    let outcome = vm_os_currency_outcome(&inputs, settings);
     finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
 }
 
@@ -6186,6 +6534,9 @@ pub(crate) fn evaluate(
         }
         id if id == VM_OS_VERSION_AND_EOL.id => {
             vm_os_version_and_eol(snapshot, &settings.vm_os_version_and_eol, now)
+        }
+        id if id == VM_OS_RELEASE_CURRENCY.id => {
+            vm_os_release_currency(snapshot, &settings.vm_os_release_currency)
         }
         id if id == BACKUPDR_PLAN_COVERAGE_AND_JOBS.id => {
             backupdr_plan_coverage_and_jobs(snapshot, &settings.backupdr_plan_coverage, now)

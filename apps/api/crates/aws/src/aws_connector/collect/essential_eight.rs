@@ -25,8 +25,9 @@ use crate::{
         essential_eight_settings::{
             APP_CONTROL_ASSOCIATION, APP_CONTROL_COMPLIANCE_TYPE,
             CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
-            CloudWatchAppControlInputs, RecordedSsmOs, SUPPORT_DATE_OVERRIDES, SsmAppControlInputs,
-            SsmOsEolInputs, to_judged_value,
+            CloudWatchAppControlInputs, RELEASE_CURRENCY_OVERRIDES, RecordedSsmOs,
+            RecordedSsmOsCurrency, SUPPORT_DATE_OVERRIDES, SsmAppControlInputs,
+            SsmOsCurrencyInputs, SsmOsEolInputs, to_judged_value,
         },
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
@@ -34,7 +35,9 @@ use crate::{
         },
     },
     connector_contract::Outcome,
-    lifecycle_catalog::{self, DecisionProvenance, SupportStatus},
+    lifecycle_catalog::{
+        self, CurrencyProvenance, CurrencyStatus, DecisionProvenance, SupportStatus,
+    },
     test_settings::{self, Settings},
 };
 
@@ -1150,7 +1153,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
     .with_judging(settings.clone(), to_judged_value(inputs))
 }
 
-/// #6 `aws-ssm-os-version-and-eol` (`ISM-1407`, `ISM-1501`).
+/// #6 `aws-ssm-os-version-and-eol` (`ISM-1501`).
 pub(crate) fn ssm_os_version_and_eol(
     ec2_by_region: &RegionalEc2,
     managed_by_region: &RegionalManaged,
@@ -1375,6 +1378,233 @@ pub(crate) fn ssm_os_version_and_eol(
     };
     regional(
         "SSM operating system version and support",
+        "AWS Systems Manager DescribeInstanceInformation, EC2 DescribeInstances and shipped OS lifecycle catalog",
+        verdicts,
+    )
+    .with_judging(settings.clone(), to_judged_value(inputs))
+}
+
+/// #6b `aws-ssm-os-release-currency` (`ISM-1407`, ML3 N / N-1 OS release currency).
+pub(crate) fn ssm_os_release_currency(
+    ec2_by_region: &RegionalEc2,
+    managed_by_region: &RegionalManaged,
+    settings: &Settings,
+) -> Evaluation {
+    let catalog = lifecycle_catalog::shipped();
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES.key);
+    let empty_overrides = BTreeMap::new();
+
+    let region_count = managed_by_region.len().min(ec2_by_region.len());
+    let mut regions_with_gaps: usize = 0;
+    let mut unenrolled_or_offline_servers: usize = 0;
+    let mut missing_os_fields: usize = 0;
+    let mut observed_by_os: BTreeMap<(String, String), RecordedSsmOsCurrency> = BTreeMap::new();
+
+    let mut verdicts = Vec::with_capacity(region_count);
+    for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
+    {
+        let mut failures = Vec::new();
+        let mut unproven = Vec::new();
+        let mut gaps = Vec::new();
+        let mut info = Vec::new();
+        let mut read_any = false;
+
+        let managed = match managed_res {
+            Ok(list) => {
+                read_any = true;
+                Some(list)
+            }
+            Err(error) => {
+                gaps.push(Gap::call(SSM_INSTANCES_CALL, *error));
+                None
+            }
+        };
+        let ec2 = match ec2_res {
+            Ok(list) => {
+                read_any = true;
+                Some(list)
+            }
+            Err(error) => {
+                gaps.push(Gap::call(EC2_INSTANCES_CALL, *error));
+                None
+            }
+        };
+        if let (Some(ec2_list), Some(managed_list)) = (ec2, managed) {
+            let managed_ids: BTreeSet<String> = managed_list
+                .iter()
+                .map(|m| normalize_token(&m.id))
+                .collect();
+            for inst in ec2_list.iter().filter(|i| i.running) {
+                if !managed_ids.contains(&normalize_token(&inst.id)) {
+                    unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
+                    unproven.push(format!(
+                        "Running EC2 instance {} is not enrolled in Systems Manager.",
+                        inst.id
+                    ));
+                }
+            }
+        }
+        let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
+        let mut checked: usize = 0;
+        if let Some(managed_list) = managed {
+            for inst in managed_list {
+                if non_running_ec2.contains(&normalize_token(&inst.id)) {
+                    continue;
+                }
+                let Some(next) = checked.checked_add(1) else {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
+                    unproven.push("Managed instance count overflowed.".to_owned());
+                    break;
+                };
+                checked = next;
+                if inst
+                    .ping_status
+                    .as_deref()
+                    .is_none_or(|s| normalize_token(s) != "online")
+                {
+                    unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
+                    unproven.push(format!(
+                        "Managed instance {} has PingStatus {} instead of Online.",
+                        inst.id,
+                        inst.ping_status.as_deref().unwrap_or("missing")
+                    ));
+                    continue;
+                }
+                let (Some(name), Some(version)) = (
+                    inst.platform_name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty()),
+                    inst.platform_version
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty()),
+                ) else {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
+                    unproven.push(format!(
+                        "Managed instance {} omitted PlatformName or PlatformVersion.",
+                        inst.id
+                    ));
+                    continue;
+                };
+                let norm_platform = lifecycle_catalog::normalize_identifier(name);
+                let norm_version = lifecycle_catalog::normalize_identifier(version);
+                if norm_platform.is_empty() || norm_version.is_empty() {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
+                    unproven.push(format!(
+                        "Managed instance {} reported blank PlatformName or PlatformVersion.",
+                        inst.id
+                    ));
+                    continue;
+                }
+
+                let catalog_decision =
+                    catalog.evaluate_aws_ssm_currency(name, version, &empty_overrides);
+                let (entry_id, catalog_release_currency, no_published_currency_rule) =
+                    match catalog_decision.provenance {
+                        CurrencyProvenance::LifecycleCatalog {
+                            entry_id,
+                            release_currency,
+                            ..
+                        } => (
+                            Some(entry_id),
+                            release_currency,
+                            release_currency.is_none(),
+                        ),
+                        CurrencyProvenance::Unmapped { .. }
+                        | CurrencyProvenance::WorkspaceOverride { .. } => (None, None, false),
+                    };
+                observed_by_os
+                    .entry((norm_platform.clone(), norm_version.clone()))
+                    .and_modify(|entry| {
+                        entry.server_count = entry.server_count.saturating_add(1);
+                    })
+                    .or_insert_with(|| RecordedSsmOsCurrency {
+                        platform: norm_platform,
+                        version: norm_version,
+                        server_count: 1,
+                        entry_id,
+                        catalog_release_currency,
+                        no_published_currency_rule,
+                    });
+
+                let decision = catalog.evaluate_aws_ssm_currency(name, version, &overrides);
+                let provenance = decision.provenance_summary();
+                match decision.status {
+                    CurrencyStatus::Current => {
+                        info.push(format!(
+                            "Managed server {} runs latest or previous OS release {name} {version} ({provenance}).",
+                            inst.id
+                        ));
+                    }
+                    CurrencyStatus::Outdated => {
+                        failures.push(format!(
+                            "Managed server {} runs older OS release {name} {version} outside latest or previous (N / N-1) releases ({provenance}).",
+                            inst.id
+                        ));
+                    }
+                    CurrencyStatus::NoPublishedCurrencyRule => {
+                        unproven.push(format!(
+                            "Managed server {} runs OS {name} {version} with no discrete N / N-1 release rule ({provenance}); add an override under {} on this test's Settings page if applicable.",
+                            inst.id, RELEASE_CURRENCY_OVERRIDES.key
+                        ));
+                    }
+                    CurrencyStatus::Unknown => {
+                        unproven.push(format!(
+                            "Managed server {} runs OS {name} {version}, which is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                            inst.id, RELEASE_CURRENCY_OVERRIDES.key
+                        ));
+                    }
+                }
+            }
+        }
+        if !gaps.is_empty() {
+            regions_with_gaps = regions_with_gaps.saturating_add(1);
+        }
+        let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
+            if info.is_empty() {
+                RegionVerdict::Pass(
+                    "No running EC2 or SSM-managed servers in this Region.".to_owned(),
+                )
+            } else {
+                RegionVerdict::Detailed {
+                    failures,
+                    unproven,
+                    gaps,
+                    read: read_any,
+                    info,
+                }
+            }
+        } else if info.is_empty() {
+            RegionVerdict::Findings {
+                failures,
+                unproven,
+                read: read_any,
+                gaps,
+            }
+        } else {
+            RegionVerdict::Detailed {
+                failures,
+                unproven,
+                read: read_any,
+                gaps,
+                info,
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+
+    let inputs = SsmOsCurrencyInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        region_count,
+        regions_with_gaps,
+        unenrolled_or_offline_servers,
+        missing_os_fields,
+        observed_os: observed_by_os.into_values().collect(),
+    };
+    regional(
+        "SSM operating system release currency",
         "AWS Systems Manager DescribeInstanceInformation, EC2 DescribeInstances and shipped OS lifecycle catalog",
         verdicts,
     )

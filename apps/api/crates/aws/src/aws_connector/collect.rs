@@ -1198,6 +1198,11 @@ pub(crate) async fn run_all<S: Source>(
         &essential_eight.ssm_os_eol,
         finished_at,
     );
+    let ssm_os_currency = essential_eight::ssm_os_release_currency(
+        &ec2_instances,
+        &managed_instances,
+        &essential_eight.ssm_os_currency,
+    );
     let backup_plan_coverage = essential_eight_backup::backup_plan_coverage_and_jobs(
         &backup_plans,
         &backup_plan_reads,
@@ -1278,6 +1283,7 @@ pub(crate) async fn run_all<S: Source>(
             (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
             (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
             (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
+            (rules::SSM_OS_RELEASE_CURRENCY, ssm_os_currency),
             (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
             (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
             (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
