@@ -1280,7 +1280,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
 
   // Trigger renewal round -> must stay on Round 2 after overview refresh (not snap back to Round 1).
-  await ackRegion.getByRole("button", { name: "Start renewal round", exact: true }).click();
+  await ackRegion.getByRole("status").getByRole("button", { name: "Start renewal round", exact: true }).click();
   const renewalDialog = page.getByRole("dialog", { name: `Start renewal round for ${POLICY_TITLE}?` });
   await renewalDialog.getByRole("button", { name: "Start renewal round", exact: true }).click();
   await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 2");
