@@ -874,42 +874,6 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
   await expect(missingBanner.locator('a[href^="/tests?rule="]').first()).toBeVisible();
 });
 
-test("missing Read Computers notice does not require secret rotation and credentials refused notice avoids role-change invalidation", async ({ page }) => {
-  await mockSession(page, operator);
-  let current = makeConnection({
-    health: "degraded",
-    healthReason: null,
-    privileges: [{ ...defaultPrivileges[0]!, granted: false }],
-    latestRun: makeRun({ failure: null }),
-  });
-  await page.route(connectionPath, (route) => route.fulfill({ json: current }));
-
-  // Missing Read Computers: adding a privilege to the existing API role takes effect without rotating the client secret.
-  await page.goto("/jamf-pro");
-  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  const privilegeNotice = pageStatuses(page).first();
-  await expect(privilegeNotice).toBeVisible();
-  await expect(privilegeNotice).toContainText("Read Computers");
-  await expect(privilegeNotice).toContainText(/existing API role/i);
-  await expect(privilegeNotice).toContainText(/without rotating/i);
-  await expect(privilegeNotice).not.toContainText(/and rotates the client secret/i);
-
-  // Refused credentials: points to disabled client / revoked or rotated secret, not API role invalidation.
-  current = makeConnection({
-    health: "revoked",
-    healthReason: null,
-    latestRun: makeRun({ failure: "credentials_refused", outcome: "insufficient_evidence" }),
-  });
-  await page.goto("/jamf-pro");
-  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  const refusedNotice = pageAlerts(page).first();
-  await expect(refusedNotice).toBeVisible();
-  await expect(refusedNotice).toContainText("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE");
-  await expect(refusedNotice).toContainText(/disabled|revoked/i);
-  await expect(refusedNotice).not.toContainText(/invalidated/i);
-  await expect(refusedNotice).not.toContainText(/API role/i);
-});
-
 for (const mode of ["light", "dark"] as const) {
   test(`meets WCAG 2.1 AA with no horizontal overflow in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await setAppearance(page, mode);

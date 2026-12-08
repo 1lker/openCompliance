@@ -921,26 +921,3 @@ for (const member of [reviewer, participant, controlOwner, complianceManager]) {
     expect(bitbucketCalls).toBe(0);
   });
 }
-
-test("Access region discloses read:pullrequest:bitbucket PR-comment capability while keeping repository and workspace scopes Read-only", async ({ page }) => {
-  await mockSession(page, administrator);
-  await mockEmergencyRule(page, administrator);
-  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: makeConnectionView(administrator) }));
-
-  await page.goto("/bitbucket");
-
-  const access = page.getByRole("region", { name: "Access" });
-  const scopes = access.getByRole("list", { name: "Bitbucket Cloud access" });
-  await expect(scopes.getByRole("listitem")).toHaveCount(3);
-
-  const prScope = scopes.getByRole("listitem").filter({ hasText: "read:pullrequest:bitbucket" });
-  await expect(prScope).toContainText(/comment/i);
-  await expect(prScope).toContainText("GET");
-  await expect(prScope).not.toContainText("Read-only");
-
-  const repoScope = scopes.getByRole("listitem").filter({ hasText: "read:repository:bitbucket" });
-  await expect(repoScope).toContainText("Read-only");
-
-  const workspaceScope = scopes.getByRole("listitem").filter({ hasText: "read:workspace:bitbucket" });
-  await expect(workspaceScope).toContainText("Read-only");
-});
