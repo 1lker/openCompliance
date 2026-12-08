@@ -81,8 +81,10 @@ pub enum SourceKind {
 
 impl SourceKind {
     /// How a task of this source closes: automated sources by a later complete passing run,
-    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by an
-    /// operator's decision with a note, and nonconformities by an independent effectiveness review.
+    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by either a
+    /// recorded fix with evidence or an operator's decision with a note, control reviews by an
+    /// operator's decision with a note, and nonconformities by an independent effectiveness
+    /// review.
     fn closed_by(self) -> ClosedBy {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
@@ -90,6 +92,15 @@ impl SourceKind {
             Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
             Self::Nonconformity => ClosedBy::EffectivenessReview,
         }
+    }
+
+    /// Whether an assignee may upload and record a fix document for program management to verify
+    /// or send back.
+    pub(crate) const fn supports_fix_document(self) -> bool {
+        matches!(
+            self,
+            Self::ReviewDisposition | Self::ExternalFinding | Self::VendorFinding
+        )
     }
 }
 
@@ -487,15 +498,19 @@ pub fn finding_remediation_json(finding: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
              'id', task.id::text,
-             'status', CASE WHEN {TASK_OPEN} THEN 'open' ELSE 'verified' END,
+             'status', CASE WHEN task.verified_at IS NOT NULL THEN 'verified'
+                            WHEN task.fixed_at IS NOT NULL THEN 'fixed'
+                            ELSE 'open' END,
              'owner', {owner}, 'unowned', NOT {owned}, 'severity', task.severity,
-             'dueOn', task.due_on, 'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
+             'dueOn', task.due_on,
+             'overdue', COALESCE(task.verified_at IS NULL AND {overdue} AND NOT {on_time}, false),
              'closureNote', task.closure_note)
           FROM remediation_tasks task
           WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
         owner = person_json("task.workspace_id", "task.owner_member_id"),
         owned = member_admitted(REMEDIATION_OWNERS),
         overdue = date_overdue("task.due_on"),
+        on_time = fixed_on_time("task.fixed_at", "task.due_on"),
     )
 }
 
@@ -1250,6 +1265,23 @@ pub(crate) async fn read(
     task(tx, workspace, id).await
 }
 
+/// Locks the vendor finding pointing at task `id` before the task row itself, matching the
+/// finding-then-task order `open` takes them in. A no-op for non-vendor tasks.
+async fn lock_vendor_finding(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: i64,
+) -> Result<(), Error> {
+    sqlx::query(
+        "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND remediation_task_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Refuses a fix step on a task of the source `kind` by a member other than its assignee (`owner`,
 /// none once the assignee left). Another member's task reads as not found to a member whose
 /// contribution reaches only their own work. A source no fix closes is refused as such; on any
@@ -1261,7 +1293,7 @@ fn require_assignee(member: &Member, owner: Option<&str>, kind: SourceKind) -> R
         .is_some_and(|own| owner != Some(own))
     {
         Err(Error::NotAssigned)
-    } else if kind.closed_by() != ClosedBy::Evidence {
+    } else if !kind.supports_fix_document() {
         Err(Error::NotEligible)
     } else if owner != Some(member.member_id.as_str()) {
         Err(Error::NotAssignee)
@@ -1310,6 +1342,7 @@ pub(crate) async fn fix(
     document_version: i32,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
+    lock_vendor_finding(tx, workspace, id).await?;
     let (kind, recorded_id, recorded_version, verified, owner) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL,
@@ -1383,6 +1416,7 @@ pub(crate) async fn send_back(
     reason: &str,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
+    lock_vendor_finding(tx, workspace, id).await?;
     let (kind, document, version, verified) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL
@@ -1393,7 +1427,7 @@ pub(crate) async fn send_back(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    if kind.closed_by() != ClosedBy::Evidence {
+    if !kind.supports_fix_document() {
         return Err(Error::NotEligible);
     }
     if verified {
@@ -1439,6 +1473,7 @@ pub(crate) async fn verify(
     id: i64,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
+    lock_vendor_finding(tx, workspace, id).await?;
     let (kind, document, version, verified, fixer) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL, fixed_by
@@ -1449,11 +1484,15 @@ pub(crate) async fn verify(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    if kind.closed_by() != ClosedBy::Evidence {
+    if !kind.supports_fix_document() {
         return Err(Error::NotEligible);
     }
     if verified {
-        return task(tx, workspace, id).await;
+        return if document.is_some() {
+            task(tx, workspace, id).await
+        } else {
+            Err(Error::Conflict)
+        };
     }
     let (Some(document), Some(version)) = (document, version) else {
         return Err(Error::NotFixed);
@@ -1491,6 +1530,16 @@ pub(crate) async fn verify(
     task(tx, workspace, id).await
 }
 
+#[derive(FromRow)]
+struct CloseTask {
+    source_kind: SourceKind,
+    closure_note: Option<String>,
+    failure_check_id: Option<String>,
+    verified_at: Option<DateTime<Utc>>,
+    proof_check_id: Option<String>,
+    fix_document_id: Option<i64>,
+}
+
 /// Closes a task whose source closes by decision, or a connector task whose connector is
 /// disconnected (without proof), with the operator's written reason. A replay with the same note
 /// returns the task; a different note, an already-proven connector task, a task whose connector is
@@ -1502,25 +1551,17 @@ pub(crate) async fn close(
     note: &str,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
-    // The finding row before the task row, the order `open` takes them in.
-    sqlx::query(
-        "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND remediation_task_id = $2 FOR UPDATE",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    let (kind, recorded, failure_check_id, verified_at, proof_check_id) = sqlx::query_as::<
-        _,
-        (
-            SourceKind,
-            Option<String>,
-            Option<String>,
-            Option<DateTime<Utc>>,
-            Option<String>,
-        ),
-    >(
-        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id
+    lock_vendor_finding(tx, workspace, id).await?;
+    let CloseTask {
+        source_kind: kind,
+        closure_note: recorded,
+        failure_check_id,
+        verified_at,
+        proof_check_id,
+        fix_document_id,
+    } = sqlx::query_as::<_, CloseTask>(
+        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id,
+                fix_document_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
@@ -1537,6 +1578,12 @@ pub(crate) async fn close(
     }
     match kind.closed_by() {
         ClosedBy::Decision => {
+            if fix_document_id.is_some() && verified_at.is_none() {
+                return Err(Error::FixRecorded);
+            }
+            if verified_at.is_some() {
+                return Err(Error::Conflict);
+            }
             sqlx::query(
                 "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
                  WHERE workspace_id = $1 AND id = $2",

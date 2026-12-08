@@ -28,6 +28,7 @@ export {
   NativeDateTimeInput,
   NavigationRoot,
   SelectionToolbarFrame,
+  SelectionToolbarSlot,
   SettingCode,
   TabPanel,
   TableRowButton,
