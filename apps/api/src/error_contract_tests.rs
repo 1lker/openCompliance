@@ -32,15 +32,6 @@ use crate::{
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
-const EXCLUDED_CONNECTOR_CRATES: [&str; 6] = [
-    "aws",
-    "azure",
-    "entra",
-    "google-cloud",
-    "google-workspace",
-    "slack",
-];
-
 #[derive(Clone, Default)]
 struct LogBuffer(Arc<Mutex<Vec<u8>>>);
 
@@ -522,7 +513,7 @@ fn scan_into_response_impls(rel: &str, tokens: &[(usize, Token<'_>)]) -> (Vec<St
 }
 
 #[test]
-fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_crates() {
+fn source_uses_one_error_mapping_and_shared_helpers() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     walk_rs_files(&manifest_dir.join("src"), &mut files);
@@ -542,12 +533,6 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        let excluded = EXCLUDED_CONNECTOR_CRATES
-            .iter()
-            .any(|crate_name| rel.starts_with(&format!("crates/{crate_name}/")));
-        if excluded {
-            continue;
-        }
         scanned_files.insert(rel.clone());
         let content = fs::read_to_string(&path).unwrap();
         let prod_lines = non_test_lines(&content);
@@ -572,11 +557,12 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
             if trimmed.starts_with("//") {
                 continue;
             }
-            if trimmed.contains("api_error(") && rel != "crates/core/src/errors.rs" {
+            if trimmed.contains("api_error(") {
                 violations.push(format!("{rel}:{line_no}: raw api_error() call"));
             }
-            let is_io_helper = trimmed.contains("-> io::Error");
-            if !is_io_helper
+            let is_non_http_helper = trimmed.contains("-> io::Error")
+                || trimmed.contains("fn not_found(self) -> Option<&'static str>");
+            if !is_non_http_helper
                 && rel != "crates/core/src/errors.rs"
                 && rel != "crates/core/src/validation.rs"
                 && !rel.starts_with("src/route_guard_app/presets")
@@ -609,14 +595,24 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
         lib_saw_api_routes,
         "non_test_lines must scan apps/api/src/lib.rs production code"
     );
-    assert!(
-        scanned_files.contains("src/approval_example/switch.rs"),
-        "source guard must scan non-lib.rs route files such as src/approval_example/switch.rs"
-    );
+    for required in [
+        "src/approval_example/switch.rs",
+        "crates/aws/src/aws_connector/routes.rs",
+        "crates/azure/src/azure/routes.rs",
+        "crates/entra/src/entra/routes.rs",
+        "crates/google-cloud/src/google_cloud/routes.rs",
+        "crates/google-workspace/src/google_workspace.rs",
+        "crates/slack/src/slack_connector/routes.rs",
+    ] {
+        assert!(
+            scanned_files.contains(required),
+            "source guard must scan {required} with no excluded crates"
+        );
+    }
     assert!(
         body_limit_files.contains("src/lib.rs")
             && body_limit_files.contains("src/approval_example/switch.rs"),
-        "DefaultBodyLimit::max scan must cover every non-excluded file (saw {body_limit_files:?})"
+        "DefaultBodyLimit::max scan must cover every file (saw {body_limit_files:?})"
     );
     assert!(
         body_limit_calls >= 100,
@@ -624,12 +620,12 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
     );
     assert_eq!(
         into_response_impls, 1,
-        "expected exactly one IntoResponse impl across non-excluded crates (AppError in errors.rs)"
+        "expected exactly one IntoResponse impl across all API crates (AppError in errors.rs)"
     );
 
     assert!(
         violations.is_empty(),
-        "IAN-138 step 1 source invariants violated:\n{}",
+        "API error source invariants violated:\n{}",
         violations.join("\n")
     );
 }
@@ -3628,4 +3624,364 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
         (StatusCode::CONFLICT, Some("idempotency_key_reused")),
         "genuine key reuse must return idempotency_key_reused, got {reused_status} {reused_body}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn aws_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let aws_values = std::collections::HashMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", harness.workspace.clone()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333".to_owned()),
+    ]);
+    let aws_config = crate::aws_connector::Config::from_settings(
+        |key| aws_values.get(key).cloned(),
+        false,
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    let app = harness.app.clone().layer(Extension(aws_config));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/schedule",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya",
+            "intervalHours": 0,
+            "enabled": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/runs",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "someone-else"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, json!({ "error": "permission_denied" }));
+
+    sqlx::query(
+        "INSERT INTO aws_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, lease_until, claim_fence,
+              updated_by_member_id)
+         VALUES ($1, 24, true, statement_timestamp() + interval '24 hours',
+                 statement_timestamp() + interval '170 seconds', 1, 'priya')",
+    )
+    .bind(&harness.workspace)
+    .execute(&harness.pool)
+    .await
+    .unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/runs",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "aws_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/aws/schedule",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn azure_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let azure_config = Arc::new(crate::azure::Config {
+        workspace: harness.workspace.clone(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        subscriptions: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::azure::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-azure-secret"),
+        },
+        parameters: crate::azure::Parameters::default(),
+    });
+    let app = harness.app.clone().layer(Extension(azure_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::azure::schedule::claim_requested(&mut tx, &azure_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/azure/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "azure_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn entra_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let entra_config = Arc::new(crate::entra::Config {
+        workspace: harness.workspace.clone(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::entra::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-entra-secret"),
+        },
+    });
+    let app = harness.app.clone().layer(Extension(entra_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/entra/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/entra/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::entra::schedule::claim_requested(&mut tx, &entra_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/entra/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "entra_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/entra/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn google_cloud_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let gcp_config = Arc::new(crate::google_cloud::Config {
+        workspace: harness.workspace.clone(),
+        scope: crate::google_cloud::Scope::Projects(vec!["northwind-prod-421".to_owned()]),
+        credentials: crate::google_cloud::Credentials::KeyFile(PathBuf::from(
+            "/nonexistent/open-compliance-gcp.json",
+        )),
+        parameters: crate::google_cloud::Parameters::default(),
+    });
+    let app = harness.app.clone().layer(Extension(gcp_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/google-cloud/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/google-cloud/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::google_cloud::schedule::claim_requested(&mut tx, &gcp_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/google-cloud/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "google_cloud_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/google-cloud/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let slack_client =
+        crate::slack_connector::client::Slack::new(Url::parse("http://127.0.0.1/").unwrap())
+            .unwrap();
+    let slack_config = crate::slack_connector::Config::fixture(
+        harness.workspace.clone(),
+        crate::slack_connector::Install::OAuth {
+            client_id: "1111.2222".to_owned(),
+            client_secret: crate::slack_connector::ClientSecret::new(
+                "northwind-client-secret".to_owned(),
+            ),
+            redirect_uri: "https://compliance.northwind.example/api/connectors/slack/callback"
+                .to_owned(),
+        },
+        slack_client,
+    );
+    let app = harness.app.clone().layer(Extension(slack_config));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "maxOwnersAndAdmins": null }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_slack_schedule" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_slack_connection" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &harness.operator,
+        json!({
+            "intervalHours": 24,
+            "maxOwnersAndAdmins": null,
+            "enterpriseInstall": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body,
+        json!({ "error": "slack_enterprise_install_unavailable" })
+    );
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
 }
