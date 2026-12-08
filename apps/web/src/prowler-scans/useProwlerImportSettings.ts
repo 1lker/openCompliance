@@ -97,6 +97,7 @@ export function useProwlerImportSettings(
 
   return {
     data: unavailable || notFound ? undefined : settingsQuery.data,
+    loadedAt: settingsQuery.dataUpdatedAt > 0 ? settingsQuery.dataUpdatedAt : undefined,
     status,
     failure: unavailable || notFound ? null : settingsError,
     isFetching: settingsQuery.isFetching,

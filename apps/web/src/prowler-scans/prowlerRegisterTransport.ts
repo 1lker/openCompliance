@@ -3,6 +3,9 @@ import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import type { components, paths } from "../generated/schema";
 import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
+import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
+
+export { accountSourceLabel, decodeScopeAssessment };
 
 function boundedSignal(signal?: AbortSignal): AbortSignal {
   return signal ? withRequestTimeout(signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -35,7 +38,7 @@ const IMPORTS_PATH = "/api/prowler-imports";
 const SETTINGS_PATH = "/api/prowler-imports/settings";
 const CATALOG_PATH = "/api/prowler-imports/catalog";
 
-/** Exact 45 documented AWS regional endpoints accepted by `PUT /api/prowler-imports/settings`. */
+/** Exact 46 documented AWS regional endpoints accepted by `PUT /api/prowler-imports/settings`. */
 export const DOCUMENTED_AWS_REGIONS = [
   "af-south-1",
   "ap-east-1",
@@ -413,11 +416,14 @@ export async function importProwlerScan(
   const raw = asRecord(await response.json(), "importScanResponse");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
   assertSameScope(decodedAccess, access);
+  if (!Array.isArray(raw.scopeAssessments)) failDecode("importScanResponse.scopeAssessments");
   return {
     access: decodedAccess as ProwlerScanImportResponse["access"],
     deduplicated: asBoolean(raw.deduplicated, "importScanResponse.deduplicated"),
     import: decodeProwlerScanSummary(raw.import, "importScanResponse.import"),
-    scopeAssessments: Array.isArray(raw.scopeAssessments) ? (raw.scopeAssessments as ProwlerScopeAssessmentView[]) : [],
+    scopeAssessments: raw.scopeAssessments.map((entry, index) =>
+      decodeScopeAssessment(entry, `importScanResponse.scopeAssessments[${index}]`),
+    ),
     frameworkSuggestions: decodeSuggestionCounts(raw.frameworkSuggestions, "importScanResponse.frameworkSuggestions"),
   };
 }
@@ -447,18 +453,6 @@ export function formatVersionRange(
     if (first) return first;
   }
   return supportedRange.replace("..=", " to ");
-}
-
-/** Human-readable label for where the workspace's expected AWS account comes from. */
-export function accountSourceLabel(source: ProwlerAccountSource): string {
-  switch (source) {
-    case "aws_connector":
-      return "AWS connector";
-    case "prowler_settings":
-      return "Prowler settings";
-    case "unconfigured":
-      return "Not configured";
-  }
 }
 
 /** Plain, distinct refusal message for every API error returned by Prowler import and settings routes. */

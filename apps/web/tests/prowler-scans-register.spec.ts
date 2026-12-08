@@ -621,3 +621,149 @@ test("offers write actions only to roles the API admits and restricts external o
     expect(prowlerRequests.length, `${denied.role} (${denied.memberId}) should not call /api/prowler-imports`).toBe(beforeCount);
   }
 });
+
+test("combines simultaneous scan and settings load failures into one page banner with one Retry", async ({ page }) => {
+  await mockSession(page, () => OPERATOR);
+
+  let failScans = true;
+  let failSettings = true;
+  let scanRequests = 0;
+  let settingsRequests = 0;
+
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => {
+    settingsRequests += 1;
+    if (failSettings) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: makeSettings(OPERATOR) });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
+    scanRequests += 1;
+    if (failScans) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: { access: OPERATOR, imports: [makeScan()], nextAfter: null } });
+  });
+
+  await page.goto("/prowler-scans");
+
+  const alerts = page.getByRole("alert");
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts.first()).toContainText(/Prowler scans/i);
+  await expect(alerts.first()).toContainText(/import settings/i);
+
+  const retryButtons = page.getByRole("button", { name: "Retry" });
+  await expect(retryButtons).toHaveCount(1);
+
+  const scansBeforeRetry = scanRequests;
+  const settingsBeforeRetry = settingsRequests;
+  failScans = false;
+  failSettings = false;
+
+  await retryButtons.first().click();
+
+  await expect(alerts).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Prowler import settings" }).getByText("111122223333")).toBeVisible();
+  expect(scanRequests).toBeGreaterThan(scansBeforeRetry);
+  expect(settingsRequests).toBeGreaterThan(settingsBeforeRetry);
+});
+
+test("surfaces settings refresh failures on the page banner while keeping loaded settings and recovers on Retry", async ({ page }) => {
+  await mockSession(page, () => OPERATOR);
+
+  let failSettings = false;
+  let settingsRequests = 0;
+  let expectedRegions = ["us-east-1"];
+
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => {
+    settingsRequests += 1;
+    if (failSettings) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: makeSettings(OPERATOR, { expectedRegions }) });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: OPERATOR, imports: [makeScan()], nextAfter: null } }),
+  );
+
+  await page.goto("/prowler-scans");
+  const settingsList = page.getByRole("list", { name: "Prowler import settings" });
+  await expect(settingsList.getByText("111122223333")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Trigger a background refresh where only settings fails with 500.
+  const requestsBeforeRefresh = settingsRequests;
+  failSettings = true;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  await expect.poll(() => settingsRequests).toBeGreaterThan(requestsBeforeRefresh);
+  const alerts = page.getByRole("alert");
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts.first()).toContainText(/import settings/i);
+  // Last loaded settings stay visible during the refresh failure.
+  await expect(settingsList.getByText("111122223333")).toBeVisible();
+
+  // Retry refetches settings and clears the banner.
+  failSettings = false;
+  expectedRegions = ["eu-west-1"];
+  await alerts.first().getByRole("button", { name: "Retry" }).click();
+
+  await expect(alerts).toHaveCount(0);
+  await expect(settingsList.getByText("eu-west-1")).toBeVisible();
+});
+
+test("rejects malformed scopeAssessments entries returned by POST /api/prowler-imports", async ({ page }) => {
+  await mockSession(page, () => OPERATOR);
+
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeSettings(OPERATOR) }),
+  );
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: OPERATOR, imports: [], nextAfter: null } });
+    }
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: OPERATOR,
+        deduplicated: false,
+        import: makeScan({ id: "105", fileName: "bad-scope.ocsf.json" }),
+        scopeAssessments: [
+          {
+            itemKind: "check",
+            itemKey: "iam_root_hardware_mfa_enabled",
+            catalogRuleId: "aws.iam-root-mfa",
+            assessmentState: "not_assessed",
+            verdict: "passed",
+            effectiveVerdict: "passed",
+            findingCount: 0,
+            passedCount: 0,
+            failedCount: 0,
+            mutedCount: 0,
+            exceptedCount: 0,
+            insufficientEvidenceCount: 0,
+          },
+        ],
+        frameworkSuggestions: { total: 0, pending: 0, confirmed: 0, dismissed: 0 },
+      },
+    });
+  });
+
+  await page.goto("/prowler-scans");
+  await page.getByRole("button", { name: "Import scan" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Import Prowler scan" });
+  await expect(drawer).toBeVisible();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "bad-scope.ocsf.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("[]", "utf8"),
+  });
+  await drawer.getByRole("button", { name: "Import scan" }).click();
+
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+});

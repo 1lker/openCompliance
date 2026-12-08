@@ -7,9 +7,10 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -107,6 +108,11 @@ function scopeCountLabel(count: number, singular: string, plural: string): strin
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+function joinParts(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
 /**
  * Prowler scans register (`/prowler-scans`): DESIGN.md pattern 1 (Astryx `table-filter` register
  * with frameless `Facts`, newest-first cursor-paged scan list, import `FormDrawer`, and settings
@@ -168,7 +174,7 @@ export function ProwlerScansPage({
         <ItemLines
           lead={(
             <Link href={scanHref(scan.id)} hasUnderline>
-              {scan.fileName}
+              <BreakAtSeparators value={scan.fileName} />
             </Link>
           )}
           supporting={(
@@ -228,7 +234,7 @@ export function ProwlerScansPage({
         <ItemLines
           lead={(
             <Link href={scanHref(scan.id)} hasUnderline>
-              {scan.fileName}
+              <BreakAtSeparators value={scan.fileName} />
             </Link>
           )}
           supporting={(
@@ -281,19 +287,115 @@ export function ProwlerScansPage({
     );
   }
 
+  const scansLoadFailed = !pageData && (scans.status === "error" || scans.status === "not_found");
+  const scansRefreshFailed = Boolean(pageData) && scans.status === "error";
+  const scansFailed = scansLoadFailed || scansRefreshFailed;
+
+  const settingsLoadFailed = !settings && (settingsHook.status === "error" || settingsHook.status === "not_found");
+  const settingsRefreshFailed = Boolean(settings) && settingsHook.status === "error";
+  const settingsFailed = settingsLoadFailed || settingsRefreshFailed;
+
+  const loadFailedParts: string[] = [];
+  if (scansLoadFailed) loadFailedParts.push("Prowler scans");
+  if (settingsLoadFailed) loadFailedParts.push("import settings");
+
+  const refreshFailedParts: string[] = [];
+  if (scansRefreshFailed) refreshFailedParts.push("Prowler scans");
+  if (settingsRefreshFailed) refreshFailedParts.push("import settings");
+
+  const retryFailed = () => {
+    if (scansFailed) scans.retry();
+    if (settingsFailed) settingsHook.retry();
+  };
+
+  let notice: ReactNode = undefined;
+  if (loadFailedParts.length > 0) {
+    const hasError =
+      (scansLoadFailed && scans.status === "error")
+      || (settingsLoadFailed && settingsHook.status === "error");
+    const titleText = hasError
+      ? `Could not load ${joinParts(loadFailedParts)}`
+      : `${loadFailedParts[0] === "Prowler scans" ? "Prowler scans" : "Import settings"} not found`;
+    const descriptionText = refreshFailedParts.length > 0
+      ? `Showing the last loaded ${joinParts(refreshFailedParts)}. Try loading the missing data again.`
+      : loadFailedParts.length > 1
+        ? "Try loading imported scans and workspace import settings again."
+        : scansLoadFailed
+          ? scans.status === "not_found"
+            ? "The Prowler scan history could not be found for this workspace."
+            : prowlerRegisterErrorMessage(scans.failure, "Try loading imported scans again.")
+          : settingsHook.status === "not_found"
+            ? "Workspace Prowler import settings could not be found."
+            : prowlerRegisterErrorMessage(settingsHook.failure, "Try loading workspace Prowler import settings again.");
+    notice = (
+      <Banner
+        status={hasError ? "error" : "warning"}
+        role="alert"
+        title={<Heading level={2}>{titleText}</Heading>}
+        description={descriptionText}
+        endContent={<Button label="Retry" variant="secondary" onClick={retryFailed} />}
+      />
+    );
+  } else if (refreshFailedParts.length > 0) {
+    const description = refreshFailedParts.length > 1
+      ? "Showing the last loaded scans and import settings, loaded at the times beside each heading."
+      : scansRefreshFailed
+        ? scans.loadedAt ? (
+          <>
+            Showing the last loaded scans from{" "}
+            <DateText value={new Date(scans.loadedAt).toISOString()} withTime />.
+          </>
+        ) : "Showing the last loaded scans."
+        : settingsHook.loadedAt ? (
+          <>
+            Showing the last loaded import settings from{" "}
+            <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />.
+          </>
+        ) : "Showing the last loaded import settings.";
+    notice = (
+      <Banner
+        status="warning"
+        role="alert"
+        title={<Heading level={2}>Could not refresh {joinParts(refreshFailedParts)}</Heading>}
+        description={description}
+        endContent={<Button label="Retry" variant="secondary" onClick={retryFailed} />}
+      />
+    );
+  }
+
   const countText = pageData
     ? route.page > 1
       ? `Page ${route.page} · ${rows.length} ${rows.length === 1 ? "scan" : "scans"} shown`
       : `${rows.length} ${rows.length === 1 ? "scan" : "scans"} shown`
     : undefined;
 
-  const settingsMeta = settings?.updatedAt ? (
-    <>Updated <DateText value={settings.updatedAt} withTime /></>
-  ) : undefined;
+  const scansMeta = pageData
+    ? scansRefreshFailed && scans.loadedAt ? (
+      <>
+        {countText} · Loaded <DateText value={new Date(scans.loadedAt).toISOString()} withTime />
+      </>
+    ) : countText
+    : undefined;
+
+  const settingsMeta = settings
+    ? settingsRefreshFailed && settingsHook.loadedAt ? (
+      settings.updatedAt ? (
+        <>
+          Updated <DateText value={settings.updatedAt} withTime /> · Loaded{" "}
+          <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />
+        </>
+      ) : (
+        <>Loaded <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime /></>
+      )
+    ) : settings.updatedAt ? (
+      <>Updated <DateText value={settings.updatedAt} withTime /></>
+    ) : undefined
+    : undefined;
 
   return (
     <Page
       type="register"
+      notice={notice}
       primaryAction={canManage ? (
         <Button
           label="Import scan"
@@ -362,43 +464,16 @@ export function ProwlerScansPage({
     >
       <Region
         title="Imported scans"
-        meta={countText}
+        meta={scansMeta}
         aria-busy={scans.isFetching || undefined}
       >
         <ContentStack>
-          {scans.status === "error" && pageData && (
-            <Banner
-              status="warning"
-              role="status"
-              title={<Heading level={3}>Could not refresh Prowler scans</Heading>}
-              description={scans.loadedAt ? (
-                <>
-                  Showing the last loaded scans from{" "}
-                  <DateText value={new Date(scans.loadedAt).toISOString()} withTime />.
-                </>
-              ) : "Showing the last loaded scans."}
-              endContent={<Button label="Retry" variant="secondary" onClick={scans.retry} />}
-            />
-          )}
-
-          {scans.status === "not_found" ? (
-            <Banner
-              status="warning"
-              role="alert"
-              title={<Heading level={3}>Prowler scans not found</Heading>}
-              description="The Prowler scan history could not be found for this workspace."
-              endContent={<Button label="Retry" variant="secondary" onClick={scans.retry} />}
-            />
-          ) : !pageData && scans.status === "error" ? (
-            <Banner
-              status="error"
-              role="alert"
-              title={<Heading level={3}>Could not load Prowler scans</Heading>}
-              description={prowlerRegisterErrorMessage(scans.failure, "Try loading imported scans again.")}
-              endContent={<Button label="Retry" variant="secondary" onClick={scans.retry} />}
-            />
-          ) : !pageData ? (
-            <RegionSkeleton label="Loading imported Prowler scans" rows={4} />
+          {!pageData ? (
+            scansLoadFailed ? (
+              <Text color="secondary">Not available</Text>
+            ) : (
+              <RegionSkeleton label="Loading imported Prowler scans" rows={4} />
+            )
           ) : rows.length > 0 ? (
             <RegisterTable
               kind="records"
@@ -457,24 +532,12 @@ export function ProwlerScansPage({
         ) : undefined}
         aria-busy={settingsHook.isFetching || undefined}
       >
-        {settingsHook.status === "not_found" ? (
-          <Banner
-            status="warning"
-            role="alert"
-            title={<Heading level={3}>Import settings not found</Heading>}
-            description="Workspace Prowler import settings could not be found."
-            endContent={<Button label="Retry" variant="secondary" onClick={settingsHook.retry} />}
-          />
-        ) : !settings && settingsHook.status === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={3}>Could not load import settings</Heading>}
-            description={prowlerRegisterErrorMessage(settingsHook.failure, "Try loading workspace Prowler import settings again.")}
-            endContent={<Button label="Retry" variant="secondary" onClick={settingsHook.retry} />}
-          />
-        ) : !settings ? (
-          <RegionSkeleton label="Loading Prowler import settings" rows={4} />
+        {!settings ? (
+          settingsLoadFailed ? (
+            <Text color="secondary">Not available</Text>
+          ) : (
+            <RegionSkeleton label="Loading Prowler import settings" rows={4} />
+          )
         ) : (
           <DividerRows kind="settings" aria-label="Prowler import settings">
             <DividerRow aria-label="AWS account">
@@ -501,7 +564,7 @@ export function ProwlerScansPage({
                 lead="Expected checks"
                 supporting={scopeCountLabel(settings.expectedChecks.length, "check", "checks")}
                 body={settings.expectedChecks.length > 0
-                  ? <MachineText>{settings.expectedChecks.join(", ")}</MachineText>
+                  ? <MachineText><BreakAtSeparators value={settings.expectedChecks.join(", ")} /></MachineText>
                   : undefined}
               />
             </DividerRow>
@@ -510,7 +573,7 @@ export function ProwlerScansPage({
                 lead="Expected regions"
                 supporting={scopeCountLabel(settings.expectedRegions.length, "region", "regions")}
                 body={settings.expectedRegions.length > 0
-                  ? <MachineText>{settings.expectedRegions.join(", ")}</MachineText>
+                  ? <MachineText><BreakAtSeparators value={settings.expectedRegions.join(", ")} /></MachineText>
                   : undefined}
               />
             </DividerRow>
@@ -519,7 +582,7 @@ export function ProwlerScansPage({
                 lead="Expected services"
                 supporting={scopeCountLabel(settings.expectedServices.length, "service", "services")}
                 body={settings.expectedServices.length > 0
-                  ? <MachineText>{settings.expectedServices.join(", ")}</MachineText>
+                  ? <MachineText><BreakAtSeparators value={settings.expectedServices.join(", ")} /></MachineText>
                   : undefined}
               />
             </DividerRow>
