@@ -90,7 +90,7 @@ function makeRun(overrides: Partial<JumpcloudRun> = {}): JumpcloudRun {
         },
         usersMfa: {
           ruleId: "jumpcloud.users-mfa-configured",
-          ruleVersion: "jumpcloud.users-mfa-configured@1",
+          ruleVersion: "jumpcloud.users-mfa-configured@2",
           outcome: "passed",
           coverage: "complete",
           coverageReasons: [],
@@ -299,6 +299,9 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("64d1f2a01234567890abcdef");
   await expect(accessRegion).toContainText("prov-northwind");
+  await expect(accessRegion).toContainText(/OpenAPI/i);
+  await expect(accessRegion).toContainText(/Read Only/);
+  await expect(accessRegion).toContainText(/Custom Admin Role/);
   await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(4);
 
   const results = await scanAccessibility(page, (axe) =>
@@ -322,7 +325,10 @@ test("shows missing scope, HTTP 402 payment-required, and run failure notices wi
   await page.route(basePath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/jumpcloud");
-  await expect(page.getByRole("status").filter({ hasText: "users.readonly" })).toBeVisible();
+  const missingScopeBanner = page.getByRole("status").filter({ hasText: "users.readonly" });
+  await expect(missingScopeBanner).toBeVisible();
+  await expect(missingScopeBanner).toContainText(/OpenAPI/i);
+  await expect(missingScopeBanner).toContainText(/Read Only/);
   await expect(page.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem").filter({ hasText: "users.readonly" })).toContainText("Missing");
 
   // HTTP 402 Directory Insights out of licence.
@@ -330,7 +336,9 @@ test("shows missing scope, HTTP 402 payment-required, and run failure notices wi
   outOfLicenceRun.receipt.inputs.insightsError = "payment_required";
   state = makeConnection({ latestRun: outOfLicenceRun });
   await page.goto("/jumpcloud");
-  await expect(page.getByRole("status").filter({ hasText: "402" })).toBeVisible();
+  const outOfLicenceBanner = page.getByRole("status").filter({ hasText: "402" });
+  await expect(outOfLicenceBanner).toBeVisible();
+  await expect(outOfLicenceBanner).toContainText(/package plan/i);
   await expect(page.getByText("payment_required")).toHaveCount(0);
 
   // Run failure (refused key).

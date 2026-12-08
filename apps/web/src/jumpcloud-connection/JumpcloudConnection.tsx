@@ -91,7 +91,7 @@ function connectErrorMessage(error: unknown): string {
       case "jumpcloud_api_key_refused":
         return "JumpCloud refused the API key. Check the key file on the server.";
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organizations.readonly. Grant the scope or enter an Organization ID.";
+        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access, or enter an Organization ID.";
       case "jumpcloud_organization_not_found":
         return "No matching JumpCloud organization was found. Check the Organization ID.";
       case "jumpcloud_org_id_required":
@@ -118,7 +118,7 @@ function verifyErrorMessage(error: unknown): string {
       case "jumpcloud_api_key_refused":
         return "JumpCloud refused the API key.";
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organizations.readonly.";
+        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access.";
       case "jumpcloud_organization_not_found":
         return "The connected JumpCloud organization was not found.";
       default:
@@ -215,7 +215,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={`JumpCloud denied ${missing.join(", ")}`}
-        description="Tests that need a missing scope record insufficient evidence until the administrator role behind the API key holds it."
+        description="These are JumpCloud OpenAPI scopes checked by the API. Tests that need them record insufficient evidence until the administrator behind the API key holds the built-in Read Only role or a Custom Admin Role with the required read permissions."
       />
     );
   }
@@ -225,7 +225,7 @@ function PageNotice({
         status="warning"
         role="status"
         title="Directory Insights is not enabled on this JumpCloud plan"
-        description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until the feature is enabled for the organization."
+        description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud package plan for the organization."
       />
     );
   }
@@ -656,7 +656,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title="Access"
-        description="The read-only scopes the API key needs, and whether the latest run succeeded under each one."
+        description="JumpCloud OpenAPI read-only scopes checked by the API, and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role, or a Custom Admin Role with the matching read permissions."
       >
         <Facts placement="page">
           {details ? (
