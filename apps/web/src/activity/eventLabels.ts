@@ -2,6 +2,7 @@ import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { controlEventLabels } from "./controlEventLabels";
 import {
+  auditPolicyEventLabels,
   auditStatementRead,
   checkExceptionEventLabels,
   documentEventLabels,
@@ -23,6 +24,7 @@ const labels = new Map([
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
   ...policyEventLabels,
+  ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
@@ -39,6 +41,7 @@ const labels = new Map([
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
+  ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],

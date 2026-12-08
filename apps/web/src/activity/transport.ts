@@ -111,8 +111,20 @@ export const policyEventLabels = new Map([
   ["policy_revision_published", "Policy revision published"],
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
   ["policy_acknowledged", "Policy acknowledged"],
+  ["policy_distribution_settings_updated", "Policy distribution settings updated"],
+  ["policy_distribution_round_created", "Policy distribution round created"],
+  ["policy_acknowledgement_reassigned", "Policy acknowledgement reassigned"],
+  ["policy_acknowledgement_reminded", "Policy acknowledgement reminder sent"],
+  ["policy_directory_exclusion_recorded", "Policy directory exclusion recorded"],
   ["policy_control_linked", "Policy linked to a control"],
   ["policy_control_unlinked", "Policy unlinked from a control"],
+]);
+
+/** Audit engagement events about pinned policy versions and dated rosters. */
+export const auditPolicyEventLabels = new Map([
+  ["audit_policy_read", "Pinned policy viewed"],
+  ["audit_policy_roster_read", "Pinned policy roster viewed"],
+  ["audit_policy_access_denied", "Audit policy access refused"],
 ]);
 
 export const documentEventLabels = new Map([
@@ -160,13 +172,32 @@ function decodeControlTarget(kind: string, { controlId, controlRevision }: Recor
   throw new Error("Invalid activity control target");
 }
 
+/** Policy events whose `policyId` is optional and which never carry a `policyRevision`. */
+const policyOptionalNoRevisionEventKinds: ReadonlySet<string> = new Set([
+  "policy_distribution_settings_updated",
+  "policy_directory_exclusion_recorded",
+]);
+
 function decodePolicyTarget(kind: string, { policyId, policyRevision }: Record<string, unknown>): Pick<ActivityEvent, "policyId" | "policyRevision"> {
-  if (!policyEventLabels.has(kind)) {
-    if ((policyId === undefined && policyRevision === undefined) || (policyId === null && policyRevision === null)) {
+  const id = policyId === undefined ? null : policyId;
+  const revision = policyRevision === undefined ? null : policyRevision;
+  if (policyOptionalNoRevisionEventKinds.has(kind)) {
+    if ((id === null || isPositiveId(id)) && revision === null) {
+      return { policyId: id, policyRevision: null };
+    }
+  } else if (auditPolicyEventLabels.has(kind)) {
+    if (id === null && revision === null) {
       return { policyId: null, policyRevision: null };
     }
-  } else if (isPositiveId(policyId) && isRevision(policyRevision)) {
-    return { policyId, policyRevision };
+    if (isPositiveId(id) && isRevision(revision)) {
+      return { policyId: id, policyRevision: revision };
+    }
+  } else if (!policyEventLabels.has(kind)) {
+    if (id === null && revision === null) {
+      return { policyId: null, policyRevision: null };
+    }
+  } else if (isPositiveId(id) && isRevision(revision)) {
+    return { policyId: id, policyRevision: revision };
   }
   throw new Error("Invalid activity policy target");
 }
@@ -269,8 +300,20 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity control target");
   }
   if (kind === dueDateChanged && !isPositiveId(auditItemId)) throw new Error("Invalid activity due date change");
-  if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
-    || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
+  if (auditPolicyEventLabels.has(kind)) {
+    const itemValid = kind === "audit_policy_roster_read"
+      ? auditItemId === null || isPositiveId(auditItemId)
+      : auditItemId === null;
+    if (auditEngagementId === null || auditEngagementId.startsWith("sha256:") || !itemValid
+      || checkId !== null || externalFindingId !== null
+      || control.controlId !== null || applicabilityStatementId != null) {
+      throw new Error("Invalid activity policy target");
+    }
+  } else if ((policy.policyId !== null || policyOptionalNoRevisionEventKinds.has(kind))
+    && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
+      || otherTargets.some((target) => target !== null))) {
+    throw new Error("Invalid activity policy target");
+  }
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null
     || (auditItemId !== null && !(exceptionDecisionKinds.has(kind) && isPositiveId(auditItemId))))) {
