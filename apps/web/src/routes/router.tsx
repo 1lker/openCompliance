@@ -213,7 +213,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const activityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.activity,
-    validateSearch: searchParams("q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "peek"),
+    validateSearch: searchParams("q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "peek", "before"),
     ...screenOptions("activity", () => import("./screens/ActivityScreen")),
   });
   const githubRoute = createRoute({

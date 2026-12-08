@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
-import { Link } from "@astryxdesign/core/Link";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, MachineText, TightStack } from "../ui/layout";
+import { Actions, Facts, MachineText } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -17,12 +17,14 @@ import {
   isSystemActor,
   settingStateText,
 } from "./eventLabels";
-import type { ActivityRecordType } from "./filters";
-import { primaryRecordFilterTarget } from "./recordLinks";
+import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
+import { primaryRecordFilterTarget, primaryRecordOpenLink } from "./recordLinks";
 import type { ActivityEvent } from "./transport";
 
 export function ActivityEventPeek({
+  peekId,
   event,
+  isSettled,
   onClose,
   onPrevious,
   onNext,
@@ -30,7 +32,9 @@ export function ActivityEventPeek({
   onFilterActor,
   onFilterRecord,
 }: {
+  peekId: string | null;
   event: ActivityEvent | null;
+  isSettled: boolean;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -38,16 +42,31 @@ export function ActivityEventPeek({
   onFilterActor: (actorId: string) => void;
   onFilterRecord: (recordType: ActivityRecordType, recordId: string | null) => void;
 }) {
-  if (!event) return null;
+  if (peekId === null) return null;
+  if (event === null) {
+    if (!isSettled) return null;
+    return (
+      <PeekPanel
+        isOpen
+        title="Activity event"
+        onClose={onClose}
+        focusKey={`missing-${peekId}`}
+        footer={<Button label="Close" variant="secondary" onClick={onClose} />}
+      >
+        <EmptyState
+          isCompact
+          title="This event is not on this page"
+          description="The event may be on another page or outside the current filters."
+          headingLevel={3}
+        />
+      </PeekPanel>
+    );
+  }
 
   const actor = eventActor(event);
   const actorId = typeof actor === "string" ? actor : actor.id;
   const recordTarget = primaryRecordFilterTarget(event);
-  const primaryLink = recordTarget
-    ? (recordTarget.recordType === "control" && event.controlTitle !== null && event.controlId !== null
-      ? { href: `/controls/${encodeURIComponent(event.controlId)}`, label: "Open control" }
-      : null)
-    : null;
+  const primaryLink = primaryRecordOpenLink(event);
 
   return (
     <PeekPanel
@@ -65,10 +84,11 @@ export function ActivityEventPeek({
       <PeekBlock title="Event">
         <Facts placement="peek">
           <MetadataListItem label="Recorded">
-            <TightStack>
-              <DateText value={event.recordedAt} withTime />
-              <MachineText type="supporting" color="secondary">{event.recordedAt}</MachineText>
-            </TightStack>
+            <Tooltip content={event.recordedAt}>
+              <Text hasTabularNumbers>
+                <DateText value={event.recordedAt} withTime />
+              </Text>
+            </Tooltip>
           </MetadataListItem>
           <MetadataListItem label="Actor">
             {isSystemActor(actor) ? <Text>System</Text> : renderPerson(actor)}
@@ -84,6 +104,7 @@ export function ActivityEventPeek({
           event={event}
           renderPerson={renderPerson}
           empty={<Text color="secondary">Workspace</Text>}
+          showExpandableDetails={false}
         />
       </PeekBlock>
 
@@ -101,7 +122,7 @@ export function ActivityEventPeek({
             </MetadataListItem>
             {event.signInThrottle.source && (
               <MetadataListItem label="Source">
-                <Code size="inherit">{event.signInThrottle.source}</Code>
+                <MachineText>{event.signInThrottle.source}</MachineText>
               </MetadataListItem>
             )}
           </Facts>
@@ -141,7 +162,9 @@ export function ActivityEventPeek({
               <Text>{event.restoreDrill.verifyRecoveryPassed ? "Passed" : "Failed"}</Text>
             </MetadataListItem>
             <MetadataListItem label="Duration">
-              <Text hasTabularNumbers>{event.restoreDrill.durationSeconds} seconds</Text>
+              <Text hasTabularNumbers>
+                {event.restoreDrill.durationSeconds} {event.restoreDrill.durationSeconds === 1 ? "second" : "seconds"}
+              </Text>
             </MetadataListItem>
             <MetadataListItem label="Backup digest">
               <Identifier value={event.restoreDrill.sourceBackupDigest} label="backup digest" />
@@ -156,7 +179,7 @@ export function ActivityEventPeek({
       )}
 
       <PeekBlock title="Filter log">
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button
             label="Filter by this actor"
             variant="secondary"
@@ -164,15 +187,19 @@ export function ActivityEventPeek({
           />
           {recordTarget && (
             <Button
-              label={`Filter by this ${recordTarget.recordType.replace(/_/g, " ")}`}
+              label={`Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`}
               variant="secondary"
               onClick={() => onFilterRecord(recordTarget.recordType, recordTarget.recordId)}
             />
           )}
+          {event.auditEngagementId !== null && recordTarget?.recordType !== "engagement" && (
+            <Button
+              label="Filter by this audit engagement"
+              variant="secondary"
+              onClick={() => onFilterRecord("engagement", event.auditEngagementId)}
+            />
+          )}
         </Actions>
-        {event.kind.startsWith("trust_center_") && (
-          <Link href="/trust-center" hasUnderline>Open Trust Center</Link>
-        )}
       </PeekBlock>
     </PeekPanel>
   );

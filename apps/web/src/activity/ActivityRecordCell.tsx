@@ -10,7 +10,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
@@ -46,10 +46,16 @@ function isNumberedId(field: string, value: string): boolean {
   return numberedTargets.has(field) || (field === "auditItemId" && /^\d+$/.test(value));
 }
 
-function numberedIdContent(field: string, label: string, value: string): ReactNode {
-  return numberedTargets.has(field)
+function numberedIdContent(
+  field: string,
+  label: string,
+  value: string,
+  missingRecord = false,
+): ReactNode {
+  const base = numberedTargets.has(field)
     ? <>{label}: <bdi>{value}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
+  return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
 }
 
 /** Inline phrasing flow for narrow (360 px) rows so multi-detail events stay within the third layer. */
@@ -193,7 +199,11 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
     lines.push({ key: "attempts", label: "Failed attempts", value: String(event.signInThrottle.attempts) });
     lines.push({ key: "window", label: "Window", value: formatThrottleWindow(event.signInThrottle.windowSeconds) });
     if (event.signInThrottle.source) {
-      lines.push({ key: "source", label: "Source", value: <Code size="inherit">{event.signInThrottle.source}</Code> });
+      lines.push({
+        key: "source",
+        label: "Source",
+        value: <MachineText as="span" type="supporting" color="secondary">{event.signInThrottle.source}</MachineText>,
+      });
     }
   }
   if (event.restoreDrill !== null) {
@@ -202,10 +212,11 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
       label: "Verification",
       value: event.restoreDrill.verifyRecoveryPassed ? "Passed" : "Failed",
     });
+    const duration = event.restoreDrill.durationSeconds;
     lines.push({
       key: "drill-duration",
       label: "Duration",
-      value: `${event.restoreDrill.durationSeconds} seconds`,
+      value: `${duration} ${duration === 1 ? "second" : "seconds"}`,
     });
     lines.push({
       key: "drill-digest",
@@ -241,8 +252,15 @@ function DueDateChangeDetails({
 }) {
   const hasDates = event.previousDueOn !== null && event.dueOn !== null;
   const hasControl = event.controlTitle !== null;
-  const controlLink = event.controlId ? recordLinkFor("control", event.controlId, event) : null;
-  if (event.evidenceRequestPrompt === null && !hasDates && !hasControl && event.dueChangeReason === null) {
+  const missingControlId = event.controlTitle === null ? event.controlId : null;
+  const controlLink = hasControl && event.controlId ? recordLinkFor("control", event.controlId, event) : null;
+  if (
+    event.evidenceRequestPrompt === null
+    && !hasDates
+    && !hasControl
+    && missingControlId === null
+    && event.dueChangeReason === null
+  ) {
     return <>{empty}</>;
   }
   const controlLabel = hasControl
@@ -255,24 +273,41 @@ function DueDateChangeDetails({
   ) : null;
 
   if (compact) {
-    const facts: CompactFact[] = [];
+    const preFacts: CompactFact[] = [];
     if (event.evidenceRequestPrompt !== null) {
-      facts.push({ key: "prompt", content: <bdi>{event.evidenceRequestPrompt}</bdi> });
+      preFacts.push({ key: "prompt", content: <bdi>{event.evidenceRequestPrompt}</bdi> });
     }
     if (hasDates) {
-      facts.push({
+      preFacts.push({
         key: "dates",
         content: <>Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} /></>,
         supporting: true,
       });
     }
     if (controlNode) {
-      facts.push({ key: "control", content: controlNode, supporting: true });
+      preFacts.push({ key: "control", content: controlNode, supporting: true });
+    }
+    const postFacts: CompactFact[] = [];
+    if (missingControlId !== null && event.controlRevision !== null) {
+      postFacts.push({
+        key: "control-revision",
+        content: numberedIdContent("controlRevision", "Revision", String(event.controlRevision)),
+        supporting: true,
+      });
     }
     if (event.dueChangeReason !== null) {
-      facts.push({ key: "reason", content: <bdi>{event.dueChangeReason}</bdi>, supporting: true });
+      postFacts.push({ key: "reason", content: <bdi>{event.dueChangeReason}</bdi>, supporting: true });
     }
-    return <CompactFacts facts={facts} />;
+    if (missingControlId === null) {
+      return <CompactFacts facts={[...preFacts, ...postFacts]} />;
+    }
+    return (
+      <InlineRow>
+        {preFacts.length > 0 && <CompactFacts facts={preFacts} />}
+        <ActivityId label="Control" value={missingControlId} missingRecord />
+        {postFacts.length > 0 && <CompactFacts facts={postFacts} />}
+      </InlineRow>
+    );
   }
   return (
     <TightStack>
@@ -286,6 +321,16 @@ function DueDateChangeDetails({
             controlNode,
           ]}
         />
+      )}
+      {missingControlId !== null && (
+        <InlineRow>
+          <ActivityId label="Control" value={missingControlId} missingRecord />
+          {event.controlRevision !== null && (
+            <WrittenText type="supporting" color="secondary">
+              {numberedIdContent("controlRevision", "Revision", String(event.controlRevision))}
+            </WrittenText>
+          )}
+        </InlineRow>
       )}
       {event.dueChangeReason !== null && (
         <WrittenText type="supporting" color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
@@ -306,12 +351,14 @@ export function ActivityRecordDetails({
   empty = null,
   compact = false,
   selfMemberId,
+  showExpandableDetails = true,
 }: {
   event: ActivityEvent;
   renderPerson: InlinePersonRenderer;
   empty?: ReactNode;
   compact?: boolean;
   selfMemberId?: string;
+  showExpandableDetails?: boolean;
 }) {
   if (event.kind === dueDateChanged) return <DueDateChangeDetails event={event} empty={empty} compact={compact} />;
 
@@ -456,7 +503,7 @@ export function ActivityRecordDetails({
       if (isNumberedId(target.field, target.value)) {
         numberedIdFacts.push({
           key: `id-${target.field}`,
-          content: numberedIdContent(target.field, target.label, target.value),
+          content: numberedIdContent(target.field, target.label, target.value, target.missingRecord),
           supporting: true,
         });
       } else {
@@ -562,7 +609,7 @@ export function ActivityRecordDetails({
           {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
             ? (
               <WrittenText key={field} type="supporting" color="secondary">
-                {numberedIdContent(field, label, value)}
+                {numberedIdContent(field, label, value, missingRecord)}
               </WrittenText>
             )
             : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
@@ -576,7 +623,7 @@ export function ActivityRecordDetails({
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />
       )}
-      <ExpandableEventDetails event={event} />
+      {showExpandableDetails && <ExpandableEventDetails event={event} />}
     </TightStack>
   );
 }

@@ -3,29 +3,201 @@ import { workspaceHref } from "../routes/paths";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
 
+const INT64_MAX = 9223372036854775807n;
+
 export const ACTIVITY_RECORD_TYPES = [
-  { value: "control", label: "Control", supportsRecordId: true },
-  { value: "policy", label: "Policy", supportsRecordId: true },
-  { value: "document", label: "Document", supportsRecordId: true },
-  { value: "check", label: "Check", supportsRecordId: true },
-  { value: "engagement", label: "Audit engagement", supportsRecordId: true },
-  { value: "finding", label: "External finding", supportsRecordId: true },
-  { value: "statement", label: "Statement of Applicability", supportsRecordId: true },
-  { value: "risk", label: "Risk", supportsRecordId: true },
-  { value: "incident", label: "Incident", supportsRecordId: true },
-  { value: "vulnerability", label: "Vulnerability", supportsRecordId: true },
-  { value: "vendor", label: "Vendor", supportsRecordId: true },
-  { value: "dsr", label: "Data subject request", supportsRecordId: true },
-  { value: "governance", label: "Governance", supportsRecordId: true },
-  { value: "change", label: "Change record", supportsRecordId: false },
-  { value: "processing", label: "Processing activity", supportsRecordId: false },
-  { value: "trust_center", label: "Trust Center", supportsRecordId: true },
-  { value: "api_token", label: "API token", supportsRecordId: true },
-  { value: "custom_rule", label: "Custom rule", supportsRecordId: true },
-  { value: "member", label: "Member & sign-in", supportsRecordId: true },
-  { value: "connector", label: "Connector", supportsRecordId: false },
-  { value: "test", label: "Test", supportsRecordId: true },
-  { value: "restore_drill", label: "Restore drill", supportsRecordId: true },
+  {
+    value: "control",
+    label: "Control",
+    singular: "control",
+    plural: "controls",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "policy",
+    label: "Policy",
+    singular: "policy",
+    plural: "policies",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "document",
+    label: "Document",
+    singular: "document",
+    plural: "documents",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "check",
+    label: "Check",
+    singular: "check",
+    plural: "checks",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "engagement",
+    label: "Audit engagement",
+    singular: "audit engagement",
+    plural: "audit engagements",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "finding",
+    label: "External finding",
+    singular: "external finding",
+    plural: "external findings",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "statement",
+    label: "Statement of Applicability",
+    singular: "Statement of Applicability",
+    plural: "Statements of Applicability",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "risk",
+    label: "Risk",
+    singular: "risk",
+    plural: "risks",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "incident",
+    label: "Incident",
+    singular: "incident",
+    plural: "incidents",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "vulnerability",
+    label: "Vulnerability",
+    singular: "vulnerability",
+    plural: "vulnerabilities",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "vendor",
+    label: "Vendor",
+    singular: "vendor",
+    plural: "vendors",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "dsr",
+    label: "Data subject request",
+    singular: "data subject request",
+    plural: "data subject requests",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "internal_audit",
+    label: "Internal audit",
+    singular: "internal audit",
+    plural: "internal audits",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "management_review",
+    label: "Management review",
+    singular: "management review",
+    plural: "management reviews",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "nonconformity",
+    label: "Nonconformity",
+    singular: "nonconformity",
+    plural: "nonconformities",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "change",
+    label: "Change record",
+    singular: "change record",
+    plural: "change records",
+    supportsApiRecordId: false,
+    supportsRecordPicker: false,
+  },
+  {
+    value: "processing",
+    label: "Processing activity",
+    singular: "processing activity",
+    plural: "processing activities",
+    supportsApiRecordId: false,
+    supportsRecordPicker: false,
+  },
+  {
+    value: "trust_center",
+    label: "Trust Center",
+    singular: "Trust Center",
+    plural: "Trust Center",
+    supportsApiRecordId: true,
+    supportsRecordPicker: false,
+  },
+  {
+    value: "api_token",
+    label: "API token",
+    singular: "API token",
+    plural: "API tokens",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "custom_rule",
+    label: "Custom rule",
+    singular: "custom rule",
+    plural: "custom rules",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "member",
+    label: "Member & sign-in",
+    singular: "member",
+    plural: "members",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "connector",
+    label: "Connector",
+    singular: "connector",
+    plural: "connectors",
+    supportsApiRecordId: false,
+    supportsRecordPicker: false,
+  },
+  {
+    value: "test",
+    label: "Test",
+    singular: "test",
+    plural: "tests",
+    supportsApiRecordId: true,
+    supportsRecordPicker: true,
+  },
+  {
+    value: "restore_drill",
+    label: "Restore drill",
+    singular: "restore drill",
+    plural: "restore drills",
+    supportsApiRecordId: true,
+    supportsRecordPicker: false,
+  },
 ] as const;
 
 export type ActivityRecordType = (typeof ACTIVITY_RECORD_TYPES)[number]["value"];
@@ -42,8 +214,74 @@ export function activityRecordTypeLabel(value: ActivityRecordType): string {
   return recordTypeMap.get(value)?.label ?? value;
 }
 
-export function recordTypeSupportsRecordId(value: ActivityRecordType | null): boolean {
-  return value !== null && (recordTypeMap.get(value)?.supportsRecordId ?? false);
+export function activityRecordTypeSingular(value: ActivityRecordType): string {
+  return recordTypeMap.get(value)?.singular ?? value;
+}
+
+export function activityRecordTypePlural(value: ActivityRecordType): string {
+  return recordTypeMap.get(value)?.plural ?? value;
+}
+
+export function recordTypeSupportsApiRecordId(value: ActivityRecordType | null): boolean {
+  return value !== null && (recordTypeMap.get(value)?.supportsApiRecordId ?? false);
+}
+
+export function recordTypeSupportsRecordPicker(value: ActivityRecordType | null): boolean {
+  return value !== null && (recordTypeMap.get(value)?.supportsRecordPicker ?? false);
+}
+
+function isPositiveInt64(raw: string): boolean {
+  return /^[1-9][0-9]{0,18}$/.test(raw) && BigInt(raw) <= INT64_MAX;
+}
+
+function isValidCustomRuleId(raw: string): boolean {
+  return raw.length > 0 && raw.length <= 128 && /^[a-z0-9]+([.-][a-z0-9]+)*$/.test(raw);
+}
+
+function isValidMemberId(raw: string): boolean {
+  return /^[a-z0-9_-]{1,64}$/.test(raw);
+}
+
+function isValidTargetId(raw: string): boolean {
+  return raw.length > 0
+    && raw.length <= 256
+    && raw !== "."
+    && raw !== ".."
+    && /^[a-zA-Z0-9_.-]+$/.test(raw);
+}
+
+export function isValidActivityRecordId(recordType: ActivityRecordType, raw: string): boolean {
+  switch (recordType) {
+    case "control":
+    case "policy":
+    case "document":
+    case "statement":
+    case "risk":
+    case "incident":
+    case "vulnerability":
+    case "vendor":
+    case "dsr":
+    case "internal_audit":
+    case "management_review":
+    case "nonconformity":
+    case "api_token":
+    case "restore_drill":
+      return isPositiveInt64(raw);
+    case "custom_rule":
+      return isValidCustomRuleId(raw);
+    case "member":
+      return isValidMemberId(raw);
+    case "check":
+    case "engagement":
+    case "finding":
+    case "trust_center":
+    case "test":
+      return isValidTargetId(raw);
+    case "change":
+    case "processing":
+    case "connector":
+      return false;
+  }
 }
 
 export type ActivityFilters = {
@@ -56,7 +294,10 @@ export type ActivityFilters = {
   to: string | null;
   reads: ActivityReadFilter;
   peekId: string | null;
+  before: string | null;
 };
+
+export type ActivityQueryFilters = Omit<ActivityFilters, "peekId" | "before">;
 
 export const DEFAULT_ACTIVITY_FILTERS: ActivityFilters = {
   q: "",
@@ -68,6 +309,7 @@ export const DEFAULT_ACTIVITY_FILTERS: ActivityFilters = {
   to: null,
   reads: "exclude",
   peekId: null,
+  before: null,
 };
 
 function readCsvList(params: URLSearchParams, key: string): string[] {
@@ -88,12 +330,14 @@ function readSingle(params: URLSearchParams, key: string): string | null {
 
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {
   const params = new URLSearchParams(search);
-  const q = (params.get("q") ?? "").slice(0, 160);
-  const actors = readCsvList(params, "actor").filter((id) => /^[a-z0-9_-]{1,64}$/.test(id));
+  const q = (params.get("q") ?? "").replace(/\0/g, "").slice(0, 160);
+  const actors = readCsvList(params, "actor").filter(isValidMemberId);
   const rawType = readSingle(params, "recordType");
   const recordType = rawType && isActivityRecordType(rawType) ? rawType : null;
   const rawRecordId = readSingle(params, "recordId");
-  const recordId = recordType && recordTypeSupportsRecordId(recordType) ? rawRecordId : null;
+  const recordId = recordType && rawRecordId && isValidActivityRecordId(recordType, rawRecordId)
+    ? rawRecordId
+    : null;
   const kinds = readCsvList(params, "kind").filter((kind) => knownKinds.has(kind));
   const rawFrom = readSingle(params, "from");
   const rawTo = readSingle(params, "to");
@@ -104,7 +348,9 @@ export function parseActivitySearch(search: string, knownKinds: ReadonlySet<stri
     ? rawReads
     : "exclude";
   const rawPeek = readSingle(params, "peek");
-  const peekId = rawPeek && /^[1-9][0-9]{0,18}$/.test(rawPeek) ? rawPeek : null;
+  const peekId = rawPeek && isPositiveInt64(rawPeek) ? rawPeek : null;
+  const rawBefore = readSingle(params, "before");
+  const before = rawBefore && isPositiveInt64(rawBefore) ? rawBefore : null;
 
   return {
     q,
@@ -116,67 +362,59 @@ export function parseActivitySearch(search: string, knownKinds: ReadonlySet<stri
     to: from && to && from > to ? null : to,
     reads,
     peekId,
+    before,
   };
 }
 
-/** Builds the URL search string for `onNavigateSearch` (`?view=activity&...`). */
-export function buildActivityViewSearch(filters: ActivityFilters): string {
-  const params = new URLSearchParams({ view: "activity" });
-  const trimmedQ = filters.q.trim();
+function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters): void {
+  const trimmedQ = filters.q.replace(/\0/g, "").trim().slice(0, 160);
   if (trimmedQ) params.set("q", trimmedQ);
   if (filters.actors.length > 0) params.set("actor", [...filters.actors].sort().join(","));
   if (filters.recordType) params.set("recordType", filters.recordType);
-  if (filters.recordType && filters.recordId && recordTypeSupportsRecordId(filters.recordType)) {
+  if (
+    filters.recordType
+    && filters.recordId
+    && recordTypeSupportsApiRecordId(filters.recordType)
+    && isValidActivityRecordId(filters.recordType, filters.recordId)
+  ) {
     params.set("recordId", filters.recordId);
   }
   if (filters.kinds.length > 0) params.set("kind", [...filters.kinds].sort().join(","));
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.reads !== "exclude") params.set("reads", filters.reads);
-  if (filters.peekId) params.set("peek", filters.peekId);
+}
+
+/** Builds the URL search string for `onNavigateSearch` (`?view=activity&...`). */
+export function buildActivityViewSearch(filters: ActivityFilters): string {
+  const params = new URLSearchParams({ view: "activity" });
+  writeQueryParams(params, filters);
+  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
+  if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
   return `?${params.toString()}`;
 }
 
 /** Builds a shareable `/activity?...` href for a given filter state (used on peek links). */
 export function activityHref(filters: ActivityFilters): string {
   const params = new URLSearchParams();
-  const trimmedQ = filters.q.trim();
-  if (trimmedQ) params.set("q", trimmedQ);
-  if (filters.actors.length > 0) params.set("actor", [...filters.actors].sort().join(","));
-  if (filters.recordType) params.set("recordType", filters.recordType);
-  if (filters.recordType && filters.recordId && recordTypeSupportsRecordId(filters.recordType)) {
-    params.set("recordId", filters.recordId);
-  }
-  if (filters.kinds.length > 0) params.set("kind", [...filters.kinds].sort().join(","));
-  if (filters.from) params.set("from", filters.from);
-  if (filters.to) params.set("to", filters.to);
-  if (filters.reads !== "exclude") params.set("reads", filters.reads);
-  if (filters.peekId) params.set("peek", filters.peekId);
+  writeQueryParams(params, filters);
+  if (filters.before && isPositiveInt64(filters.before)) params.set("before", filters.before);
+  if (filters.peekId && isPositiveInt64(filters.peekId)) params.set("peek", filters.peekId);
   return workspaceHref("activity", params);
 }
 
 /** Builds the API query parameters for `/api/workspace/activity` and `/api/workspace/activity/export`. */
 export function activityApiQueryParams(
-  filters: Omit<ActivityFilters, "peekId">,
+  filters: ActivityQueryFilters,
   before: string | null = null,
 ): URLSearchParams {
   const params = new URLSearchParams();
-  if (before !== null) params.set("before", before);
-  const trimmedQ = filters.q.trim();
-  if (trimmedQ) params.set("q", trimmedQ);
-  if (filters.actors.length > 0) params.set("actor", [...filters.actors].sort().join(","));
-  if (filters.recordType) params.set("recordType", filters.recordType);
-  if (filters.recordType && filters.recordId && recordTypeSupportsRecordId(filters.recordType)) {
-    params.set("recordId", filters.recordId);
-  }
-  if (filters.kinds.length > 0) params.set("kind", [...filters.kinds].sort().join(","));
-  if (filters.from) params.set("from", filters.from);
-  if (filters.to) params.set("to", filters.to);
-  if (filters.reads !== "exclude") params.set("reads", filters.reads);
+  if (before !== null && isPositiveInt64(before)) params.set("before", before);
+  writeQueryParams(params, filters);
   return params;
 }
 
-export function hasActiveActivityFilters(filters: Omit<ActivityFilters, "peekId">): boolean {
+export function hasActiveActivityFilters(filters: ActivityQueryFilters): boolean {
   return filters.q.trim() !== ""
     || filters.actors.length > 0
     || filters.recordType !== null
@@ -187,7 +425,7 @@ export function hasActiveActivityFilters(filters: Omit<ActivityFilters, "peekId"
     || filters.reads !== "exclude";
 }
 
-export function countSecondaryActivityFilters(filters: Omit<ActivityFilters, "peekId">): number {
+export function countSecondaryActivityFilters(filters: ActivityQueryFilters): number {
   let count = 0;
   if (filters.actors.length > 0) count += 1;
   if (filters.recordType !== null) count += 1;
@@ -197,6 +435,6 @@ export function countSecondaryActivityFilters(filters: Omit<ActivityFilters, "pe
   return count;
 }
 
-export function activityFilterScopeKey(filters: Omit<ActivityFilters, "peekId">): string {
+export function activityFilterScopeKey(filters: ActivityQueryFilters): string {
   return activityApiQueryParams(filters, null).toString();
 }

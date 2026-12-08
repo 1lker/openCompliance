@@ -46,43 +46,72 @@ function wait(ms: number) {
   return new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 }
 
-async function mockSession(page: Page, onSessionRequest?: () => void) {
+type MockMemberRow = {
+  memberId: string;
+  displayName: string;
+  contactEmail: string;
+  role: string;
+  deactivatedAt: string | null;
+  identityLinked: boolean;
+  codeExpiresAt: string | null;
+  lastSignedInAt: string | null;
+  exampleRoster: boolean;
+};
+
+const defaultMockMembers: MockMemberRow[] = [
+  {
+    memberId: priya.id,
+    displayName: priya.displayName,
+    contactEmail: "priya@northwind.example",
+    role: "operator",
+    deactivatedAt: null,
+    identityLinked: false,
+    codeExpiresAt: null,
+    lastSignedInAt: "2026-12-07T08:00:00Z",
+    exampleRoster: false,
+  },
+  {
+    memberId: omar.id,
+    displayName: omar.displayName,
+    contactEmail: "omar@northwind.example",
+    role: "operator",
+    deactivatedAt: null,
+    identityLinked: false,
+    codeExpiresAt: null,
+    lastSignedInAt: "2026-12-07T07:00:00Z",
+    exampleRoster: false,
+  },
+];
+
+async function mockSession(
+  page: Page,
+  options: {
+    access?: WorkspaceAccess | (() => WorkspaceAccess | undefined);
+    members?: MockMemberRow[];
+    onSessionRequest?: () => void;
+  } = {},
+) {
+  const resolveAccess = () =>
+    typeof options.access === "function" ? options.access() : (options.access ?? operator);
   await page.route("**/api/session", (route) => {
-    onSessionRequest?.();
-    return route.fulfill({ json: operator });
+    options.onSessionRequest?.();
+    const current = resolveAccess();
+    return current
+      ? route.fulfill({ json: current })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/members*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      signInMethod: "accessCode",
-      nextAfter: null,
-      members: [
-        {
-          memberId: priya.id,
-          displayName: priya.displayName,
-          contactEmail: "priya@northwind.example",
-          role: "operator",
-          deactivatedAt: null,
-          identityLinked: false,
-          codeExpiresAt: null,
-          lastSignedInAt: "2026-12-07T08:00:00Z",
-          exampleRoster: false,
-        },
-        {
-          memberId: omar.id,
-          displayName: omar.displayName,
-          contactEmail: "omar@northwind.example",
-          role: "operator",
-          deactivatedAt: null,
-          identityLinked: false,
-          codeExpiresAt: null,
-          lastSignedInAt: "2026-12-07T07:00:00Z",
-          exampleRoster: false,
-        },
-      ],
-    },
-  }));
+  await page.route("**/api/members*", (route) => {
+    const current = resolveAccess() ?? operator;
+    return route.fulfill({
+      json: {
+        access: current,
+        signInMethod: "accessCode",
+        nextAfter: null,
+        members: options.members ?? defaultMockMembers,
+      },
+    });
+  });
 }
 
 test("filters activity by control, read mode, actor, event type and date range, keeping URL in sync", async ({ page }) => {
@@ -165,7 +194,10 @@ test("filters activity by control, read mode, actor, event type and date range, 
   await expect(page).toHaveURL(/peek=80/);
   const peek = page.getByRole("dialog", { name: "Control revised" });
   await expect(peek).toBeVisible();
-  await expect(peek).toContainText("2026-12-07T10:15:00Z");
+  const recordedTime = peek.locator('time[datetime="2026-12-07T10:15:00Z"]').first();
+  await expect(recordedTime).toBeVisible();
+  await expect(recordedTime).toContainText("7 Dec 2026, 10:15 UTC");
+  await expect(peek).not.toContainText("2026-12-07T10:15:00Z");
   await expect(peek.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
@@ -224,8 +256,8 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
   await expect(rows.nth(0)).toContainText("5 failed attempts in 15 minutes");
   await expect(rows.nth(0)).toContainText("203.0.113.10");
 
-  // OIDC policy invalidation: plain label, System actor (not "Name not set"), one-line summary.
-  await expect(rows.nth(1)).toContainText("Sign-in sessions ended by OIDC policy change");
+  // Identity provider policy invalidation: plain label, System actor (not "Name not set"), one-line summary.
+  await expect(rows.nth(1)).toContainText("Sign-in sessions ended by identity provider policy change");
   await expect(rows.nth(1)).toContainText("System");
   await expect(rows.nth(1)).not.toContainText("Name not set");
   await expect(rows.nth(1)).toContainText("Existing sign-in sessions and access codes ended");
@@ -247,20 +279,23 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
   // Deleted/missing record still renders cleanly and says it no longer exists.
   await expect(rows.nth(5)).toContainText("No longer exists");
 
-  // Open the interactive Event type picker (at wide viewports where it is directly visible)
+  // Open the interactive Event type picker unconditionally (expanding Filters first on narrow viewports)
   // and verify Sign-in attempts throttled can be selected from the filter control itself.
-  const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
-  if (await eventTypeTrigger.isVisible()) {
-    await eventTypeTrigger.click();
-    const searchBox = page.getByPlaceholder("Search event types");
-    await expect(searchBox).toBeVisible();
-    await searchBox.fill("Sign-in attempts throttled");
-    await page.getByRole("option", { name: "Sign-in attempts throttled", exact: true }).click();
-    await expect(page).toHaveURL(/kind=sign_in_throttled/);
-    await page.keyboard.press("Escape");
-    await expect(rows).toHaveCount(1);
-    await expect(rows.nth(0)).toContainText("Sign-in attempts throttled");
+  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
+  if (narrow) {
+    await page.getByRole("button", { name: /^Filters/ }).click();
   }
+  const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
+  await expect(eventTypeTrigger).toBeVisible();
+  await eventTypeTrigger.click();
+  const searchBox = page.getByPlaceholder("Search event types");
+  await expect(searchBox).toBeVisible();
+  await searchBox.fill("Sign-in attempts throttled");
+  await page.getByRole("option", { name: "Sign-in attempts throttled", exact: true }).click();
+  await expect(page).toHaveURL(/kind=sign_in_throttled/);
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText("Sign-in attempts throttled");
 
   // Selecting both IAN-463 event kinds via URL filter works and shows only those two rows.
   await page.goto("/activity?kind=sign_in_throttled,oidc_policy_invalidated");
@@ -272,8 +307,16 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", async ({ page }) => {
+test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
+  await page.route("**/api/controls*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      controls: [{ id: "12", title: "Access reviews" }],
+      owners: [],
+      nextBefore: null,
+    },
+  }));
   const event = activityEvent("91", "control_revised", "2026-12-07T11:00:00Z", priya, {
     controlId: "12",
     controlRevision: 2,
@@ -283,7 +326,9 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
     json: { access: operator, events: [event], nextBefore: null },
   }));
 
+  const csvBody = "id,recorded_at,kind,action\n91,2026-12-07T11:00:00Z,control_revised,Control revised\n";
   const exportRequests: URL[] = [];
+  let csvAttempt = 0;
   await page.route(exportPath, (route) => {
     const url = new URL(route.request().url());
     exportRequests.push(url);
@@ -299,6 +344,13 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
         body: JSON.stringify({ formatVersion: 1, eventCount: 1, events: [event] }),
       });
     }
+    csvAttempt += 1;
+    if (csvAttempt === 1) {
+      return route.fulfill({ status: 422, json: { error: "export_too_large" } });
+    }
+    if (csvAttempt === 2) {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
     return route.fulfill({
       status: 200,
       headers: {
@@ -306,7 +358,7 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
         "content-disposition": 'attachment; filename="workspace-activity.csv"',
         "x-content-digest": `sha256:${"b".repeat(64)}`,
       },
-      body: "id,recorded_at,kind,action\n91,2026-12-07T11:00:00Z,control_revised,Control revised\n",
+      body: csvBody,
     });
   });
 
@@ -314,20 +366,51 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export activity" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("2026-12-01 to 2026-12-07 (UTC)");
+  await expect(dialog).toContainText("1 Dec 2026 to 7 Dec 2026 (UTC)");
+  await expect(dialog).not.toContainText("2026-12-01");
 
+  // 422 and 500 failures render an error alert with a working Retry button.
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
-  await expect(dialog).toContainText("workspace-activity.csv");
-  expect(exportRequests[0]!.searchParams.get("format")).toBe("csv");
-  expect(exportRequests[0]!.searchParams.get("recordType")).toBe("control");
-  expect(exportRequests[0]!.searchParams.get("recordId")).toBe("12");
-  expect(exportRequests[0]!.searchParams.get("from")).toBe("2026-12-01");
-  expect(exportRequests[0]!.searchParams.get("to")).toBe("2026-12-07");
+  const errorAlert = dialog.getByRole("alert");
+  await expect(errorAlert).toBeVisible();
+  const retryButton = errorAlert.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+  await expect.poll(() => exportRequests.length).toBe(1);
+
+  await retryButton.click();
+  await expect.poll(() => exportRequests.length).toBe(2);
+  await expect(errorAlert).toBeVisible();
+  await expect(retryButton).toBeEnabled();
+
+  // Retrying once the endpoint succeeds triggers a real browser download and displays the receipt.
+  const csvDownloadPromise = page.waitForEvent("download");
+  await retryButton.click();
+  const csvDownload = await csvDownloadPromise;
+  expect(csvDownload.suggestedFilename()).toBe("workspace-activity.csv");
+  await expect(errorAlert).toHaveCount(0);
+  const receiptRegion = dialog.getByRole("region", { name: "Export receipt" });
+  await expect(receiptRegion).toBeVisible();
+  await expect(receiptRegion).toContainText("workspace-activity.csv");
+  await expect(receiptRegion).toContainText(`${csvBody.length} B`);
+  await expect(receiptRegion.locator("time[datetime]")).toBeVisible();
+  await expect(receiptRegion.getByRole("button", { name: "Copy export digest" })).toBeVisible();
+  await expect(receiptRegion).toContainText("sha256sum");
+  await expect(receiptRegion).toContainText("shasum -a 256");
+
+  expect(exportRequests[2]!.searchParams.get("format")).toBe("csv");
+  expect(exportRequests[2]!.searchParams.get("recordType")).toBe("control");
+  expect(exportRequests[2]!.searchParams.get("recordId")).toBe("12");
+  expect(exportRequests[2]!.searchParams.get("from")).toBe("2026-12-01");
+  expect(exportRequests[2]!.searchParams.get("to")).toBe("2026-12-07");
 
   await dialog.getByRole("radio", { name: "JSON", exact: true }).click();
+  const jsonDownloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
-  await expect(dialog).toContainText("workspace-activity.json");
-  expect(exportRequests[1]!.searchParams.get("format")).toBe("json");
+  const jsonDownload = await jsonDownloadPromise;
+  expect(jsonDownload.suggestedFilename()).toBe("workspace-activity.json");
+  await expect(receiptRegion).toContainText("workspace-activity.json");
+  await expect(receiptRegion.getByRole("button", { name: "Copy export digest" })).toBeVisible();
+  expect(exportRequests[3]!.searchParams.get("format")).toBe("json");
 });
 
 test("every newly labelled event kind on main renders a plain label instead of generic copy", async ({ page }) => {
@@ -502,7 +585,7 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
 
 test("preserves spaces for multi-word search, debounces activity requests, and avoids re-fetching /api/session on filter changes", async ({ page }) => {
   let sessionRequests = 0;
-  await mockSession(page, () => { sessionRequests += 1; });
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
 
   const accessReviewEvent = activityEvent("110", "control_revised", "2026-12-07T11:00:00Z", priya, {
     controlId: "12",
@@ -576,4 +659,540 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect(searchInput).toHaveValue("  access review  ");
   expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
   expect(sessionRequests).toBe(sessionsAfterLoad);
+});
+
+test("drives actor, record type, custom rule slug record picker, date fields, Clear filters, and URL cursor pagination", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/custom-rules*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      rules: [
+        { id: "backup.verified", title: "Backup restore verified" },
+        { id: "42", title: "Numeric custom rule" },
+      ],
+    },
+  }));
+
+  const customRuleEvent = activityEvent("200", "custom_rule_created", "2026-12-07T11:00:00Z", priya, {
+    customRuleId: "backup.verified",
+    customRuleTitle: "Backup restore verified",
+  });
+  const policyEvent = activityEvent("199", "policy_revision_published", "2026-12-07T10:00:00Z", omar, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+  const olderEvent = activityEvent("198", "policy_revision_published", "2026-12-07T08:00:00Z", omar, {
+    policyId: "8",
+    policyRevision: 1,
+    policyTitle: "Incident response policy",
+  });
+
+  const seenUrls: URL[] = [];
+  await page.route(activityPath, (route) => {
+    const url = new URL(route.request().url());
+    seenUrls.push(url);
+    const before = url.searchParams.get("before");
+    const actor = url.searchParams.get("actor");
+    const recordType = url.searchParams.get("recordType");
+    const recordId = url.searchParams.get("recordId");
+    if (before === "199") {
+      return route.fulfill({ json: { access: operator, events: [olderEvent], nextBefore: null } });
+    }
+    if (recordType === "custom_rule" && recordId === "backup.verified") {
+      return route.fulfill({ json: { access: operator, events: [customRuleEvent], nextBefore: null } });
+    }
+    if (actor === omar.id) {
+      return route.fulfill({ json: { access: operator, events: [policyEvent], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, events: [customRuleEvent, policyEvent], nextBefore: "199" } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Backup restore verified");
+  await expect(table).toContainText("Backup policy");
+
+  // Date fields display visible labels so users can identify From (UTC) and To (UTC) whether empty or filled.
+  await expect(page.getByText("From (UTC)", { exact: true })).toBeVisible();
+  await expect(page.getByText("To (UTC)", { exact: true })).toBeVisible();
+
+  // Cursor pagination keeps button role, puts `before` in the URL, and loads page 2.
+  const nextPageButton = page
+    .getByRole("navigation", { name: "Activity pages", exact: true })
+    .getByRole("button", { name: "Go to next page" });
+  await nextPageButton.click();
+  await expect(page).toHaveURL(/before=199/);
+  await expect(table).toContainText("Incident response policy");
+  expect(seenUrls.some((url) => url.searchParams.get("before") === "199")).toBe(true);
+
+  // Applying an Actor filter resets `before` in the URL and queries page 1.
+  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/actor=omar-haddad/);
+  await expect(page).not.toHaveURL(/before=/);
+  await expect.poll(() =>
+    seenUrls.some((url) => url.searchParams.get("actor") === omar.id && url.searchParams.get("before") === null),
+  ).toBe(true);
+
+  // Selecting Record type = Custom rule opens the Record picker and accepts dotted rule slugs.
+  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=custom_rule/);
+  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  await expect(recordCombobox).toBeVisible();
+  await recordCombobox.click();
+  await page.getByRole("option", { name: "Backup restore verified", exact: true }).click();
+  await expect(page).toHaveURL(/recordId=backup\.verified/);
+  await expect.poll(() =>
+    seenUrls.some((url) =>
+      url.searchParams.get("recordType") === "custom_rule"
+      && url.searchParams.get("recordId") === "backup.verified"),
+  ).toBe(true);
+
+  // Date fields sync `from` and `to` to the URL and API requests.
+  await page.getByLabel("From (UTC)").fill("2026-12-01");
+  await page.getByLabel("To (UTC)").fill("2026-12-07");
+  await expect(page).toHaveURL(/from=2026-12-01/);
+  await expect(page).toHaveURL(/to=2026-12-07/);
+  await expect.poll(() =>
+    seenUrls.some((url) =>
+      url.searchParams.get("from") === "2026-12-01" && url.searchParams.get("to") === "2026-12-07"),
+  ).toBe(true);
+
+  // Clear filters resets all filters and restores default rows.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(table).toContainText("Backup restore verified");
+  await expect(table).toContainText("Backup policy");
+});
+
+test("gates the record picker by session capability and never swallows 403 responses from record endpoints", async ({ page }) => {
+  const pureAdmin: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    role: "operator",
+    presets: ["administrator"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+  };
+  let sessionRequests = 0;
+  await mockSession(page, {
+    access: pureAdmin,
+    onSessionRequest: () => { sessionRequests += 1; },
+  });
+
+  const unauthorizedRequests: string[] = [];
+  for (const forbidden of ["**/api/controls*", "**/api/vendors*", "**/api/program/policies*"]) {
+    await page.route(forbidden, (route) => {
+      unauthorizedRequests.push(route.request().url());
+      return route.fulfill({ status: 403, json: { error: "capability_required" } });
+    });
+  }
+  await page.route("**/api/api-tokens*", (route) => route.fulfill({
+    json: {
+      access: pureAdmin,
+      tokens: [{ id: "5", name: "CI deploy token" }],
+    },
+  }));
+  let denyCustomRules = false;
+  await page.route("**/api/custom-rules*", (route) => {
+    if (denyCustomRules) {
+      return route.fulfill({ status: 403, json: { error: "capability_required" } });
+    }
+    return route.fulfill({
+      json: {
+        access: pureAdmin,
+        rules: [{ id: "backup.verified", title: "Backup restore verified" }],
+      },
+    });
+  });
+
+  const baseEvent = activityEvent("220", "api_token_created", "2026-12-07T10:00:00Z", priya, {
+    apiTokenName: "CI deploy token",
+  });
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: pureAdmin, events: [baseEvent], nextBefore: null },
+  }));
+
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("CI deploy token");
+
+  const recordTypeCombobox = page.getByRole("combobox", { name: /^Record type/ });
+  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+
+  // Pure Administrator lacks control, vendor, and policy read capabilities: Record picker stays hidden and makes zero requests.
+  for (const restrictedType of ["Control", "Vendor", "Policy"]) {
+    await recordTypeCombobox.click();
+    await page.getByRole("option", { name: restrictedType, exact: true }).click();
+    await expect(recordCombobox).toHaveCount(0);
+  }
+  expect(unauthorizedRequests).toEqual([]);
+
+  // Permitted record types (API token) render the Record picker with loaded options.
+  await recordTypeCombobox.click();
+  await page.getByRole("option", { name: "API token", exact: true }).click();
+  await expect(recordCombobox).toBeVisible();
+  await recordCombobox.click();
+  await expect(page.getByRole("option", { name: "CI deploy token", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Unexpected 403 from a permitted record picker endpoint is not swallowed as an empty list.
+  const sessionsBefore403 = sessionRequests;
+  denyCustomRules = true;
+  await recordTypeCombobox.click();
+  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
+});
+
+test("drops malformed URL filter parameters before calling the activity API", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/controls*", (route) => route.fulfill({
+    json: { access: operator, controls: [], owners: [], nextBefore: null },
+  }));
+  await page.route("**/api/custom-rules*", (route) => route.fulfill({
+    json: { access: operator, rules: [] },
+  }));
+
+  const event = activityEvent("230", "control_revised", "2026-12-07T10:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: "Access reviews",
+  });
+  const seenUrls: URL[] = [];
+  await page.route(activityPath, (route) => {
+    seenUrls.push(new URL(route.request().url()));
+    return route.fulfill({ json: { access: operator, events: [event], nextBefore: null } });
+  });
+
+  await page.goto("/activity?recordType=control&recordId=not-a-number&before=abc&from=2026-12-10&to=2026-12-01");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  await expect.poll(() => seenUrls.length).toBeGreaterThanOrEqual(1);
+  const firstRequest = seenUrls[0]!;
+  expect(firstRequest.searchParams.get("recordType")).toBe("control");
+  expect(firstRequest.searchParams.get("recordId")).toBeNull();
+  expect(firstRequest.searchParams.get("before")).toBeNull();
+  expect(firstRequest.searchParams.get("from")).toBeNull();
+  expect(firstRequest.searchParams.get("to")).toBeNull();
+
+  const beforeBadSlug = seenUrls.length;
+  await page.goto("/activity?recordType=custom_rule&recordId=../bad");
+  await expect.poll(() => seenUrls.length).toBeGreaterThan(beforeBadSlug);
+  const badSlugRequest = seenUrls.at(-1)!;
+  expect(badSlugRequest.searchParams.get("recordType")).toBe("custom_rule");
+  expect(badSlugRequest.searchParams.get("recordId")).toBeNull();
+
+  const beforeUnsupported = seenUrls.length;
+  await page.goto("/activity?recordType=change&recordId=12");
+  await expect.poll(() => seenUrls.length).toBeGreaterThan(beforeUnsupported);
+  const unsupportedRequest = seenUrls.at(-1)!;
+  expect(unsupportedRequest.searchParams.get("recordType")).toBe("change");
+  expect(unsupportedRequest.searchParams.get("recordId")).toBeNull();
+});
+
+test("never shows raw member IDs as person labels and marks deleted vendors, governance records, and due-date controls", async ({ page }) => {
+  await mockSession(page, {
+    members: [
+      ...defaultMockMembers,
+      {
+        memberId: "unnamed-member",
+        displayName: "",
+        contactEmail: "unnamed@northwind.example",
+        role: "operator",
+        deactivatedAt: null,
+        identityLinked: false,
+        codeExpiresAt: null,
+        lastSignedInAt: "2026-12-07T06:00:00Z",
+        exampleRoster: false,
+      },
+    ],
+  });
+
+  const unnamedPerson = person("unnamed-member", "");
+  const deletedVendorEvent = activityEvent("245", "audit_vendor_read", "2026-12-07T14:00:00Z", unnamedPerson, {
+    auditEngagementId: "eng-1",
+    auditEngagementTitle: "2026 SOC 2 audit",
+    auditItemId: "7",
+    vendorName: null,
+  });
+  const deletedDsrEvent = {
+    ...activityEvent("244", "dsr_created", "2026-12-07T13:30:00Z", priya, {
+      auditItemId: "9",
+      dsrRef: null,
+    }),
+    memberId: "departed-member-42",
+    member: null,
+  };
+  const deletedInternalAuditEvent = activityEvent("243", "internal_audit_created", "2026-12-07T13:00:00Z", priya, {
+    auditItemId: "11",
+    internalAuditTitle: null,
+  });
+  const deletedDueDateControlEvent = activityEvent("242", "control_evidence_request_due_date_changed", "2026-12-07T12:30:00Z", priya, {
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: null,
+    auditItemId: "31",
+    evidenceRequestPrompt: "Upload Q4 access review",
+    previousDueOn: "2026-12-01",
+    dueOn: "2026-12-10",
+    dueChangeReason: "Audit window shifted",
+  });
+
+  const events = [
+    deletedVendorEvent,
+    deletedDsrEvent,
+    deletedInternalAuditEvent,
+    deletedDueDateControlEvent,
+  ];
+  await page.route(activityPath, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("actor") === "ghost-member-99") {
+      return route.fulfill({ json: { access: operator, events: [], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, events, nextBefore: null } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
+  await expect(rows).toHaveCount(4);
+
+  // Deleted vendor, DSR, internal audit, and due-date-change control all render "No longer exists".
+  await expect(rows.nth(0)).toContainText("Name not set");
+  await expect(rows.nth(0)).toContainText("Vendor");
+  await expect(rows.nth(0)).toContainText("No longer exists");
+
+  await expect(rows.nth(1)).toContainText("Unknown member");
+  await expect(rows.nth(1)).not.toContainText("departed-member-42");
+  await expect(rows.nth(1)).toContainText("Data subject request");
+  await expect(rows.nth(1)).toContainText("No longer exists");
+
+  await expect(rows.nth(2)).toContainText("Internal audit");
+  await expect(rows.nth(2)).toContainText("No longer exists");
+
+  await expect(rows.nth(3)).toContainText("Control");
+  await expect(rows.nth(3)).toContainText("No longer exists");
+
+  // Actor filter dropdown uses "Name not set" and "Unknown member" instead of raw member IDs.
+  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await expect(page.getByRole("option", { name: "Name not set", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Unknown member", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "unnamed-member" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "departed-member-42" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Unresolved URL actor ID never leaks raw ID into the empty-state summary or Export dialog.
+  await page.goto("/activity?actor=departed-member-42");
+  await expect(table).toContainText("Unknown member");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Export activity" });
+  await expect(exportDialog).toBeVisible();
+  await expect(exportDialog).toContainText("Unknown member");
+  await expect(exportDialog).not.toContainText("departed-member-42");
+  await page.keyboard.press("Escape");
+
+  await page.goto("/activity?actor=ghost-member-99");
+  await expect(page.getByRole("heading", { name: "No matching activity" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Unknown member");
+  await expect(page.getByRole("main")).not.toContainText("ghost-member-99");
+});
+
+test("supports J/K peek stepping, Browser Back, engagement and non-control peek actions, and unavailable peek state", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/vendors*", (route) => route.fulfill({
+    json: { access: operator, vendors: [{ id: "12", name: "Payments processor" }] },
+  }));
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
+    json: { access: operator, engagements: [{ id: "eng-soc2", title: "2026 SOC 2 audit" }] },
+  }));
+
+  const events = [
+    activityEvent("305", "audit_vendor_read", "2026-12-07T14:00:00Z", omar, {
+      auditEngagementId: "eng-soc2",
+      auditEngagementTitle: "2026 SOC 2 audit",
+      auditItemId: "12",
+      vendorName: "Payments processor",
+    }),
+    activityEvent("304", "trust_center_settings_updated", "2026-12-07T13:30:00Z", priya),
+    activityEvent("303", "custom_rule_created", "2026-12-07T13:00:00Z", priya, {
+      customRuleId: "backup.verified",
+      customRuleTitle: "Backup restore verified",
+    }),
+    activityEvent("302", "nonconformity_created", "2026-12-07T12:30:00Z", priya, {
+      auditItemId: "21",
+      nonconformityTitle: "Missing MFA on staging",
+    }),
+    activityEvent("301", "sign_in_throttled", "2026-12-07T12:00:00Z", priya, {
+      signInThrottle: { scope: "source", attempts: 4, windowSeconds: 600, source: "198.51.100.4" },
+    }),
+    activityEvent("300", "restore_drill_recorded", "2026-12-07T11:30:00Z", priya, {
+      restoreDrill: {
+        id: "5",
+        performedAt: "2026-12-07T11:30:00Z",
+        sourceBackupDigest: `sha256:${"c".repeat(64)}`,
+        verifyRecoveryPassed: true,
+        durationSeconds: 1,
+        notes: "Verified cleanly",
+      },
+    }),
+  ];
+
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: operator, events, nextBefore: null },
+  }));
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Vendor viewed");
+  await expect(table).toContainText("4 failed attempts in 10 minutes from 198.51.100.4");
+
+  // Open peek on engagement-scoped vendor read: vendor wins as primary with engagement filter also offered.
+  await table.getByRole("link", { name: "Vendor viewed" }).click();
+  await expect(page).toHaveURL(/peek=305/);
+  const vendorPeek = page.getByRole("dialog", { name: "Vendor viewed" });
+  await expect(vendorPeek).toBeVisible();
+  await expect(vendorPeek.getByRole("link", { name: "Open vendor", exact: true })).toHaveAttribute(
+    "href",
+    "/vendors?vendor=12",
+  );
+  const vendorFilterLog = vendorPeek.getByRole("region", { name: "Filter log" });
+  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
+  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this vendor" })).toBeVisible();
+  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this audit engagement" })).toBeVisible();
+
+  // Step forward with J to Trust Center: footer link only, never duplicated inside Filter log.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=304/);
+  const trustCenterPeek = page.getByRole("dialog", { name: "Trust Center settings updated" });
+  await expect(trustCenterPeek).toBeVisible();
+  await expect(trustCenterPeek.getByRole("link", { name: "Open Trust Center", exact: true })).toHaveAttribute(
+    "href",
+    "/trust-center",
+  );
+  await expect(
+    trustCenterPeek.getByRole("region", { name: "Filter log" }).getByRole("link", { name: "Open Trust Center" }),
+  ).toHaveCount(0);
+
+  // Step forward with J to Custom rule: footer link targets /tests?custom=<slug>.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=303/);
+  const customRulePeek = page.getByRole("dialog", { name: "Custom rule defined" });
+  await expect(customRulePeek).toBeVisible();
+  await expect(customRulePeek.getByRole("link", { name: "Open custom rule", exact: true })).toHaveAttribute(
+    "href",
+    "/tests?custom=backup.verified",
+  );
+
+  // Step forward with J to Nonconformity: footer link uses section=corrective-actions.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=302/);
+  const nonconformityPeek = page.getByRole("dialog", { name: "Nonconformity created" });
+  await expect(nonconformityPeek).toBeVisible();
+  const nonconformityLink = nonconformityPeek.getByRole("link", { name: "Open nonconformity", exact: true });
+  await expect(nonconformityLink).toHaveAttribute("href", /section=corrective-actions/);
+  await expect(nonconformityLink).toHaveAttribute("href", /nonconformity=21/);
+
+  // Step forward with J to Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=301/);
+  const throttlePeek = page.getByRole("dialog", { name: "Sign-in attempts throttled" });
+  await expect(throttlePeek).toBeVisible();
+  await expect(throttlePeek.getByRole("region", { name: "Sign-in throttling" })).toBeVisible();
+  await expect(throttlePeek.getByRole("region", { name: "Record and details" }).getByRole("button")).toHaveCount(0);
+
+  // Step forward with J to Restore drill: singular "1 second" and no duplicate collapsible.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=300/);
+  const drillPeek = page.getByRole("dialog", { name: "Restore drill recorded" });
+  await expect(drillPeek).toBeVisible();
+  await expect(drillPeek.getByRole("region", { name: "Restore drill" })).toContainText("1 second");
+  await expect(drillPeek.getByRole("region", { name: "Restore drill" })).not.toContainText("1 seconds");
+
+  // Step back with K to Sign-in throttling, then Browser Back closes the peek in one step.
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(/peek=301/);
+  await expect(throttlePeek).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
+
+  // Quick-filter actions on engagement-scoped vendor read work for both engagement and vendor.
+  await table.getByRole("link", { name: "Vendor viewed" }).click();
+  await expect(vendorPeek).toBeVisible();
+  await vendorPeek.getByRole("button", { name: "Filter by this audit engagement" }).click();
+  await expect(page).toHaveURL(/recordType=engagement/);
+  await expect(page).toHaveURL(/recordId=eng-soc2/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await table.getByRole("link", { name: "Vendor viewed" }).click();
+  await expect(vendorPeek).toBeVisible();
+  await vendorPeek.getByRole("button", { name: "Filter by this vendor" }).click();
+  await expect(page).toHaveURL(/recordType=vendor/);
+  await expect(page).toHaveURL(/recordId=12/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Unavailable peek URL renders an explicit state with a Close button that clears ?peek=.
+  await page.goto("/activity?peek=999999");
+  const missingPeek = page.getByRole("dialog", { name: "Activity event" });
+  await expect(missingPeek).toBeVisible();
+  await expect(missingPeek).toContainText("This event is not on this page");
+  await missingPeek.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(missingPeek).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
+});
+
+test("disables export on an empty scope and closes the export dialog on 401 or 403 responses", async ({ page }) => {
+  let sessionRequests = 0;
+  let sessionAccess: WorkspaceAccess | undefined = operator;
+  await mockSession(page, {
+    access: () => sessionAccess,
+    onSessionRequest: () => { sessionRequests += 1; },
+  });
+
+  const sampleEvent = activityEvent("401", "control_revised", "2026-12-07T11:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: "Access reviews",
+  });
+  let currentEvents: unknown[] = [];
+  await page.route(activityPath, (route) => route.fulfill({
+    json: { access: operator, events: currentEvents, nextBefore: null },
+  }));
+
+  let exportStatus = 403;
+  await page.route(exportPath, (route) => route.fulfill({
+    status: exportStatus,
+    json: { error: exportStatus === 401 ? "sign_in_required" : "capability_required" },
+  }));
+
+  // Empty loaded scope disables the Export button.
+  await page.goto("/activity");
+  await expect(page.getByRole("heading", { name: "No activity yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
+
+  // Export HTTP 403 closes the dialog and triggers session refusal/recheck.
+  currentEvents = [sampleEvent];
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  const sessionsBefore403 = sessionRequests;
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export activity" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
+
+  // Export HTTP 401 closes the dialog and transitions to sign-in.
+  exportStatus = 401;
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  sessionAccess = undefined;
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
 });

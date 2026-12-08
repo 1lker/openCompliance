@@ -13,8 +13,8 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useMemo, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
@@ -28,7 +28,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
-import type { PersonRecord } from "../ui/Person";
+import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
@@ -44,26 +44,40 @@ import {
 } from "./eventLabels";
 import {
   ACTIVITY_RECORD_TYPES,
+  activityFilterScopeKey,
   activityHref,
   activityRecordTypeLabel,
+  activityRecordTypePlural,
+  activityRecordTypeSingular,
   buildActivityViewSearch,
   countSecondaryActivityFilters,
   DEFAULT_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
   isActivityRecordType,
   parseActivitySearch,
-  recordTypeSupportsRecordId,
+  recordTypeSupportsRecordPicker,
   type ActivityFilters,
+  type ActivityQueryFilters,
   type ActivityReadFilter,
 } from "./filters";
 import type { ActivityEvent } from "./transport";
 import {
+  canReadRecordChoices,
   useActivityActors,
   useActivityRecordChoices,
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
+const SEARCH_DEBOUNCE_MS = 150;
+
+type NavigateOptions = {
+  replace?: boolean;
+  settled?: boolean;
+  back?: boolean;
+};
 
 function toDateFieldValue(iso: string | null): DateInputProps["value"] {
   return iso && ISO_DATE.test(iso) ? (iso as DateInputProps["value"]) : undefined;
@@ -170,7 +184,7 @@ export default function WorkspaceActivity({
 }: {
   access: WorkspaceAccess;
   search?: string;
-  onNavigateSearch?: (search: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch?: (search: string, options?: NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
@@ -180,7 +194,7 @@ export default function WorkspaceActivity({
   const [localSearch, setLocalSearch] = useState<string | null>(null);
   const activeSearch = onNavigateSearch ? search : (localSearch ?? search);
   const parsed = useMemo(() => parseActivitySearch(activeSearch, ALL_ACTIVITY_EVENT_KINDS), [activeSearch]);
-  const queryFilters = useMemo<Omit<ActivityFilters, "peekId">>(() => ({
+  const queryFilters = useMemo<ActivityQueryFilters>(() => ({
     q: parsed.q,
     actors: parsed.actors,
     recordType: parsed.recordType,
@@ -191,7 +205,80 @@ export default function WorkspaceActivity({
     reads: parsed.reads,
   }), [parsed.actors, parsed.from, parsed.kinds, parsed.q, parsed.reads, parsed.recordId, parsed.recordType, parsed.to]);
 
-  const activity = useWorkspaceActivity(access, queryFilters, onAccessChange);
+  const filterScope = useMemo(() => activityFilterScopeKey(queryFilters), [queryFilters]);
+  const [cursorTrail, setCursorTrail] = useState<{ scope: string; trail: Array<string | null> }>(() => ({
+    scope: filterScope,
+    trail: parsed.before ? [null, parsed.before] : [null],
+  }));
+  const effectiveTrail = useMemo<Array<string | null>>(() => {
+    if (parsed.before === null) return [null];
+    if (cursorTrail.scope === filterScope && cursorTrail.trail.includes(parsed.before)) {
+      return cursorTrail.trail;
+    }
+    return [null, parsed.before];
+  }, [cursorTrail, filterScope, parsed.before]);
+  const page = parsed.before === null ? 1 : effectiveTrail.indexOf(parsed.before) + 1;
+
+  const [searchDraft, setSearchDraft] = useState(parsed.q);
+  const lastCommittedQRef = useRef(parsed.q.trim());
+  const debounceTimerRef = useRef<number | null>(null);
+  const parsedRef = useRef(parsed);
+  parsedRef.current = parsed;
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
+
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    const trimmed = parsed.q.trim();
+    if (trimmed !== lastCommittedQRef.current) {
+      cancelPendingSearch();
+      lastCommittedQRef.current = trimmed;
+      setSearchDraft(parsed.q);
+    }
+  }, [cancelPendingSearch, parsed.q]);
+
+  const commitFilters = useCallback((next: ActivityFilters, options: NavigateOptions = { replace: true, settled: true }) => {
+    const nextSearch = buildActivityViewSearch(next);
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, options);
+    } else {
+      setLocalSearch(nextSearch);
+    }
+  }, []);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = draft.replace(/\0/g, "").trim().slice(0, 160);
+    lastCommittedQRef.current = trimmed;
+    const current = parsedRef.current;
+    if (trimmed === current.q.trim()) return;
+    commitFilters({ ...current, q: trimmed, before: null, peekId: null }, { replace: true, settled: true });
+  }, [commitFilters]);
+
+  const handleSearchChange = useCallback((value: string) => {
+    const next = value.replace(/\0/g, "").slice(0, 160);
+    setSearchDraft(next);
+    cancelPendingSearch();
+    if (next.trim() === "") {
+      commitSearch(next);
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitSearch(next);
+    }, SEARCH_DEBOUNCE_MS);
+  }, [cancelPendingSearch, commitSearch]);
+
+  const activity = useWorkspaceActivity(access, queryFilters, parsed.before);
   const people = useMemberPeople(access);
   // Passing a defined (empty) relationship keeps Person inline so avatar, name and "You" sit on one line.
   const renderPerson: InlinePersonRenderer = (member: PersonRecord | string, relationship = "") =>
@@ -203,7 +290,14 @@ export default function WorkspaceActivity({
     () => new Map(actorChoices.map((choice) => [choice.value, choice.label])),
     [actorChoices],
   );
-  const recordChoices = useActivityRecordChoices(access, parsed.recordType, parsed.recordId, events);
+  const recordChoices = useActivityRecordChoices(
+    access,
+    parsed.recordType,
+    parsed.recordId,
+    events,
+    actorChoices,
+    Boolean(activity.data),
+  );
   const visibleActorOptions = useMemo(
     () => (actorMenuOpen
       ? actorChoices
@@ -218,24 +312,26 @@ export default function WorkspaceActivity({
           .map((option) => ({ value: option.value, label: option.label }))),
     [eventTypeMenuOpen, parsed.kinds],
   );
-  const selectedRecordLabel = useMemo(
-    () => (parsed.recordId
-      ? (recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label ?? parsed.recordId)
-      : null),
-    [parsed.recordId, recordChoices.choices],
-  );
-
-  function commitFilters(next: ActivityFilters, replace = true) {
-    const nextSearch = buildActivityViewSearch(next);
-    if (onNavigateSearch) {
-      onNavigateSearch(nextSearch, { replace });
-    } else {
-      setLocalSearch(nextSearch);
+  const selectedRecordLabel = useMemo(() => {
+    if (!parsed.recordId) return null;
+    const matched = recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label;
+    if (matched) return matched;
+    if (parsed.recordType === "member") {
+      return parsed.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL;
     }
-  }
+    return parsed.recordId;
+  }, [parsed.recordId, parsed.recordType, recordChoices.choices]);
 
-  function updateFilters(patch: Partial<ActivityFilters>, replace = true) {
-    const merged: ActivityFilters = { ...parsed, ...patch };
+  function updateFilters(
+    patch: Partial<ActivityFilters>,
+    options: NavigateOptions = { replace: true, settled: true },
+  ) {
+    const merged: ActivityFilters = {
+      ...parsed,
+      ...patch,
+      before: "before" in patch ? (patch.before ?? null) : null,
+      peekId: "peekId" in patch ? (patch.peekId ?? null) : null,
+    };
     if ("recordType" in patch && patch.recordType !== parsed.recordType && !("recordId" in patch)) {
       merged.recordId = null;
     }
@@ -243,11 +339,29 @@ export default function WorkspaceActivity({
       if ("from" in patch) merged.to = merged.from;
       else if ("to" in patch) merged.from = merged.to;
     }
-    commitFilters(merged, replace);
+    commitFilters(merged, options);
   }
 
   function clearFilters() {
-    commitFilters({ ...DEFAULT_ACTIVITY_FILTERS }, true);
+    cancelPendingSearch();
+    lastCommittedQRef.current = "";
+    setSearchDraft("");
+    setCursorTrail({ scope: "", trail: [null] });
+    commitFilters({ ...DEFAULT_ACTIVITY_FILTERS }, { replace: true, settled: true });
+  }
+
+  function goToPage(targetPage: number) {
+    if (!activity.settled || activity.failure !== null || targetPage < 1 || targetPage === page) return;
+    if (targetPage > page) {
+      if (activity.nextBefore === null) return;
+      const nextTrail = [...effectiveTrail.slice(0, page), activity.nextBefore];
+      setCursorTrail({ scope: filterScope, trail: nextTrail });
+      commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: true, settled: true });
+      return;
+    }
+    const targetCursor = effectiveTrail[targetPage - 1] ?? null;
+    setCursorTrail({ scope: filterScope, trail: effectiveTrail.slice(0, targetPage) });
+    commitFilters({ ...parsed, before: targetCursor, peekId: null }, { replace: true, settled: true });
   }
 
   if (activity.unavailable) {
@@ -264,6 +378,10 @@ export default function WorkspaceActivity({
     );
   }
 
+  if (!activity.data && !activity.failure) {
+    return <WorkspacePending view="activity" />;
+  }
+
   const retryButton = (
     <Button
       label="Retry"
@@ -273,24 +391,14 @@ export default function WorkspaceActivity({
     />
   );
 
-  if (!activity.data) {
-    return activity.failure ? (
-      <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load activity</Heading>}
-          endContent={retryButton}
-        />
-      </Page>
-    ) : (
-      <WorkspacePending view="activity" />
-    );
-  }
-
   const filtered = hasActiveActivityFilters(queryFilters);
   const secondaryCount = countSecondaryActivityFilters(queryFilters);
-  const showRecordPicker = recordTypeSupportsRecordId(parsed.recordType);
+  const showRecordPicker = parsed.recordType !== null
+    && recordTypeSupportsRecordPicker(parsed.recordType)
+    && canReadRecordChoices(access, parsed.recordType);
+  const recordChoicesFailure = showRecordPicker
+    && recordChoices.isError
+    && !(recordChoices.error instanceof ApiError && (recordChoices.error.status === 401 || recordChoices.error.status === 403));
 
   const secondaryFilterControls = (
     <>
@@ -320,15 +428,20 @@ export default function WorkspaceActivity({
           peekId: null,
         })}
       />
-      {showRecordPicker && (
+      {showRecordPicker && parsed.recordType !== null && (
         <Selector
           label="Record"
           isLabelHidden
-          placeholder={recordChoices.isLoading ? "Loading records" : `All ${activityRecordTypeLabel(parsed.recordType!).toLowerCase()}s`}
+          placeholder={recordChoices.isLoading
+            ? "Loading records"
+            : `All ${activityRecordTypePlural(parsed.recordType)}`}
           hasClear
           isOptional
           value={parsed.recordId}
           options={recordChoices.choices}
+          status={recordChoicesFailure
+            ? { type: "error", message: `Could not load ${activityRecordTypePlural(parsed.recordType)}.` }
+            : undefined}
           onChange={(value) => updateFilters({ recordId: value ?? null, peekId: null })}
         />
       )}
@@ -344,20 +457,18 @@ export default function WorkspaceActivity({
         onOpenChange={setEventTypeMenuOpen}
         onChange={(values) => updateFilters({ kinds: values, peekId: null })}
       />
-      <DateField
-        label="From (UTC)"
-        isLabelHidden
-        placeholder="From (UTC)"
-        value={toDateFieldValue(parsed.from)}
-        onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
-      />
-      <DateField
-        label="To (UTC)"
-        isLabelHidden
-        placeholder="To (UTC)"
-        value={toDateFieldValue(parsed.to)}
-        onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
-      />
+      <InlineRow vAlign="end">
+        <DateField
+          label="From (UTC)"
+          value={toDateFieldValue(parsed.from)}
+          onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
+        />
+        <DateField
+          label="To (UTC)"
+          value={toDateFieldValue(parsed.to)}
+          onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
+        />
+      </InlineRow>
       {filtered && (
         <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
       )}
@@ -388,15 +499,22 @@ export default function WorkspaceActivity({
       startIcon="search"
       placeholder="Search activity"
       hasClear
-      value={parsed.q}
-      onChange={(value) => updateFilters({ q: value.slice(0, 160), peekId: null })}
+      value={searchDraft}
+      onChange={handleSearchChange}
+      onKeyDown={(ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          cancelPendingSearch();
+          commitSearch(searchDraft);
+        }
+      }}
     />
   );
 
   const toolbar = (
     <FilterBar
       label="Filter activity"
-      count={countEventsText(events.length, activity.hasMore)}
+      count={activity.data ? countEventsText(events.length, activity.hasMore) : undefined}
     >
       {readsControl}
       {searchInput}
@@ -417,19 +535,29 @@ export default function WorkspaceActivity({
     </FilterBar>
   );
 
+  const exportDisabledReason = !activity.data
+    ? "Activity must load before exporting."
+    : !activity.failure && activity.settled && page === 1 && events.length === 0
+      ? "No matching events to export."
+      : undefined;
+
   const exportButton = (
     <Button
       label="Export"
       variant="secondary"
+      isDisabled={Boolean(exportDisabledReason)}
+      tooltip={exportDisabledReason}
       onClick={() => setExportOpen(true)}
     />
   );
 
   const peekIndex = parsed.peekId ? events.findIndex((item) => item.id === parsed.peekId) : -1;
-  const peekEvent = peekIndex >= 0 ? events[peekIndex]! : null;
+  const peekEvent = peekIndex >= 0 ? (events[peekIndex] ?? null) : null;
+  const previousPeekEvent = peekIndex > 0 ? events[peekIndex - 1] : undefined;
+  const nextPeekEvent = peekIndex >= 0 && peekIndex < events.length - 1 ? events[peekIndex + 1] : undefined;
 
   const openPeek = (eventId: string, replace = false) => {
-    commitFilters({ ...parsed, peekId: eventId }, replace);
+    commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
   const columns: TableColumn<ActivityEvent>[] = [
@@ -501,14 +629,14 @@ export default function WorkspaceActivity({
     },
   ];
 
-  const pagingDisabled = !activity.settled || (activity.failure !== null && activity.isFetching);
-  const showPagination = activity.page > 1 || activity.hasMore;
+  const pagingDisabled = !activity.settled || activity.failure !== null;
+  const showPagination = page > 1 || activity.hasMore;
   const pagination = showPagination ? (
     <Pagination
       variant="none"
-      page={activity.page}
+      page={page}
       hasMore={activity.hasMore}
-      onChange={activity.goTo}
+      onChange={goToPage}
       isDisabled={pagingDisabled}
       label="Activity pages"
     />
@@ -518,15 +646,33 @@ export default function WorkspaceActivity({
     <Banner
       status="error"
       role="alert"
+      collapsible={false}
       title={(
         <Heading level={2}>
-          {activity.page > 1 ? "Could not load older activity" : "Could not refresh activity"}
+          {activity.data && page > 1 ? "Could not load older activity" : "Could not load activity"}
         </Heading>
       )}
-      description={activity.loadedAt
-        ? <>Showing events loaded <CheckTimestamp value={new Date(activity.loadedAt).toISOString()} />.</>
-        : "Showing the last loaded page."}
+      description={!activity.data
+        ? "Recorded workspace activity could not be loaded. Try again."
+        : activity.loadedAt
+          ? <>Showing events loaded <CheckTimestamp value={new Date(activity.loadedAt).toISOString()} />.</>
+          : "Showing the last loaded page."}
       endContent={retryButton}
+    />
+  ) : recordChoicesFailure && parsed.recordType !== null ? (
+    <Banner
+      status="warning"
+      collapsible={false}
+      title={`Could not load all ${activityRecordTypePlural(parsed.recordType)}`}
+      description="Showing only records seen on this page. Try loading the full list again."
+      endContent={(
+        <Button
+          label="Retry"
+          variant="secondary"
+          isLoading={recordChoices.isFetching}
+          onClick={recordChoices.retry}
+        />
+      )}
     />
   ) : undefined;
 
@@ -534,26 +680,26 @@ export default function WorkspaceActivity({
   if (parsed.reads === "only") activeFilterSummaryParts.push("viewed events only");
   if (parsed.reads === "include") activeFilterSummaryParts.push("all events including views");
   if (parsed.actors.length > 0) {
-    activeFilterSummaryParts.push(`actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? id).join(", ")}`);
+    activeFilterSummaryParts.push(
+      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? (id === "system" ? "System" : UNKNOWN_MEMBER_LABEL)).join(", ")}`,
+    );
   }
   if (parsed.recordType) {
     activeFilterSummaryParts.push(
       parsed.recordId
-        ? `${activityRecordTypeLabel(parsed.recordType).toLowerCase()}: ${selectedRecordLabel ?? parsed.recordId}`
+        ? `${activityRecordTypeSingular(parsed.recordType)}: ${selectedRecordLabel ?? parsed.recordId}`
         : `record type: ${activityRecordTypeLabel(parsed.recordType)}`,
     );
   }
   if (parsed.kinds.length > 0) {
     activeFilterSummaryParts.push(`event type: ${parsed.kinds.map(eventKindLabel).join(", ")}`);
   }
-  if (parsed.from || parsed.to) {
-    activeFilterSummaryParts.push(
-      parsed.from && parsed.to
-        ? `${parsed.from} to ${parsed.to} UTC`
-        : parsed.from
-          ? `from ${parsed.from} UTC`
-          : `until ${parsed.to} UTC`,
-    );
+  if (parsed.from && parsed.to) {
+    activeFilterSummaryParts.push(`${formatDate(parsed.from)} to ${formatDate(parsed.to)} UTC`);
+  } else if (parsed.from) {
+    activeFilterSummaryParts.push(`from ${formatDate(parsed.from)} UTC`);
+  } else if (parsed.to) {
+    activeFilterSummaryParts.push(`until ${formatDate(parsed.to)} UTC`);
   }
   if (parsed.q.trim() !== "") activeFilterSummaryParts.push(`matching "${parsed.q.trim()}"`);
 
@@ -562,80 +708,88 @@ export default function WorkspaceActivity({
   const overlays = (
     <>
       <ActivityEventPeek
+        peekId={parsed.peekId}
         event={peekEvent}
-        onClose={() => commitFilters({ ...parsed, peekId: null }, true)}
-        onPrevious={peekIndex > 0 ? () => openPeek(events[peekIndex - 1]!.id, true) : undefined}
-        onNext={peekIndex >= 0 && peekIndex < events.length - 1 ? () => openPeek(events[peekIndex + 1]!.id, true) : undefined}
+        isSettled={activity.settled}
+        onClose={() => commitFilters({ ...parsed, peekId: null }, { replace: true, settled: true })}
+        onPrevious={previousPeekEvent ? () => openPeek(previousPeekEvent.id, true) : undefined}
+        onNext={nextPeekEvent ? () => openPeek(nextPeekEvent.id, true) : undefined}
         renderPerson={renderPerson}
-        onFilterActor={(actorId) => updateFilters({ actors: [actorId], peekId: null })}
-        onFilterRecord={(recordType, recordId) => updateFilters({ recordType, recordId, peekId: null })}
+        onFilterActor={(actorId) => updateFilters({ actors: [actorId], before: null, peekId: null })}
+        onFilterRecord={(recordType, recordId) => updateFilters({ recordType, recordId, before: null, peekId: null })}
       />
       <ActivityExportDialog
         isOpen={exportOpen}
         filters={queryFilters}
         actorLabels={actorLabelMap}
         recordLabel={selectedRecordLabel}
+        disabledReason={exportDisabledReason}
         onClose={() => setExportOpen(false)}
         onAccessChange={onAccessChange}
       />
     </>
   );
 
-  if (events.length === 0 && activity.page === 1 && !activity.failure) {
-    return (
-      <Page type="register" secondaryActions={exportButton} toolbar={toolbar} overlays={overlays}>
-        <EmptyState
-          title={filtered ? "No matching activity" : "No activity yet"}
-          description={filtered
-            ? `No recorded events match ${activeFilterSummaryParts.join(" · ")}.`
-            : "Recorded workspace changes will appear here. Switch to Viewed or All to inspect read events."}
-          headingLevel={2}
-          actions={filtered ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
-        />
-      </Page>
-    );
-  }
-
   return (
-    <Page type="register" secondaryActions={exportButton} toolbar={toolbar} notice={notice} overlays={overlays}>
-      <ContentStack as="section" aria-label="Recorded workspace activity">
-        {events.length === 0 ? (
-          <>
-            <EmptyState
-              isCompact
-              title={activity.page === 1 ? "No matching activity" : "No older activity on this page"}
-              description={activity.page === 1
-                ? "Clear or adjust your filters to see recorded events."
-                : "Return to the previous page to see newer events."}
-              headingLevel={2}
-            />
-            {pagination}
-          </>
+    <Page
+      type="register"
+      secondaryActions={exportButton}
+      toolbar={toolbar}
+      notice={notice}
+      overlays={overlays}
+      isBusy={!activity.settled}
+    >
+      {activity.data && (
+        events.length === 0 && page === 1 && !activity.failure ? (
+          <EmptyState
+            title={filtered ? "No matching activity" : "No activity yet"}
+            description={filtered
+              ? `No recorded events match ${activeFilterSummaryParts.join(" · ")}.`
+              : "Recorded workspace changes will appear here. Switch to Viewed or All to inspect read events."}
+            headingLevel={2}
+            actions={filtered ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
+          />
         ) : (
-          <>
-            {dayGroups.map((group, index) => (
-              <Region
-                key={group.isoDay}
-                level={2}
-                title={group.label}
-                meta={group.events.length === 1 ? "1 event" : `${group.events.length} events`}
-              >
-                <RegisterTable
-                  kind="log"
-                  aria-label={dayGroups.length === 1 ? "Activity events" : `Activity events on ${group.label}`}
-                  aria-busy={!activity.settled}
-                  data={group.events}
-                  idKey="id"
-                  columns={columns}
-                  narrowColumns={narrowColumns}
-                  verticalAlign="middle"
-                  pagination={index === dayGroups.length - 1 ? pagination : undefined}
+          <ContentStack as="section" aria-label="Recorded workspace activity">
+            {events.length === 0 ? (
+              <>
+                <EmptyState
+                  isCompact
+                  title={page === 1 ? "No matching activity" : "No older activity on this page"}
+                  description={page === 1
+                    ? "Clear or adjust your filters to see recorded events."
+                    : "Return to the previous page to see newer events."}
+                  headingLevel={2}
                 />
-              </Region>
-            ))}
-          </>
-        )}
-      </ContentStack>
+                {pagination}
+              </>
+            ) : (
+              <>
+                {dayGroups.map((group, index) => (
+                  <Region
+                    key={`${group.isoDay}-${index}`}
+                    level={2}
+                    title={group.label}
+                    meta={group.events.length === 1 ? "1 event" : `${group.events.length} events`}
+                  >
+                    <RegisterTable
+                      kind="log"
+                      aria-label={dayGroups.length === 1 ? "Activity events" : `Activity events on ${group.label}`}
+                      aria-busy={!activity.settled}
+                      data={group.events}
+                      idKey="id"
+                      columns={columns}
+                      narrowColumns={narrowColumns}
+                      verticalAlign="middle"
+                      pagination={index === dayGroups.length - 1 ? pagination : undefined}
+                    />
+                  </Region>
+                ))}
+              </>
+            )}
+          </ContentStack>
+        )
+      )}
     </Page>
   );
 }

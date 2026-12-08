@@ -1,7 +1,14 @@
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { controlEventLabels } from "./controlEventLabels";
-import { recordLinkFor, type ActivityRecordLink } from "./recordLinks";
+import {
+  isDsrEventKind,
+  isInternalAuditEventKind,
+  isManagementReviewEventKind,
+  isNonconformityEventKind,
+  recordLinkFor,
+  type ActivityRecordLink,
+} from "./recordLinks";
 import {
   auditStatementRead,
   checkExceptionEventLabels,
@@ -106,7 +113,7 @@ const labels = new Map<string, string>([
   ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],
   ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
-  ["oidc_policy_invalidated", "Sign-in sessions ended by OIDC policy change"],
+  ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],
   ["okta_collected", "Okta check run"],
   ["okta_roster_changed", "Okta roster decision recorded"],
@@ -244,6 +251,31 @@ const labels = new Map<string, string>([
 /** Every known `access_events.kind` value supported by the Activity screen and filter bar. */
 export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys());
 
+/**
+ * Read/"viewed" event kinds hidden by default (`reads=exclude`) and matched by `reads=include`/`only`.
+ * Kept in exact 18/18 parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
+ */
+export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
+  "api_token_status_read",
+  "evidence_read",
+  "review_read",
+  "external_finding_read",
+  "audit_engagement_read",
+  "audit_check_read",
+  "audit_report_read",
+  "audit_feedback_read",
+  "audit_manual_evidence_read",
+  "audit_applicability_statement_read",
+  "audit_vendor_read",
+  "audit_vendor_revisions_read",
+  "audit_dsr_read",
+  "audit_incident_read",
+  "audit_processing_export_read",
+  "audit_internal_audit_read",
+  "audit_management_review_read",
+  "audit_nonconformity_read",
+]);
+
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
 export const activityEventTypeOptions: ReadonlyArray<{ value: string; label: string }> = [...labels.entries()]
   .map(([value, label]) => ({ value, label }))
@@ -264,6 +296,7 @@ const targets = [
   ["Report file", "reportFileId", false],
   ["Incident", "incidentId", true],
   ["Vulnerability", "vulnerabilityId", true],
+  ["Custom rule", "customRuleId", true],
 ] as const;
 
 /** Revision and version numbers are read as numbers, not copied as identifiers. */
@@ -361,10 +394,14 @@ export function signInThrottleSummary(event: ActivityEvent): string | null {
   const { scope, attempts, windowSeconds, source } = event.signInThrottle;
   const attemptText = attempts === 1 ? "1 failed attempt" : `${attempts} failed attempts`;
   const windowText = formatThrottleWindow(windowSeconds);
-  const scopeText = scope === "member" ? "for this member" : "from one source";
-  return source
-    ? `${attemptText} in ${windowText} (${scopeText}, source ${source})`
-    : `${attemptText} in ${windowText} (${scopeText})`;
+  if (source) {
+    return scope === "member"
+      ? `${attemptText} in ${windowText} (for this member, from ${source})`
+      : `${attemptText} in ${windowText} from ${source}`;
+  }
+  return scope === "member"
+    ? `${attemptText} in ${windowText} (for this member)`
+    : `${attemptText} in ${windowText} (from one source)`;
 }
 
 /** One-line summary for `oidc_policy_invalidated`. */
@@ -459,21 +496,21 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     named.push({
       label: "Internal audit",
       value: event.internalAuditTitle,
-      link: recordLinkFor("governance", event.auditItemId, event),
+      link: recordLinkFor("internal_audit", event.auditItemId, event),
     });
   }
   if (event.managementReviewTitle !== null) {
     named.push({
       label: "Management review",
       value: event.managementReviewTitle,
-      link: recordLinkFor("governance", event.auditItemId, event),
+      link: recordLinkFor("management_review", event.auditItemId, event),
     });
   }
   if (event.nonconformityTitle !== null) {
     named.push({
       label: "Nonconformity",
       value: event.nonconformityTitle,
-      link: recordLinkFor("governance", event.auditItemId, event),
+      link: recordLinkFor("nonconformity", event.auditItemId, event),
     });
   }
   if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
@@ -515,7 +552,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     named.push({
       label: "Custom rule",
       value: event.customRuleTitle,
-      link: recordLinkFor("custom_rule", null, event),
+      link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
   }
   if (event.apiTokenName !== null) {
@@ -554,21 +591,39 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
   if (event.statementTitle !== null) named.add("applicabilityStatementId");
   if (event.incidentTitle !== null) named.add("incidentId");
   if (event.vulnerabilityTitle !== null) named.add("vulnerabilityId");
-  const auditItemNamed = event.dsrRef !== null
+  if (event.customRuleTitle !== null) named.add("customRuleId");
+  const auditItemNamed = event.vendorName !== null
+    || event.dsrRef !== null
     || event.internalAuditTitle !== null
     || event.managementReviewTitle !== null
     || event.nonconformityTitle !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];
     if (value === null || named.has(field)) return [];
-    if (field === "auditItemId" && auditItemNamed) return [];
-    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
-    if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
-    if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
-    if (field === "auditItemId" && event.kind === rosterDecisionKind) return [];
-    if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
-    if (field === "auditItemId" && riskAcceptanceEventLabels.has(event.kind)) return [];
-    if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
+    if (field === "auditItemId") {
+      if (auditItemNamed) return [];
+      if (changeRecordEvents.has(event.kind)) return [];
+      if (reviewerEventKinds.has(event.kind)) return [];
+      if (event.kind === rosterDecisionKind) return [];
+      if (checkExceptionEventLabels.has(event.kind)) return [];
+      if (riskAcceptanceEventLabels.has(event.kind)) return [];
+      if (REVISION_FINGERPRINT.test(String(value))) return [];
+      if (vendorReadEventLabels.has(event.kind)) {
+        return [{ field, label: "Vendor", value: String(value), missingRecord: true }];
+      }
+      if (isDsrEventKind(event.kind)) {
+        return [{ field, label: "Data subject request", value: String(value), missingRecord: true }];
+      }
+      if (isInternalAuditEventKind(event.kind)) {
+        return [{ field, label: "Internal audit", value: String(value), missingRecord: true }];
+      }
+      if (isManagementReviewEventKind(event.kind)) {
+        return [{ field, label: "Management review", value: String(value), missingRecord: true }];
+      }
+      if (isNonconformityEventKind(event.kind)) {
+        return [{ field, label: "Nonconformity", value: String(value), missingRecord: true }];
+      }
+    }
     return [{ field, label, value: String(value), missingRecord: isPrimaryRecord }];
   });
 }

@@ -9,7 +9,7 @@ import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   activityApiQueryParams,
   DEFAULT_ACTIVITY_FILTERS,
-  type ActivityFilters,
+  type ActivityQueryFilters,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
@@ -55,6 +55,7 @@ export type ActivityEvent = Omit<
   | "internalAuditTitle"
   | "managementReviewTitle"
   | "nonconformityTitle"
+  | "customRuleId"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
@@ -101,7 +102,8 @@ export type ActivityEvent = Omit<
   /** The setting's state before and after the change. */
   testSettingBefore: SettingState | null;
   testSettingAfter: SettingState | null;
-  /** The custom rule the event is about, by title. */
+  /** The custom rule the event is about, by ID and title. */
+  customRuleId: string | null;
   customRuleTitle: string | null;
   /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
   evidenceRequestPrompt: string | null;
@@ -479,13 +481,14 @@ function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueC
   };
 }
 
-/** The token name and the refusal reason the server adds to an API token event. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleTitle }: Record<string, unknown>) {
+/** The token name, refusal reason, and custom rule identifiers the server adds to token and rule events. */
+function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleId, customRuleTitle }: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
   return {
     apiTokenName: optionalText(apiTokenName),
     apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    customRuleId: optionalText(customRuleId),
     customRuleTitle: optionalText(customRuleTitle),
   };
 }
@@ -546,7 +549,7 @@ export async function listActivity(
   access: WorkspaceAccess,
   before: string | null,
   signal: AbortSignal,
-  filters: Omit<ActivityFilters, "peekId"> = DEFAULT_ACTIVITY_FILTERS,
+  filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
 ): Promise<Omit<ActivityPage, "events"> & { events: ActivityEvent[] }> {
   const params = activityApiQueryParams(filters, before);
   const query = params.toString();
@@ -605,7 +608,7 @@ function parseFilename(contentDisposition: string | null, fallback: string): str
 }
 
 export async function exportActivity(
-  filters: Omit<ActivityFilters, "peekId">,
+  filters: ActivityQueryFilters,
   format: ActivityExportFormat,
   signal: AbortSignal,
 ): Promise<DownloadedActivityExport> {
