@@ -1455,6 +1455,10 @@ test("loads a not_configured inventory connector without offering a Disconnect a
 
   const herokuRow = connectorRow(page, "Heroku");
   await expect(herokuRow).toBeVisible();
+  const herokuStatus = statusOf(page, "Heroku");
+  await expect(herokuStatus).toHaveAttribute("data-status-form", "plain");
+  await expect(herokuStatus).toHaveText("Not connected");
+  await expect(herokuRow.getByText("Not checked yet")).toHaveCount(0);
   await expect(herokuRow.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Heroku" })).toHaveCount(0);

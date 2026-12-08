@@ -18,6 +18,7 @@ import {
   installationUrl,
   permissionName,
   tally,
+  type CoverageReason,
   type MissingPermission,
   type SettingsReport,
   type SettingsTest,
@@ -39,12 +40,13 @@ function withOpenTests(search: string, targetId: string | undefined): string {
   return `?${params.toString()}`;
 }
 
-const reasonText: Record<string, string> = {
+const reasonText: Record<CoverageReason, string> = {
   missing_permission: "GitHub refused the read.",
   pagination_gap: "GitHub did not return every page.",
   rate_limit: "GitHub limited requests.",
   source_unavailable: "GitHub could not be read, or did not show this setting.",
   out_of_licence: "The setting is not available on the plan.",
+  unconfirmed_roster: "A roster difference is not yet decided.",
 };
 
 /** Why a result is insufficient, in the words the person acts on. */
