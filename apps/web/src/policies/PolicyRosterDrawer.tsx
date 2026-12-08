@@ -271,8 +271,8 @@ export default function PolicyRosterDrawer({
     },
   ];
 
-  const exportFooter = roster && status === "ready" ? (
-    <Actions align="end" stretchBelow="narrow">
+  const exportActions = roster && status === "ready" ? (
+    <Actions stretchBelow="narrow">
       <Button
         label="Export CSV"
         variant="secondary"
@@ -298,7 +298,6 @@ export default function PolicyRosterDrawer({
       onClose={onClose}
       isBusy={exporting !== null}
       wholeTimes
-      footer={exportFooter}
     >
       <PeekBlock title="Roster as of date">
         <ContentStack>
@@ -369,7 +368,7 @@ export default function PolicyRosterDrawer({
       </PeekBlock>
 
       {roster && status === "ready" && (
-        <PeekBlock title={`Recipients (${roster.rows.length})`}>
+        <PeekBlock title={`Recipients (${roster.rows.length})`} actions={exportActions}>
           {roster.rows.length === 0 ? (
             <EmptyState
               isCompact
