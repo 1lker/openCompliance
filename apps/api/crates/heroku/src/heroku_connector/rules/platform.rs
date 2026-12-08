@@ -2293,7 +2293,7 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
         let mut app_failed = false;
         let mut app_undecided = false;
         for (field, name) in stacks_to_check {
-            if OPAQUE_IMAGE_STACKS.iter().any(|opaque| name == *opaque) {
+            if OPAQUE_IMAGE_STACKS.contains(&name) {
                 app_undecided = true;
                 facts.push(ctx.obs(
                     format!("opaque-stack-{field}-{}", app.id),

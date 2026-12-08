@@ -185,8 +185,12 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
         let verified = bundle
             .replay(RULES.iter().copied().chain(V1_RULES.iter().copied()))
             .unwrap_or_else(|err| panic!("v1 replay failed for {}: {err}", v1_rule.id));
-        assert_eq!(verified.rule_version, v1_rule.version);
+        assert_eq!(verified.check_id, bundle.check_id);
         assert_eq!(verified.outcome, Outcome::Passed);
+        assert_eq!(
+            serde_json::to_value(&verified).unwrap()["ruleVersion"],
+            v1_rule.version
+        );
     }
 
     // Runtime config-var inspection is excluded because it requires `read-protected` secret access.
