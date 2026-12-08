@@ -40,13 +40,9 @@ struct Setup {
 /// A workspace with an operator signed in and a synthetic Google whose revocation endpoint is
 /// `revoke_endpoint`, or the synthetic one.
 async fn setup(revoke_endpoint: Option<String>) -> Setup {
-    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

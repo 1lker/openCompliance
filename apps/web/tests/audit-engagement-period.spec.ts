@@ -91,7 +91,7 @@ async function openForm(page: Page) {
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
 
-test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", { tag: "@matrix" }, async ({ page }) => {
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", { tag: "@narrow" }, async ({ page }) => {
   await setUp(page);
   // Hold the engagements screen's code until the press has landed.
   let releaseScreen = () => {};
@@ -121,7 +121,7 @@ test("a Create engagement press before the engagements screen has loaded opens t
   await expect(drawer).toHaveCount(0);
 });
 
-test("the list shows the server's governing date and names every record by its title", { tag: "@matrix" }, async ({ page }) => {
+test("the list shows the server's governing date and names every record by its title", { tag: "@narrow" }, async ({ page }) => {
   const requests: Array<Record<string, unknown>> = [];
   await setUp(page, requests);
   await openForm(page);
@@ -144,7 +144,7 @@ test("the list shows the server's governing date and names every record by its t
     .toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("a refused submit marks the row, summarises once and keeps the operator's input", { tag: "@matrix" }, async ({ page }) => {
+test("a refused submit marks the row, summarises once and keeps the operator's input", { tag: "@webkit" }, async ({ page }) => {
   await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
@@ -162,7 +162,7 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(row).toBeFocused();
 });
 
-test("removing a refused record updates the refusal instead of leaving a dead action", { tag: "@matrix" }, async ({ page }) => {
+test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {
   await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
@@ -187,7 +187,7 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 });
 
-test("a failed period check shows the failure with retry, keeps earlier answers and recovers", { tag: "@matrix" }, async ({ page }) => {
+test("a failed period check shows the failure with retry, keeps earlier answers and recovers", { tag: "@narrow" }, async ({ page }) => {
   const previewSwitch: PreviewSwitch = { fail: false };
   await setUp(page, [], previewSwitch);
   await openForm(page);

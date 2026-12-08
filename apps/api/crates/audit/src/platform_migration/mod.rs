@@ -36,8 +36,7 @@ pub mod test_support {
         encoder.finish().expect("gzip finish")
     }
 
-    /// Builds a `.tar.gz` archive containing regular files from `(path, bytes)` entries.
-    pub fn build_tar_gz(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    fn build_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut tar_builder = tar::Builder::new(Vec::new());
         for (path, data) in entries {
             let mut header = tar::Header::new_gnu();
@@ -48,8 +47,22 @@ pub mod test_support {
                 .append_data(&mut header, *path, *data)
                 .expect("append tar entry");
         }
-        let tar_bytes = tar_builder.into_inner().expect("finish tar");
-        gzip_bytes(&tar_bytes)
+        tar_builder.into_inner().expect("finish tar")
+    }
+
+    /// Builds a `.tar.gz` archive containing regular files from `(path, bytes)` entries.
+    pub fn build_tar_gz(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        gzip_bytes(&build_tar(entries))
+    }
+
+    /// Builds a valid `.tar.gz` archive using stored (uncompressed) deflate blocks.
+    /// Useful for large all-incompressible test fixtures where deflate would emit stored blocks
+    /// anyway after spending debug-build CPU hashing high-entropy data.
+    pub fn build_tar_gz_stored(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let tar_bytes = build_tar(entries);
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::none());
+        encoder.write_all(&tar_bytes).expect("gzip write");
+        encoder.finish().expect("gzip finish")
     }
 
     /// Generates deterministic high-entropy (nearly incompressible) PDF bytes of `size` bytes
@@ -60,14 +73,17 @@ pub mod test_support {
         let mut out = Vec::with_capacity(size);
         out.extend_from_slice(HEADER);
         let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
-        let payload_len = size - HEADER.len() - 6;
-        for _ in 0..payload_len {
-            // SplitMix64 step produces high-entropy bytes that deflate cannot meaningfully shrink.
+        let mut remaining = size - HEADER.len() - 6;
+        while remaining > 0 {
+            // SplitMix64 step produces 8 high-entropy bytes that deflate cannot meaningfully shrink.
             state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
             let mut z = state;
             z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
             z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            out.push(((z ^ (z >> 31)) & 0xff) as u8);
+            let bytes = (z ^ (z >> 31)).to_le_bytes();
+            let take = remaining.min(bytes.len());
+            out.extend_from_slice(&bytes[..take]);
+            remaining -= take;
         }
         out.extend_from_slice(b"\n%%EOF");
         out

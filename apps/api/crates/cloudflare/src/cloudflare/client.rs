@@ -580,6 +580,22 @@ impl Cloudflare {
         self
     }
 
+    /// Reuses the underlying `reqwest::Client` against another local fixture origin inside a
+    /// single test runtime to avoid rebuilding TLS roots on every fixture server.
+    #[cfg(test)]
+    pub(crate) fn with_origin(&self, origin: Url) -> Self {
+        Self {
+            client: self.client.clone(),
+            origin,
+            backoff_unit: self.backoff_unit,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn origin(&self) -> &Url {
+        &self.origin
+    }
+
     fn url(&self, segments: &[&str]) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         url.set_path("");

@@ -99,14 +99,10 @@ async fn stored(pool: &PgPool, table: &str, digest: &[u8]) -> bool {
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
     let _serial = PURGE_POLICY_DB.lock().await;
-    let pool =
-        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap())
-            .await
-            .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
     let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
         .await
         .unwrap()
@@ -148,15 +144,10 @@ async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn signing_in_with_an_access_code_purges_the_members_expired_credentials() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = format!("purge-{}", crate::access::random_token().unwrap());
     // Issuing a code replaces the member's unused codes, so the fixtures come after it.
     let code = crate::members::codes::issue_code(
@@ -463,14 +454,10 @@ impl OidcTestEnv {
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_unsafe_ones() {
     let _serial = PURGE_POLICY_DB.lock().await;
-    let pool =
-        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap())
-            .await
-            .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
     let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
         .await
         .unwrap()

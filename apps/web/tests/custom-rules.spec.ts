@@ -150,7 +150,7 @@ async function openDefine(page: Page) {
   return page.getByRole("dialog", { name: "Define custom rule" });
 }
 
-test("an operator defines a custom rule, which is not reported until a result arrives", { tag: "@matrix" }, async ({ page }) => {
+test("an operator defines a custom rule, which is not reported until a result arrives", { tag: "@webkit" }, async ({ page }) => {
   await signIn(page, operator);
   const { writes, catalogReads } = await mockCatalog(page, operator, [reported]);
   await page.goto("/?view=tests");
@@ -196,7 +196,7 @@ test("an operator defines a custom rule, which is not reported until a result ar
   expect(catalogReads.length).toBeGreaterThan(reads);
 });
 
-test("a rule's record shows each result self-reported, and an incomplete one never as passed", { tag: "@matrix" }, async ({ page }) => {
+test("a rule's record shows each result self-reported, and an incomplete one never as passed", { tag: "@narrow" }, async ({ page }) => {
   await signIn(page, operator);
   await mockCatalog(page, operator, [reported, stale]);
   await page.goto("/?view=tests");
@@ -702,7 +702,7 @@ test("an administrator creates a push token for the custom rules it reports", as
   }]);
 });
 
-test("a self-reported check names its token and coverage instead of a connector", { tag: "@matrix" }, async ({ page }) => {
+test("a self-reported check names its token and coverage instead of a connector", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   const check = {
     id: "custom-2", title: restore.title, description: restore.description, repository: "billing-db",

@@ -117,7 +117,7 @@ async function open(page: Page, connection: Connection) {
 }
 
 test.describe("Google Cloud connection", () => {
-  test("shows health beside the title, facts strip, Tests table, Projects tables, and Run again in the header", { tag: "@matrix" }, async ({ page }) => {
+  test("shows health beside the title, facts strip, Tests table, Projects tables, and Run again in the header", { tag: "@narrow" }, async ({ page }) => {
     const reads = await open(page, connected);
     const header = pageHeader(page);
     await expect(header.getByText("Connected", { exact: true })).toBeVisible();

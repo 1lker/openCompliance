@@ -14,12 +14,17 @@ export function discardDialog(page: Page) {
 
 /** A drawer nothing was entered in closes at once, whichever way it is closed. */
 export async function expectUntouchedClosesAtOnce(page: Page, open: () => Promise<Locator>) {
-  for (const [, close] of closers) {
-    const drawer = await open();
-    await waitForFiniteAnimations(page);
-    await close(page, drawer);
-    await expect(drawer).toBeHidden();
-    await expect(discardDialog(page)).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    for (const [, close] of closers) {
+      const drawer = await open();
+      await waitForFiniteAnimations(page);
+      await close(page, drawer);
+      await expect(drawer).toBeHidden();
+      await expect(discardDialog(page)).toHaveCount(0);
+    }
+  } finally {
+    await page.emulateMedia({ reducedMotion: "no-preference" }).catch(() => {});
   }
 }
 
@@ -36,26 +41,31 @@ export async function expectChangedAsksFirst(
   drawerName?: string,
 ) {
   const discard = discardDialog(page);
-  for (const [, close] of closers) {
-    const drawer = await open();
-    await waitForFiniteAnimations(page);
-    await change(drawer);
-    await close(page, drawer);
-    await expect(discard).toBeVisible();
-    if (drawerName) await expect(discard.getByText(`What you entered in ${drawerName} will be lost.`)).toBeVisible();
-    await discard.getByRole("button", { name: "Keep editing" }).click();
-    await expect(discard).toBeHidden();
-    await expect(drawer).toBeVisible();
-    await kept(drawer);
-    await close(page, drawer);
-    await discard.getByRole("button", { name: "Discard changes" }).click();
-    await expect(drawer).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    for (const [, close] of closers) {
+      const drawer = await open();
+      await waitForFiniteAnimations(page);
+      await change(drawer);
+      await close(page, drawer);
+      await expect(discard).toBeVisible();
+      if (drawerName) await expect(discard.getByText(`What you entered in ${drawerName} will be lost.`)).toBeVisible();
+      await discard.getByRole("button", { name: "Keep editing" }).click();
+      await expect(discard).toBeHidden();
+      await expect(drawer).toBeVisible();
+      await kept(drawer);
+      await close(page, drawer);
+      await discard.getByRole("button", { name: "Discard changes" }).click();
+      await expect(drawer).toBeHidden();
 
-    // What was entered is gone: the drawer opens as it did the first time and closes at once.
-    const reopened = await open();
-    await waitForFiniteAnimations(page);
-    await page.keyboard.press("Escape");
-    await expect(reopened).toBeHidden();
-    await expect(discard).toHaveCount(0);
+      // What was entered is gone: the drawer opens as it did the first time and closes at once.
+      const reopened = await open();
+      await waitForFiniteAnimations(page);
+      await page.keyboard.press("Escape");
+      await expect(reopened).toBeHidden();
+      await expect(discard).toHaveCount(0);
+    }
+  } finally {
+    await page.emulateMedia({ reducedMotion: "no-preference" }).catch(() => {});
   }
 }

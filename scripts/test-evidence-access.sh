@@ -36,7 +36,7 @@ VALUES
 SQL
 
 OPEN_COMPLIANCE_ACCESS_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
-    pnpm --dir apps/web test tests/evidence-access.spec.ts "$@"
+    pnpm --dir apps/web test:matrix tests/evidence-access.spec.ts "$@"
 
 fixture_code=$(docker compose -p "$project" exec -T app open-compliance-api issue-access alpha demo-boundary operator)
 session_headers=$(curl -fsS -o /dev/null -D - -H "Origin: $origin" -H 'Content-Type: application/json' \
