@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -231,7 +232,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       );
     }
 
-    if (assessment.coverage !== "complete") {
+    if (!hasCompleteCollection(assessment)) {
       if (assessment.coverageReasons.includes("rate_limit")) {
         return (
           <Banner

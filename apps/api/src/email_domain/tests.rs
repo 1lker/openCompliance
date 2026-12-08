@@ -21,7 +21,7 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    connector_contract::{CoverageState, Outcome},
+    connector_contract::{CoverageReason, CoverageState, Outcome, portable},
 };
 
 // 1024-bit and 2048-bit RSA public keys, SubjectPublicKeyInfo DER in base64, made for these tests.
@@ -1138,7 +1138,9 @@ async fn call(
 ) -> (StatusCode, Value) {
     let response = send(router, cookie, method, path, body).await;
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -2545,4 +2547,169 @@ async fn a_domain_that_stopped_sending_mail_is_read_by_the_parked_domain_test_an
     assert_eq!(dmarc["covers"], false, "{dmarc}");
     let parked = email_test(&test, Rule::ParkedDomain).await;
     assert_eq!(parked["covers"], true, "{parked}");
+}
+
+#[tokio::test]
+async fn sending_domain_without_dkim_selectors_records_setting_not_set_and_stays_complete() {
+    let no_selectors = Domain {
+        selectors: Vec::new(),
+        ..sending()
+    };
+    let run = run_domain(&recorded_with(&[]), no_selectors, deadline()).await;
+    assert!(
+        run.complete(),
+        "unset DKIM selectors are not a DNS or connection gap"
+    );
+
+    for rule in [Rule::DkimKeyPublished, Rule::DkimKeyStrength] {
+        let id = rule.identity().id;
+        let check = run
+            .results
+            .iter()
+            .find(|result| result.collection().rule.id == id)
+            .unwrap_or_else(|| panic!("missing result for {id}"));
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{id}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{id}"
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{id}"
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{id}"
+        );
+        assert_eq!(check.blocking_settings(), ["DKIM selectors"], "{id}");
+        let verified = portable::export("northwind", check)
+            .unwrap()
+            .replay_judged([rule.identity()], &[])
+            .unwrap();
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence, "{id}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn sending_domain_without_dkim_selectors_keeps_run_complete_and_exposes_unset_settings() {
+    let test = fixture(recorded_with(&[])).await;
+    let (status, _) = add(&test, "example.com", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    run_now(&test).await;
+
+    let (status, email_state) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{email_state}");
+    assert_eq!(email_state["lastRun"]["complete"], true, "{email_state}");
+
+    let db_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM email_domain_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&test.workspace)
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert!(db_complete);
+
+    let health = crate::connector_contract::health::current(
+        &mut test.pool.acquire().await.unwrap(),
+        &test.workspace,
+        crate::connector_contract::Provider::EmailDomain,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        health,
+        crate::connector_contract::health::HealthState::Verified
+    );
+
+    let (status, catalog) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/test-catalog",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+
+    let domain = &email_state["domains"][0];
+    for rule in [Rule::DkimKeyPublished, Rule::DkimKeyStrength] {
+        let rule_id = rule.identity().id;
+        assert_eq!(result(domain, rule)["outcome"], "insufficient_evidence");
+        assert_eq!(result(domain, rule)["coverage"], "partial");
+
+        let listed = catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["ruleId"] == rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from test catalog"));
+        let scope = &listed["scopes"][0];
+        assert_eq!(scope["coverageReasons"], json!(["setting_not_set"]));
+        assert_eq!(scope["unsetSettings"], json!(["DKIM selectors"]));
+
+        let check_id = scope["checkId"].as_str().unwrap();
+        let (status, check_detail) = call(
+            &test.router,
+            &test.operator,
+            Method::GET,
+            &format!("/api/checks/{check_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{check_detail}");
+        assert_eq!(check_detail["check"]["status"], "insufficient_evidence");
+        assert_eq!(
+            check_detail["check"]["source"]["coverageReasons"],
+            json!(["setting_not_set"])
+        );
+        assert_eq!(
+            check_detail["check"]["source"]["unsetSettings"],
+            json!(["DKIM selectors"])
+        );
+        assert!(
+            check_detail["check"]["source"].get("ruleId").is_none(),
+            "non-RuleParameters email-domain check must omit source.ruleId: {check_detail}"
+        );
+
+        let (status, rule_detail) = call(
+            &test.router,
+            &test.operator,
+            Method::GET,
+            &format!("/api/test-catalog/{rule_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule_detail}");
+        assert_eq!(
+            rule_detail["entry"]["scopes"][0]["coverageReasons"],
+            json!(["setting_not_set"])
+        );
+        assert_eq!(
+            rule_detail["entry"]["scopes"][0]["unsetSettings"],
+            json!(["DKIM selectors"])
+        );
+        assert_eq!(
+            rule_detail["runs"][0]["coverageReasons"],
+            json!(["setting_not_set"])
+        );
+        assert_eq!(
+            rule_detail["runs"][0]["unsetSettings"],
+            json!(["DKIM selectors"])
+        );
+    }
 }

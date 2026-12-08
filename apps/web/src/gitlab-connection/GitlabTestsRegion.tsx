@@ -25,6 +25,7 @@ type GitlabTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings: string[];
   checkedAt: string | null;
   checkId: string | null;
   projectCount: number;
@@ -112,6 +113,7 @@ export function buildGitlabTestRows(
         result: worstResult(runChecks.map((check) => check.outcome as CheckResult)),
         coverage: worstCoverage(runChecks.map((check) => COVERAGE_KINDS[check.coverage])),
         coverageReasons: [],
+        unsetSettings: [],
         checkedAt: latestRun.finishedAt,
         checkId: lead?.checkId ?? null,
         projectCount: runChecks.length,
@@ -121,6 +123,7 @@ export function buildGitlabTestRows(
     if (entry && entry.scopes.length > 0 && newestScope) {
       const lead = primaryScope(entry.scopes) ?? newestScope;
       const reasons = [...new Set(entry.scopes.flatMap((scope) => scope.coverageReasons))];
+      const unsetSettings = [...new Set(entry.scopes.flatMap((scope) => scope.unsetSettings ?? []))];
       return {
         ruleId,
         title,
@@ -128,6 +131,7 @@ export function buildGitlabTestRows(
         result: worstResult(entry.scopes.map((scope) => scope.result as CheckResult)),
         coverage: worstCoverage(entry.scopes.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
+        unsetSettings,
         checkedAt: newestScope.checkedAt,
         checkId: lead.checkId,
         projectCount: entry.scopes.length,
@@ -142,6 +146,7 @@ export function buildGitlabTestRows(
         result: null,
         coverage: null,
         coverageReasons: [],
+        unsetSettings: [],
         checkedAt: null,
         checkId: null,
         projectCount: 0,
@@ -156,6 +161,7 @@ export function buildGitlabTestRows(
         result: null,
         coverage: null,
         coverageReasons: [],
+        unsetSettings: [],
         checkedAt: null,
         checkId: null,
         projectCount: 0,
@@ -169,6 +175,7 @@ export function buildGitlabTestRows(
       result: "not_run",
       coverage: null,
       coverageReasons: [],
+      unsetSettings: [],
       checkedAt: null,
       checkId: null,
       projectCount: 0,
@@ -216,7 +223,7 @@ export function GitlabTestsRegion({
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>

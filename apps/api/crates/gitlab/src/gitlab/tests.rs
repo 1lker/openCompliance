@@ -945,9 +945,16 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
             label: "emergency".to_owned(),
         },
     );
-    assert_replays(
-        &rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr.clone()]), missing_days),
-        Outcome::InsufficientEvidence,
+    let missing_days_res =
+        rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr.clone()]), missing_days);
+    assert_replays(&missing_days_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_days_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        missing_days_res.blocking_settings(),
+        &[RETROSPECTIVE_APPROVAL_DAYS.key]
     );
 
     // 8. Unset emergency_label while retrospective_approval_days is set -> InsufficientEvidence.
@@ -955,9 +962,16 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
         RETROSPECTIVE_APPROVAL_DAYS.key,
         SettingValue::Days { days: 2 },
     );
-    assert_replays(
-        &rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr]), missing_label),
-        Outcome::InsufficientEvidence,
+    let missing_label_res =
+        rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr]), missing_label);
+    assert_replays(&missing_label_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_label_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        missing_label_res.blocking_settings(),
+        &[EMERGENCY_LABEL.key]
     );
 }
 
@@ -1377,6 +1391,14 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
         Settings::defaults(&APPROVAL_RULE_PARAMETERS),
     );
     assert_replays(&unset_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_res.blocking_settings(),
+        &[REQUIRED_APPROVALS_RANGE.key]
+    );
     assert!(
         unset_res
             .observations()

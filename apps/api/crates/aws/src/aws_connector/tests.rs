@@ -4955,6 +4955,215 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
 }
 
 #[tokio::test]
+async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_settings() {
+    use crate::{
+        aws_connector::essential_eight_settings::{
+            self, APP_CONTROL_ASSOCIATION, APP_CONTROL_COMPLIANCE_TYPE, BACKUP_ADMIN_PRINCIPALS,
+            BACKUP_MAX_JOB_AGE_DAYS, BACKUP_REQUIRE_CMK, BACKUP_RESILIENCE_MODE,
+            CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
+            PLAN_BACKUP_MIN_RETENTION_DAYS, RESTORE_TEST_INTERVAL_DAYS, S3_BACKUP_BUCKETS,
+            S3_OBJECT_LOCK_MIN_RETENTION_DAYS, VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS,
+        },
+        connector_contract::{health::HealthState, portable},
+    };
+
+    let fake = healthy();
+    let (evaluations, finished_at) = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &EssentialEightSettings::defaults(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+
+    let health = super::run_health(None, &evaluations);
+    assert_eq!(health.state, HealthState::Verified);
+    assert_eq!(health.reason, None);
+
+    let results: Vec<_> = evaluations
+        .into_iter()
+        .map(|(rule, eval)| {
+            collect::recorded(
+                "northwind",
+                ACCOUNT,
+                &regions(),
+                rule,
+                eval,
+                fake.now_utc,
+                finished_at,
+            )
+        })
+        .collect();
+    for result in &results {
+        assert!(
+            result.collection().coverage.complete_for_connection(),
+            "{} must stay complete_for_connection when only settings are unset: {:?}",
+            result.collection().rule.id,
+            result.collection().coverage
+        );
+    }
+
+    let expected: [(RuleIdentity, &[&str]); 8] = [
+        (
+            rules::SSM_APP_CONTROL_COMPLIANCE,
+            &[APP_CONTROL_COMPLIANCE_TYPE.key, APP_CONTROL_ASSOCIATION.key],
+        ),
+        (
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            &[
+                CW_APP_CONTROL_PARAMETER.key,
+                CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
+            ],
+        ),
+        (
+            rules::BACKUP_VAULT_ACCESS_CONTROLS,
+            &[BACKUP_ADMIN_PRINCIPALS.key],
+        ),
+        (
+            rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+            &[
+                PLAN_BACKUP_MIN_RETENTION_DAYS.key,
+                BACKUP_MAX_JOB_AGE_DAYS.key,
+            ],
+        ),
+        (
+            rules::BACKUP_RESTORE_TESTING,
+            &[RESTORE_TEST_INTERVAL_DAYS.key],
+        ),
+        (
+            rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+            &[VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key],
+        ),
+        (
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            &[BACKUP_RESILIENCE_MODE.key, BACKUP_REQUIRE_CMK.key],
+        ),
+        (rules::S3_OBJECT_LOCK_COMPLIANCE, &[S3_BACKUP_BUCKETS.key]),
+    ];
+
+    for (rule, blocking) in expected {
+        let result = results
+            .iter()
+            .find(|r| r.collection().rule.id == rule.id)
+            .unwrap_or_else(|| panic!("missing result for {}", rule.id));
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            rule.id
+        );
+        assert!(
+            !result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            rule.id
+        );
+        assert_eq!(result.blocking_settings(), blocking, "{}", rule.id);
+        let replayed = portable::export("northwind", result)
+            .unwrap()
+            .replay_judged(rules::ALL, &essential_eight_settings::JUDGES)
+            .unwrap();
+        assert_eq!(
+            replayed.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+    }
+
+    // Secondary unset setting paths: Association without association name, CW parameter without
+    // event window, and S3 backup buckets without Object Lock minimum retention days.
+    let secondary: [(RuleIdentity, EssentialEightSettings, &[&str]); 3] = [
+        (
+            rules::SSM_APP_CONTROL_COMPLIANCE,
+            EssentialEightSettings::defaults().with_app_control_compliance_type("Association"),
+            &[APP_CONTROL_ASSOCIATION.key],
+        ),
+        (
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            EssentialEightSettings::defaults()
+                .with_cw_app_control_parameter("/open-compliance/cw-agent-app-control"),
+            &[CW_APP_CONTROL_EVENT_WINDOW_HOURS.key],
+        ),
+        (
+            rules::S3_OBJECT_LOCK_COMPLIANCE,
+            EssentialEightSettings::defaults()
+                .with_s3_backup_buckets(&["northwind-immutable-backups"]),
+            &[S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key],
+        ),
+    ];
+
+    for (rule, settings, blocking) in secondary {
+        let (evals, done) = collect::run_all(
+            &fake,
+            &regions(),
+            &PasswordStandard::default(),
+            &settings,
+            fake.now_utc,
+            lease(),
+        )
+        .await;
+        let eval = evals
+            .into_iter()
+            .find(|(id, _)| id.id == rule.id)
+            .unwrap()
+            .1;
+        let result = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &regions(),
+            rule,
+            eval,
+            fake.now_utc,
+            done,
+        );
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            rule.id
+        );
+        assert!(
+            !result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            rule.id
+        );
+        assert_eq!(result.blocking_settings(), blocking, "{}", rule.id);
+        let replayed = portable::export("northwind", &result)
+            .unwrap()
+            .replay_judged(rules::ALL, &essential_eight_settings::JUDGES)
+            .unwrap();
+        assert_eq!(
+            replayed.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+    }
+}
+
+#[tokio::test]
 async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions() {
     use std::{collections::BTreeSet, path::PathBuf};
 
@@ -6381,6 +6590,113 @@ mod lease {
                 .map(|item| item.action)
                 .collect::<Vec<_>>(),
             vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn aws_unset_essential_eight_setting_records_setting_not_set_and_keeps_run_complete() {
+        use crate::{
+            aws_connector::{
+                essential_eight_settings::{
+                    BACKUP_MAX_JOB_AGE_DAYS, EssentialEightSettings, PLAN_BACKUP_MIN_RETENTION_DAYS,
+                },
+                rules, run_health,
+            },
+            connector_contract::{Provider, health},
+        };
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let workspace = access::random_token().unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let config = config(&workspace);
+        save_schedule(&pool, &workspace, true).await;
+        let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
+
+        let fake = healthy();
+        let started_at = fake.now_utc;
+        let regions = regions();
+        let (evaluations, finished_at) = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &EssentialEightSettings::defaults(),
+            started_at,
+            lease(),
+        )
+        .await;
+        let reading = Reading {
+            health: run_health(None, &evaluations),
+            regions,
+            evaluations,
+            failure: None,
+        };
+        record_claimed(
+            &pool,
+            &config,
+            &claim,
+            Trigger::Scheduled,
+            None,
+            Collected {
+                started_at,
+                finished_at,
+                reading,
+            },
+        )
+        .await
+        .unwrap();
+
+        let complete: bool = sqlx::query_scalar(
+            "SELECT complete FROM aws_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            complete,
+            "unset AWS Essential Eight settings must keep aws_runs.complete = true"
+        );
+
+        let mut conn = pool.acquire().await.unwrap();
+        let latest_health = health::latest(&mut conn, &workspace, Provider::Aws)
+            .await
+            .unwrap();
+        assert_eq!(latest_health.state, HealthState::Verified);
+        assert_eq!(latest_health.reason, None);
+
+        let (coverage_reasons, blocking_settings): (
+            Vec<String>,
+            sqlx::types::Json<serde_json::Value>,
+        ) = sqlx::query_as(
+            "SELECT coverage_reasons, COALESCE(record->'blockingSettings', '[]'::jsonb)
+             FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'aws' AND rule_id = $2
+             LIMIT 1",
+        )
+        .bind(&workspace)
+        .bind(rules::BACKUP_PLAN_COVERAGE_AND_JOBS.id)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+        assert_eq!(coverage_reasons, vec!["setting_not_set".to_owned()]);
+        assert_eq!(
+            blocking_settings.0,
+            serde_json::json!([
+                PLAN_BACKUP_MIN_RETENTION_DAYS.key,
+                BACKUP_MAX_JOB_AGE_DAYS.key
+            ])
         );
     }
 }

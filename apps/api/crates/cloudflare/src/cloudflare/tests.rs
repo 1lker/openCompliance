@@ -506,7 +506,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
     );
     verify_all_portable(&collected.receipt.inputs);
 
-    // Same leaver with leaver_grace_days UNSET -> InsufficientEvidence (UnconfirmedRoster).
+    // Same leaver with leaver_grace_days UNSET -> InsufficientEvidence (SettingNotSet).
     let unset = RuleSettings::defaults();
     let collected = harness.collect(&fake, &unset, Some(&stale_leaver)).await;
     assert_eq!(
@@ -522,8 +522,9 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
             .collection()
             .coverage
             .reasons()
-            .contains(&CoverageReason::UnconfirmedRoster)
+            .contains(&CoverageReason::SettingNotSet)
     );
+    assert_eq!(check.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     verify_all_portable(&collected.receipt.inputs);
 }
 
