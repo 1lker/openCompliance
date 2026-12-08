@@ -553,7 +553,13 @@ async fn program_scope_search_and_kind_filter_page_past_first_page() {
         "unknownParam=1",
     ] {
         assert_eq!(
-            call(&app, &format!("{PROGRAM_SCOPE}?{bad_query}"), Some(&operator), None).await,
+            call(
+                &app,
+                &format!("{PROGRAM_SCOPE}?{bad_query}"),
+                Some(&operator),
+                None
+            )
+            .await,
             invalid_response,
             "query {bad_query}"
         );

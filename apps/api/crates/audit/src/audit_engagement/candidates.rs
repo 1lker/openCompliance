@@ -7,9 +7,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_controls::prowler_imports::{
-    store as prowler_store, types::EffectiveVerdict,
-};
+use open_compliance_controls::prowler_imports::{store as prowler_store, types::EffectiveVerdict};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
@@ -1027,7 +1025,11 @@ pub async fn list(
     if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
         return Err(invalid());
     }
-    if query.search.as_deref().is_some_and(|raw| raw.contains('\0')) {
+    if query
+        .search
+        .as_deref()
+        .is_some_and(|raw| raw.contains('\0'))
+    {
         return Err(invalid());
     }
     let search = query
@@ -1141,7 +1143,10 @@ mod tests {
             "prowler_evidence",
             "unknown",
         ] {
-            assert!(parse_kind_filter(bad).is_err(), "expected error for {bad:?}");
+            assert!(
+                parse_kind_filter(bad).is_err(),
+                "expected error for {bad:?}"
+            );
         }
 
         assert_eq!(
@@ -1201,7 +1206,12 @@ mod tests {
             .is_err()
         );
         assert!(
-            parse_cursor(Some(valid_time), Some("check".to_owned()), Some(String::new())).is_err()
+            parse_cursor(
+                Some(valid_time),
+                Some("check".to_owned()),
+                Some(String::new())
+            )
+            .is_err()
         );
         assert!(
             parse_cursor(
@@ -1224,7 +1234,10 @@ mod tests {
     #[test]
     fn active_branches_handles_demo_workspace_and_result_short_circuit() {
         assert_eq!(active_branches("ws", None, false).len(), 12);
-        assert_eq!(active_branches(access::DEMO_WORKSPACE, None, false).len(), 10);
+        assert_eq!(
+            active_branches(access::DEMO_WORKSPACE, None, false).len(),
+            10
+        );
         assert!(
             active_branches(access::DEMO_WORKSPACE, Some(&[FilterKind::Prowler]), false).is_empty()
         );

@@ -166,7 +166,11 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
 
     // 2. #330 Prowler scan findings across two scans (supersession by newer finding + by not_assessed scope + active exception).
     for (id, title, observed_at) in [
-        ("prw-s1-f1", "S3 public access scan1", "2026-01-12T01:00:00Z"),
+        (
+            "prw-s1-f1",
+            "S3 public access scan1",
+            "2026-01-12T01:00:00Z",
+        ),
         ("prw-s1-f2", "IAM root MFA scan1", "2026-01-12T01:00:00Z"),
         ("prw-s2-f1", "S3 public access scan2", TIE_AT),
     ] {
@@ -718,17 +722,17 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         ("report", vec!["report"], 2),
         ("manual_evidence", vec!["manual_evidence"], 1),
         ("document_version", vec!["document_version"], 2),
-        (
-            "prowler",
-            vec!["prowler_finding", "prowler_evidence"],
-            4,
-        ),
+        ("prowler", vec!["prowler_finding", "prowler_evidence"], 4),
         ("policy", vec!["policy"], 1),
         ("risk", vec!["risk"], 1),
         ("internal_audit", vec!["internal_audit"], 1),
         ("management_review", vec!["management_review"], 1),
         ("nonconformity", vec!["nonconformity"], 1),
-        ("applicability_statement", vec!["applicability_statement"], 1),
+        (
+            "applicability_statement",
+            vec!["applicability_statement"],
+            1,
+        ),
     ] {
         let (status, page) = call(&app, &format!("{CANDIDATES}?kind={filter}"), &op, None).await;
         assert_eq!(status, StatusCode::OK, "kind={filter}: {page}");
@@ -751,8 +755,14 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         .iter()
         .find(|item| item["key"] == "chk-pass")
         .unwrap();
-    assert_eq!(self_rep["detail"]["selfReported"]["ruleId"], "backup.verify");
-    assert_eq!(self_rep["detail"]["selfReported"]["tokenName"], "ci-uploader");
+    assert_eq!(
+        self_rep["detail"]["selfReported"]["ruleId"],
+        "backup.verify"
+    );
+    assert_eq!(
+        self_rep["detail"]["selfReported"]["tokenName"],
+        "ci-uploader"
+    );
     assert!(self_rep["detail"].get("provider").is_none());
     let gh_chk = check_items
         .iter()
@@ -775,7 +785,10 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         .iter()
         .find(|item| item["detail"]["reportId"] == "rep-custodian")
         .unwrap();
-    assert_eq!(cust_rep["detail"]["documentReference"], "PENTEST-2026-01.pdf");
+    assert_eq!(
+        cust_rep["detail"]["documentReference"],
+        "PENTEST-2026-01.pdf"
+    );
     assert!(cust_rep["detail"].get("fileName").is_none());
 
     // - Document versions: token upload vs member upload, newerVersionExists, revised control title.

@@ -296,7 +296,11 @@ pub async fn list(
         (None, None) => None,
         _ => return Err(invalid()),
     };
-    if query.search.as_deref().is_some_and(|raw| raw.contains('\0')) {
+    if query
+        .search
+        .as_deref()
+        .is_some_and(|raw| raw.contains('\0'))
+    {
         return Err(invalid());
     }
     let search = query
@@ -610,7 +614,10 @@ mod tests {
             "unknown",
             "SYSTEM",
         ] {
-            assert!(parse_kind_filter(bad).is_err(), "expected error for {bad:?}");
+            assert!(
+                parse_kind_filter(bad).is_err(),
+                "expected error for {bad:?}"
+            );
         }
     }
 }
