@@ -601,6 +601,7 @@ test("My work offers Program overview only to a member who may open it", async (
 
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
+  /\/api\/workspace\/readiness\/needs-attention(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];

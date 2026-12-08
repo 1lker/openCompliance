@@ -1012,3 +1012,58 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   await expect(queue(page).getByRole("row").filter({ hasText: waiting.title })).toHaveCount(0);
   expect(verifications).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
+
+test("lists overdue policy acknowledgements and renewals due on Home with direct links to the filtered tab", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      asOf: "2026-12-03T09:30:00Z",
+      limitPerGroup: 10,
+      groups: {
+        overduePolicyAcknowledgements: {
+          total: 1,
+          partial: false,
+          rows: [{
+            id: "49",
+            label: "Acceptable use policy",
+            recordKind: "policy_acknowledgement_round",
+            revision: 2,
+            since: "2026-11-25",
+            ownerMemberId: operator.memberId,
+            ownerActive: true,
+            owner: person(operator.memberId, "Priya Shah"),
+            checkId: null,
+            evidenceRevisionDigest: null,
+            scopeEntries: [],
+          }],
+        },
+        policyAcknowledgementRenewalsDue: {
+          total: 1,
+          partial: false,
+          rows: [{
+            id: "12",
+            label: "Information security policy",
+            recordKind: "policy_acknowledgement_round",
+            revision: 1,
+            since: "2026-12-01",
+            ownerMemberId: operator.memberId,
+            ownerActive: true,
+            owner: person(operator.memberId, "Priya Shah"),
+            checkId: null,
+            evidenceRevisionDigest: null,
+            scopeEntries: [],
+          }],
+        },
+      },
+    },
+  }));
+  await page.goto("/");
+
+  const section = page.getByRole("region", { name: "Overdue policy acknowledgements", exact: true });
+  await expect(section).toBeVisible();
+  await expect(section.getByRole("link", { name: "Acceptable use policy", exact: true }))
+    .toHaveAttribute("href", "/policies?policy=49&tab=acknowledgements&status=overdue");
+  await expect(section.getByRole("link", { name: "Information security policy", exact: true }))
+    .toHaveAttribute("href", "/policies?policy=12&tab=acknowledgements");
+});
