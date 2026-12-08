@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 40,
+  "version": 42,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -909,7 +909,7 @@
         "bitbucket-merged-pr-approved@1",
         "bitbucket-approvals-required-to-merge@1",
         "gitlab-merged-mr-approved@1",
-        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-approval-rule-on-production-branch@2",
         "gitlab-author-and-committers-cannot-approve@1"
       ],
       "mappings": [
@@ -1407,7 +1407,7 @@
         "cloudflare-leavers-removed@1",
         "netlify-leavers-removed@1",
         "heroku-leavers-removed@1",
-        "render-leavers-removed@1",
+        "render-leavers-removed@2",
         "digitalocean-ssh-keys-approved-inventory@1",
         "mongodb-atlas-leavers-removed@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
@@ -1569,7 +1569,7 @@
         "heroku-members-sso-federated@1",
         "heroku-enterprise-email-domains-restricted@1",
         "heroku-team-apps-locked@1",
-        "render-members-allowed-domains@1",
+        "render-members-allowed-domains@2",
         "render-production-environments-protected@1",
         "render-env-groups-scoped-to-environments@1",
         "digitalocean-spaces-keys-least-privilege@1",
@@ -1820,7 +1820,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.accounts-linked-to-current-people@1",
-        "render-members-linked-to-people@1"
+        "render-members-linked-to-people@2"
       ],
       "mappings": [
         {
@@ -1963,8 +1963,8 @@
         "heroku-admin-count-bounded@1",
         "heroku-app-collaborators-authorized@1",
         "heroku-stale-team-invitations@1",
-        "render-members-linked-to-people@1",
-        "render-no-inactive-members@1",
+        "render-members-linked-to-people@2",
+        "render-no-inactive-members@2",
         "render-postgres-credential-rotation@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-approved-inventory@1",
@@ -2144,7 +2144,7 @@
         "heroku-team-apps-locked@1",
         "heroku-connector-account-oauth-tokens-scoped-and-rotated@1",
         "render-admins-mfa@1",
-        "render-admin-count@1",
+        "render-admin-count@2",
         "render-production-environments-protected@1",
         "digitalocean-spaces-keys-least-privilege@1",
         "mongodb-atlas-org-owners-bounded@1",
@@ -2339,7 +2339,7 @@
         "cloudflare-admins-2fa@1",
         "heroku-admins-mfa-or-sso@1",
         "render-admins-mfa@1",
-        "mongodb-atlas-org-mfa-required@1",
+        "mongodb-atlas-org-mfa-required@2",
         "bitbucket-workspace-2fa-required@1",
         "bitbucket-members-2fa@1"
       ],
@@ -2461,10 +2461,10 @@
         "digitalocean-doks-sso-enforced@2",
         "digitalocean-secrets-manager-rotation-hygiene@1",
         "digitalocean-cspm-no-critical-high-findings@2",
-        "mongodb-atlas-org-mfa-required@1",
+        "mongodb-atlas-org-mfa-required@2",
         "mongodb-atlas-service-account-secret-hygiene@1",
-        "mongodb-atlas-database-users-auth-method@1",
-        "mongodb-atlas-org-session-timeouts-and-support-access@1",
+        "mongodb-atlas-database-users-auth-method@2",
+        "mongodb-atlas-org-session-timeouts-and-support-access@2",
         "ado-advsec-secret-alerts-resolved@1",
         "bitbucket-workspace-2fa-required@1",
         "bitbucket-members-2fa@1"
@@ -2747,7 +2747,7 @@
         "bitbucket-production-branch-restricted@1",
         "bitbucket-approvals-required-to-merge@1",
         "gitlab-merged-mr-approved@1",
-        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-approval-rule-on-production-branch@2",
         "gitlab-author-and-committers-cannot-approve@1",
         "gitlab-approvals-reset-on-push@1"
       ],
@@ -3567,8 +3567,8 @@
         "google-workspace.chromeos-mobile-os-eol@1",
         "google-workspace.chrome-browser-version-extensions@1",
         "microsoft-intune.disk-encryption@1",
-        "microsoft-intune.antimalware-policy@1",
-        "microsoft-intune.defender-protection-state@1",
+        "microsoft-intune.antimalware-policy@2",
+        "microsoft-intune.defender-protection-state@2",
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1"
       ],
@@ -3795,8 +3795,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "microsoft-intune.antimalware-policy@1",
-        "microsoft-intune.defender-protection-state@1",
+        "microsoft-intune.antimalware-policy@2",
+        "microsoft-intune.defender-protection-state@2",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
         "microsoft-defender-endpoint-sensor-coverage@1"
@@ -4254,7 +4254,7 @@
         "digitalocean-doks-supported-version-and-auto-upgrade@2",
         "digitalocean-cspm-recent-scan-completed@1",
         "digitalocean-cspm-no-critical-high-findings@2",
-        "mongodb-atlas-org-session-timeouts-and-support-access@1",
+        "mongodb-atlas-org-session-timeouts-and-support-access@2",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-supported-mongodb-version@1",
         "mongodb-atlas-resource-policy-compliance@1",
@@ -5261,8 +5261,8 @@
         "digitalocean-database-backups-present@2",
         "digitalocean-droplet-backups-enabled@2",
         "digitalocean-volume-snapshots-recent@1",
-        "mongodb-atlas-cloud-backups-enabled@1",
-        "mongodb-atlas-backup-pitr-and-retention@1",
+        "mongodb-atlas-cloud-backups-enabled@2",
+        "mongodb-atlas-backup-pitr-and-retention@2",
         "mongodb-atlas-backup-restore-tested@1"
       ],
       "mappings": [
@@ -5497,7 +5497,7 @@
         "heroku-kvs-persistence-and-ha-tier@1",
         "render-postgres-high-availability@1",
         "render-key-value-persistence-enabled@1",
-        "render-postgres-storage-autoscaling@1",
+        "render-postgres-storage-autoscaling@2",
         "digitalocean-database-high-availability@2",
         "digitalocean-doks-ha-and-surge-upgrade@1"
       ]
@@ -5842,7 +5842,7 @@
         "render-environment-network-isolation@1",
         "render-public-services-approved@1",
         "render-custom-domains-verified@1",
-        "render-web-services-ip-allowlist-restricted@1",
+        "render-web-services-ip-allowlist-restricted@2",
         "render-custom-domain-onrender-subdomain-disabled@1",
         "digitalocean-firewall-no-open-admin-ports@1",
         "digitalocean-firewall-no-open-sensitive-ports@1",
@@ -5854,7 +5854,7 @@
         "digitalocean-app-platform-tls-and-threat-control@1",
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-ip-access-list-no-wildcard@1",
-        "mongodb-atlas-private-connectivity@1",
+        "mongodb-atlas-private-connectivity@2",
         "mongodb-atlas-cmk-private-networking@1"
       ],
       "mappings": [
@@ -6064,12 +6064,12 @@
         "render-log-stream-configured@1",
         "render-public-services-approved@1",
         "render-disks-snapshots-recent@1",
-        "render-web-services-ip-allowlist-restricted@1",
-        "render-postgres-storage-autoscaling@1",
+        "render-web-services-ip-allowlist-restricted@2",
+        "render-postgres-storage-autoscaling@2",
         "digitalocean-cspm-recent-scan-completed@1",
         "mongodb-atlas-ip-access-list-no-wildcard@1",
         "mongodb-atlas-tls-min-version-and-ciphers@1",
-        "mongodb-atlas-private-connectivity@1",
+        "mongodb-atlas-private-connectivity@2",
         "mongodb-atlas-cmk-encryption-at-rest@1",
         "mongodb-atlas-resource-policy-compliance@1"
       ],
@@ -6857,8 +6857,8 @@
         "render-postgres-high-availability@1",
         "digitalocean-database-high-availability@2",
         "digitalocean-doks-ha-and-surge-upgrade@1",
-        "mongodb-atlas-cloud-backups-enabled@1",
-        "mongodb-atlas-backup-pitr-and-retention@1",
+        "mongodb-atlas-cloud-backups-enabled@2",
+        "mongodb-atlas-backup-pitr-and-retention@2",
         "mongodb-atlas-cluster-termination-protection@1",
         "mongodb-atlas-backup-restore-tested@1"
       ],

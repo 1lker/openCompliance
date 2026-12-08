@@ -1,6 +1,9 @@
-//! The Render connector: strictly non-secret read-only scoped API key collection across workspace
+//! The Render connector: read-only scoped API key collection across workspace
 //! access, audit logs, services, datastores, environments and disks, with 29 compliance rules and
-//! offline-replayable receipts. It uses `core` and `connectors`.
+//! offline-replayable receipts. The connector never reads or stores secrets (never calls
+//! `/v1/webhooks`, `/env-vars`, `/secret-files`, `/connection-info`, or `/exports`), though
+//! Render bundles `View webhooks` (`webhook.secret`) under the required Workspaces Read scope.
+//! It uses `core` and `connectors`.
 
 pub mod render_connector;
 

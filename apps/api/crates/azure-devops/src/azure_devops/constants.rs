@@ -154,7 +154,6 @@ pub(crate) const VALID_VOTES: [i32; 5] = [
 /// https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/oauth?view=azure-devops
 pub(crate) const SCOPE_CODE: &str = "vso.code";
 pub(crate) const SCOPE_PROJECT: &str = "vso.project";
-pub(crate) const SCOPE_PROFILE: &str = "vso.profile";
 pub(crate) const SCOPE_GRAPH: &str = "vso.graph";
 pub(crate) const SCOPE_MEMBER_ENTITLEMENT: &str = "vso.memberentitlementmanagement";
 pub(crate) const SCOPE_AUDIT_LOG: &str = "vso.auditlog";
@@ -166,19 +165,18 @@ pub(crate) const SCOPE_ADVSEC: &str = "vso.advsec";
 pub(crate) const PERM_VIEW_AUDIT_LOG: &str = "View audit log";
 pub(crate) const PERM_ADVSEC_VIEW_ALERTS: &str = "Advanced Security: view alerts";
 
-/// Combined missing-permission labels reused by `client.rs` (kept in lockstep with the `SCOPE_*`
+/// Missing-permission labels reused by `client.rs` (kept in lockstep with the `SCOPE_*`
 /// and `PERM_*` constants above).
-pub(crate) const SCOPE_PROJECTS_READ: &str = "vso.project (and vso.profile)";
+pub(crate) const SCOPE_PROJECTS_READ: &str = SCOPE_PROJECT;
 pub(crate) const SCOPE_AUDIT_LOG_READ: &str = "vso.auditlog and View audit log permission";
 pub(crate) const SCOPE_ADVSEC_ALERTS_READ: &str =
     "vso.advsec and Advanced Security: view alerts permission";
 
 /// Complete list of read-only scopes for the 11 critical tests (NEVER `vso.tokenadministration`).
 #[cfg(test)]
-pub(crate) const ALL_READ_ONLY_SCOPES: [&str; 7] = [
+pub(crate) const ALL_READ_ONLY_SCOPES: [&str; 6] = [
     SCOPE_CODE,
     SCOPE_PROJECT,
-    SCOPE_PROFILE,
     SCOPE_GRAPH,
     SCOPE_MEMBER_ENTITLEMENT,
     SCOPE_AUDIT_LOG,
@@ -186,7 +184,7 @@ pub(crate) const ALL_READ_ONLY_SCOPES: [&str; 7] = [
 ];
 
 /// Scope purposes shown in connection details and setup documentation.
-pub(crate) const SCOPE_PURPOSES: [(&str, &str); 9] = [
+pub(crate) const SCOPE_PURPOSES: [(&str, &str); 8] = [
     (
         SCOPE_CODE,
         "Read repositories, completed pull requests and their labels, and branch policy configurations.",
@@ -194,10 +192,6 @@ pub(crate) const SCOPE_PURPOSES: [(&str, &str); 9] = [
     (
         SCOPE_PROJECT,
         "List organisation projects and read project visibility.",
-    ),
-    (
-        SCOPE_PROFILE,
-        "Listed alongside vso.project by Microsoft on Projects - List.",
     ),
     (
         SCOPE_GRAPH,

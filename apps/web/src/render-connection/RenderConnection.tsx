@@ -124,7 +124,7 @@ function PageNotice({
   return null;
 }
 
-/** The Render workspace this workspace reads through a non-secret read-only API key: its facts, 29 tests, and scopes. */
+/** The Render workspace this workspace reads through a scoped read-only API key (never calling secret endpoints): its facts, 29 tests, and scopes. */
 export default function RenderConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -419,8 +419,8 @@ export default function RenderConnection({ access }: {
       <Region
         title="Access"
         description={isConnected
-          ? "Read-only permissions the scoped API key needs, and whether the latest run held each one."
-          : "Read-only permissions the scoped API key needs. Grant only these non-secret Read rows rather than the Render Dashboard Read only preset."}
+          ? "Read-only permissions the scoped API key needs, and whether the latest run held each one. Open Compliance never calls secret endpoints, though Render bundles View webhooks into the Workspaces Read row."
+          : "Grant only these specific Read rows rather than the Render Dashboard Read only preset. Open Compliance never calls secret endpoints, though Render bundles View webhooks into the Workspaces Read row."}
         actions={isConnected ? (
           <Button
             label="Verify connection"

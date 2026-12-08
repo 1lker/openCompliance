@@ -56,7 +56,7 @@ function sampleChecks(): MongodbAtlasTestResult[] {
       ruleId: "mongodb-atlas-org-mfa-required",
       checkId: "check-atlas-org-mfa",
       outcome: "passed",
-      description: "Organization enforces MFA for all users.",
+      description: "Organization enforces MFA for Atlas-managed users.",
     },
     {
       ruleId: "mongodb-atlas-ip-access-list-no-wildcard",
@@ -80,7 +80,7 @@ function sampleAssessments(): MongodbAtlasRuleAssessment[] {
       outcome: "passed",
       coverage: "complete",
       coverageReasons: [],
-      summary: "MFA required for all users.",
+      summary: "MFA required for Atlas-managed users.",
     },
     {
       ruleId: "mongodb-atlas-ip-access-list-no-wildcard",

@@ -104,18 +104,27 @@ function makeCatalog(access: WorkspaceAccess): ProwlerCatalogReply {
         service: "s3",
         scopeKind: "global",
         minProwlerVersion: "5.51.0",
-        catalogRuleId: "aws-s3-block-public-access",
-        catalogRuleVersion: "1",
-        matchedControls: [{ controlId: "12", title: "Block public S3 access" }],
+        catalogRuleId: null,
+        catalogRuleVersion: null,
+        matchedControls: [],
       },
       {
         prowlerCheckId: "cloudtrail_multi_region_enabled",
         service: "cloudtrail",
         scopeKind: "regional",
         minProwlerVersion: "5.51.0",
-        catalogRuleId: "aws-cloudtrail-enabled",
-        catalogRuleVersion: "1",
+        catalogRuleId: null,
+        catalogRuleVersion: null,
         matchedControls: [],
+      },
+      {
+        prowlerCheckId: "iam_root_hardware_mfa_enabled",
+        service: "iam",
+        scopeKind: "global",
+        minProwlerVersion: "5.51.0",
+        catalogRuleId: "aws-iam-root-mfa",
+        catalogRuleVersion: "1",
+        matchedControls: [{ controlId: "12", title: "Root account MFA protection" }],
       },
     ],
     services: ["cloudtrail", "iam", "s3"],
@@ -476,7 +485,10 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await drawer.getByLabel("AWS account ID").fill("222233334444");
 
   await drawer.getByRole("button", { name: /^Expected checks/ }).click();
-  await page.getByRole("option", { name: /s3_account_level_public_access_blocks/ }).click();
+  const unmappedOption = page.getByRole("option", { name: /s3_account_level_public_access_blocks/ });
+  await expect(unmappedOption).not.toContainText("null");
+  await expect(page.getByRole("option", { name: /iam_root_hardware_mfa_enabled/ })).toContainText("1 control");
+  await unmappedOption.click();
   await page.keyboard.press("Escape");
 
   await drawer.getByRole("button", { name: /^Expected regions/ }).click();

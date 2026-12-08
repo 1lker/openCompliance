@@ -19,7 +19,7 @@ use super::{
     constants::{
         MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, PERM_ADVSEC_VIEW_ALERTS,
         PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH,
-        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROFILE, SCOPE_PROJECT,
+        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT,
     },
 };
 use crate::{
@@ -278,13 +278,13 @@ pub const USERS_LINKED_TO_CURRENT_PEOPLE: RuleIdentity = rule_id(
     "ado-users-linked-to-current-people@1",
     &[SCOPE_MEMBER_ENTITLEMENT],
     "Users linked to current people",
-    "Every active Azure DevOps user belongs to a current person on the HR roster or an operator-approved service identity.",
+    "Every active Azure DevOps user entitlement (/_apis/userentitlements; excluding Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements) belongs to a current person on the HR roster or an operator-approved non-human user account.",
 );
 
 pub const PUBLIC_PROJECTS_APPROVED: RuleIdentity = rule_id(
     "ado-public-projects-approved",
     "ado-public-projects-approved@1",
-    &[SCOPE_PROJECT, SCOPE_PROFILE],
+    &[SCOPE_PROJECT],
     "Public projects approved",
     "No Azure DevOps project has public visibility unless it is on the operator's approved public projects list.",
 );
@@ -292,7 +292,7 @@ pub const PUBLIC_PROJECTS_APPROVED: RuleIdentity = rule_id(
 pub const IN_SCOPE_REPOSITORIES_COVERED: RuleIdentity = rule_id(
     "ado-in-scope-repositories-covered",
     "ado-in-scope-repositories-covered@1",
-    &[SCOPE_PROJECT, SCOPE_PROFILE, SCOPE_CODE],
+    &[SCOPE_PROJECT, SCOPE_CODE],
     "In-scope repositories covered",
     "Every repository marked in scope is reachable and active, and every listed repository has been classified as in scope or out of scope.",
 );
@@ -310,7 +310,7 @@ pub const ADVSEC_CRITICAL_HIGH_WITHIN_SLA: RuleIdentity = rule_id(
     "ado-advsec-critical-high-within-sla@1",
     &[SCOPE_ADVSEC, PERM_ADVSEC_VIEW_ALERTS],
     "Critical and high Advanced Security alerts within SLA",
-    "Code Security is enabled and no active critical or high dependency or code alert on the default branch stays open longer than the operator's remediation days.",
+    "Code Security is enabled (codeSecurityEnabled verifies feature enablement, not that CodeQL or dependency-scanning pipelines ran on the default branch) and no active critical or high dependency or code alert returned under criteria.onlyDefaultBranch=true (which falls back to the last run on any branch when no default-branch run exists) stays open longer than the operator's remediation days.",
 );
 
 pub const ADVSEC_SECRET_ALERTS_RESOLVED: RuleIdentity = rule_id(
@@ -333,6 +333,24 @@ pub const RULES: [RuleIdentity; 11] = [
     ADVSEC_SCANNING_ENABLED,
     ADVSEC_CRITICAL_HIGH_WITHIN_SLA,
     ADVSEC_SECRET_ALERTS_RESOLVED,
+];
+
+/// Retained solely for replaying pre-fix `@1` portable bundles whose recorded rule permissions
+/// still included `vso.profile` before it was dropped in favour of `vso.project` alone.
+const LEGACY_SCOPE_PROFILE: &str = "vso.profile";
+
+/// Legacy `@1` rule identities whose `permissions` slice included `vso.profile`. Registered in
+/// `test_catalog::replayable_rules()` for offline verification of historical portable exports
+/// without requesting or emitting `vso.profile` on new checks.
+pub const LEGACY_PERMISSION_RULES: [RuleIdentity; 2] = [
+    RuleIdentity {
+        permissions: &[SCOPE_PROJECT, LEGACY_SCOPE_PROFILE],
+        ..PUBLIC_PROJECTS_APPROVED
+    },
+    RuleIdentity {
+        permissions: &[SCOPE_PROJECT, LEGACY_SCOPE_PROFILE, SCOPE_CODE],
+        ..IN_SCOPE_REPOSITORIES_COVERED
+    },
 ];
 
 // =============================================================================
@@ -397,7 +415,7 @@ pub const PARAM_APPROVED_COLLECTION_ADMINS: Parameter = names_param(
 pub const PARAM_APPROVED_SERVICE_IDENTITIES: Parameter = names_param(
     "approved_service_identities",
     "Approved service identities",
-    "Azure DevOps user IDs, descriptors, principal names, or emails of non-human service principals or accounts approved without an HR roster match.",
+    "Azure DevOps user entitlement IDs, descriptors, principal names, or emails of approved non-human user accounts returned by /_apis/userentitlements without an HR roster match (does not cover Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked by ado-collection-admins-approved).",
     valid_short_text,
     "User ID, principal name, email, or Graph descriptor",
 );
@@ -565,7 +583,7 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: AUDITING_ON,
         resource_scope: "The connected Azure DevOps Services organisation.",
-        how_to_fix: "Turn on Auditing under Organisation Settings > Auditing (requires a Microsoft Entra ID-backed organisation) and grant the connector identity vso.auditlog plus the 'View audit log' permission.",
+        how_to_fix: "Turn on Log Audit Events under Organization settings > Security > Policies (requires a Microsoft Entra ID-backed organisation; refresh the page for Auditing to appear) and grant the connector identity vso.auditlog plus the View audit log permission under Organization settings > Permissions.",
         versions: &[RuleVersion {
             version: AUDITING_ON.version,
             checks: "A read-only query of the organisation audit log (and optional AuditLog Read permission check) combined with any operator confirmation that auditing is off.",
@@ -588,11 +606,11 @@ pub const CATALOG: [CatalogRule; 11] = [
     },
     CatalogRule {
         rule: USERS_LINKED_TO_CURRENT_PEOPLE,
-        resource_scope: "Every active user entitlement in the connected Azure DevOps organisation.",
-        how_to_fix: "Remove Azure DevOps entitlements for leavers and unknown accounts, add legitimate non-human accounts to approved_service_identities, or connect an HR connector to supply the current people roster.",
+        resource_scope: "Every active user entitlement returned by /_apis/userentitlements in the connected Azure DevOps organisation (does not enumerate Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked by ado-collection-admins-approved).",
+        how_to_fix: "Remove Azure DevOps user entitlements for leavers and unknown accounts, add legitimate non-human user accounts to approved_service_identities, or connect an HR connector to supply the current people roster.",
         versions: &[RuleVersion {
             version: USERS_LINKED_TO_CURRENT_PEOPLE.version,
-            checks: "All active Azure DevOps user entitlements (active, pending, expired, or unknown status; excluding disabled, deleted, pendingDisabled, and none) matched against the workspace's latest complete HR people roster and approved_service_identities.",
+            checks: "All active Azure DevOps user entitlements from /_apis/userentitlements (active, pending, expired, or unknown status; excluding disabled, deleted, pendingDisabled, and none) matched against the workspace's latest complete HR people roster and approved_service_identities. Does not check Microsoft Entra service principal entitlements (/_apis/serviceprincipalentitlements); PCA service principals are checked separately by ado-collection-admins-approved.",
             passes_when: "The entitlements list and HR roster are complete and every active user matches an active/not-started HR person or (when unmatched on HR) an approved service identity.",
             fails_when: "An active Azure DevOps user matches a leaver on the HR roster, or matches no HR person and is not on approved_service_identities.",
             insufficient_when: "No HR people roster is connected or the roster is incomplete/empty, user entitlements could not be read in full or stopped short of totalCount, a match is ambiguous, or an unmatched user exists while approved_service_identities is unset.",
@@ -640,8 +658,8 @@ pub const CATALOG: [CatalogRule; 11] = [
         how_to_fix: "Remediate overdue critical and high dependency or code scanning alerts on the default branch, enable Code Security where off, and set critical_days and high_days.",
         versions: &[RuleVersion {
             version: ADVSEC_CRITICAL_HIGH_WITHIN_SLA.version,
-            checks: "Code Security enablement plus active dependency and code alerts on the default branch filtered to critical and high severities.",
-            passes_when: "Code Security is explicitly enabled, listings are complete, and no active critical or high alert exceeds the operator's remediation days.",
+            checks: "Code Security feature enablement (codeSecurityEnabled, which verifies feature activation rather than proving CodeQL or dependency-scanning pipelines ran on the default branch) plus active critical and high dependency and code alerts queried with criteria.onlyDefaultBranch=true (Azure DevOps falls back to the last run on any branch when no default-branch run exists).",
+            passes_when: "Code Security is explicitly enabled (codeSecurityEnabled is true), alert listings are complete, and no active critical or high alert returned under criteria.onlyDefaultBranch=true exceeds the operator's remediation days.",
             fails_when: "Code Security is enabled and an active critical or high alert has been open longer than the operator's remediation days.",
             insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open critical/high alerts exist while critical_days or high_days is unset.",
         }],
@@ -2657,7 +2675,7 @@ pub fn evaluate_advsec_vulns(
     Some((
         Outcome::Passed,
         format!(
-            "Code Security is enabled; all {checked} active critical/high alert(s) on the default branch are within SLA"
+            "Code Security feature enablement is on (codeSecurityEnabled=true; does not prove CodeQL or dependency-scanning pipelines ran on the default branch); all {checked} active critical/high alert(s) returned under criteria.onlyDefaultBranch=true (falling back to the last run on any branch if no default-branch run exists) are within SLA"
         ),
     ))
 }

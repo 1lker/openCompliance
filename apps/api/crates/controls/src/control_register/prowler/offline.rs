@@ -3,7 +3,8 @@ use std::io::{self, Read};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use super::report::{self, CHECK_ID, MAX_REPORT_BYTES, ReportedVerdict, SCANNER_VERSION};
+use super::report::{self, CHECK_ID, MAX_REPORT_BYTES, ReportedVerdict};
+use crate::prowler_imports::versions;
 
 #[derive(Deserialize)]
 struct Attachment {
@@ -46,7 +47,8 @@ pub fn verify(attachment: impl Read, source: impl Read) -> io::Result<&'static s
     let finding = report::parse(source, &evidence.account_id)
         .map_err(|_| io::Error::other("Invalid or out-of-scope Prowler report"))?;
     if !report::valid_account_id(&evidence.account_id)
-        || evidence.scanner_version != SCANNER_VERSION
+        || versions::find_release(&evidence.scanner_version).is_none()
+        || evidence.scanner_version != finding.scanner_version
         || evidence.check_id != CHECK_ID
         || evidence.resource_id != finding.resource_id
         || evidence.observed_at != finding.observed_at

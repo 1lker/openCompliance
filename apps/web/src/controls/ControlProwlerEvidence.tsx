@@ -275,6 +275,7 @@ export default function ControlProwlerEvidence({
   return (
     <Region
       title="Prowler scanner results"
+      mark={{ kind: "scanner", id: "prowler" }}
       level={sectionLevel}
       headingId="prowler-evidence-heading"
       isFocusTarget

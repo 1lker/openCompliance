@@ -74,7 +74,8 @@ impl ClientSecret {
     }
 }
 
-/// Short-lived OAuth2 bearer token issued by `POST /api/v1/oauth/token` (default 20 minutes).
+/// Short-lived OAuth2 bearer token issued by `POST /api/v1/oauth/token` (lifetime configured per
+/// API client in seconds and returned in `expires_in`).
 /// Its value never prints.
 pub struct AccessToken {
     value: header::HeaderValue,
@@ -99,8 +100,7 @@ impl AccessToken {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenFailure {
     /// Jamf Pro refused the client ID or secret (HTTP 400 or 401 per RFC 6749 §5.2 and Jamf's
-    /// `postoauthtoken` reference: invalid, disabled, or secret not rotated after changing API
-    /// roles).
+    /// `postoauthtoken` reference: invalid, disabled, or revoked client credentials).
     Refused,
     /// Jamf Pro returned HTTP 404 on `POST /api/v1/oauth/token`: the server is below
     /// [`MIN_JAMF_PRO_VERSION`] (or the configured URL does not serve the Jamf Pro API).

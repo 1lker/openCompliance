@@ -245,11 +245,13 @@ If a run exceeds the pull request limit, choose **Backfill a shorter window** fr
 
 Set `OPEN_COMPLIANCE_PROWLER_WORKSPACE` to the existing workspace ID and `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` to its 12-digit commercial AWS account ID. Set both to enable imports for that workspace and account. Previously saved results remain readable by the workspace operators when import is disabled.
 
-Run Prowler 5.53.0 using your own authorized AWS configuration and request a JSON-OCSF report for just this check. [Pinned report format](https://github.com/prowler-cloud/prowler/blob/5.53.0/docs/user-guide/cli/tutorials/reporting.mdx) · [Pinned check](https://github.com/prowler-cloud/prowler/blob/5.53.0/prowler/providers/aws/services/s3/s3_account_level_public_access_blocks/s3_account_level_public_access_blocks.py)
+Run a verified Prowler version (`5.51.0..=5.54.0`) using your own authorized AWS configuration and request a JSON-OCSF report for this check. Prowler's recommended broad read-only AWS baseline uses the `SecurityAudit` and `ViewOnlyAccess` managed policies plus optional `prowler-additions-policy.json`, or a narrower read-only role for targeted checks; Open Compliance holds no AWS credentials and makes no AWS API calls during import. [Report format (5.54.0)](https://github.com/prowler-cloud/prowler/blob/5.54.0/docs/user-guide/cli/tutorials/reporting.mdx) · [Check source (5.54.0)](https://github.com/prowler-cloud/prowler/blob/5.54.0/prowler/providers/aws/services/s3/s3_account_level_public_access_blocks/s3_account_level_public_access_blocks.py)
 
 ```sh
-prowler aws --checks s3_account_level_public_access_blocks -M json-ocsf
+prowler aws --checks s3_account_level_public_access_blocks --scan-unused-services -M json-ocsf
 ```
+
+Pass `--scan-unused-services` when scanning an AWS account that has no S3 buckets; otherwise Prowler emits an empty JSON array (`[]`) when account-level Block Public Access is off, which the single-check importer rejects as missing evidence.
 
 The control evidence endpoint accepts the original UTF-8 report text containing one result for the configured account. An operator can state whether collection was complete or partial, or leave coverage unknown. The attachment retains the scanner verdict, observation time, source SHA-256, and exact control revision. Observations older than 24 hours are labeled stale at import and remain available in history. Keep the original file separately if auditors need it. Open Compliance stores a bounded projection of the report and has no AWS credential or scanner process for this import. The reported verdict and collection claim are retained as submitted evidence, independent of control readiness or auditor disposition.
 
@@ -266,14 +268,18 @@ docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
 
 Exit 0 confirms the exact report digest and the scanner-derived account, resource, timestamp, check, version and verdict. A verified report may record a failed check. Obtain the attachment response through a trusted channel to establish its origin. Operator identity, control assignment and collection completeness come from the workspace record and require separate review.
 
-## Import full Prowler AWS scans (API)
+## Import full Prowler AWS scans
 
-Alongside the single-check attachment flow above (which stays available), Open Compliance exposes a full-scan import API for multi-region AWS JSON-OCSF reports produced by verified Prowler versions (`5.51.0..=5.54.0`, OCSF `1.5.0`). Private evidence storage (`compose.evidence-store.yaml`) is required so exact raw report bytes are retained immutably by SHA-256 digest and verified on startup and `verify-recovery`. Web screens for full-scan imports follow in a separate release.
+Alongside the single-check attachment flow above (which stays available), Open Compliance provides full-scan imports for multi-region AWS JSON-OCSF reports produced by verified Prowler versions (`5.51.0..=5.54.0`, OCSF `1.5.0`). Private evidence storage (`compose.evidence-store.yaml`) is required so exact raw report bytes are retained immutably by SHA-256 digest and verified on startup and `verify-recovery`. Operators can manage imports through the web screens — `/prowler-scans` (scan register, JSON-OCSF upload drawer, and expected-scope settings drawer), `/prowler-scans/:scanId` (expected-scope assessments, filterable findings with the offline verification receipt drawer, framework tag suggestions confirmation, and raw report download), the control-level Prowler findings panel, and audit engagement Prowler evidence pinning — or directly through the API routes below.
 
-Run Prowler using your own authorized AWS configuration and request JSON-OCSF output:
+Run Prowler under your own authorized AWS credentials and request JSON-OCSF output. Prowler's recommended broad read-only baseline for scanning an AWS account uses AWS's `SecurityAudit` and `ViewOnlyAccess` managed policies plus optional `prowler-additions-policy.json`; operators running targeted check subsets can scope Prowler's scan role more narrowly. Open Compliance itself holds no AWS credentials and makes zero AWS API calls during Prowler scan import.
+
+Unscoped full-account Prowler JSON-OCSF reports (687 AWS checks pretty-printed with `indent=4`) can exceed the **`8 MiB` import cap** (`8,388,608` bytes). Scope scans with `--checks`, `--services`, or `--region` — or compact pretty-printed whitespace with `jq -c .` — to stay within the `8 MiB` limit:
 
 ```sh
-prowler aws -M json-ocsf
+prowler aws --services s3 iam cloudtrail --region us-east-1 eu-west-1 -M json-ocsf
+# Or compact whitespace from a larger JSON-OCSF report before uploading:
+jq -c . output/prowler-output-*.ocsf.json > prowler-compact.ocsf.json
 ```
 
 ### Configure expected AWS account and scope
@@ -288,7 +294,7 @@ Once a workspace has imported scans, their AWS account is authoritative for futu
 
 ### Upload scans, read findings, and review framework tag suggestions
 
-- `POST /api/prowler-imports` (`Content-Type: application/json`, optional `?fileName=`) — stream a raw Prowler AWS JSON-OCSF array report up to `8 MiB` (`MAX_OBJECT_BYTES`). Returns `201 Created` on a new import or `200 OK` (`deduplicated: true`) on a byte-identical re-import without creating duplicate records. Secret-bearing free-text fields (`message`, `status_detail`, `resources[].data`, `remediation`, `risk_details`, `finding_info.desc`, and arbitrary `unmapped.*`) are stripped at parse time and never persisted to database tables. Unscanned expected checks, regions, services, and `(check, region)` pairs are recorded as `not_assessed` so a missing finding never reads as passing; muted findings (`status = Suppressed` / `status_id = 3`) are stored as failing until covered by an approved time-bounded check exception.
+- `POST /api/prowler-imports` (`Content-Type: application/json`, optional `?fileName=`) — stream a raw Prowler AWS JSON-OCSF array report up to `8 MiB` (`MAX_OBJECT_BYTES`, `8,388,608` bytes; scope with `--checks`, `--services`, `--region`, or compact with `jq -c .` when unscoped reports exceed the limit). Returns `201 Created` on a new import or `200 OK` (`deduplicated: true`) on a byte-identical re-import without creating duplicate records. Secret-bearing free-text fields (`message`, `status_detail`, `resources[].data`, `remediation`, `risk_details`, `finding_info.desc`, and arbitrary `unmapped.*`) are stripped at parse time and never persisted to database tables. Unscanned expected checks, regions, services, and `(check, region)` pairs are recorded as `not_assessed` so a missing finding never reads as passing. Muted findings (`status = Suppressed` / `status_id = 3`) record `scanner_suppressed = true` and map their reported verdict by Prowler's underlying `status_code`: `FAIL` (or `MUTED`) is stored as failing until covered by an approved time-bounded Open Compliance check exception; `MANUAL` is stored as `insufficient_evidence`; and `PASS` is preserved as `pass` with scanner muting recorded for transparency.
 - `GET /api/prowler-imports` and `GET /api/prowler-imports/{id}` — list scan history ordered by observation time (`observedAt`) and inspect per-scan expected-scope assessments and framework suggestion counts.
 - `GET /api/prowler-imports/{id}/findings` and `GET /api/controls/{id}/prowler-findings` — inspect findings with live check-exception and observation-time supersession status (including supersession when a later scan leaves a control's expected scope `not_assessed`).
 - `GET /api/prowler-imports/{id}/source` — download the exact stored original JSON-OCSF report bytes with `X-Content-SHA256` and `Content-Disposition` headers; records a `prowler_scan_source_downloaded` audit event in `access_events`.
@@ -1812,10 +1818,13 @@ Absent paid plans always record **Insufficient evidence** (`out_of_licence`) and
 
 ## Render setup
 
-The Render connector reads one Render workspace through a strictly non-secret, fine-grained
-workspace-scoped API key (plus an optional read-only Organization Audit log API key on Scale or
+The Render connector reads one Render workspace through a fine-grained, workspace-scoped
+read-only API key (plus an optional read-only Organization Audit log API key on Scale or
 Enterprise) and evaluates 29 compliance tests across access control, audit logs, Postgres,
-Key Value, services, environments, disks, and log streams.
+Key Value, services, environments, disks, and log streams. The connector never reads or stores
+secrets; however, because Render bundles `View webhooks` (which exposes webhook signing secrets
+on `GET /v1/webhooks`) inside `Workspaces > Members, notifications, webhooks, and log and metric streams: Read`,
+treat the workspace API key as carrying webhook-secret read authority.
 
 ### Security warning: do NOT use the Dashboard "Read only" preset
 
@@ -1823,38 +1832,50 @@ Render's one-click **Read only** preset exposes plaintext environment variables,
 database passwords, and database export download URLs
 ([Render guidance](https://render.com/articles/what-a-read-only-render-api-key-can-still-see)).
 **Never click the `Read only` preset.** Always click **`Clear all`** first and grant **only**
-the non-secret `Read` rows below.
+the minimal `Read` rows below.
 
-By design, this connector **never** calls `GET /v1/webhooks` (which returns webhook signing
-secrets), `/connection-info` (database passwords), `/exports` / `/export` (database dumps),
-`/env-vars`, or `/secret-files`.
+By design, this connector **never** reads or stores secrets and **never** calls `GET /v1/webhooks`
+(which returns webhook signing secrets), `/connection-info` (database passwords), `/exports` /
+`/export` (database dumps), `/env-vars`, or `/secret-files`. Note that Render bundles
+`View webhooks` (which exposes `webhook.secret` on `GET /v1/webhooks`) inside
+`Workspaces > Members, notifications, webhooks, and log and metric streams: Read`, so the
+workspace API key itself carries webhook-secret read authority and must be protected accordingly.
 
 ### 1. Create a fine-grained workspace-scoped API key
 
 Open **Account Settings → API Keys → Create API key**
 (`https://dashboard.render.com/u/settings?add-api-key`), select your single target Render
-workspace, click **`Clear all`**, and grant only these non-secret `Read` rows:
+workspace, click **`Clear all`**, and grant only these minimal `Read` rows:
 
 | Scoped API key permission row | Required role / plan | Exact reason |
 |---|---|---|
-| `Workspaces > Members, notifications, webhooks, and log and metric streams: Read` | Any role (`WORKSPACE_VIEWER` on Scale+; `DEVELOPER`/`ADMIN` on Pro+) | Reads workspace owners, team member roster and MFA status, workspace inbound IP rules, and log stream configuration (never calls `/v1/webhooks`). |
+| `Workspaces > Members, notifications, webhooks, and log and metric streams: Read` | Any role (`WORKSPACE_VIEWER` on Scale+; `DEVELOPER`/`ADMIN` on Pro+) | Reads workspace owners, team member roster and MFA status, workspace inbound IP rules, and log stream configuration. Render bundles `View webhooks` (`GET /v1/webhooks`, which exposes `webhook.secret`) in this row; the connector never calls `/v1/webhooks`, but treat the key as carrying webhook-secret read authority. |
 | `Audit logs > Read workspace audit logs: Read` | `ADMIN` creator (Pro, Scale, or Enterprise) | Reads workspace audit logs over the operator's lookback window (within Render's 90-day retention floor). Omit on Hobby. |
 | `Services > Web and private services, static sites, background workers, and cron jobs: Read` | Any role | Reads service inventory, deploy triggers, custom domains, `onrender.com` subdomain policy, static-site HSTS headers, and persistent disks/snapshots. |
-| `Postgres > Postgres instances: Read` | Any role | Reads Postgres instances, IP allow lists, PITR recovery status, PostgreSQL major versions, High Availability, storage autoscaling, and credential rotation metadata (`/credentials` returns metadata only — no passwords). |
+| `Postgres > Postgres instances: Read` | Any role | Reads Postgres instances, IP allow lists, PITR recovery status, PostgreSQL major versions, High Availability, and storage autoscaling (and attempts `GET /v1/postgres/{id}/credentials` for credential rotation metadata — no passwords; see note below). |
 | `Key Value > Key Value instances: Read` | Any role | Reads Key Value instances, IP allow lists, Valkey/Redis engine versions, and persistence settings. |
 | `Projects > Projects and environments: Read` | Any role | Reads projects, environments, protected environment status, network isolation, and environment IP allow lists. |
 | `Environment groups > Environment groups: Read` | Any role | Reads non-secret environment group metadata (`environmentId`, `serviceLinks`) without reading variable values or secret files. |
 
-Do **not** grant secret-exposing rows (`Services > Environment variables and secret files`,
-`Environment groups > Environment group variables and secret files`,
-`Postgres > Postgres exports and backups`, `Postgres > Postgres credentials and connection details`,
-`Key Value > Read Key Value connection details`, `Monitoring > Read resource logs...`) or any
-`Write` / `Run` / `Execute` permission.
+Leave all secret-, credential-, and data-exposing `Read` rows unset:
+`Services > Environment variables and secret files`, `Workflows > Workflow secrets`,
+`Sandboxes > Sandbox lifecycle and snapshots` (public beta — execution history & credential settings),
+`Monitoring > Read resource logs, metrics, events, and export settings` (includes service logs),
+`Postgres > Postgres credentials and connection details`, `Postgres > Postgres exports and backups`,
+`Key Value > Read Key Value connection details`, `Object storage > Objects and blobs` (early access),
+`Build sources > Build-source environment variables and secret files` (limited early access), and
+`Environment groups > Environment group variables and secret files` — as well as every `Write`,
+`Run`, and `Execute` permission.
 
-> **Note on `/v1/postgres/{id}/credentials`:** If your workspace scopes `/credentials` outside
-> `Postgres instances: Read`, Render returns `403 insufficient_token_scope` and only
-> `render-postgres-credential-rotation` reports **Insufficient evidence** (`missing_permission`)
-> while all other Postgres checks continue unaffected.
+> **Note on `/v1/postgres/{id}/credentials`:** Render's API key permissions table separates
+> `Postgres > Postgres instances: Read` (*View databases and their configuration*) from
+> `Postgres > Postgres credentials and connection details: Read` (*View connection strings and
+> credentials*). When Render returns HTTP `403` for `GET /v1/postgres/{id}/credentials` under
+> `Postgres > Postgres instances: Read`, only `render-postgres-credential-rotation` reports
+> **Insufficient evidence** (`missing_permission`), while connector health, run completeness,
+> `Postgres instances: Read` scope status, and all other Postgres checks remain unaffected.
+> Do **not** grant `Postgres > Postgres credentials and connection details: Read`, because it
+> also exposes plaintext database passwords on `/connection-info`.
 
 > **Note on HR leaver checks:** `render-leavers-removed` and `render-members-linked-to-people`
 > read the shared workspace HR roster (`hr_rosters`) recorded by a connected HR connector (such as
@@ -1875,21 +1896,26 @@ The Render connector requires private mode (`PUBLIC_DEMO` off), shared OIDC sign
 server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals tokens at rest
 using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
 validated at startup as readable regular files within 4 KiB (never passed in HTTP request
-bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`:
+bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`
+(to mount the optional Scale/Enterprise Organization Audit log API key, uncomment the
+`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` environment variable and `render_org_audit_token`
+secret lines in `compose.render.yaml` and point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
+at your token file):
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | Yes (enables Render) | Private Open Compliance workspace ID that owns this Render connector. |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Yes | File holding at least 32 bytes used to seal stored Render tokens at rest. |
 | `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` | Yes | Regular server-side file (<= 4 KiB, no trailing symlink) holding the workspace-scoped Render API key. |
-| `OPEN_COMPLIANCE_RENDER_ORG_ID` | Optional (paired) | Render organization ID for `render-org-audit-logs-active` (must be set with `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`). |
+| `OPEN_COMPLIANCE_RENDER_ORG_ID` | Optional (paired) | Render organization ID for `render-org-audit-logs-active` (default when `orgId` is omitted on connect; requires `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`). |
 | `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` | Optional (paired) | Regular server-side file (<= 4 KiB, no trailing symlink) holding the Scale/Enterprise read-only Organization Audit log API key. |
 
 ### 4. Connect, verify, schedule, and disconnect
 
 1. **Connect (`POST /api/connectors/render/connect`)** — Supply optional `ownerId`, optional
-   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), and optional rule `parameters`
-   (raw credentials are never accepted in the request body). Open Compliance reads the workspace
+   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), optional `orgId` (e.g.
+   `{ "ownerId": "...", "plan": "...", "orgId": "org-..." }` when `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
+   is configured), and optional rule `parameters` (raw credentials are never accepted in the request body). Open Compliance reads the workspace
    key from `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` (and optional organization audit key from
    `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`), verifies them against Render, seals them at
    rest in `render_connections`, reconnects the connector inventory, and records `render_connected`.
@@ -2041,10 +2067,10 @@ Configure shared OIDC sign-in and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` befor
 
 ### Create a read-only OAuth 2.0 Service Account
 
-1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications -> Service Accounts** for the target organization.
-2. Select **Create Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), and assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role.
+1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
+2. Select **Add new -> Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
 3. Copy the generated **Client ID** and **Client Secret** once (Atlas will not show the secret again).
-4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), add Open Compliance's outbound egress IP/CIDR to the Service Account's **API IP Access List**. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
+4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), select **Add Access List Entry** on the Service Account to add Open Compliance's outbound egress IP/CIDR. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
 5. Note the organization's 24-character **Organization ID** under **Organization Settings**.
 
 ### Roles and why elevated write roles are excluded
@@ -2091,9 +2117,10 @@ Atlas restricts several security features to `M10+` dedicated clusters. Open Com
 - **`processArgs` (TLS floor, custom ciphers, server-side JavaScript, `noTableScan`):** `M10+` dedicated only (`mongodb-atlas-tls-min-version-and-ciphers`, `mongodb-atlas-cluster-hardening-process-args`). Default TLS 1.2+ remains always on across all tiers.
 - **CMK Encryption at Rest and KMS private networking:** `M10+` dedicated only (`mongodb-atlas-cmk-encryption-at-rest`, `mongodb-atlas-cmk-private-networking`). Default AES-256 volume encryption remains always on across all tiers.
 - **Private Endpoints and VPC Peering:** `M10+` dedicated only (`mongodb-atlas-private-connectivity`).
-- **Continuous Cloud Backups (PITR) and custom retention schedules:** `M10+` dedicated only (`mongodb-atlas-backup-pitr-and-retention`).
-- **Cloud Backups (`mongodb-atlas-cloud-backups-enabled`):** Applies to `M10+` dedicated clusters and Flex clusters older than 24 hours; Free (`M0`) clusters without the paid backup add-on yield `insufficient_evidence` (`out_of_licence`).
-- **Passwordless OIDC/LDAP database auth (`mongodb-atlas-database-users-auth-method`):** Requires `M10+` dedicated clusters running MongoDB `7.0.11+`; Free/Flex or older MongoDB versions yield `insufficient_evidence` (`out_of_licence`).
+- **Continuous Cloud Backups (PITR) and custom retention schedules:** `M10+` dedicated only (`mongodb-atlas-backup-pitr-and-retention`; on Atlas Infinite, continuous PITR always runs with an included 24-hour window, while cross-region snapshot copy is unsupported during public preview and yields `insufficient_evidence` with `out_of_licence`).
+- **Cloud Backups (`mongodb-atlas-cloud-backups-enabled`):** Applies to `M10+` dedicated clusters (including Atlas Infinite's always-on 24-hour continuous backup window even when `backupEnabled` is `false` for Additional Backup Retention) and Flex clusters older than 24 hours; Free (`M0`) clusters without the optional paid backup add-on (private preview) yield `insufficient_evidence` (`out_of_licence`).
+
+**Database user authentication (`mongodb-atlas-database-users-auth-method`):** Evaluated across **Free (`M0`), Flex, and `M10+` projects alike**, because Free and Flex clusters support passwordless `$external` authentication via X.509 Certificates and AWS IAM (only Workforce/Workload OIDC requires `M10+` dedicated clusters running MongoDB `7.0.11+`, while LDAP is password-based directory authentication requiring `M10+` and deprecated starting in MongoDB 8.0).
 
 ## Microsoft Intune setup
 
@@ -2154,7 +2181,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 
 ### Jamf Pro privileges
 
-Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client** (API roles and clients started in Jamf Pro 10.49.0; this connector requires Jamf Pro 11.30.0 or later for `POST /api/v1/oauth/token` and `GET /api/v4/computers-inventory`). No create, update, delete, or MDM command privilege is requested. Adding or removing roles on an existing API Client invalidates its credentials until you rotate the client secret and update the secret file on disk.
+Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client** (API roles and clients started in Jamf Pro 10.49.0; this connector requires Jamf Pro 11.30.0 or later for `POST /api/v1/oauth/token` and `GET /api/v4/computers-inventory`). No create, update, delete, or MDM command privilege is requested. Adding or removing an API role on an existing API Client does not take effect until you rotate the client secret and update the secret file on disk; adding or removing a privilege within an existing API role takes effect immediately for newly issued tokens without rotating the client secret.
 
 Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.
 
@@ -2277,7 +2304,7 @@ Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations 
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY` | Set to `true` (or `1`) on Azure hosts to authenticate via Azure IMDS (`499b84ac-1321-427f-aa17-267ca6975798`) with no stored secret. **`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is not required** in this mode. Optionally set `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID` (GUID) for a user-assigned managed identity; omit it for the system-assigned identity. A workspace cannot request managed identity in a `connect` payload |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a PEM-encoded RSA private key and X.509 certificate for Microsoft Entra service principal `PS256` client assertions (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a Microsoft Entra service principal client secret (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a least-privilege custom-defined read-only PAT. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a single-organization custom-defined read-only PAT (never a global / "All accessible organizations" PAT — Microsoft retires all global PATs on January 27, 2027). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a read-only delegated Microsoft Entra bearer token. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required for all file-based modes above (readable file with at least 32 bytes) so the credential read at connect time is sealed at rest in PostgreSQL; wiped on disconnect |
 
@@ -2290,9 +2317,9 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 | Permission or scope | Access | Used by |
 | --- | --- | --- |
 | `vso.code` | Read-only | Repositories, completed pull requests and labels, and branch policy configurations (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
-| `vso.project`, `vso.profile` | Read-only | Well-formed organisation projects and project visibility (`ado-public-projects-approved`, `ado-in-scope-repositories-covered`) |
+| `vso.project` | Read-only | Well-formed organisation projects and project visibility (`ado-public-projects-approved`, `ado-in-scope-repositories-covered`) |
 | `vso.graph` | Read-only | Groups, nested Project Collection Administrators membership expansion (including `aadsp.` service principals via `/_apis/graph/serviceprincipals/{descriptor}`), and user descriptors (`ado-collection-admins-approved`, `ado-users-linked-to-current-people`) |
-| `vso.memberentitlementmanagement` | Read-only | User entitlements, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`) |
+| `vso.memberentitlementmanagement` | Read-only | User entitlements from `/_apis/userentitlements`, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`; excludes Microsoft Entra service principal entitlements under `/_apis/serviceprincipalentitlements`, while PCA service principals are checked by `ado-collection-admins-approved`) |
 | `vso.auditlog` and Azure DevOps permission **View audit log** | Read-only | Organisation audit log query (`ado-auditing-on`). Does not request `Manage audit streams` or `Project Collection Administrators` |
 | `vso.advsec` (marked high privilege by Microsoft) and Azure DevOps permission **Advanced Security: view alerts** | Read-only | GitHub Advanced Security enablement settings and active dependency, code, and secret alerts (`ado-advsec-scanning-enabled`, `ado-advsec-critical-high-within-sla`, `ado-advsec-secret-alerts-resolved`). Does not request `Advanced Security: Manage settings` |
 
@@ -2301,8 +2328,8 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 - **Service-principal access to auditing and collection admins:** Microsoft's documentation does not state whether a service principal can hold **View audit log** or list Project Collection Administrators. When Azure DevOps refuses those endpoints, `ado-auditing-on` and `ado-collection-admins-approved` record `insufficient_evidence` naming the missing permission rather than failing.
 - **Organisation auditing limits:** Auditing requires a Microsoft Entra ID-backed organisation, is off by default, is in public preview, and retains events for 90 days. An empty audit log cannot be distinguished from disabled auditing by the API alone, so an empty query records `insufficient_evidence` unless an operator confirms auditing is off (`auditingPolicyConfirmed: "off"`).
 - **Nested Microsoft Entra groups:** Azure DevOps Graph does not expand nested Microsoft Entra (`aad`) groups inside Project Collection Administrators; encountering an unexpanded `aad` group records `insufficient_evidence` naming the group.
-- **GitHub Advanced Security licensing and null flags:** GitHub Advanced Security for Azure DevOps is a paid add-on billed per active committer (90-day push window) to the linked Azure subscription. Unlicensed/disabled repositories and `null` enablement flags ("Null is never explicitly set") record `insufficient_evidence`, never `failed`.
-- **Completed pull-request votes and retrospective approvals:** Azure DevOps completed PR votes do not carry vote timestamps and no documented policy key proves vote reset on push; `ado-merged-pr-approved` judges reviewer votes as of collection time and ignores group container votes (`isContainer: true`). Retrospective approvals for emergency pull requests require a well-formed Azure DevOps identity GUID or email/UPN read by the connector for the connected organisation (never the PR author), can be replaced by a later valid approval, and fail `ado-merged-pr-approved` (`failed`) if still missing when `retrospective_approval_days` passes.
+- **GitHub Advanced Security licensing, enablement, and null flags:** GitHub Advanced Security for Azure DevOps is a paid add-on billed per active committer (90-day push window) to the linked Azure subscription. Unlicensed/disabled repositories and `null` enablement flags ("Null is never explicitly set") record `insufficient_evidence`, never `failed`. For `ado-advsec-critical-high-within-sla`, `codeSecurityEnabled` verifies feature enablement (not that CodeQL or dependency-scanning pipelines ran on the default branch), and Azure DevOps's `criteria.onlyDefaultBranch=true` filter falls back to the last run on any branch when no default-branch run exists.
+- **Completed pull-request votes and retrospective approvals:** Azure DevOps completed PR reviewer objects omit vote timestamps, and while Minimum approval count branch policies (`fa4e907d-c16b-4a4c-9dfa-4906e5d171dd`) expose `settings.resetOnSourcePush`, Open Compliance does not currently evaluate `settings.resetOnSourcePush`; `ado-merged-pr-approved` judges reviewer votes as of collection time and ignores group container votes (`isContainer: true`). Retrospective approvals for emergency pull requests require a well-formed Azure DevOps identity GUID or email/UPN read by the connector for the connected organisation (never the PR author), can be replaced by a later valid approval, and fail `ado-merged-pr-approved` (`failed`) if still missing when `retrospective_approval_days` passes.
 - **Rate limits and pagination:** Azure DevOps enforces 200 TSTUs per sliding 5-minute window. Open Compliance follows both `x-ms-continuationtoken` and `$top`/`$skip` pagination and retries HTTP 429 up to 3 attempts honouring `Retry-After` (seconds or HTTP-date, up to 30 seconds with a 1-second floor; interactive `/connect` uses at most 1 retry up to 10 seconds). When rate-limit retries are exhausted, the run aborts cleanly with `rate_limited` and degraded health rather than recording partial passing checks.
 - **Operator parameters:** All organisation-specific parameters (`emergency_label`, `retrospective_approval_days`, `minimum_approver_count`, `approved_collection_admins`, `approved_service_identities`, `approved_public_projects`, `required_products`, `critical_days`, `high_days`, `secret_resolution_days`) start unset with no defaults. Leaving `required_products` or `minimum_approver_count` unset records `insufficient_evidence` naming the parameter. On save, `minimum_approver_count` requires `min >= 1` (`min <= max`, per Microsoft's minimum-reviewers policy rule; no upper cap is invented).
 
@@ -2312,29 +2339,29 @@ The Bitbucket Cloud connector reads one workspace (`https://api.bitbucket.org/2.
 
 ### Deployment settings and authentication (scoped API token only)
 
-Atlassian ended app password creation on 9 September 2025 and app passwords stop working after 28 July 2026. Open Compliance **does not support app passwords** and never accepts a raw `apiToken` in browser or JSON `connect` request bodies. Create a dedicated Bitbucket Cloud service account, issue a **scoped API token** with only the read-only scopes below, place it in an operator-managed regular file on the server, and configure:
+Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never accepts a raw `apiToken` in browser or JSON `connect` request bodies. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
 
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_BITBUCKET_WORKSPACE` | Private workspace ID that owns the Bitbucket Cloud connector |
-| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped read-only API token (validated at startup and read when connecting) |
+| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting) |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the API token at rest in PostgreSQL; wiped on disconnect |
 
 Connect the workspace via `POST /api/connectors/bitbucket/connect` with the Bitbucket Cloud workspace slug (`bbWorkspace`) and optional Atlassian account email (`accountEmail`) for HTTP Basic authentication. To switch Bitbucket workspaces, disconnect first (on **Connectors** or via `POST /api/connectors/bitbucket/disconnect`), then connect the new workspace.
 
 ### Bitbucket Cloud permissions and scopes
 
-Never grant `admin:repository:bitbucket` or any write scope.
+Never grant `admin:repository:bitbucket` or any repository or workspace write scope; Open Compliance issues `GET` requests only.
 
 | Scope (legacy name) | Access | Used by |
 | --- | --- | --- |
-| `read:pullrequest:bitbucket` (`pullrequest`) | Read-only | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`, using `pagelen=50` on pull request and activity endpoints) |
+| `read:pullrequest:bitbucket` (`pullrequest`) | Read + PR comments (GET only) | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`, using `pagelen=50` on pull request and activity endpoints). Atlassian's `read:pullrequest:bitbucket` scope also permits commenting on pull requests; Open Compliance issues `GET` requests only |
 | `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
 | `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), workspace permissions (`/permissions`), and repository permissions (`/permissions/repositories`, whose OpenAPI schema lists legacy OAuth `account` and `read:repository:bitbucket`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
 
 ### Workspace administrator role, manual evidence, and limits
 
-- **Workspace administrator role for 2SV and permissions checks:** Bitbucket Cloud returns HTTP 403 on `GET /2.0/workspaces/{workspace}/permissions/repositories` (and gates `fields=+values.user.email` and `/permissions`) unless the dedicated service account is a **workspace administrator**. Without that role, `bitbucket-members-2fa` and `bitbucket-workspace-admins-approved` record `insufficient_evidence` explaining that workspace administrator access is required; PR approval, repository visibility, and coverage checks continue normally without degrading connector health.
+- **Workspace administrator role for 2SV and permissions checks:** Bitbucket Cloud returns HTTP 403 on `GET /2.0/workspaces/{workspace}/permissions/repositories` (and gates `fields=+values.user.email` and `/permissions`) unless the connector's dedicated Atlassian account is a **workspace administrator**. Without that role, `bitbucket-members-2fa` and `bitbucket-workspace-admins-approved` record `insufficient_evidence` explaining that workspace administrator access is required; PR approval, repository visibility, and coverage checks continue normally without degrading connector health.
 - **Manual evidence for three admin-only settings:** Branch restrictions require `admin:repository:bitbucket` (excluded), and workspace 2SV enforcement has no public Bitbucket Cloud API endpoint (enforced merge checks and required 2SV also require Bitbucket Premium). Upload a PNG or JPEG settings screenshot (or PDF, plain text, or CSV export) to Open Compliance Evidence documents and record it for `bitbucket-production-branch-restricted`, `bitbucket-approvals-required-to-merge`, or `bitbucket-workspace-2fa-required` via `POST /api/connectors/bitbucket/manual-evidence` (digests must be `sha256:<64 lowercase hex>`, and linked Evidence documents pin their exact version and verify/derive `content_digest`).
 - **Emergency PR markers and retrospective approvals:** Bitbucket Cloud pull requests do not support labels (`BCLOUD-11976`). Configure `emergency_title_marker` on `bitbucket-merged-pr-approved` so emergency PRs are identified by title (recorded verbatim in the run receipt). Retrospective approvals require a well-formed Bitbucket user UUID (`{...}`) read for the connected workspace that is not the PR author, can be replaced by a later valid approval, and fail `bitbucket-merged-pr-approved` (`failed`) if still missing when `retrospective_approval_window_days` passes.
 - **Rate limits:** Authenticated requests share a one-hour rolling window per user (`X-RateLimit-Limit`, `X-RateLimit-Resource`, `X-RateLimit-NearLimit`, `Retry-After`). On HTTP 429 or mid-run HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` with rate-limit coverage details (never passing partial listings).
@@ -2354,7 +2381,7 @@ Create a **project access token** or **group access token** scoped to the in-sco
 | `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the `read_api`-only access token (validated at startup and read when connecting) |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the token at rest in PostgreSQL; wiped on disconnect |
 
-Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/self` and refuses tokens carrying write scopes (`api`, `write_repository`). To switch GitLab instances (`baseUrl`), disconnect first (on **Connectors** or via `POST /api/connectors/gitlab/disconnect`), then connect the new instance.
+Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/self` and refuses any token whose scope list is not strictly `["read_api"]` (rejecting both write scopes such as `api` / `write_repository` and extra read scopes such as `read_user` or `read_repository`). To switch GitLab instances (`baseUrl`), disconnect first (on **Connectors** or via `POST /api/connectors/gitlab/disconnect`), then connect the new instance.
 
 | Scope / Role | Access | Used by |
 | --- | --- | --- |
@@ -2365,6 +2392,6 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 
 - **GitLab.com paid-tier note:** Project access tokens and group access tokens on GitLab.com require **Premium or Ultimate** ([project access tokens](https://docs.gitlab.com/user/project/settings/project_access_tokens/), [group access tokens](https://docs.gitlab.com/user/group/settings/group_access_tokens/)). On GitLab.com Free, create a dedicated read-only personal access token with `read_api` only. Project approval rules (`GET /projects/:id/approval_rules`) and project approval settings (`GET /projects/:id/approvals`) are also **Premium or Ultimate** features ([merge request approvals API](https://docs.gitlab.com/api/merge_request_approvals/)). On GitLab.com Free, `gitlab-merged-mr-approved` still collects merged MRs, approvals, and diff versions, while the three approval-rule and settings checks record `insufficient_evidence` (`out_of_licence`: `"approval rules not available on this plan"`).
 - **Self-Managed base URL and private CA TLS:** Supply `baseUrl` as an `https://` origin when connecting via `POST /api/connectors/gitlab/connect` (plain HTTP is rejected and TLS certificate verification is always enabled). In production HTTPS deployments, `baseUrl` refuses loopback, unspecified, and link-local/metadata hosts or resolved IP addresses while allowing private network addresses (RFC 1918 / ULA) commonly used by self-managed GitLab. If your self-managed instance uses an internal or private certificate authority, supply the PEM-encoded CA certificate bundle in `caCertPem`; Open Compliance validates the PEM (skipping standard `#` comment lines) and adds it to the TLS root store without disabling certificate verification.
-- **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#get-details-on-a-personal-access-token)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
+- **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
