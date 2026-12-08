@@ -18,9 +18,12 @@ use serde_json::json;
 
 use super::{
     AD_BLOCKER_EXTENSION_IDS, CATALOG, CHROME_BROWSER_POLICIES, CHROME_BROWSER_VERSION_EXTENSIONS,
-    CHROMEOS_MOBILE_OS_EOL, EssentialEightTestSettings, JUDGES, MAX_SYNC_AGE_DAYS, PARAMETERS,
-    REQUIRED_POLICY_SCHEMAS, RULES, SUPPORTED_CHROME_MAJOR_VERSIONS, SUPPORTED_OS_RELEASES,
-    UNSUPPORTED_EXTENSION_IDS, results,
+    CHROME_BROWSER_VERSION_EXTENSIONS_V1, CHROME_SUPPORT_DATE_OVERRIDES, CHROMEOS_MOBILE_OS_EOL,
+    CHROMEOS_MOBILE_OS_EOL_V1, CHROMEOS_MOBILE_OS_RELEASE_CURRENCY, EssentialEightTestSettings,
+    HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES, MAX_SYNC_AGE_DAYS, OS_RELEASE_CURRENCY_OVERRIDES,
+    OS_SUPPORT_DATE_OVERRIDES, PARAMETERS, REQUIRED_POLICY_SCHEMAS, RULES,
+    UNSUPPORTED_EXTENSION_IDS, results, valid_gws_chrome_override_entry,
+    valid_gws_os_currency_override_entry, valid_gws_os_override_entry,
 };
 use crate::{
     connector_contract::{
@@ -117,7 +120,7 @@ fn passing_reading() -> EssentialEightReading {
                 device_id: "cb-1".to_owned(),
                 status: Some("ACTIVE".to_owned()),
                 last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-                os_version: Some("132.0.6834.154".to_owned()),
+                os_version: Some("159.0.7890.10".to_owned()),
                 platform_version: None,
                 auto_update_through: None,
                 auto_update_expiration: Some(future_aue),
@@ -129,8 +132,8 @@ fn passing_reading() -> EssentialEightReading {
                 device_id: Some("m-1".to_owned()),
                 status: Some("APPROVED".to_owned()),
                 last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-                os: Some("Android 15".to_owned()),
-                release_version: Some("15".to_owned()),
+                os: Some("Android 16".to_owned()),
+                release_version: Some("16".to_owned()),
                 build_number: None,
                 security_patch_level: None,
                 device_type: Some("ANDROID".to_owned()),
@@ -138,7 +141,7 @@ fn passing_reading() -> EssentialEightReading {
         },
         chrome_reports: Ok(ChromeReportsSnapshot {
             browser_versions: vec![BrowserVersionReport {
-                version: "132.0.6834.154".to_owned(),
+                version: "159.0.7890.10".to_owned(),
                 channel: Some("STABLE".to_owned()),
                 count: 25,
                 system: Some("SYSTEM_MAC".to_owned()),
@@ -171,25 +174,20 @@ fn configured_settings() -> EssentialEightTestSettings {
             .with(REQUIRED_POLICY_SCHEMAS.key, Value::Names { names: vec![] }),
         device_os_eol: Settings::defaults(PARAMETERS[1].parameters)
             .with(
-                SUPPORTED_OS_RELEASES.key,
+                OS_SUPPORT_DATE_OVERRIDES.key,
                 Value::Names {
-                    names: vec!["chromeos:132".to_owned(), "android:15".to_owned()],
+                    names: vec!["android:16=2028-06-01".to_owned()],
                 },
             )
             .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
-        chrome_reports: Settings::defaults(PARAMETERS[2].parameters)
-            .with(
-                SUPPORTED_CHROME_MAJOR_VERSIONS.key,
-                Value::Names {
-                    names: vec!["131".to_owned(), "132".to_owned()],
-                },
-            )
-            .with(
-                UNSUPPORTED_EXTENSION_IDS.key,
-                Value::Names {
-                    names: vec![BAD_EXT_ID.to_owned()],
-                },
-            ),
+        chrome_reports: Settings::defaults(PARAMETERS[2].parameters).with(
+            UNSUPPORTED_EXTENSION_IDS.key,
+            Value::Names {
+                names: vec![BAD_EXT_ID.to_owned()],
+            },
+        ),
+        device_os_currency: Settings::defaults(PARAMETERS[3].parameters)
+            .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
     }
 }
 
@@ -214,10 +212,12 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bu
 
 #[test]
 fn catalog_entries_match_rules_and_have_no_invented_defaults() {
-    assert_eq!(CATALOG.len(), 3);
-    assert_eq!(RULES.len(), 3);
-    assert_eq!(PARAMETERS.len(), 3);
-    assert_eq!(JUDGES.len(), 3);
+    assert_eq!(CATALOG.len(), 4);
+    assert_eq!(RULES.len(), 4);
+    assert_eq!(PARAMETERS.len(), 4);
+    assert_eq!(JUDGES.len(), 4);
+    assert_eq!(HISTORICAL_RULES.len(), 2);
+    assert_eq!(HISTORICAL_JUDGES.len(), 2);
     for (i, entry) in CATALOG.iter().enumerate() {
         assert_eq!(entry.rule, RULES[i]);
         assert_eq!(entry.versions[0].version, entry.rule.version);
@@ -234,6 +234,15 @@ fn catalog_entries_match_rules_and_have_no_invented_defaults() {
             );
         }
     }
+    assert!(valid_gws_os_override_entry("chromeos:159=2027-01-05"));
+    assert!(valid_gws_os_override_entry("android:16=2028-06-01"));
+    assert!(!valid_gws_os_override_entry("windows:11=2028-06-01"));
+    assert!(valid_gws_os_currency_override_entry("chromeos:150=previous"));
+    assert!(!valid_gws_os_currency_override_entry("chromeos:150=current"));
+    assert!(valid_gws_chrome_override_entry("chrome:157=2027-03-01"));
+    assert!(valid_gws_chrome_override_entry("157=2027-03-01"));
+    assert!(!valid_gws_chrome_override_entry("chrome:0157=2027-03-01"));
+    assert!(!valid_gws_chrome_override_entry("firefox:157=2027-03-01"));
 }
 
 #[test]
@@ -290,9 +299,11 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
     // 1. Chrome policies: disable SitePerProcess
     reading.chrome_policies.as_mut().unwrap().org_units[0].policies[1].value =
         json!({ "sitePerProcess": false });
-    // 2. Devices: ChromeOS past autoUpdateExpiration
+    // 2. Devices: ChromeOS past autoUpdateExpiration (ISM-1501) and Android 15 (ISM-1407)
     reading.devices.chromeos.as_mut().unwrap()[0].auto_update_expiration =
         Some(at("2026-01-01T00:00:00Z").timestamp_millis().to_string());
+    reading.devices.mobile.as_mut().unwrap()[0].os = Some("Android 15".to_owned());
+    reading.devices.mobile.as_mut().unwrap()[0].release_version = Some("15".to_owned());
     // 3. Chrome reports: flagged unsupported extension installed
     reading
         .chrome_reports
@@ -333,6 +344,7 @@ fn legacy_four_scope_connection_degrades_cleanly_and_distinguishes_auth_from_mis
         (&out[0], CHROME_POLICY_SCOPE),
         (&out[1], CHROMEOS_DEVICES_SCOPE),
         (&out[2], CHROME_REPORTS_SCOPE),
+        (&out[3], CHROMEOS_DEVICES_SCOPE),
     ] {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(
@@ -358,6 +370,7 @@ fn legacy_four_scope_connection_degrades_cleanly_and_distinguishes_auth_from_mis
         (&out[0], ORGUNIT_SCOPE),
         (&out[1], MOBILE_DEVICES_SCOPE),
         (&out[2], CHROME_REPORTS_SCOPE),
+        (&out[3], MOBILE_DEVICES_SCOPE),
     ] {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(
@@ -389,7 +402,7 @@ fn legacy_four_scope_connection_degrades_cleanly_and_distinguishes_auth_from_mis
         Some(at("2026-01-01T00:00:00Z").timestamp_millis().to_string());
     partial_reading.devices.mobile = Err(SourceError::ScopeDenied);
     let chromeos_only = vec![CHROMEOS_DEVICES_SCOPE.to_owned()];
-    let [_, device_result, _] = results(
+    let [_, device_result, _, _] = results(
         &run(&chromeos_only),
         &partial_reading,
         &EssentialEightTestSettings::defaults(),
@@ -405,11 +418,11 @@ fn legacy_four_scope_connection_degrades_cleanly_and_distinguishes_auth_from_mis
 #[test]
 fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
     let granted = all_scopes();
-    let [policies, devices, reports] =
+    let [policies, devices, reports, device_currency] =
         results(&run(&granted), &passing_reading(), &configured_settings());
 
     // 1. Forging outcome from passed to failed is rejected.
-    for result in [&policies, &devices, &reports] {
+    for result in [&policies, &devices, &reports, &device_currency] {
         let forged = edited(result, |doc| {
             doc["outcome"] = json!("failed");
         });
@@ -524,6 +537,10 @@ fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
         CHROME_BROWSER_VERSION_EXTENSIONS.id,
         "google-workspace.chrome-browser-version-extensions"
     );
+    assert_eq!(
+        CHROMEOS_MOBILE_OS_RELEASE_CURRENCY.id,
+        "google-workspace.chromeos-mobile-os-release-currency"
+    );
 }
 
 #[test]
@@ -545,7 +562,7 @@ fn large_failing_device_fleet_stays_within_export_limit_and_still_replays() {
     let mut reading = passing_reading();
     reading.devices.chromeos = Ok(chromeos);
     let granted = all_scopes();
-    let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+    let [_, device_result, _, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(device_result.outcome(), Outcome::Failed);
     assert!(portable::fits("northwind", &device_result));
     assert!(
@@ -627,7 +644,7 @@ fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
             },
         ]);
 
-    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    let [_, _, reports, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(reports.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&reports);
     let expected_key = format!("app-flagged-{BAD_EXT_ID}");
@@ -688,27 +705,36 @@ fn mobile_devices_sharing_device_id_emit_unique_observation_keys() {
             device_id: Some("shared-hw-gap".to_owned()),
             status: Some("APPROVED".to_owned()),
             last_sync: None,
-            os: Some("Android 15".to_owned()),
-            release_version: Some("15".to_owned()),
+            os: Some("Android 16".to_owned()),
+            release_version: Some("16".to_owned()),
             build_number: None,
             security_patch_level: None,
             device_type: Some("ANDROID".to_owned()),
         },
     ]);
 
-    let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
-    assert_eq!(device_result.outcome(), Outcome::Failed);
-    assert_unique_observation_keys(&device_result);
-    let keys: BTreeSet<&str> = device_result
-        .observations()
-        .iter()
-        .map(|obs| obs.key.as_str())
-        .collect();
-    assert!(keys.contains("device-fail-mobile-res-fail-1"), "{keys:?}");
-    assert!(keys.contains("device-fail-mobile-res-fail-2"), "{keys:?}");
-    assert!(keys.contains("device-gap-mobile-res-gap-1"), "{keys:?}");
-    assert!(keys.contains("device-gap-mobile-res-gap-2"), "{keys:?}");
-    assert_eq!(verify_export_judged(&device_result), Outcome::Failed);
+    let mut settings = configured_settings();
+    settings.device_os_eol = settings.device_os_eol.with(
+        OS_SUPPORT_DATE_OVERRIDES.key,
+        Value::Names {
+            names: vec![
+                "android:12=2025-03-31".to_owned(),
+                "android:13=2026-03-31".to_owned(),
+                "android:16=2028-06-01".to_owned(),
+            ],
+        },
+    );
+    let [_, device_result, _, currency_result] = results(&run(&granted), &reading, &settings);
+    for res in [&device_result, &currency_result] {
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert_unique_observation_keys(res);
+        let keys: BTreeSet<&str> = res.observations().iter().map(|obs| obs.key.as_str()).collect();
+        assert!(keys.contains("device-fail-mobile-res-fail-1"), "{keys:?}");
+        assert!(keys.contains("device-fail-mobile-res-fail-2"), "{keys:?}");
+        assert!(keys.contains("device-gap-mobile-res-gap-1"), "{keys:?}");
+        assert!(keys.contains("device-gap-mobile-res-gap-2"), "{keys:?}");
+        assert_eq!(verify_export_judged(res), Outcome::Failed);
+    }
 }
 
 #[test]
@@ -717,7 +743,7 @@ fn out_of_range_chromeos_os_version_replays_offline_consistently() {
     for raw_version in ["15329.59.0", "132.10000.0"] {
         let mut reading = passing_reading();
         reading.devices.chromeos.as_mut().unwrap()[0].os_version = Some(raw_version.to_owned());
-        let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+        let [_, device_result, _, _] = results(&run(&granted), &reading, &configured_settings());
         assert_eq!(
             device_result.outcome(),
             Outcome::InsufficientEvidence,
@@ -775,7 +801,7 @@ fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
     let mut reading = passing_reading();
     reading.chrome_policies = Ok(ChromePolicySnapshot { org_units });
 
-    let [policies, _, _] = results(&run(&granted), &reading, &configured_settings());
+    let [policies, _, _, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(policies.outcome(), Outcome::Passed);
     assert_unique_observation_keys(&policies);
     let doc = policies.document().unwrap();
@@ -802,7 +828,7 @@ fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
             names: vec!["chrome.users.BaselineHardeningPolicy64".to_owned()],
         },
     );
-    let [failing_policies, _, _] = results(&run(&granted), &failing_reading, &settings);
+    let [failing_policies, _, _, _] = results(&run(&granted), &failing_reading, &settings);
     assert_eq!(failing_policies.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&failing_policies);
     assert_eq!(verify_export_judged(&failing_policies), Outcome::Failed);
@@ -827,7 +853,7 @@ fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
     let mut reading = passing_reading();
     reading.chrome_reports.as_mut().unwrap().installed_apps = installed_apps;
 
-    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    let [_, _, reports, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(reports.outcome(), Outcome::Passed);
     assert_unique_observation_keys(&reports);
     assert_eq!(verify_export_judged(&reports), Outcome::Passed);
@@ -849,7 +875,7 @@ fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
             profile_count: 7,
             disabled: false,
         });
-    let [_, _, failing_reports] = results(&run(&granted), &reading, &configured_settings());
+    let [_, _, failing_reports, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(failing_reports.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&failing_reports);
     assert_eq!(verify_export_judged(&failing_reports), Outcome::Failed);
@@ -876,7 +902,7 @@ fn profile_only_and_disabled_flagged_extensions_fail_with_disabled_note_and_repl
             disabled: true,
         });
 
-    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    let [_, _, reports, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(reports.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&reports);
     let obs = reports
@@ -905,7 +931,7 @@ fn profile_only_and_disabled_flagged_extensions_fail_with_disabled_note_and_repl
             profile_count: 0,
             disabled: false,
         });
-    let [_, _, mixed] = results(&run(&granted), &reading, &configured_settings());
+    let [_, _, mixed, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(mixed.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&mixed);
     let mixed_obs = mixed
@@ -931,7 +957,7 @@ fn auto_update_through_inclusive_date_and_future_last_sync_replay_consistently()
     let cb = &mut reading.devices.chromeos.as_mut().unwrap()[0];
     cb.auto_update_expiration = Some(at("2025-01-01T00:00:00Z").timestamp_millis().to_string());
     cb.auto_update_through = Some("2026-12-06".to_owned());
-    let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+    let [_, device_result, _, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(device_result.outcome(), Outcome::Passed);
     assert_unique_observation_keys(&device_result);
     assert_eq!(verify_export_judged(&device_result), Outcome::Passed);
@@ -939,7 +965,7 @@ fn auto_update_through_inclusive_date_and_future_last_sync_replay_consistently()
     // 2. Date-only autoUpdateThrough on the prior day (2026-12-05) fails and replays Failed.
     reading.devices.chromeos.as_mut().unwrap()[0].auto_update_through =
         Some("2026-12-05".to_owned());
-    let [_, expired_result, _] = results(&run(&granted), &reading, &configured_settings());
+    let [_, expired_result, _, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(expired_result.outcome(), Outcome::Failed);
     assert_unique_observation_keys(&expired_result);
     assert_eq!(verify_export_judged(&expired_result), Outcome::Failed);
@@ -948,11 +974,209 @@ fn auto_update_through_inclusive_date_and_future_last_sync_replay_consistently()
     let mut future_reading = passing_reading();
     future_reading.devices.chromeos.as_mut().unwrap()[0].last_sync =
         Some("2099-01-01T00:00:00Z".to_owned());
-    let [_, future_result, _] = results(&run(&granted), &future_reading, &configured_settings());
+    let [_, future_result, _, _] = results(&run(&granted), &future_reading, &configured_settings());
     assert_eq!(future_result.outcome(), Outcome::InsufficientEvidence);
     assert_unique_observation_keys(&future_result);
     assert_eq!(
         verify_export_judged(&future_result),
         Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
+    let granted = all_scopes();
+    let sync_only_settings = EssentialEightTestSettings {
+        chrome_policies: configured_settings().chrome_policies,
+        device_os_eol: Settings::defaults(PARAMETERS[1].parameters)
+            .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
+        chrome_reports: Settings::defaults(PARAMETERS[2].parameters)
+            .with(UNSUPPORTED_EXTENSION_IDS.key, Value::Names { names: vec![] }),
+        device_os_currency: Settings::defaults(PARAMETERS[3].parameters)
+            .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
+    };
+
+    // 1. ChromeOS M150 LTS (EOS 2027-03-23, Older than N=159/N-1=158) with no mobile devices:
+    //    PASSES ISM-1501 (vendor-supported) while FAILING ISM-1407 (older than N / N-1)!
+    let mut lts_reading = passing_reading();
+    lts_reading.devices.chromeos.as_mut().unwrap()[0].os_version =
+        Some("150.0.7000.12".to_owned());
+    lts_reading.devices.mobile = Ok(vec![]);
+    let [_, lts_eol, _, lts_currency] = results(&run(&granted), &lts_reading, &sync_only_settings);
+    assert_eq!(
+        lts_eol.outcome(),
+        Outcome::Passed,
+        "ChromeOS M150 LTS passes ISM-1501"
+    );
+    assert_eq!(verify_export_judged(&lts_eol), Outcome::Passed);
+    assert_eq!(
+        lts_currency.outcome(),
+        Outcome::Failed,
+        "ChromeOS M150 LTS fails ISM-1407"
+    );
+    assert_eq!(verify_export_judged(&lts_currency), Outcome::Failed);
+
+    // Release-currency override on ChromeOS M150 flips ISM-1407 to Passed and replays cleanly.
+    let mut lts_ovr = EssentialEightTestSettings {
+        chrome_policies: configured_settings().chrome_policies,
+        device_os_eol: Settings::defaults(PARAMETERS[1].parameters)
+            .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
+        chrome_reports: configured_settings().chrome_reports,
+        device_os_currency: Settings::defaults(PARAMETERS[3].parameters)
+            .with(
+                OS_RELEASE_CURRENCY_OVERRIDES.key,
+                Value::Names {
+                    names: vec!["chromeos:150=previous".to_owned()],
+                },
+            )
+            .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 14 }),
+    };
+    let [_, _, _, lts_curr_ovr] = results(&run(&granted), &lts_reading, &lts_ovr);
+    assert_eq!(lts_curr_ovr.outcome(), Outcome::Passed);
+    assert_eq!(verify_export_judged(&lts_curr_ovr), Outcome::Passed);
+
+    // Tampering release_currency_overrides back to older on a Passed bundle is rejected by Judge!
+    let tampered_curr = edited(&lts_curr_ovr, |doc| {
+        doc["settings"][0]["value"]["names"] = json!(["chromeos:150=older"]);
+    });
+    assert!(tampered_curr.replay_judged(RULES, &JUDGES).is_err());
+
+    // 2. ChromeOS M159 + Android 16 + iOS 26 (no overrides):
+    //    ISM-1501 returns InsufficientEvidence (Android/iOS have no published fixed EOS date),
+    //    while ISM-1407 PASSES (all three are Latest or Previous)!
+    let mut mixed_mobile = passing_reading();
+    mixed_mobile.devices.mobile.as_mut().unwrap().push(MobileDevice {
+        resource_id: "m-ios".to_owned(),
+        device_id: Some("m-ios".to_owned()),
+        status: Some("APPROVED".to_owned()),
+        last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
+        os: Some("iOS 26.2".to_owned()),
+        release_version: Some("26.2".to_owned()),
+        build_number: None,
+        security_patch_level: None,
+        device_type: Some("IOS_SYNC".to_owned()),
+    });
+    let [_, mobile_eol, _, mobile_curr] =
+        results(&run(&granted), &mixed_mobile, &sync_only_settings);
+    assert_eq!(mobile_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(verify_export_judged(&mobile_eol), Outcome::InsufficientEvidence);
+    assert_eq!(mobile_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_export_judged(&mobile_curr), Outcome::Passed);
+
+    // 3. Hardware AUE expiration fails ISM-1501 ONLY and does NOT fail ISM-1407 (when OS is M159)!
+    let mut aue_expired = passing_reading();
+    aue_expired.devices.chromeos.as_mut().unwrap()[0].auto_update_expiration =
+        Some(at("2025-01-01T00:00:00Z").timestamp_millis().to_string());
+    let [_, aue_eol, _, aue_curr] = results(&run(&granted), &aue_expired, &configured_settings());
+    assert_eq!(aue_eol.outcome(), Outcome::Failed);
+    assert_eq!(aue_curr.outcome(), Outcome::Passed);
+
+    // 4. Chrome browser catalog (ISM-1704):
+    //    - M156 Extended Stable (EOS 2027-01-05) PASSES on 2026-12-06 with zero overrides.
+    //    - M157 (EOS 2026-11-17) FAILS on 2026-12-06 with zero overrides.
+    //    - Workspace override `chrome:157=2027-03-01` flips M157 to Passed (and tampering fails!).
+    let mut chrome_156 = passing_reading();
+    chrome_156.chrome_reports.as_mut().unwrap().browser_versions[0].version =
+        "156.0.7500.40".to_owned();
+    let [_, _, r156, _] = results(&run(&granted), &chrome_156, &sync_only_settings);
+    assert_eq!(r156.outcome(), Outcome::Passed);
+    assert_eq!(verify_export_judged(&r156), Outcome::Passed);
+
+    let mut chrome_157 = passing_reading();
+    chrome_157.chrome_reports.as_mut().unwrap().browser_versions[0].version =
+        "157.0.7600.12".to_owned();
+    let [_, _, r157_fail, _] = results(&run(&granted), &chrome_157, &sync_only_settings);
+    assert_eq!(r157_fail.outcome(), Outcome::Failed);
+    assert_eq!(verify_export_judged(&r157_fail), Outcome::Failed);
+
+    lts_ovr.chrome_reports = Settings::defaults(PARAMETERS[2].parameters)
+        .with(
+            CHROME_SUPPORT_DATE_OVERRIDES.key,
+            Value::Names {
+                names: vec!["chrome:157=2027-03-01".to_owned()],
+            },
+        )
+        .with(UNSUPPORTED_EXTENSION_IDS.key, Value::Names { names: vec![] });
+    let [_, _, r157_pass, _] = results(&run(&granted), &chrome_157, &lts_ovr);
+    assert_eq!(r157_pass.outcome(), Outcome::Passed);
+    assert_eq!(verify_export_judged(&r157_pass), Outcome::Passed);
+    let tampered_chrome = edited(&r157_pass, |doc| {
+        doc["settings"][0]["value"]["names"] = json!(["chrome:157=2026-01-01"]);
+    });
+    assert!(tampered_chrome.replay_judged(RULES, &JUDGES).is_err());
+
+    // 5. Historical @1 bundles for BOTH device OS EOL and Chrome browser reports replay via
+    //    HISTORICAL_RULES + HISTORICAL_JUDGES!
+    let v1_device_bundle = edited(&lts_eol, |doc| {
+        doc["rule"]["id"] = json!(CHROMEOS_MOBILE_OS_EOL_V1.id);
+        doc["rule"]["version"] = json!(CHROMEOS_MOBILE_OS_EOL_V1.version);
+        doc["outcome"] = json!("passed");
+        doc["settings"] = json!([
+            {
+                "key": "supported_os_releases",
+                "label": "Supported OS releases (N / N-1)",
+                "state": "operator",
+                "value": { "kind": "names", "names": ["chromeos:132"] }
+            },
+            {
+                "key": "max_sync_age_days",
+                "label": "Maximum device sync age",
+                "state": "operator",
+                "value": { "kind": "days", "days": 14 }
+            }
+        ]);
+        doc["judged"] = json!({
+            "chromeosRead": true,
+            "mobileRead": true,
+            "activeChromeos": 1,
+            "activeMobile": 0,
+            "expiredChromeos": 0,
+            "missingTelemetry": 0,
+            "oldestLastSync": "2026-12-05T10:00:00Z",
+            "observedVersions": [{ "platform": "chromeos", "major": 132, "minor": 0 }]
+        });
+    });
+    assert_eq!(
+        v1_device_bundle
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .expect("historical @1 Google Workspace device OS bundle must replay")
+            .outcome,
+        Outcome::Passed
+    );
+
+    let v1_chrome_bundle = edited(&r156, |doc| {
+        doc["rule"]["id"] = json!(CHROME_BROWSER_VERSION_EXTENSIONS_V1.id);
+        doc["rule"]["version"] = json!(CHROME_BROWSER_VERSION_EXTENSIONS_V1.version);
+        doc["outcome"] = json!("passed");
+        doc["settings"] = json!([
+            {
+                "key": "supported_chrome_major_versions",
+                "label": "Supported Chrome major versions",
+                "state": "operator",
+                "value": { "kind": "names", "names": ["131", "132"] }
+            },
+            {
+                "key": "unsupported_extension_ids",
+                "label": "Unsupported Chrome extensions",
+                "state": "none"
+            }
+        ]);
+        doc["judged"] = json!({
+            "read": true,
+            "totalActiveBrowsers": 25,
+            "observedMajors": [132],
+            "unparseableVersions": 0,
+            "activeAppCount": 1,
+            "activeExtensionCount": 1,
+            "flashPlayerApps": 0,
+            "countOverflow": false
+        });
+    });
+    assert_eq!(
+        v1_chrome_bundle
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .expect("historical @1 Google Workspace Chrome reports bundle must replay")
+            .outcome,
+        Outcome::Passed
     );
 }
