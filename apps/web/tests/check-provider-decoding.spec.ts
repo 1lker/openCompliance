@@ -119,6 +119,27 @@ async function signIn(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
 }
 
+async function routeCheckSupport(page: Page, access: WorkspaceAccess, checks: readonly Check[]) {
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => route.fulfill({
+    json: { workspaceId: access.workspaceId, memberId: access.memberId, tasks: [], nextBefore: null },
+  }));
+  for (const check of checks) {
+    await page.route(new RegExp(`/api/checks/${check.id}/exceptions(?:\\?|$)`), (route) => {
+      const revision = new URL(route.request().url()).searchParams.get("revision") ?? currentDigest;
+      return route.fulfill({
+        json: {
+          access,
+          checkId: check.id,
+          evidenceRevisionDigest: revision,
+          eligible: revision === currentDigest,
+          exception: null,
+          earlier: [],
+        },
+      });
+    });
+  }
+}
+
 test("Home loads and lists email_domain and google_cloud checks", async ({ page }) => {
   const emptyGroup = { total: 0, items: [], nextCursor: null };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -159,6 +180,7 @@ test("Evidence list and check detail load email_domain and google_cloud checks",
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await signIn(page, operator);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [...providerChecks] } }));
+  await routeCheckSupport(page, operator, providerChecks);
   for (const check of providerChecks) {
     await page.route(`**/api/checks/${check.id}/review`, (route) => route.fulfill({ json: reviewOf(operator, check) }));
   }
@@ -214,6 +236,7 @@ for (const check of providerChecks) {
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await signIn(page, reviewer);
     await routeChecks(page, (route) => route.fulfill({ json: { access: reviewer, checks: [check] } }));
+    await routeCheckSupport(page, reviewer, [check]);
     await page.route(`**/api/checks/${check.id}/review`, (route) => route.fulfill({
       json: reviewOf(reviewer, check, { currentDisposition: disposition, dispositionHistory: [disposition] }),
     }));
