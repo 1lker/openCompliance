@@ -3294,3 +3294,310 @@ async fn test_catalog_get_serializes_setting_control_bounds_and_options() {
     assert_eq!(range["bounds"], json!({"min": 0, "max": 65535}));
     assert!(range.get("options").is_none());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_roster_and_earlier_records() {
+    use chrono::NaiveDate;
+    use open_compliance_connectors::{
+        hr_roster::{Person, Recorded, Roster, Status},
+        test_settings::{Settings, Value as SettingValue},
+    };
+    use open_compliance_google_workspace::{
+        Reading, SCOPES,
+        admins::{Administrator, Collection as AdminCollection, Difference, DifferenceKind},
+        users::User,
+    };
+
+    use crate::{
+        connector_contract::{
+            google_directory::{
+                Run as DirectoryRun,
+                leavers::{self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED},
+            },
+            portable,
+        },
+        github_tests::code_security,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    configure_google(&pool, &workspace).await;
+
+    // 1. New run with `leaver_grace_days` unset records `setting_not_set` (never `unconfirmed_roster`)
+    // and exposes the missing setting label on both `/api/checks/{id}` and `/api/test-catalog`.
+    let started = time("2026-12-02T09:00:00Z");
+    let finished = time("2026-12-02T09:00:05Z");
+    let granted: Vec<String> = SCOPES.iter().map(ToString::to_string).collect();
+    let dir_run = DirectoryRun {
+        workspace: &workspace,
+        customer: "C0123456",
+        granted: &granted,
+        started_at: started,
+        finished_at: finished,
+    };
+    let roster = Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: finished,
+            complete: true,
+            people: vec![Person {
+                id: "w-ana".to_owned(),
+                status: Status::Leaver,
+                source_status: "TERMINATED".to_owned(),
+                start_date: Some(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+                end_date: Some(NaiveDate::from_ymd_opt(2026, 11, 1).unwrap()),
+                work_email: Some("ana@northwind.example".to_owned()),
+                manager_id: None,
+                department: None,
+                title: None,
+            }],
+        },
+    };
+    let ana_user: User = serde_json::from_value(json!({
+        "id": "u-ana",
+        "customerId": "C0123456",
+        "primaryEmail": "ana@northwind.example",
+        "name": {"fullName": "Ana Rivera"},
+        "isAdmin": false,
+        "suspended": false,
+        "archived": false,
+        "isEnrolledIn2Sv": true,
+        "isEnforcedIn2Sv": true,
+        "orgUnitPath": "/Sales"
+    }))
+    .unwrap();
+    let reading = Reading {
+        users: Ok(vec![ana_user]),
+        policies: Ok(Vec::new()),
+    };
+    let leaver_result = leavers::leavers_result(
+        &dir_run,
+        &reading,
+        Some(&roster),
+        &Settings::defaults(LEAVERS_PARAMETERS.parameters),
+    );
+    let leaver_check_id = {
+        let mut conn = pool.acquire().await.unwrap();
+        store::record(&mut conn, &workspace, &leaver_result)
+            .await
+            .unwrap()
+    };
+
+    let (status, check_detail) =
+        get(&app, &format!("/api/checks/{leaver_check_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(check_detail["check"]["status"], "insufficient_evidence");
+    assert_eq!(
+        check_detail["check"]["source"]["ruleId"],
+        LEAVERS_SUSPENDED.id
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["unsetSettings"],
+        json!([LEAVER_GRACE_DAYS.label])
+    );
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let leaver_scope = &entry(&catalog, LEAVERS_SUSPENDED.id)["scopes"][0];
+    assert_eq!(leaver_scope["coverageReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        leaver_scope["unsetSettings"],
+        json!([LEAVER_GRACE_DAYS.label])
+    );
+
+    let (status, detail) = get(
+        &app,
+        &format!("/api/test-catalog/{}", LEAVERS_SUSPENDED.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(
+        detail["entry"]["scopes"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        detail["entry"]["scopes"][0]["unsetSettings"],
+        json!([LEAVER_GRACE_DAYS.label])
+    );
+    assert_eq!(
+        detail["runs"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        detail["runs"][0]["unsetSettings"],
+        json!([LEAVER_GRACE_DAYS.label])
+    );
+
+    // 2. An earlier stored record with `unconfirmed_roster` stays unchanged in PostgreSQL,
+    // reads back as `unconfirmed_roster` without `unsetSettings`, and replays cleanly offline.
+    let earlier_finished = time("2026-12-01T09:00:05Z");
+    let earlier_run = DirectoryRun {
+        workspace: &workspace,
+        customer: "C0123456",
+        granted: &granted,
+        started_at: time("2026-12-01T09:00:00Z"),
+        finished_at: earlier_finished,
+    };
+    let earlier_result = leavers::leavers_result(
+        &earlier_run,
+        &reading,
+        Some(&roster),
+        &Settings::defaults(LEAVERS_PARAMETERS.parameters),
+    );
+    let earlier_export = portable::export(&workspace, &earlier_result).unwrap();
+    let mut earlier_doc = earlier_export.record;
+    earlier_doc["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+    earlier_doc.sort_all_objects();
+    let earlier_digest = {
+        use sha2::{Digest, Sha256};
+        format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&earlier_doc).unwrap())
+        )
+    };
+    let earlier_check_id = format!("{}-{earlier_digest}", LEAVERS_SUSPENDED.check_prefix);
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, $3, $4, $5, $6, 'insufficient_evidence'::check_status, $7)",
+    )
+    .bind(&workspace)
+    .bind(&earlier_check_id)
+    .bind(LEAVERS_SUSPENDED.title)
+    .bind(earlier_result.description())
+    .bind("Google Workspace C0123456")
+    .bind(earlier_finished)
+    .bind(LEAVERS_SUSPENDED.statement)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_check_records
+             (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
+              coverage, coverage_reasons, record)
+         VALUES ($1, $2, 'google_workspace', $3, $4, 'C0123456', 'Google Workspace C0123456',
+                 'partial', ARRAY['unconfirmed_roster']::text[], $5)",
+    )
+    .bind(&workspace)
+    .bind(&earlier_check_id)
+    .bind(LEAVERS_SUSPENDED.id)
+    .bind(LEAVERS_SUSPENDED.version)
+    .bind(sqlx::types::Json(&earlier_doc))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, earlier_check) =
+        get(&app, &format!("/api/checks/{earlier_check_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{earlier_check}");
+    assert_eq!(
+        earlier_check["check"]["source"]["coverageReasons"],
+        json!(["unconfirmed_roster"])
+    );
+    assert!(earlier_check["check"]["source"].get("unsetSettings").is_none());
+
+    let (status, detail_with_history) = get(
+        &app,
+        &format!("/api/test-catalog/{}", LEAVERS_SUSPENDED.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail_with_history}");
+    let runs = detail_with_history["runs"].as_array().unwrap();
+    let newest_run = runs
+        .iter()
+        .find(|r| r["checkId"] == leaver_check_id)
+        .unwrap();
+    let older_run = runs
+        .iter()
+        .find(|r| r["checkId"] == earlier_check_id)
+        .unwrap();
+    assert_eq!(newest_run["coverageReasons"], json!(["setting_not_set"]));
+    assert_eq!(newest_run["unsetSettings"], json!([LEAVER_GRACE_DAYS.label]));
+    assert_eq!(older_run["coverageReasons"], json!(["unconfirmed_roster"]));
+    assert!(older_run.get("unsetSettings").is_none());
+
+    // 3. Confirmed-empty required-nonempty setting (`state: "none"`) still extracts the label.
+    let none_settings = Settings::defaults(code_security::PARAMETERS.parameters).with(
+        code_security::REQUIRED_FEATURES.key,
+        SettingValue::Names { names: Vec::new() },
+    );
+    let code_sec_facts = code_security::CodeSecurityFacts {
+        defaults: Ok(Vec::new()),
+        configurations: Ok(Vec::new()),
+        attachments: Ok(Vec::new()),
+    };
+    let code_sec_result = code_security::result(
+        &workspace,
+        Target {
+            id: "org-1".to_owned(),
+            name: "northwind".to_owned(),
+        },
+        &code_sec_facts,
+        &[],
+        &none_settings,
+        started,
+        finished,
+    );
+    let code_sec_id = {
+        let mut conn = pool.acquire().await.unwrap();
+        store::record(&mut conn, &workspace, &code_sec_result)
+            .await
+            .unwrap()
+    };
+    let (status, code_sec_check) =
+        get(&app, &format!("/api/checks/{code_sec_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{code_sec_check}");
+    assert_eq!(
+        code_sec_check["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        code_sec_check["check"]["source"]["unsetSettings"],
+        json!([code_security::REQUIRED_FEATURES.label])
+    );
+
+    // 4. Real roster difference (`google-workspace.selected-super-admin-2sv`) still records
+    // `unconfirmed_roster` and omits `unsetSettings`.
+    let admin_collection = AdminCollection {
+        administrators: Ok(vec![Administrator {
+            user_id: "101".to_owned(),
+            super_admin: true,
+            delegated: false,
+            via_group: false,
+        }]),
+        accounts: Ok(vec![account("101")]),
+    };
+    let roster_diff_assessment = google::admin_result(
+        "C03northwind",
+        &["101".to_owned()],
+        &admin_collection,
+        &[Difference {
+            user_id: "102".to_owned(),
+            kind: DifferenceKind::New,
+        }],
+        started,
+        finished,
+    );
+    let roster_diff_id = {
+        let mut conn = pool.acquire().await.unwrap();
+        store::record(&mut conn, &workspace, &roster_diff_assessment.result)
+            .await
+            .unwrap()
+    };
+    let (status, roster_check) =
+        get(&app, &format!("/api/checks/{roster_diff_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{roster_check}");
+    assert_eq!(
+        roster_check["check"]["source"]["coverageReasons"],
+        json!(["unconfirmed_roster"])
+    );
+    assert!(roster_check["check"]["source"].get("unsetSettings").is_none());
+}

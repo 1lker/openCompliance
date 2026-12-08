@@ -7325,6 +7325,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
 
         // The first walk of the workspace is incomplete. Until a run ends, no finished run

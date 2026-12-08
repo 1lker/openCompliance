@@ -1120,10 +1120,18 @@ async fn a_parameter_an_operator_emptied_leaves_its_test_undecided() {
     ] {
         assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
     }
-    // Coverage is complete: the subscription was read, the operator has not decided.
+    // Coverage is partial with setting_not_set: the subscription was read, the operator has not set
+    // the parameter.
     assert_eq!(
         of(&found, rules::NSG_NO_RDP).collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
+    );
+    assert_eq!(
+        of(&found, rules::NSG_NO_RDP)
+            .collection()
+            .coverage
+            .reasons(),
+        &[CoverageReason::SettingNotSet]
     );
 }
 
@@ -3215,7 +3223,10 @@ mod routes {
         );
 
         let first = requested(&pool, &settings).await;
-        let complete = run::collect(&compliant(), &settings, None).await.unwrap();
+        let complete =
+            run::collect_with_settings(&compliant(), &settings, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &settings, &first, &complete, false)
             .await
             .unwrap();
@@ -3231,9 +3242,14 @@ mod routes {
         let mut storage_refused = compliant();
         storage_refused.fail(STORAGE, collect::STORAGE_API, SourceError::PermissionDenied);
         let second = requested(&pool, &settings).await;
-        let partial = run::collect(&storage_refused, &settings, None)
-            .await
-            .unwrap();
+        let partial = run::collect_with_settings(
+            &storage_refused,
+            &settings,
+            &essential_eight_settings(),
+            None,
+        )
+        .await
+        .unwrap();
         run::record_run(&pool, &settings, &second, &partial, false)
             .await
             .unwrap();
@@ -3261,7 +3277,10 @@ mod routes {
 
         let first = settings_reading(&workspace, &[SUBSCRIPTION]);
         let claim = requested(&pool, &first).await;
-        let results = run::collect(&compliant(), &first, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &first, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &first, &claim, &results, false)
             .await
             .unwrap();
@@ -3293,7 +3312,10 @@ mod routes {
         // so every test of it is insufficient evidence.
         let both = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
         let claim = requested(&pool, &both).await;
-        let results = run::collect(&compliant(), &both, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &both, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &both, &claim, &results, false)
             .await
             .unwrap();

@@ -968,3 +968,32 @@ fn replay_refuses_inconsistent_judged_inputs() {
         "unexpected replay outcome for judged inputs: {wrong:?}"
     );
 }
+
+#[test]
+fn earlier_record_with_unconfirmed_roster_still_replays_cleanly_offline() {
+    let undecided = check(
+        vec![account("u-ana", "ana@northwind.example", false, false)],
+        vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )],
+        None,
+    );
+    assert_eq!(
+        undecided.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(replayed(&undecided), Outcome::InsufficientEvidence);
+
+    // An earlier stored/exported record of the same rule version recorded `unconfirmed_roster`
+    // before `setting_not_set` existed; its record stays valid and replays offline unchanged.
+    let earlier = edited(&undecided, |document| {
+        document["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+    });
+    let verified = earlier
+        .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+        .expect("earlier unconfirmed_roster record must replay cleanly offline");
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(verified.coverage, CoverageState::Partial);
+}

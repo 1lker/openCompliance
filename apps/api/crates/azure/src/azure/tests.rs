@@ -8814,7 +8814,11 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(connected_dir.calls(), 0);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert!(
         rbac.observations().iter().any(|obs| obs
             .detail
@@ -8938,8 +8942,11 @@ async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete
     );
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
-    assert!(rbac.collection().coverage.reasons().is_empty());
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert_eq!(rules::first_gap(&res), None);
 
     // Even if a Snapshot already carries an Entra read failure, the rule omits Entra gaps while
@@ -8974,9 +8981,12 @@ async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete
     assert_eq!(direct_rbac.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         direct_rbac.collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
     );
-    assert!(direct_rbac.collection().coverage.reasons().is_empty());
+    assert_eq!(
+        direct_rbac.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
 }
 
 #[tokio::test]
