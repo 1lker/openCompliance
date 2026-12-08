@@ -154,7 +154,7 @@ pub(super) fn spaces_keys_rotated(
             failing_count: 0,
             observations,
             description: "maxSpacesKeyAgeDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxSpacesKeyAgeDays"],
+            blocking_settings: vec!["Maximum Spaces key age"],
         };
     };
 
@@ -385,7 +385,7 @@ pub(super) fn ssh_keys_strong_algorithms(
             "Evaluated {total} team SSH key(s); {failing} weak or deprecated key(s)."
         ),
         blocking_settings: if missing_min_rsa_bits {
-            vec!["minRsaKeyBits"]
+            vec!["Minimum RSA key size"]
         } else {
             Vec::new()
         },
@@ -429,7 +429,7 @@ pub(super) fn ssh_keys_approved_inventory(
             failing_count: 0,
             observations,
             description: "approvedSshKeyFingerprints parameter is not configured.".to_owned(),
-            blocking_settings: vec!["approvedSshKeyFingerprints"],
+            blocking_settings: vec!["Approved SSH key fingerprints"],
         };
     };
 
@@ -775,7 +775,7 @@ pub(super) fn log_export_configured(
             "Evaluated {evaluated_count} external log forwarding configuration(s); {failing} non-compliant."
         ),
         blocking_settings: if missing_min_log_retention {
-            vec!["minLogRetentionDays"]
+            vec!["Minimum log retention"]
         } else {
             Vec::new()
         },
@@ -942,7 +942,7 @@ pub(super) fn microvm_tokens_expire(
             tokens.len()
         ),
         blocking_settings: if missing_max_token_lifetime {
-            vec!["maxMicrovmTokenLifetimeDays"]
+            vec!["Maximum MicroVM token lifetime"]
         } else {
             Vec::new()
         },
@@ -1105,7 +1105,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             failing_count: 0,
             observations,
             description: "sensitivePorts parameter is not configured.".to_owned(),
-            blocking_settings: vec!["sensitivePorts"],
+            blocking_settings: vec!["Sensitive ports"],
         };
     };
 

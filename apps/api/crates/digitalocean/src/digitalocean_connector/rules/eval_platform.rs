@@ -423,7 +423,7 @@ pub(super) fn database_backups_present(
             failing_count: 0,
             observations,
             description: "maxBackupAgeHours parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxBackupAgeHours"],
+            blocking_settings: vec!["Maximum backup age"],
         };
     };
 
@@ -654,6 +654,8 @@ pub(super) fn database_high_availability(
         .collect();
 
     if prod_ids.is_empty() && prod_projects.is_empty() && prod_tags.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-db-ha-scope",
             "Missing production database scope",
@@ -670,7 +672,11 @@ pub(super) fn database_high_availability(
             failing_count: 0,
             observations,
             description: "No production Managed Database scope parameters configured.".to_owned(),
-            blocking_settings: Vec::new(),
+            blocking_settings: vec![
+                "Production database cluster IDs",
+                "Production project IDs",
+                "Production tags",
+            ],
         };
     }
 
@@ -1039,6 +1045,8 @@ pub(super) fn doks_ha_and_surge_upgrade(
         .collect();
 
     if prod_ids.is_empty() && prod_tags.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         observations.push(obs(
             "param-doks-ha-scope",
             "Missing production DOKS scope",
@@ -1055,7 +1063,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
             failing_count: 0,
             observations,
             description: "No production DOKS scope parameters configured.".to_owned(),
-            blocking_settings: Vec::new(),
+            blocking_settings: vec!["Production DOKS cluster IDs", "Production tags"],
         };
     }
 

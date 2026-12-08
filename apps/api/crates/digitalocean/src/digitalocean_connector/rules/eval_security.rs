@@ -55,7 +55,7 @@ pub(super) fn certificates_valid_and_not_expiring(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["minCertificateValidityDays"],
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -215,7 +215,7 @@ pub(super) fn cdn_custom_domain_tls(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["minCertificateValidityDays"],
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -401,7 +401,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             failing_count: 0,
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["minCertificateValidityDays"],
+            blocking_settings: vec!["Minimum certificate validity"],
         };
     };
 
@@ -575,7 +575,7 @@ pub(super) fn droplet_backups_enabled(
             failing_count: 0,
             observations,
             description: "maxDropletBackupAgeDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxDropletBackupAgeDays"],
+            blocking_settings: vec!["Maximum Droplet backup age"],
         };
     };
 
@@ -750,7 +750,7 @@ pub(super) fn volume_snapshots_recent(
             failing_count: 0,
             observations,
             description: "maxVolumeSnapshotAgeDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxVolumeSnapshotAgeDays"],
+            blocking_settings: vec!["Maximum volume snapshot age"],
         };
     };
 
@@ -1143,7 +1143,7 @@ pub(super) fn app_platform_secrets_encrypted(
             failing_count: 0,
             observations,
             description: "secretKeyPatterns parameter is not configured.".to_owned(),
-            blocking_settings: vec!["secretKeyPatterns"],
+            blocking_settings: vec!["Secret key patterns"],
         };
     };
 
@@ -1267,7 +1267,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             failing_count: 0,
             observations,
             description: "maxSecretAgeDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxSecretAgeDays"],
+            blocking_settings: vec!["Maximum secret age"],
         };
     };
 
@@ -1485,7 +1485,7 @@ pub(super) fn cspm_recent_scan_completed(
             failing_count: 0,
             observations,
             description: "maxScanAgeDays parameter is not configured.".to_owned(),
-            blocking_settings: vec!["maxScanAgeDays"],
+            blocking_settings: vec!["Maximum CSPM scan age"],
         };
     };
 
@@ -1760,10 +1760,10 @@ pub(super) fn cspm_no_critical_high_findings(
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if params.max_scan_age_days.is_none() {
-            blocking_settings.push("maxScanAgeDays");
+            blocking_settings.push("Maximum CSPM scan age");
         }
         if params.max_finding_age_days.is_none() {
-            blocking_settings.push("maxFindingAgeDays");
+            blocking_settings.push("Maximum CSPM finding age");
         }
         observations.push(obs(
             "param-cspm-findings",

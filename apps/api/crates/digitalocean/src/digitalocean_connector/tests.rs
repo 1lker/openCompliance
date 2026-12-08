@@ -3016,7 +3016,7 @@ fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
             .reasons()
             .contains(&CoverageReason::UnconfirmedRoster)
     );
-    assert_eq!(spaces_res.blocking_settings(), &["maxSpacesKeyAgeDays"]);
+    assert_eq!(spaces_res.blocking_settings(), &["Maximum Spaces key age"]);
     assert_replayable(&spaces_res);
 
     // Multi-parameter CSPM findings rule names only the unset parameter(s).
@@ -3028,7 +3028,10 @@ fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
         one_missing.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
     );
-    assert_eq!(one_missing.blocking_settings(), &["maxFindingAgeDays"]);
+    assert_eq!(
+        one_missing.blocking_settings(),
+        &["Maximum CSPM finding age"]
+    );
     assert_replayable(&one_missing);
 
     unset_finding_age.parameters.max_scan_age_days = None;
@@ -3040,11 +3043,53 @@ fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
     );
     assert_eq!(
         both_missing.blocking_settings(),
-        &["maxScanAgeDays", "maxFindingAgeDays"]
+        &["Maximum CSPM scan age", "Maximum CSPM finding age"]
     );
     assert_replayable(&both_missing);
 
-    // ssh-rsa key with unset minRsaKeyBits records SettingNotSet and blocks on minRsaKeyBits.
+    // Production scope parameters on Database HA and DOKS HA record SettingNotSet and labels.
+    let mut unset_scope = passing_inputs(now);
+    unset_scope.parameters.production_database_cluster_ids = None;
+    unset_scope.parameters.production_project_ids = None;
+    unset_scope.parameters.production_tags = None;
+    unset_scope.parameters.production_doks_cluster_ids = None;
+    let db_ha_res = eval(DATABASE_HIGH_AVAILABILITY, &unset_scope);
+    assert_eq!(db_ha_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        db_ha_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        db_ha_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        db_ha_res.blocking_settings(),
+        &[
+            "Production database cluster IDs",
+            "Production project IDs",
+            "Production tags"
+        ]
+    );
+    assert_replayable(&db_ha_res);
+
+    let doks_ha_res = eval(DOKS_HA_AND_SURGE_UPGRADE, &unset_scope);
+    assert_eq!(doks_ha_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        doks_ha_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        doks_ha_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        doks_ha_res.blocking_settings(),
+        &["Production DOKS cluster IDs", "Production tags"]
+    );
+    assert_replayable(&doks_ha_res);
+
+    // ssh-rsa key with unset minRsaKeyBits records SettingNotSet and blocks on Minimum RSA key size.
     let mut unset_rsa = passing_inputs(now);
     unset_rsa.parameters.min_rsa_key_bits = None;
     let rsa_res = eval(SSH_KEYS_STRONG_ALGORITHMS, &unset_rsa);
@@ -3053,7 +3098,7 @@ fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
         rsa_res.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
     );
-    assert_eq!(rsa_res.blocking_settings(), &["minRsaKeyBits"]);
+    assert_eq!(rsa_res.blocking_settings(), &["Minimum RSA key size"]);
     assert_replayable(&rsa_res);
 
     // Failed check alongside an unset parameter (ssh-rsa with unset minRsaKeyBits + failing
