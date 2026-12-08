@@ -5113,6 +5113,121 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
     }
 }
 
+#[tokio::test]
+async fn unset_essential_eight_settings_record_setting_not_set_and_blocking_settings() {
+    let source = compliant();
+    let results = run(&source, &Parameters::default()).await;
+
+    let expected: [(RuleIdentity, &[&str]); 8] = [
+        (
+            rules::BACKUPDR_VAULT_IAM_CONTROLS,
+            &["approved_backup_admin_principals"],
+        ),
+        (
+            rules::OSCONFIG_APP_CONTROL_POLICIES,
+            &["app_control_policy_assignment_ids"],
+        ),
+        (
+            rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+            &["min_backup_retention_days", "max_backup_age_hours"],
+        ),
+        (
+            rules::BACKUPDR_RESTORE_OPERATIONS,
+            &["restore_test_interval_days"],
+        ),
+        (
+            rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+            &["min_backup_retention_days"],
+        ),
+        (
+            rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+            &[
+                "require_backup_vault_cmek",
+                "allowed_backup_vault_locations",
+            ],
+        ),
+        (
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+            &["app_control_log_window_hours"],
+        ),
+        (rules::STORAGE_BUCKET_LOCK_IMMUTABILITY, &["backup_buckets"]),
+    ];
+
+    for (rule, expected_blocking) in expected {
+        let result = results
+            .iter()
+            .find(|r| r.collection().rule.id == rule.id)
+            .unwrap_or_else(|| panic!("missing result for {}", rule.id));
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            rule.id
+        );
+        assert!(
+            !result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            rule.id
+        );
+        assert_eq!(result.blocking_settings(), expected_blocking, "{}", rule.id);
+    }
+
+    let bucket_no_days =
+        EssentialEightSettings::defaults().with_backup_buckets(&["northwind-invoices"]);
+    let bucket_results = run_with_e8(&source, &Parameters::default(), &bucket_no_days).await;
+    let bucket_res = bucket_results
+        .iter()
+        .find(|r| r.collection().rule.id == rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id)
+        .unwrap();
+    assert_eq!(bucket_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        bucket_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !bucket_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        bucket_res.blocking_settings(),
+        ["min_backup_retention_days"]
+    );
+
+    let vault_no_cmek =
+        EssentialEightSettings::defaults().with_allowed_backup_vault_locations(&[LOCATION]);
+    let vault_results = run_with_e8(&source, &Parameters::default(), &vault_no_cmek).await;
+    let vault_res = vault_results
+        .iter()
+        .find(|r| r.collection().rule.id == rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id)
+        .unwrap();
+    assert_eq!(vault_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        vault_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !vault_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(vault_res.blocking_settings(), ["require_backup_vault_cmek"]);
+}
+
 /// A local TLS stand-in for Google's OAuth2 token endpoint and all allowlisted Google Cloud REST
 /// API hosts, served under their real hostnames to a client that trusts its test authority.
 mod fake_google {
@@ -6162,8 +6277,9 @@ mod routes {
             async {
                 // A role the routes do not admit gets the guard's refusal.
                 for refused in [&reviewer, &tester, &participant] {
-                    let status =
-                        |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
+                    let status = |result: Result<_, crate::AppError>| {
+                        result.err().map(|error| error.status())
+                    };
                     assert_eq!(
                         status(
                             read(State(state.clone()), with(), refused.clone())
@@ -6213,12 +6329,12 @@ mod routes {
                 assert!(
                     verify(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     configure_schedule(
@@ -6228,7 +6344,7 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                    .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 // Writes need the application origin.
                 assert!(
@@ -6239,17 +6355,17 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                    .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     verify(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 // Not configured for this deployment.
                 let unconfigured = serde_json::to_value(
@@ -6273,7 +6389,7 @@ mod routes {
                             schedule_body(out_of_bounds)
                         )
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::BAD_REQUEST)
+                        .is_err_and(|error| error.status() == StatusCode::BAD_REQUEST)
                     );
                 }
                 let saved = configure_schedule(
@@ -6724,7 +6840,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // Another server instance is reading: its run holds a lease, so a starting instance
@@ -6837,7 +6953,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // The server restarted while a run was reading, before its lease ran out: the start-up
@@ -7008,7 +7124,7 @@ mod routes {
         let credential = tokio::select! {
             answered = &mut verifying => panic!(
                 "verify answered {:?} before it read the credential",
-                answered.err().map(|(status, _)| status)
+                answered.err().map(|error| error.status())
             ),
             opened = reading => opened.unwrap().unwrap(),
         };
@@ -7020,7 +7136,7 @@ mod routes {
             .unwrap();
         drop(credential);
         assert_eq!(
-            verifying.await.err().map(|(status, _)| status),
+            verifying.await.err().map(|error| error.status()),
             Some(StatusCode::UNAUTHORIZED)
         );
         let recorded: i64 = sqlx::query_scalar(
@@ -7325,6 +7441,7 @@ mod routes {
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
 
         // The first walk of the workspace is incomplete. Until a run ends, no finished run

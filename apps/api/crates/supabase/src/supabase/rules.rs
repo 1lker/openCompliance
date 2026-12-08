@@ -1697,7 +1697,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
     let evaluated = leaver_verdict(leavers.iter().map(|l| l.standing));
     let mut coverage = Coverage::complete();
     if waiting > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && email_less_count > 0 {
         coverage = coverage.and(
@@ -1869,6 +1869,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                 facts,
                 description.clone(),
             )
+            .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
         },
@@ -2529,7 +2530,8 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::PaginationGap => 2,
         CoverageReason::SourceUnavailable => 3,
         CoverageReason::UnconfirmedRoster => 4,
-        CoverageReason::OutOfLicence => 5,
+        CoverageReason::SettingNotSet => 5,
+        CoverageReason::OutOfLicence => 6,
     }
 }
 
@@ -2953,6 +2955,8 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
     };
 
     if !judged_inputs.public_buckets.is_empty() && approved.is_none() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         base_facts.push(observation(
             inputs,
             "gap-public-buckets",
@@ -3036,6 +3040,7 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
                 facts,
                 description.clone(),
             )
+            .with_blocking_settings([INTENTIONALLY_PUBLIC_BUCKETS.key])
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
         },

@@ -24,4 +24,4 @@ pub mod server_secret;
 pub mod signin_throttle;
 pub mod validation;
 
-pub use api_core::{ApiError, ApiFailure, AppError, AppState, ErrorCode, api_error, valid_id};
+pub use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};

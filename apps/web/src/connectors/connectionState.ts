@@ -16,6 +16,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   pagination_gap: { failing: "Incomplete listing", degraded: "Incomplete listing" },
   out_of_licence: { failing: "Outside the licence", degraded: "Outside the licence" },
   unconfirmed_roster: { failing: "Roster not confirmed", degraded: "Roster not confirmed" },
+  setting_not_set: { failing: "A test setting is not set", degraded: "A test setting is not set" },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */

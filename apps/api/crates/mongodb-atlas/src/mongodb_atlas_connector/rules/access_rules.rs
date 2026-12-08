@@ -527,6 +527,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
     }
 
     let owner_count = u32::try_from(active_human_owners.len()).unwrap_or(u32::MAX);
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let bounds = match (ctx.params.min_org_owners, ctx.params.max_org_owners) {
         (Some(min), Some(max)) if min <= max => {
             if owner_count > max {
@@ -571,6 +572,24 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             Some((min, max))
         }
         _ => {
+            if violations == 0 {
+                let observed = coverage.state() != CoverageState::Unknown;
+                coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+            }
+            match (ctx.params.min_org_owners, ctx.params.max_org_owners) {
+                (Some(_), Some(_)) => {
+                    blocking_settings.push("Minimum organization owners");
+                    blocking_settings.push("Maximum organization owners");
+                }
+                _ => {
+                    if ctx.params.min_org_owners.is_none() {
+                        blocking_settings.push("Minimum organization owners");
+                    }
+                    if ctx.params.max_org_owners.is_none() {
+                        blocking_settings.push("Maximum organization owners");
+                    }
+                }
+            }
             facts.push_gap(
                 "missing-org-owner-bounds",
                 "Missing ORG_OWNER bounds",
@@ -597,7 +616,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
         ),
         _ => "ORG_OWNER bounds could not be decided due to unset bounds or incomplete principal listings.".to_owned(),
     };
-    ctx.finish(
+    ctx.finish_with_blocking_settings(
         catalog::ORG_OWNERS_BOUNDED,
         scope,
         None,
@@ -605,6 +624,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
         outcome,
         facts,
         description,
+        &blocking_settings,
     )
 }
 
@@ -708,13 +728,15 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     }
 
     let Some(grace_days) = ctx.params.leaver_grace_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-leaver-grace-days",
             "Leaver grace days unset",
             "Set leaverGraceDays to judge whether departed personnel have been removed from MongoDB Atlas.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::LEAVERS_REMOVED,
             scope,
             None,
@@ -722,6 +744,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Leaver removal waits for leaverGraceDays to be configured.".to_owned(),
+            &["Leaver grace days"],
         );
     };
 
@@ -1345,13 +1368,15 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
         .collect();
 
     if allowed_domains.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-allowed-domains",
             "Allowed email domains unset",
             "Configure allowedEmailDomains to verify organization user email domains.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::ORG_USERS_ALLOWED_DOMAINS,
             scope,
             None,
@@ -1360,6 +1385,7 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
             facts,
             "Organization user domain compliance waits for allowedEmailDomains to be configured."
                 .to_owned(),
+            &["Allowed email domains"],
         );
     }
 
@@ -1464,13 +1490,22 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
         ctx.params.max_user_inactivity_days,
         ctx.params.max_pending_invite_days,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        let mut blocking_settings = Vec::new();
+        if ctx.params.max_user_inactivity_days.is_none() {
+            blocking_settings.push("Maximum user inactivity days");
+        }
+        if ctx.params.max_pending_invite_days.is_none() {
+            blocking_settings.push("Maximum pending invitation age");
+        }
         facts.push_gap(
             "missing-inactivity-params",
             "Inactivity thresholds unset",
             "Set both maxUserInactivityDays and maxPendingInviteDays to evaluate dormant users and stale invitations.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::INACTIVE_USERS_AND_STALE_INVITES,
             scope,
             None,
@@ -1478,6 +1513,7 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
             Outcome::InsufficientEvidence,
             facts,
             "Dormant user and stale invite check waits for maxUserInactivityDays and maxPendingInviteDays.".to_owned(),
+            &blocking_settings,
         );
     };
 
@@ -1661,13 +1697,22 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
         ctx.params.max_secret_validity_hours,
         ctx.params.max_secret_age_days,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        let mut blocking_settings = Vec::new();
+        if ctx.params.max_secret_validity_hours.is_none() {
+            blocking_settings.push("Maximum secret validity");
+        }
+        if ctx.params.max_secret_age_days.is_none() {
+            blocking_settings.push("Maximum secret age");
+        }
         facts.push_gap(
             "missing-secret-hygiene-params",
             "Secret hygiene limits unset",
             "Set both maxSecretValidityHours and maxSecretAgeDays to evaluate Service Account secret hygiene.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::SERVICE_ACCOUNT_SECRET_HYGIENE,
             scope,
             None,
@@ -1676,6 +1721,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
             facts,
             "Service Account secret hygiene waits for maxSecretValidityHours and maxSecretAgeDays."
                 .to_owned(),
+            &blocking_settings,
         );
     };
 
@@ -2060,6 +2106,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
     let mut violations = 0usize;
     let mut undecided = 0usize;
     let mut evaluated_projects = 0usize;
+    let mut missing_cert_days = false;
 
     // Passwordless `$external` database authentication via X.509 Certificates or AWS IAM is
     // supported across Free (`M0`), Flex, and `M10+` clusters alike (Workforce/Workload OIDC
@@ -2104,6 +2151,9 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                 }
                 let Some(min_days) = ctx.params.min_cert_days_remaining else {
                     undecided = undecided.saturating_add(1);
+                    missing_cert_days = true;
+                    let observed = coverage.state() != CoverageState::Unknown;
+                    coverage = coverage.and(observed, CoverageReason::SettingNotSet);
                     facts.push_gap(
                         format!("missing-cert-days-{}", slug(&user.username)),
                         "Certificate validity threshold unset",
@@ -2213,7 +2263,12 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         ),
         _ => "Database user authentication could not be fully judged (no readable projects, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
     };
-    ctx.finish(
+    let blocking_settings: &[&str] = if missing_cert_days {
+        &["Minimum certificate days remaining"]
+    } else {
+        &[]
+    };
+    ctx.finish_with_blocking_settings(
         catalog::DATABASE_USERS_AUTH_METHOD,
         scope,
         None,
@@ -2221,6 +2276,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         outcome,
         facts,
         description,
+        blocking_settings,
     )
 }
 
@@ -2297,13 +2353,22 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
         ctx.params.max_idle_session_timeout_seconds,
         ctx.params.max_absolute_session_timeout_seconds,
     ) else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        let mut blocking_settings = Vec::new();
+        if ctx.params.max_idle_session_timeout_seconds.is_none() {
+            blocking_settings.push("Maximum idle session timeout");
+        }
+        if ctx.params.max_absolute_session_timeout_seconds.is_none() {
+            blocking_settings.push("Maximum absolute session timeout");
+        }
         facts.push_gap(
             "missing-session-timeout-params",
             "Session timeout thresholds unset",
             "Set both maxIdleSessionTimeoutSeconds and maxAbsoluteSessionTimeoutSeconds to evaluate session timeouts.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
             scope,
             None,
@@ -2311,6 +2376,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             Outcome::InsufficientEvidence,
             facts,
             "Session timeout check waits for maxIdleSessionTimeoutSeconds and maxAbsoluteSessionTimeoutSeconds.".to_owned(),
+            &blocking_settings,
         );
     };
 
@@ -2475,13 +2541,15 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
     let scope = vec![ctx.inputs.target().id];
 
     let Some(lookback_days) = ctx.params.lookback_days else {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         facts.push_gap(
             "missing-lookback-days",
             "Lookback window unset",
             "Set lookbackDays to scan Organization Activity Feed events for unremediated security downgrades.",
             "Open Compliance parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             catalog::CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
             scope,
             None,
@@ -2489,6 +2557,7 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Control-plane Activity Feed check waits for lookbackDays to be configured.".to_owned(),
+            &["Activity Feed lookback window"],
         );
     };
 

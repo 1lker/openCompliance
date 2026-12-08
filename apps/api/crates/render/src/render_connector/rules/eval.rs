@@ -247,7 +247,35 @@ impl<'a> Context<'a> {
         facts: Facts,
         description: String,
     ) -> CheckResult {
-        self.finish_window(rule, coverage, evaluated, facts, description, None)
+        self.finish_window_with_blocking_settings(
+            rule,
+            coverage,
+            evaluated,
+            facts,
+            description,
+            None,
+            &[],
+        )
+    }
+
+    fn finish_with_blocking_settings(
+        &self,
+        rule: RuleIdentity,
+        coverage: Coverage,
+        evaluated: Outcome,
+        facts: Facts,
+        description: String,
+        blocking_settings: &[&str],
+    ) -> CheckResult {
+        self.finish_window_with_blocking_settings(
+            rule,
+            coverage,
+            evaluated,
+            facts,
+            description,
+            None,
+            blocking_settings,
+        )
     }
 
     fn finish_window(
@@ -255,9 +283,31 @@ impl<'a> Context<'a> {
         rule: RuleIdentity,
         coverage: Coverage,
         evaluated: Outcome,
+        facts: Facts,
+        description: String,
+        window_from: Option<DateTime<Utc>>,
+    ) -> CheckResult {
+        self.finish_window_with_blocking_settings(
+            rule,
+            coverage,
+            evaluated,
+            facts,
+            description,
+            window_from,
+            &[],
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_window_with_blocking_settings(
+        &self,
+        rule: RuleIdentity,
+        coverage: Coverage,
+        evaluated: Outcome,
         mut facts: Facts,
         description: String,
         window_from: Option<DateTime<Utc>>,
+        blocking_settings: &[&str],
     ) -> CheckResult {
         if facts.items.is_empty() {
             facts.push("summary", "Summary", description.clone(), SOURCE_API);
@@ -268,7 +318,8 @@ impl<'a> Context<'a> {
             evaluated,
             all_obs,
             description.clone(),
-        );
+        )
+        .with_blocking_settings(blocking_settings.iter().copied());
         if portable::fits(MAX_LEN_WORKSPACE_ID, &full) {
             return full;
         }
@@ -343,6 +394,7 @@ impl<'a> Context<'a> {
                 obs,
                 description.clone(),
             )
+            .with_blocking_settings(blocking_settings.iter().copied())
         };
 
         let mut fitting = 0usize;
@@ -1342,16 +1394,30 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
-            rule,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-            facts,
-            format!(
-                "leaverGraceDays is unset for Render workspace {}.",
-                owner.name
-            ),
-        );
+        return if v1 {
+            ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!(
+                    "leaverGraceDays is unset for Render workspace {}.",
+                    owner.name
+                ),
+            )
+        } else {
+            ctx.finish_with_blocking_settings(
+                rule,
+                Coverage::interrupted(true, CoverageReason::SettingNotSet),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!(
+                    "leaverGraceDays is unset for Render workspace {}.",
+                    owner.name
+                ),
+                &["Leaver grace days"],
+            )
+        };
     };
     let source = hr_provider_label(ctx.inputs.hr_roster_provider);
     let mut accounts_by_email: BTreeMap<String, Vec<&TeamMember>> = BTreeMap::new();
@@ -1582,13 +1648,14 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             "auditLogLookbackDays is not configured; set a value between 1 and 90 days.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             WORKSPACE_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "auditLogLookbackDays is not configured for workspace audit log verification."
                 .to_owned(),
+            &["Workspace audit log lookback window"],
         );
     };
     if lookback_days == 0 || lookback_days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS {
@@ -1600,14 +1667,15 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             ),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             WORKSPACE_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
                 "auditLogLookbackDays ({lookback_days}) is outside Render's 1..={RENDER_AUDIT_LOG_MAX_RETENTION_DAYS} day retention window."
             ),
+            &["Workspace audit log lookback window"],
         );
     }
     let Some(window) = &ctx.inputs.workspace_audit_logs else {
@@ -1761,12 +1829,13 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!("orgAuditLogLookbackDays is unset for Render org `{org_id}`."),
+            &["Organization audit log lookback window"],
         );
     };
     if lookback_days == 0 || lookback_days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS {
@@ -1778,14 +1847,15 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             ),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
                 "orgAuditLogLookbackDays ({lookback_days}) is outside Render's 1..={RENDER_AUDIT_LOG_MAX_RETENTION_DAYS} day retention window."
             ),
+            &["Organization audit log lookback window"],
         );
     }
     let Some(window) = &ctx.inputs.org_audit_logs else {
@@ -1942,13 +2012,24 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
-            rule,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-            facts,
-            format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
-        );
+        return if v1 {
+            ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
+            )
+        } else {
+            ctx.finish_with_blocking_settings(
+                rule,
+                Coverage::interrupted(true, CoverageReason::SettingNotSet),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
+                &["Minimum admins", "Maximum admins"],
+            )
+        };
     }
     if let (Some(lo), Some(hi)) = (min, max)
         && lo > hi
@@ -1959,13 +2040,24 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
             format!("minAdmins ({lo}) exceeds maxAdmins ({hi})."),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
-            rule,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-            facts,
-            format!("Invalid admin count bounds configured for {}.", owner.name),
-        );
+        return if v1 {
+            ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Invalid admin count bounds configured for {}.", owner.name),
+            )
+        } else {
+            ctx.finish_with_blocking_settings(
+                rule,
+                Coverage::interrupted(true, CoverageReason::SettingNotSet),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Invalid admin count bounds configured for {}.", owner.name),
+                &["Minimum admins", "Maximum admins"],
+            )
+        };
     }
     let admins: Vec<&TeamMember> = ctx
         .inputs
@@ -2399,13 +2491,24 @@ fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
             "allowedMemberDomains is unset or empty.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
-            rule,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-            facts,
-            format!("allowedMemberDomains is not configured for {}.", owner.name),
-        );
+        return if v1 {
+            ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("allowedMemberDomains is not configured for {}.", owner.name),
+            )
+        } else {
+            ctx.finish_with_blocking_settings(
+                rule,
+                Coverage::interrupted(true, CoverageReason::SettingNotSet),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("allowedMemberDomains is not configured for {}.", owner.name),
+                &["Allowed member domains"],
+            )
+        };
     }
     let allowed_set: BTreeSet<&str> = allowed_domains.iter().map(String::as_str).collect();
     let approved_external: BTreeSet<&str> = ctx
@@ -2892,14 +2995,15 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             ),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             POSTGRES_PITR_AVAILABLE,
-            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             format!(
                 "minRecoveryWindowDays ({req_days}) is outside Render's 1..={RENDER_PITR_MAX_RETENTION_DAYS} day PITR retention window."
             ),
+            &["Minimum recovery window"],
         );
     }
     let primaries: Vec<&super::PostgresInstance> = ctx
@@ -3343,19 +3447,32 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         .filter(|id| !existing_ids.contains(*id))
         .collect();
     if matched.is_empty() && unmatched_ids.is_empty() {
+        let (reason, blocking_settings): (CoverageReason, &[&str]) =
+            if ids.is_empty() && patterns.is_empty() {
+                (
+                    CoverageReason::SettingNotSet,
+                    &[
+                        "Protected environment IDs",
+                        "Protected environment name patterns",
+                    ],
+                )
+            } else {
+                (CoverageReason::UnconfirmedRoster, &[])
+            };
         facts.push(
             "scope-unidentified",
             "Production environment scope not matched",
             "Configure protectedEnvironmentIds or protectedEnvironmentNamePatterns matching at least one project environment.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             PRODUCTION_ENVIRONMENTS_PROTECTED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, reason),
             Outcome::InsufficientEvidence,
             facts,
             "No production Render project environments were identified by configured parameters."
                 .to_owned(),
+            blocking_settings,
         );
     }
     let mut coverage = Coverage::complete();
@@ -3909,12 +4026,13 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
             "approvedPublicServiceIds is not configured, so intentional public exposure cannot be distinguished from unintended exposure.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             PUBLIC_SERVICES_APPROVED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "approvedPublicServiceIds is not configured.".to_owned(),
+            &["Approved public service IDs"],
         );
     };
     let approved: BTreeSet<&str> = approved_list.iter().map(String::as_str).collect();
@@ -4793,12 +4911,13 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             ),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "Multiple Render environments exist and no production scope is configured.".to_owned(),
+            &["Production environment IDs", "Production service IDs"],
         );
     }
     let in_scope: Vec<&super::Service> = if prod_envs.is_empty() && prod_svcs.is_empty() {
@@ -5083,13 +5202,26 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
             "Configure restrictedServiceIds or restrictedEnvironmentIds to evaluate web inbound IP rules.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
-            rule,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-            facts,
-            "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured.".to_owned(),
-        );
+        return if v1 {
+            ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+                Outcome::InsufficientEvidence,
+                facts,
+                "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured."
+                    .to_owned(),
+            )
+        } else {
+            ctx.finish_with_blocking_settings(
+                rule,
+                Coverage::interrupted(true, CoverageReason::SettingNotSet),
+                Outcome::InsufficientEvidence,
+                facts,
+                "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured."
+                    .to_owned(),
+                &["Restricted service IDs", "Restricted environment IDs"],
+            )
+        };
     }
     let in_scope: Vec<&super::Service> = ctx
         .inputs
@@ -5582,12 +5714,13 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             STATIC_SITES_HSTS_HEADER,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "minHstsMaxAgeSeconds is not configured for static site HSTS verification.".to_owned(),
+            &["Minimum HSTS max-age"],
         );
     };
     let mut coverage = Coverage::complete();
@@ -5727,12 +5860,13 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
             "persistentKeyValueIds is not configured, so stateful queues cannot be distinguished from ephemeral caches.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             KEY_VALUE_PERSISTENCE_ENABLED,
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "persistentKeyValueIds is not configured.".to_owned(),
+            &["Persistent Key Value IDs"],
         );
     }
     let required_modes: Vec<String> = match ctx.params.required_persistence_modes.as_deref() {
@@ -6018,6 +6152,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
     let mut undecided: usize = 0;
+    let mut missing_stale_grace = false;
     for pg in &primaries {
         let Some(read) = ctx.inputs.postgres_credentials.get(&pg.id) else {
             undecided = undecided.saturating_add(1);
@@ -6120,7 +6255,8 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
                 Some(0) => match ctx.params.stale_credential_grace_days {
                     None => {
                         undecided = undecided.saturating_add(1);
-                        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                        missing_stale_grace = true;
+                        coverage = coverage.and(true, CoverageReason::SettingNotSet);
                         facts.push_undecided(
                             format!("pg-cred-{}-{}", pg.id, cred.username),
                             "Zero-connection non-default user (grace unset)",
@@ -6192,7 +6328,12 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
     } else {
         Outcome::Passed
     };
-    ctx.finish(
+    let blocking_settings: &[&str] = if missing_stale_grace {
+        &["Stale credential grace days"]
+    } else {
+        &[]
+    };
+    ctx.finish_with_blocking_settings(
         POSTGRES_CREDENTIAL_ROTATION,
         coverage,
         outcome,
@@ -6201,5 +6342,6 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
             "Checked Render-managed Postgres credential rotation on {} active primary databases ({failed} failed, {undecided} undecided).",
             primaries.len()
         ),
+        blocking_settings,
     )
 }

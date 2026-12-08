@@ -1561,6 +1561,30 @@ impl EvalCtx<'_> {
         facts: Facts,
         description: String,
     ) -> CheckResult {
+        self.finish_with_blocking_settings(
+            rule,
+            scope,
+            window_from,
+            coverage,
+            outcome,
+            facts,
+            description,
+            &[],
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn finish_with_blocking_settings(
+        &self,
+        rule: RuleIdentity,
+        scope: Vec<String>,
+        window_from: Option<DateTime<Utc>>,
+        coverage: Coverage,
+        outcome: Outcome,
+        facts: Facts,
+        description: String,
+        blocking_settings: &[&str],
+    ) -> CheckResult {
         let mut collection = self.collection(rule, scope, window_from, coverage);
         let items = facts.into_items();
         let full_observations: Vec<Observation> =
@@ -1570,7 +1594,8 @@ impl EvalCtx<'_> {
             outcome,
             full_observations,
             description.clone(),
-        );
+        )
+        .with_blocking_settings(blocking_settings.iter().copied());
         if portable::fits(EXPORT_BOUND_WORKSPACE, &full) {
             return full;
         }
@@ -1614,7 +1639,8 @@ impl EvalCtx<'_> {
                 outcome,
                 pinned.clone(),
                 description.clone(),
-            );
+            )
+            .with_blocking_settings(blocking_settings.iter().copied());
             if !portable::fits(EXPORT_BOUND_WORKSPACE, &scope_probe) {
                 let omitted_projects = collection.run.requested_scope.len().saturating_sub(1);
                 collection.run.requested_scope = vec![self.inputs.target().id];
@@ -1692,6 +1718,7 @@ impl EvalCtx<'_> {
                 });
             }
             CheckResult::new(col.clone(), outcome, obs, description.clone())
+                .with_blocking_settings(blocking_settings.iter().copied())
         };
 
         let fit_removable = |col: &Collection, pinned_obs: &[Observation]| -> Option<CheckResult> {
@@ -1752,6 +1779,7 @@ impl EvalCtx<'_> {
             }],
             description,
         )
+        .with_blocking_settings(blocking_settings.iter().copied())
     }
 }
 

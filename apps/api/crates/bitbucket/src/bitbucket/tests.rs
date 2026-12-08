@@ -48,7 +48,7 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, Outcome, Provider,
+        CheckResult, CoverageReason, Outcome, Provider,
         health::{HealthChange, HealthState},
         portable,
     },
@@ -692,6 +692,14 @@ fn manual_evidence_rules_cover_pass_fail_expired_wrong_branch_missing_and_unset(
             now,
         );
         assert_eq!(unset_res.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            unset_res.collection().coverage.reasons(),
+            &[CoverageReason::SettingNotSet]
+        );
+        assert_eq!(
+            unset_res.blocking_settings(),
+            &[MANUAL_EVIDENCE_PERIOD_DAYS.key]
+        );
         assert!(
             unset_res
                 .description()

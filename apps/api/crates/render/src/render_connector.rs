@@ -1003,7 +1003,9 @@ fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
         && cov.reasons().iter().all(|reason| {
             matches!(
                 reason,
-                CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+                CoverageReason::OutOfLicence
+                    | CoverageReason::UnconfirmedRoster
+                    | CoverageReason::SettingNotSet
             )
         })
     {
