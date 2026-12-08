@@ -2142,24 +2142,9 @@ async fn security_advisor_rls_v2_catches_queue_and_always_true_and_replays_v1() 
     );
     assert!(unknown_receipt.replay(WORKSPACE).is_none());
 
-    // 2) ERROR-level `rls_policy_always_true` fails @2 RLS check, whereas WARN-level passes this
-    //    ERROR-only rule.
-    fake.set(
-        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
-        vec![Page::ok(json!({
-            "lints": [lint("rls_policy_always_true", "ERROR")]
-        }))],
-    );
-    let error_policy = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
-    let error_rls = by_rule(&error_policy.results)[SECURITY_ADVISOR_RLS_PROTECTED.id];
-    assert_eq!(error_rls.outcome(), Outcome::Failed);
-    assert!(
-        serde_json::to_string(error_rls.observations())
-            .unwrap()
-            .contains("rls_policy_always_true")
-    );
-    verify_all_portable(&error_policy.results);
-
+    // 2) Real WARN-level `rls_policy_always_true` fails @2 RLS check (without mislabelling it
+    //    ERROR-level), leaves critical findings ERROR-only, replays as Passed under @1, and
+    //    other RLS lints at WARN level continue to pass @2.
     fake.set(
         &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
         vec![Page::ok(json!({
@@ -2167,11 +2152,62 @@ async fn security_advisor_rls_v2_catches_queue_and_always_true_and_replays_v1() 
         }))],
     );
     let warn_policy = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let warn_map = by_rule(&warn_policy.results);
+    let warn_rls = warn_map[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(warn_rls.outcome(), Outcome::Failed);
+    let warn_project_key = format!("project-{PROD_PROJECT}");
+    let warn_project_obs = warn_rls
+        .observations()
+        .iter()
+        .find(|obs| obs.key == warn_project_key)
+        .expect("failing project observation must be present");
+    assert!(
+        warn_project_obs.detail.contains("rls_policy_always_true"),
+        "observation must name rls_policy_always_true: {}",
+        warn_project_obs.detail
+    );
+    assert!(
+        !warn_project_obs.detail.contains("ERROR-level"),
+        "WARN-level finding must not be labelled ERROR-level: {}",
+        warn_project_obs.detail
+    );
     assert_eq!(
-        by_rule(&warn_policy.results)[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        warn_map[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
         Outcome::Passed
     );
     verify_all_portable(&warn_policy.results);
+
+    let mut warn_v1_receipt = warn_policy.receipt.clone();
+    warn_v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    let replayed_warn_results = warn_v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 RLS receipt with WARN rls_policy_always_true must replay");
+    let replayed_warn_v1 = by_rule(&replayed_warn_results)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(
+        replayed_warn_v1.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    assert_eq!(replayed_warn_v1.outcome(), Outcome::Passed);
+    verify_portable_with_v1(replayed_warn_v1, SECURITY_ADVISOR_RLS_PROTECTED_V1.version);
+
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [
+                lint("rls_disabled_in_public", "WARN"),
+                lint("insecure_queue_exposed_in_api", "WARN")
+            ]
+        }))],
+    );
+    let other_warn = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&other_warn.results)[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Passed
+    );
+    verify_all_portable(&other_warn.results);
 
     // 3) Doc slug `permissive_rls_policy` is no longer matched by @2 RLS check, while historical
     //    @1 Receipt::replay still matches it.

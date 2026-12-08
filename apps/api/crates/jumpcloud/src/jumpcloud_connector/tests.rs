@@ -474,6 +474,16 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
             .all(|hdr| hdr.as_deref() == Some(ORG_ID)),
         "MSP x-org-id header must be sent on every org-scoped systemusers request"
     );
+    let user_hits = fake.api_hits();
+    for expected in [
+        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
+    ] {
+        assert!(
+            user_hits.contains(&expected),
+            "expected paginated systemusers request {expected} in {user_hits:?}"
+        );
+    }
 
     // Exact multiple of MAX_PAGE_LIMIT terminates cleanly on empty second page.
     fake.set(
@@ -534,6 +544,20 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
         .await;
     assert_eq!(admins.error, None);
     assert_eq!(admins.items.len(), MAX_PAGE_LIMIT + 2);
+    let admin_hits = fake.api_hits();
+    for expected in [
+        format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
+        format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
+        ),
+    ] {
+        assert!(
+            admin_hits.contains(&expected),
+            "expected paginated administrators request {expected} in {admin_hits:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -3279,107 +3303,6 @@ async fn client_retries_429_without_retry_after_with_exponential_backoff() {
     );
 }
 
-#[tokio::test]
-async fn client_paginated_requests_send_stable_sort_parameters() {
-    let fake = FakeJumpCloud::start().await;
-    let client = JumpCloud::new(fake.origin.clone(), fake.insights_origin.clone()).unwrap();
-    let key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-
-    let orgs_p1: Vec<_> = (0..MAX_PAGE_LIMIT)
-        .map(|i| json!({ "_id": format!("org-{i:03}"), "displayName": format!("Org {i}") }))
-        .collect();
-    fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
-        Reply::ok(json!({ "results": orgs_p1 })),
-    );
-    fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
-        Reply::ok(json!({ "results": [{ "_id": "org-last", "displayName": "Org Last" }] })),
-    );
-
-    let users_p1: Vec<_> = (0..MAX_PAGE_LIMIT)
-        .map(|i| {
-            json!({
-                "_id": format!("usr-{i:03}"),
-                "username": format!("user{i}"),
-                "email": format!("user{i}@northwind.example"),
-                "activated": true,
-                "suspended": false,
-                "mfa": { "configured": true, "exclusion": false },
-                "enable_user_portal_multifactor": true
-            })
-        })
-        .collect();
-    fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
-        Reply::ok(json!({ "results": users_p1 })),
-    );
-    fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
-        Reply::ok(json!({ "results": [] })),
-    );
-
-    let admins_p1: Vec<_> = (0..MAX_PAGE_LIMIT)
-        .map(|i| {
-            json!({
-                "id": format!("adm-{i:03}"),
-                "email": format!("admin{i}@northwind.example"),
-                "roleName": "Administrator",
-                "suspended": false,
-                "enableMultiFactor": true
-            })
-        })
-        .collect();
-    fake.set(
-        &format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
-        ),
-        Reply::ok(json!({ "results": admins_p1 })),
-    );
-    fake.set(
-        &format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
-        ),
-        Reply::ok(json!({ "results": [] })),
-    );
-
-    let orgs = client
-        .list_organizations(&key, None, deadline)
-        .await
-        .expect("organizations pagination with sort=_id must succeed");
-    assert_eq!(orgs.len(), MAX_PAGE_LIMIT + 1);
-
-    let users = client.list_system_users(&key, None, deadline).await;
-    assert_eq!(users.error, None);
-    assert_eq!(users.items.len(), MAX_PAGE_LIMIT);
-
-    let admins = client
-        .list_provider_administrators(&key, PROVIDER_ID, deadline)
-        .await;
-    assert_eq!(admins.error, None);
-    assert_eq!(admins.items.len(), MAX_PAGE_LIMIT);
-
-    let hits = fake.api_hits();
-    for expected in [
-        format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
-        format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
-        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
-        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
-        format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
-        ),
-        format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
-        ),
-    ] {
-        assert!(
-            hits.contains(&expected),
-            "expected paginated request {expected} in {hits:?}"
-        );
-    }
-}
-
 #[test]
 fn admin_mfa_observation_describes_global_mfa_requirement_and_google_sign_in_caveat() {
     let inputs = passing_provider_inputs();
@@ -3489,7 +3412,8 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
     );
     assert_offline_replay_matches(&portal_false);
 
-    // 3. TOTP-only user (mfa absent, totp_enabled=true) with portal MFA false also fails.
+    // 3. TOTP-only user (mfa absent, totp_enabled=true) with portal MFA false also fails
+    //    without claiming MFA is configured.
     let mut totp_no_portal = passing_provider_inputs();
     let mut totp_user = active_user(
         "usr-totp-no-portal",
@@ -3499,11 +3423,83 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
     );
     totp_user.enable_user_portal_multifactor = Some(false);
     totp_no_portal.users = vec![totp_user];
-    assert_eq!(
-        rules::evaluate_all(WORKSPACE, &totp_no_portal)[1].outcome(),
-        ContractOutcome::Failed
+    let totp_no_portal_res = &rules::evaluate_all(WORKSPACE, &totp_no_portal)[1];
+    assert_eq!(totp_no_portal_res.outcome(), ContractOutcome::Failed);
+    let totp_no_portal_obs = totp_no_portal_res
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "failing-user-usr-totp-no-portal")
+        .expect("failing observation must be recorded for TOTP-only portal MFA failure");
+    assert!(
+        totp_no_portal_obs
+            .detail
+            .contains("enable_user_portal_multifactor=false")
+            && !totp_no_portal_obs.detail.contains("with MFA configured"),
+        "absent-mfa portal failure must not claim MFA configured: {}",
+        totp_no_portal_obs.detail
     );
     assert_offline_replay_matches(&totp_no_portal);
+
+    // 3b. Active user with enable_user_portal_multifactor=false fails @2 even when `mfa` or
+    //     `mfa.configured` is absent (without claiming MFA configured), while @1 replay stays
+    //     InsufficientEvidence.
+    for (user_id, email, mfa) in [
+        ("usr-no-mfa", "nomfa@northwind.example", None),
+        (
+            "usr-no-configured",
+            "noconf@northwind.example",
+            Some(UserMfa {
+                configured: None,
+                exclusion: Some(false),
+                exclusion_until: None,
+                exclusion_days: None,
+            }),
+        ),
+    ] {
+        let mut absent_mfa_portal_false = passing_provider_inputs();
+        let mut user = active_user(user_id, email, mfa, Some(false));
+        user.enable_user_portal_multifactor = Some(false);
+        absent_mfa_portal_false.users = vec![user];
+
+        let v2_res = &rules::evaluate_all(WORKSPACE, &absent_mfa_portal_false)[1];
+        assert_eq!(v2_res.outcome(), ContractOutcome::Failed, "{user_id}");
+        let failing_key = format!("failing-user-{user_id}");
+        let obs = v2_res
+            .observations()
+            .iter()
+            .find(|fact| fact.key == failing_key)
+            .expect("failing observation must be recorded for portal MFA failure");
+        assert!(
+            obs.detail.contains("enable_user_portal_multifactor=false")
+                && !obs.detail.contains("with MFA configured"),
+            "absent-mfa portal failure must name field without claiming MFA configured: {}",
+            obs.detail
+        );
+        assert_offline_replay_matches(&absent_mfa_portal_false);
+
+        let mut v1_results = rules::evaluate_all(WORKSPACE, &absent_mfa_portal_false);
+        v1_results[1] = rules::users_mfa_result_v1(WORKSPACE, &absent_mfa_portal_false);
+        assert_eq!(
+            v1_results[1].outcome(),
+            ContractOutcome::InsufficientEvidence,
+            "{user_id}"
+        );
+        let v1_receipt = Receipt {
+            receipt_version: rules::RECEIPT_VERSION.to_owned(),
+            inputs: absent_mfa_portal_false,
+            assessment: rules::assessment_from_results(&v1_results),
+        };
+        assert_eq!(
+            v1_receipt.assessment.users_mfa.outcome,
+            Outcome::InsufficientEvidence,
+            "{user_id}"
+        );
+        assert_eq!(
+            v1_receipt.replay(WORKSPACE).as_ref(),
+            Some(&v1_receipt.assessment),
+            "@1 receipt must preserve InsufficientEvidence for {user_id}"
+        );
+    }
 
     // 4. Listing the portal-MFA-failing user in excluded_accounts -> Passed.
     let mut portal_false_excluded = portal_false.clone();

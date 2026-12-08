@@ -17849,7 +17849,7 @@
         "file": "tests-supabase.json",
         "test": "supabase-security-advisor-rls-protected"
       },
-      "review": "Evidences that active non-branch Supabase projects have zero ERROR-level Security Advisor findings for disabled Row Level Security or exposed Data API tables, queues, views, functions or auth.users. Blocking unauthenticated Data API exposure via RLS directly evidences SOC 2 CC6.1 and CC7.1, ISO/IEC 27001 A.8.3 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database access and object-level authorisation (3.2.7.3, 5.2.1.16), NIS2 security configuration and access restriction (CIR-6.3.1, CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials authenticated access to data services (CE-2.5).",
+      "review": "Evidences that active non-branch Supabase projects have zero ERROR-level Security Advisor findings for disabled Row Level Security or exposed Data API tables, queues, views, functions or auth.users, and zero WARN-level rls_policy_always_true permissive RLS policy findings. Blocking unauthenticated Data API exposure via RLS directly evidences SOC 2 CC6.1 and CC7.1, ISO/IEC 27001 A.8.3 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database access and object-level authorisation (3.2.7.3, 5.2.1.16), NIS2 security configuration and access restriction (CIR-6.3.1, CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials authenticated access to data services (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

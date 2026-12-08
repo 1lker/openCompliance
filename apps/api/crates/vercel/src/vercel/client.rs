@@ -462,9 +462,17 @@ struct RawFirewallRuleAction {
 }
 
 #[derive(Deserialize)]
+struct RawFirewallRateLimit {
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct RawFirewallMitigate {
     #[serde(default)]
     action: Option<String>,
+    #[serde(default, rename = "rateLimit")]
+    rate_limit: Option<RawFirewallRateLimit>,
 }
 
 #[derive(Deserialize)]
@@ -555,14 +563,32 @@ fn decode_firewall_config(raw: RawFirewallConfig) -> FirewallConfig {
         if rule.active != Some(true) {
             continue;
         }
-        let action = rule
+        let Some(mitigate) = rule
             .action
             .as_ref()
             .and_then(|action| action.mitigate.as_ref())
-            .and_then(|mitigate| normalized_action(mitigate.action.as_deref()));
-        match action.as_deref() {
-            Some("deny" | "challenge" | "rate_limit" | "redirect") => {
+        else {
+            continue;
+        };
+        match normalized_action(mitigate.action.as_deref()).as_deref() {
+            Some("deny" | "challenge" | "redirect") => {
                 enforcing_rule_count = enforcing_rule_count.saturating_add(1);
+            }
+            Some("rate_limit") => {
+                let rate_limit_action = mitigate
+                    .rate_limit
+                    .as_ref()
+                    .and_then(|rate_limit| rate_limit.action.as_deref());
+                match rate_limit_action {
+                    None => enforcing_rule_count = enforcing_rule_count.saturating_add(1),
+                    Some(raw_action) => match raw_action.trim().to_ascii_lowercase().as_str() {
+                        "log" => log_only_count = log_only_count.saturating_add(1),
+                        "rate_limit" | "deny" | "challenge" => {
+                            enforcing_rule_count = enforcing_rule_count.saturating_add(1);
+                        }
+                        _ => {}
+                    },
+                }
             }
             Some("log") => log_only_count = log_only_count.saturating_add(1),
             _ => {}

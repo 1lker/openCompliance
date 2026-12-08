@@ -1219,8 +1219,10 @@ fn enrollment_summary(enrollment: Option<&MfaEnrollment>) -> String {
 /// `mfa.configured` decides factor enrolment (`true` continues, `false` fails, absent is
 /// insufficient evidence). `totp_enabled: false` never fails a user on its own. When the `mfa`
 /// object is absent, `totp_enabled == Some(true)` continues and anything else is insufficient
-/// evidence. Under `@2`, once a factor is configured, `enable_user_portal_multifactor` must be
-/// `Some(true)` (`Some(false)` fails as `PortalMfaNotRequired`, `None` is insufficient evidence as
+/// evidence. Under `@2`, `enable_user_portal_multifactor == Some(false)` always fails as
+/// `PortalMfaNotRequired` even when `mfa` or `mfa.configured` is absent (while `ExclusionInForce`
+/// and `NotConfigured` keep their failing classifications); once a factor is configured,
+/// `enable_user_portal_multifactor` must be `Some(true)` (`None` is insufficient evidence as
 /// `MissingPortalMfa`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum UserMfaStanding {
@@ -1253,7 +1255,21 @@ fn classify_user_mfa(user: &SystemUser) -> UserMfaStanding {
             Some(false) => UserMfaStanding::PortalMfaNotRequired,
             None => UserMfaStanding::MissingPortalMfa,
         },
+        UserMfaStanding::MissingObject | UserMfaStanding::MissingConfigured
+            if user.enable_user_portal_multifactor == Some(false) =>
+        {
+            UserMfaStanding::PortalMfaNotRequired
+        }
         other => other,
+    }
+}
+
+fn mfa_standing_phrase(user: &SystemUser) -> &'static str {
+    match user.mfa.as_ref() {
+        Some(m) if m.configured == Some(true) => "with MFA configured",
+        None if user.totp_enabled == Some(true) => "with TOTP enabled (mfa object absent)",
+        Some(_) => "with mfa.configured absent",
+        None => "with mfa object absent",
     }
 }
 
@@ -1394,13 +1410,14 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
                 let mfa = user.mfa.as_ref();
                 let configured_text = opt_bool(mfa.and_then(|m| m.configured));
                 let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
+                let mfa_status = mfa_standing_phrase(user);
                 user_rows.push((
                     0,
                     Observation {
                         key: format!("failing-user-{}", user.id),
                         label: "User Portal MFA not required".to_owned(),
                         detail: format!(
-                            "{label_name} (state {state}) is active with MFA configured (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), but enable_user_portal_multifactor=false. Per-user User Portal MFA is not required; Conditional Access Policies are not read by this connector."
+                            "{label_name} (state {state}) is active {mfa_status} (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), and enable_user_portal_multifactor=false. Per-user User Portal MFA is not required; Conditional Access Policies are not read by this connector."
                         ),
                         source: format!("{USERS_SOURCE}, user {}", user.id),
                         observed_at,
@@ -1445,13 +1462,14 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
                 let mfa = user.mfa.as_ref();
                 let configured_text = opt_bool(mfa.and_then(|m| m.configured));
                 let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
+                let mfa_status = mfa_standing_phrase(user);
                 user_rows.push((
                     1,
                     Observation {
                         key: format!("missing-mfa-user-{}", user.id),
                         label: "User Portal MFA state absent".to_owned(),
                         detail: format!(
-                            "{label_name} (state {state}) is active with MFA configured (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), but enable_user_portal_multifactor was absent from the user record."
+                            "{label_name} (state {state}) is active {mfa_status} (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), but enable_user_portal_multifactor was absent from the user record."
                         ),
                         source: format!("{USERS_SOURCE}, user {}", user.id),
                         observed_at,

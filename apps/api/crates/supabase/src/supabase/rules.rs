@@ -75,6 +75,8 @@ const RLS_EXPOSURE_LINTS_V1: [&str; 14] = [
 
 /// RLS and Data API exposure lint names checked at ERROR level by
 /// `supabase-security-advisor-rls-protected@2`.
+/// `rls_policy_always_true` is emitted at `WARN` level by `supabase/splinter` and is evaluated at
+/// both `WARN` and `ERROR` by `@2`, while every other lint keeps the `ERROR`-only filter.
 /// Verified against https://raw.githubusercontent.com/supabase/splinter/main/splinter.sql
 /// and https://raw.githubusercontent.com/supabase/supabase/master/apps/studio/components/interfaces/Linter/Linter.utils.tsx.
 const RLS_EXPOSURE_LINTS: [&str; 15] = [
@@ -94,6 +96,13 @@ const RLS_EXPOSURE_LINTS: [&str; 15] = [
     "anon_dynamic_sql_function_executable",
     "authenticated_dynamic_sql_function_executable",
 ];
+
+/// RLS exposure lints evaluated at WARN level (in addition to ERROR) by
+/// `supabase-security-advisor-rls-protected@2`.
+/// Verified against https://github.com/supabase/splinter/blob/main/splinter.sql
+/// and https://github.com/supabase/splinter/blob/main/docs/0024_permissive_rls_policy.md
+/// where `rls_policy_always_true` is emitted at `WARN` level.
+const RLS_WARN_EXPOSURE_LINTS: [&str; 1] = ["rls_policy_always_true"];
 
 /// Historical `@1` plan-gated lint names kept for offline replay of stored `@1` receipts.
 const FREE_PLAN_GATED_LINTS_V1: [&str; 5] = [
@@ -199,11 +208,12 @@ pub const SECURITY_ADVISOR_RLS_PROTECTED: RuleIdentity = rule(
     "supabase-advisor-rls",
     &[ORGANIZATION_PROJECTS_READ, ADVISORS_READ],
     "Row Level Security and Data API exposure checks have no ERROR findings",
-    "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects.",
+    "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects, and zero WARN-level rls_policy_always_true findings.",
 );
 
 pub const SECURITY_ADVISOR_RLS_PROTECTED_V1: RuleIdentity = RuleIdentity {
     version: "supabase-security-advisor-rls-protected@1",
+    statement: "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects.",
     ..SECURITY_ADVISOR_RLS_PROTECTED
 };
 
@@ -359,9 +369,9 @@ pub const CATALOG: [CatalogRule; 11] = [
         versions: &[
             RuleVersion {
                 version: SECURITY_ADVISOR_RLS_PROTECTED.version,
-                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure (including insecure_queue_exposed_in_api and rls_policy_always_true).",
-                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
-                fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
+                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure (including insecure_queue_exposed_in_api), plus WARN-level rls_policy_always_true (the level Supabase's linter emits it at).",
+                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings and zero rls_policy_always_true findings (at WARN or ERROR).",
+                fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding, or an rls_policy_always_true finding (at WARN or ERROR).",
                 insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
             },
             RuleVersion {
@@ -897,6 +907,11 @@ fn evaluate_all_with_versions(
             RLS_EXPOSURE_LINTS.as_slice(),
         )
     };
+    let rls_warn_lints: &[&str] = if rls_v1 {
+        &[]
+    } else {
+        RLS_WARN_EXPOSURE_LINTS.as_slice()
+    };
     let (critical_rule, plan_gated_lints) = if critical_v1 {
         (
             SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1,
@@ -915,7 +930,7 @@ fn evaluate_all_with_versions(
         evaluate_network_restrictions(workspace, inputs),
         evaluate_ssl_enforcement(workspace, inputs),
         evaluate_database_backups(workspace, inputs),
-        evaluate_security_advisor_rls(workspace, inputs, rls_rule, rls_lints),
+        evaluate_security_advisor_rls(workspace, inputs, rls_rule, rls_lints, rls_warn_lints),
         evaluate_security_advisor_critical(workspace, inputs, critical_rule, plan_gated_lints),
         evaluate_storage_buckets(workspace, inputs),
         evaluate_database_pitr(workspace, inputs),
@@ -2547,6 +2562,18 @@ fn is_error_level(lint: &AdvisorLint) -> bool {
         .is_some_and(|level| level.eq_ignore_ascii_case("ERROR"))
 }
 
+fn is_warn_level(lint: &AdvisorLint) -> bool {
+    lint.level
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|level| level.eq_ignore_ascii_case("WARN"))
+}
+
+fn matches_lint_name(lint: &AdvisorLint, allowed: &[&str]) -> bool {
+    let name = lint.name.trim();
+    allowed.iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
 fn advisor_unavailable(report: &SecurityAdvisorReport) -> Option<&str> {
     report.lints.iter().find_map(|lint| {
         let name = lint.name.trim();
@@ -2561,6 +2588,7 @@ fn evaluate_security_advisor_rls(
     inputs: &Inputs,
     rule: RuleIdentity,
     rls_exposure_lints: &[&str],
+    rls_warn_lints: &[&str],
 ) -> CheckResult {
     let description = format!(
         "Row Level Security and Data API exposure findings across non-branch projects in Supabase organization {}.",
@@ -2601,11 +2629,11 @@ fn evaluate_security_advisor_rls(
                 .lints
                 .iter()
                 .filter(|lint| {
-                    is_error_level(lint)
-                        && is_security_category(lint)
-                        && rls_exposure_lints
-                            .iter()
-                            .any(|name| lint.name.trim().eq_ignore_ascii_case(name))
+                    if !is_security_category(lint) {
+                        return false;
+                    }
+                    (is_error_level(lint) && matches_lint_name(lint, rls_exposure_lints))
+                        || (is_warn_level(lint) && matches_lint_name(lint, rls_warn_lints))
                 })
                 .map(|lint| match lint.entity.as_deref() {
                     Some(entity) if !entity.trim().is_empty() => {
@@ -2615,12 +2643,21 @@ fn evaluate_security_advisor_rls(
                 })
                 .collect();
             if findings.is_empty() {
-                ProjectVerdict::Passed(
-                    "Zero ERROR-level RLS or Data API exposure findings.".to_owned(),
-                )
-            } else {
+                let detail = if rls_warn_lints.is_empty() {
+                    "Zero ERROR-level RLS or Data API exposure findings."
+                } else {
+                    "Zero ERROR-level RLS or Data API exposure findings and zero WARN-level rls_policy_always_true findings."
+                };
+                ProjectVerdict::Passed(detail.to_owned())
+            } else if rls_warn_lints.is_empty() {
                 ProjectVerdict::Failed(format!(
                     "{} ERROR-level RLS/Data API exposure finding(s): {}.",
+                    findings.len(),
+                    findings.join(", ")
+                ))
+            } else {
+                ProjectVerdict::Failed(format!(
+                    "{} RLS/Data API exposure finding(s): {}.",
                     findings.len(),
                     findings.join(", ")
                 ))

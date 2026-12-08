@@ -3140,6 +3140,78 @@ async fn waf_enabled_v2_checks_enforcing_rules_and_gates_owasp_entitlement_by_pl
             }),
         ),
         (
+            "enforcing-custom-rate-limit-null-action",
+            json!({
+                "id": "fw_custom_rl_null",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": null }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-action",
+            json!({
+                "id": "fw_custom_rl_action",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "rate_limit" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-deny",
+            json!({
+                "id": "fw_custom_rl_deny",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "deny" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-challenge",
+            json!({
+                "id": "fw_custom_rl_challenge",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "challenge" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
             "enforcing-ip-block",
             json!({
                 "id": "fw_ip",
@@ -3169,6 +3241,138 @@ async fn waf_enabled_v2_checks_enforcing_rules_and_gates_owasp_entitlement_by_pl
             result_for(&results, WAF_ENABLED.id).outcome(),
             Outcome::Passed.contract(),
             "case {case_name} must pass"
+        );
+        verify_all_portable(&results);
+    }
+
+    // 8. Enterprise isolated two-project check: custom `rate_limit` rule with `rateLimit.action`
+    //    "log" (case-insensitive) counts as log-only, while empty/whitespace/unknown values fail
+    //    closed (neither enforcing nor log-only).
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(team_json("enterprise", None))],
+    );
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_API}&teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "id": "fw_api_enforcing",
+            "version": 1,
+            "firewallEnabled": true,
+            "rules": [],
+            "ips": [{ "action": "deny" }]
+        }))],
+    );
+    for rate_limit_action in ["log", " LOG "] {
+        fake.set(
+            &format!(
+                "/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"
+            ),
+            vec![Page::ok(json!({
+                "id": "fw_rate_limit_log",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": {
+                                "action": rate_limit_action,
+                                "algo": "fixed_window",
+                                "keys": ["ip"],
+                                "limit": 100,
+                                "window": 60
+                            }
+                        }
+                    }
+                }],
+                "ips": []
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let web_fw = collected
+            .receipt
+            .inputs
+            .firewalls
+            .iter()
+            .find(|entry| entry.project_id == PROJECT_WEB)
+            .unwrap()
+            .config
+            .as_ref()
+            .unwrap();
+        assert_eq!(web_fw.enforcing_rule_count, 0, "{rate_limit_action:?}");
+        assert_eq!(web_fw.log_only_count, 1, "{rate_limit_action:?}");
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        let waf = result_for(&results, WAF_ENABLED.id);
+        assert_eq!(
+            waf.outcome(),
+            Outcome::Failed.contract(),
+            "{rate_limit_action:?}"
+        );
+        assert!(
+            waf.observations()
+                .iter()
+                .any(|obs| obs.detail.contains("log-only")),
+            "{rate_limit_action:?}: {:?}",
+            waf.observations()
+        );
+        verify_all_portable(&results);
+    }
+    for rate_limit_action in ["", "   ", "unknown_future_action"] {
+        fake.set(
+            &format!(
+                "/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"
+            ),
+            vec![Page::ok(json!({
+                "id": "fw_rate_limit_unknown",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": {
+                                "action": rate_limit_action,
+                                "algo": "fixed_window",
+                                "keys": ["ip"],
+                                "limit": 100,
+                                "window": 60
+                            }
+                        }
+                    }
+                }],
+                "ips": []
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let web_fw = collected
+            .receipt
+            .inputs
+            .firewalls
+            .iter()
+            .find(|entry| entry.project_id == PROJECT_WEB)
+            .unwrap()
+            .config
+            .as_ref()
+            .unwrap();
+        assert_eq!(web_fw.enforcing_rule_count, 0, "{rate_limit_action:?}");
+        assert_eq!(web_fw.log_only_count, 0, "{rate_limit_action:?}");
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            result_for(&results, WAF_ENABLED.id).outcome(),
+            Outcome::Failed.contract(),
+            "{rate_limit_action:?}"
         );
         verify_all_portable(&results);
     }
