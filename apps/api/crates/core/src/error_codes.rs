@@ -418,7 +418,6 @@ define_error_codes! {
     StorageUnavailable => "storage_unavailable",
     SuggestionAlreadyDecided => "suggestion_already_decided",
     SuggestionRequirementUnmappable => "suggestion_requirement_unmappable",
-    SuggestionTargetRequired => "suggestion_target_required",
     TextRequired => "text_required",
     TierRequired => "tier_required",
     TokenUnavailable => "token_unavailable",

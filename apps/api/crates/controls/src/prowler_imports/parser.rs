@@ -2,7 +2,7 @@
 //! loose allow-listed deserialization, secret hygiene, and deterministic error priority.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt,
     io::{self, Read},
     marker::PhantomData,
@@ -63,16 +63,17 @@ pub fn suppression_note_for(raw_status_code: &str) -> String {
     )
 }
 
-/// One deduplicated SOC 2, ISO 27001, or GDPR tag extracted from `unmapped.compliance`.
+/// One deduplicated SOC 2, ISO 27001, or GDPR suggestion per scan requirement extracted from
+/// `unmapped.compliance`, listing the distinct Prowler check IDs that tagged it in first-seen order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedFrameworkSuggestion {
-    pub prowler_check_id: String,
+    pub prowler_check_ids: Vec<String>,
     pub framework: FrameworkTagKind,
     pub source_framework_key: String,
     pub source_requirement_code: String,
-    pub suggested_pack_framework: Option<&'static str>,
-    pub suggested_pack_edition: Option<&'static str>,
-    pub suggested_requirement_identifier: Option<String>,
+    pub suggested_pack_framework: &'static str,
+    pub suggested_pack_edition: &'static str,
+    pub suggested_requirement_identifier: String,
 }
 
 /// One validated finding parsed from a Prowler AWS JSON-OCSF report.
@@ -628,6 +629,8 @@ pub(crate) struct RawUnmapped {
 pub(crate) struct RawCompliance {
     pub(crate) tags: Vec<catalog::NormalizedFrameworkTag>,
     pub(crate) invalid_text: Option<String>,
+    #[cfg(test)]
+    pub(crate) tracked_key_count: usize,
 }
 
 impl<'de> Deserialize<'de> for RawCompliance {
@@ -654,35 +657,44 @@ impl<'de> Deserialize<'de> for RawCompliance {
                 let mut invalid_text = None;
 
                 while let Some(key) = map.next_key::<String>()? {
-                    if seen_keys.contains(&key) {
-                        return Err(serde::de::Error::custom(
-                            "duplicate key in unmapped.compliance",
-                        ));
-                    }
                     if contains_control_or_bidi(&key) {
+                        if !seen_keys.insert(key) {
+                            return Err(serde::de::Error::custom(
+                                "duplicate key in unmapped.compliance",
+                            ));
+                        }
                         if invalid_text.is_none() {
                             invalid_text = Some(
                                 "framework key must not contain control or bidirectional characters"
                                     .to_owned(),
                             );
                         }
-                        seen_keys.insert(key);
                         let _ = map.next_value::<IgnoredAny>()?;
                         continue;
                     }
                     if catalog::classify_framework_key(&key).is_some() {
+                        if seen_keys.contains(&key) {
+                            return Err(serde::de::Error::custom(
+                                "duplicate key in unmapped.compliance",
+                            ));
+                        }
                         map.next_value_seed(ComplianceCodesSeed {
                             framework_key: &key,
                             seen_targets: &mut seen_targets,
                             tags: &mut tags,
                             invalid_text: &mut invalid_text,
                         })?;
+                        seen_keys.insert(key);
                     } else {
                         let _ = map.next_value::<IgnoredAny>()?;
                     }
-                    seen_keys.insert(key);
                 }
-                Ok(RawCompliance { tags, invalid_text })
+                Ok(RawCompliance {
+                    tags,
+                    invalid_text,
+                    #[cfg(test)]
+                    tracked_key_count: seen_keys.len(),
+                })
             }
         }
 
@@ -814,8 +826,9 @@ impl<'de> Visitor<'de> for &mut ComplianceCodeElementSeed<'_> {
             return Ok(());
         }
         if let Some(tag) = catalog::normalize_framework_tag(self.framework_key, value)
-            && let Some(req_id) = tag.suggested_requirement_identifier.clone()
-            && self.seen_targets.insert((tag.framework, req_id))
+            && self
+                .seen_targets
+                .insert((tag.framework, tag.suggested_requirement_identifier.clone()))
         {
             self.tags.push(tag);
         }
@@ -1008,7 +1021,6 @@ impl<'de> Deserialize<'de> for LooseResources {
 
 #[derive(Hash, PartialEq, Eq)]
 struct SuggestionKey {
-    prowler_check_id: String,
     framework: FrameworkTagKind,
     suggested_requirement_identifier: String,
 }
@@ -1025,7 +1037,9 @@ struct FindingCollector<'a> {
     insufficient_evidence_count: usize,
     findings: Vec<ParsedFinding>,
     framework_suggestions: Vec<ParsedFrameworkSuggestion>,
-    seen_suggestions: HashSet<SuggestionKey>,
+    suggestion_index: HashMap<SuggestionKey, usize>,
+    suggestion_seen_checks: Vec<HashSet<usize>>,
+    check_id_intern: HashMap<String, usize>,
     domain_error: Option<ParseError>,
 }
 
@@ -1043,7 +1057,9 @@ impl<'a> FindingCollector<'a> {
             insufficient_evidence_count: 0,
             findings: Vec::new(),
             framework_suggestions: Vec::new(),
-            seen_suggestions: HashSet::new(),
+            suggestion_index: HashMap::new(),
+            suggestion_seen_checks: Vec::new(),
+            check_id_intern: HashMap::new(),
             domain_error: None,
         }
     }
@@ -1345,19 +1361,35 @@ impl<'a> FindingCollector<'a> {
 
         if let LooseMap::Value(unmapped) = element.unmapped
             && let LooseMap::Value(compliance) = unmapped.compliance
+            && !compliance.tags.is_empty()
         {
+            let check_intern_id = match self.check_id_intern.get(prowler_check_id) {
+                Some(&id) => id,
+                None => {
+                    let id = self.check_id_intern.len();
+                    self.check_id_intern.insert(prowler_check_id.to_owned(), id);
+                    id
+                }
+            };
             for tag in compliance.tags {
-                let Some(req_id) = tag.suggested_requirement_identifier.clone() else {
-                    continue;
-                };
-                let dedup_key = SuggestionKey {
-                    prowler_check_id: prowler_check_id.to_owned(),
+                let key = SuggestionKey {
                     framework: tag.framework,
-                    suggested_requirement_identifier: req_id,
+                    suggested_requirement_identifier: tag.suggested_requirement_identifier.clone(),
                 };
-                if self.seen_suggestions.insert(dedup_key) {
+                if let Some(&idx) = self.suggestion_index.get(&key) {
+                    if self.suggestion_seen_checks[idx].insert(check_intern_id) {
+                        self.framework_suggestions[idx]
+                            .prowler_check_ids
+                            .push(prowler_check_id.to_owned());
+                    }
+                } else {
+                    let idx = self.framework_suggestions.len();
+                    self.suggestion_index.insert(key, idx);
+                    let mut seen_checks = HashSet::new();
+                    seen_checks.insert(check_intern_id);
+                    self.suggestion_seen_checks.push(seen_checks);
                     self.framework_suggestions.push(ParsedFrameworkSuggestion {
-                        prowler_check_id: prowler_check_id.to_owned(),
+                        prowler_check_ids: vec![prowler_check_id.to_owned()],
                         framework: tag.framework,
                         source_framework_key: tag.source_framework_key,
                         source_requirement_code: tag.source_requirement_code,

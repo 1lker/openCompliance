@@ -577,7 +577,7 @@ pub async fn list_framework_suggestions(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Suggestion or control not found in this workspace", body = ApiError),
         (status = 409, description = "Suggestion already decided differently, stale control revision, or target framework pack not active", body = ApiError),
-        (status = 422, description = "Target pack/requirement required or requirement is not mappable", body = ApiError),
+        (status = 422, description = "Target requirement is not mappable", body = ApiError),
         (status = 500, description = "Framework suggestion decision could not be recorded", body = ApiError)
     )
 )]

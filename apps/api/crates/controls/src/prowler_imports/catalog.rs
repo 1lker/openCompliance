@@ -557,9 +557,9 @@ pub struct NormalizedFrameworkTag {
     pub framework: FrameworkTagKind,
     pub source_framework_key: String,
     pub source_requirement_code: String,
-    pub suggested_pack_framework: Option<&'static str>,
-    pub suggested_pack_edition: Option<&'static str>,
-    pub suggested_requirement_identifier: Option<String>,
+    pub suggested_pack_framework: &'static str,
+    pub suggested_pack_edition: &'static str,
+    pub suggested_requirement_identifier: String,
 }
 
 /// Classifies a Prowler `unmapped.compliance` key into SOC 2, ISO 27001, or GDPR.
@@ -616,13 +616,13 @@ pub fn normalize_framework_tag(
         framework,
         source_framework_key: key.to_owned(),
         source_requirement_code: code.to_owned(),
-        suggested_pack_framework: Some(pack_framework),
-        suggested_pack_edition: Some(pack_edition),
-        suggested_requirement_identifier: Some(suggested_requirement_identifier),
+        suggested_pack_framework: pack_framework,
+        suggested_pack_edition: pack_edition,
+        suggested_requirement_identifier,
     })
 }
 
-fn mappable_set(framework: FrameworkTagKind) -> &'static HashSet<&'static str> {
+pub(crate) fn mappable_set(framework: FrameworkTagKind) -> &'static HashSet<&'static str> {
     static SOC2: OnceLock<HashSet<&'static str>> = OnceLock::new();
     static ISO27001: OnceLock<HashSet<&'static str>> = OnceLock::new();
     static GDPR: OnceLock<HashSet<&'static str>> = OnceLock::new();

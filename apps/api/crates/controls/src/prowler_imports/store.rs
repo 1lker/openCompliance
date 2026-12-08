@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use sqlx::{FromRow, PgConnection};
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection, types::Json};
 
 use super::{
     catalog::{self, FrameworkTagKind, ProwlerCheckScope},
@@ -1117,49 +1118,42 @@ pub async fn insert_scan_import(
     }
 
     if !parsed.framework_suggestions.is_empty() {
-        let mut suggestion_checks = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut frameworks = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut source_keys = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut source_codes = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut pack_frameworks = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut pack_editions = Vec::with_capacity(parsed.framework_suggestions.len());
-        let mut req_identifiers = Vec::with_capacity(parsed.framework_suggestions.len());
-
-        for suggestion in &parsed.framework_suggestions {
-            suggestion_checks.push(suggestion.prowler_check_id.as_str());
-            frameworks.push(suggestion.framework.as_str());
-            source_keys.push(suggestion.source_framework_key.as_str());
-            source_codes.push(suggestion.source_requirement_code.as_str());
-            pack_frameworks.push(suggestion.suggested_pack_framework);
-            pack_editions.push(suggestion.suggested_pack_edition);
-            req_identifiers.push(suggestion.suggested_requirement_identifier.as_deref());
-        }
+        let rows: Vec<SuggestionInsertRow<'_>> = parsed
+            .framework_suggestions
+            .iter()
+            .map(|suggestion| SuggestionInsertRow {
+                prowler_check_ids: &suggestion.prowler_check_ids,
+                framework: suggestion.framework.as_str(),
+                source_framework_key: &suggestion.source_framework_key,
+                source_requirement_code: &suggestion.source_requirement_code,
+                suggested_pack_framework: suggestion.suggested_pack_framework,
+                suggested_pack_edition: suggestion.suggested_pack_edition,
+                suggested_requirement_identifier: &suggestion.suggested_requirement_identifier,
+            })
+            .collect();
 
         sqlx::query(
             "INSERT INTO prowler_framework_tag_suggestions (
-                 workspace_id, scan_id, prowler_check_id, framework, source_framework_key,
+                 workspace_id, scan_id, prowler_check_ids, framework, source_framework_key,
                  source_requirement_code, suggested_pack_framework, suggested_pack_edition,
                  suggested_requirement_identifier
              )
-             SELECT $1, $2, t.prowler_check_id, t.framework, t.source_framework_key,
+             SELECT $1, $2, t.prowler_check_ids, t.framework, t.source_framework_key,
                     t.source_requirement_code, t.suggested_pack_framework,
                     t.suggested_pack_edition, t.suggested_requirement_identifier
-             FROM UNNEST(
-                 $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[]
-             ) AS t(
-                 prowler_check_id, framework, source_framework_key, source_requirement_code,
-                 suggested_pack_framework, suggested_pack_edition, suggested_requirement_identifier
+             FROM jsonb_to_recordset($3::jsonb) AS t(
+                 prowler_check_ids text[],
+                 framework text,
+                 source_framework_key text,
+                 source_requirement_code text,
+                 suggested_pack_framework text,
+                 suggested_pack_edition text,
+                 suggested_requirement_identifier text
              )",
         )
         .bind(&member.workspace_id)
         .bind(scan_id)
-        .bind(&suggestion_checks)
-        .bind(&frameworks)
-        .bind(&source_keys)
-        .bind(&source_codes)
-        .bind(&pack_frameworks)
-        .bind(&pack_editions)
-        .bind(&req_identifiers)
+        .bind(Json(&rows))
         .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?;
@@ -2497,17 +2491,28 @@ async fn load_control_live_scope_assessments(
     Ok(items.into_values().collect())
 }
 
+#[derive(Serialize)]
+struct SuggestionInsertRow<'a> {
+    prowler_check_ids: &'a [String],
+    framework: &'static str,
+    source_framework_key: &'a str,
+    source_requirement_code: &'a str,
+    suggested_pack_framework: &'static str,
+    suggested_pack_edition: &'static str,
+    suggested_requirement_identifier: &'a str,
+}
+
 #[derive(FromRow)]
 struct SuggestionRow {
     id: i64,
     scan_id: i64,
-    prowler_check_id: String,
+    prowler_check_ids: Vec<String>,
     framework: String,
     source_framework_key: String,
     source_requirement_code: String,
-    suggested_pack_framework: Option<String>,
-    suggested_pack_edition: Option<String>,
-    suggested_requirement_identifier: Option<String>,
+    suggested_pack_framework: String,
+    suggested_pack_edition: String,
+    suggested_requirement_identifier: String,
     status: SuggestionStatus,
     confirmed_control_id: Option<i64>,
     confirmed_control_revision: Option<i32>,
@@ -2524,7 +2529,7 @@ impl SuggestionRow {
         Ok(ProwlerFrameworkSuggestionView {
             id: self.id.to_string(),
             scan_id: self.scan_id.to_string(),
-            prowler_check_id: self.prowler_check_id,
+            prowler_check_ids: self.prowler_check_ids,
             framework,
             source_framework_key: self.source_framework_key,
             source_requirement_code: self.source_requirement_code,
@@ -2583,7 +2588,7 @@ pub async fn list_framework_suggestions(
     };
 
     let mut rows = sqlx::query_as::<_, SuggestionRow>(
-        "SELECT id, scan_id, prowler_check_id, framework, source_framework_key,
+        "SELECT id, scan_id, prowler_check_ids, framework, source_framework_key,
                 source_requirement_code, suggested_pack_framework, suggested_pack_edition,
                 suggested_requirement_identifier, status, confirmed_control_id,
                 confirmed_control_revision, confirmed_requirement_id, decided_by_member_id,
@@ -2662,7 +2667,7 @@ pub async fn decide_framework_suggestion(
     }
 
     let suggestion = sqlx::query_as::<_, SuggestionRow>(
-        "SELECT id, scan_id, prowler_check_id, framework, source_framework_key,
+        "SELECT id, scan_id, prowler_check_ids, framework, source_framework_key,
                 source_requirement_code, suggested_pack_framework, suggested_pack_edition,
                 suggested_requirement_identifier, status, confirmed_control_id,
                 confirmed_control_revision, confirmed_requirement_id, decided_by_member_id,
@@ -2699,23 +2704,18 @@ pub async fn decide_framework_suggestion(
                 .filter(|rev| *rev >= 1)
                 .ok_or_else(invalid)?;
             let pack_origin = input.pack_origin.unwrap_or(Origin::Shipped);
-            let pack_framework = optional_non_empty_override(
+            let pack_framework = non_empty_override(
                 input.pack_framework.as_deref(),
-                suggestion.suggested_pack_framework.as_deref(),
+                &suggestion.suggested_pack_framework,
             )?;
-            let pack_edition = optional_non_empty_override(
+            let pack_edition = non_empty_override(
                 input.pack_edition.as_deref(),
-                suggestion.suggested_pack_edition.as_deref(),
+                &suggestion.suggested_pack_edition,
             )?;
-            let requirement_identifier = optional_non_empty_override(
+            let requirement_identifier = non_empty_override(
                 input.requirement_identifier.as_deref(),
-                suggestion.suggested_requirement_identifier.as_deref(),
+                &suggestion.suggested_requirement_identifier,
             )?;
-            let (Some(pack_framework), Some(pack_edition), Some(requirement_identifier)) =
-                (pack_framework, pack_edition, requirement_identifier)
-            else {
-                return Err(unprocessable(ErrorCode::SuggestionTargetRequired));
-            };
             Some(ConfirmTarget {
                 control_id,
                 expected_revision,
@@ -2778,7 +2778,7 @@ pub async fn decide_framework_suggestion(
                  decided_at = statement_timestamp(),
                  decision_request_id = $5
              WHERE workspace_id = $1 AND scan_id = $2 AND id = $3
-             RETURNING id, scan_id, prowler_check_id, framework, source_framework_key,
+             RETURNING id, scan_id, prowler_check_ids, framework, source_framework_key,
                        source_requirement_code, suggested_pack_framework, suggested_pack_edition,
                        suggested_requirement_identifier, status, confirmed_control_id,
                        confirmed_control_revision, confirmed_requirement_id,
@@ -2890,7 +2890,7 @@ pub async fn decide_framework_suggestion(
                      decided_at = statement_timestamp(),
                      decision_request_id = $8
                  WHERE workspace_id = $1 AND scan_id = $2 AND id = $3
-                 RETURNING id, scan_id, prowler_check_id, framework, source_framework_key,
+                 RETURNING id, scan_id, prowler_check_ids, framework, source_framework_key,
                            source_requirement_code, suggested_pack_framework,
                            suggested_pack_edition, suggested_requirement_identifier, status,
                            confirmed_control_id, confirmed_control_revision,
@@ -2924,17 +2924,17 @@ pub async fn decide_framework_suggestion(
     updated.into_view()
 }
 
-fn optional_non_empty_override<'a>(
+fn non_empty_override<'a>(
     provided: Option<&'a str>,
-    default: Option<&'a str>,
-) -> Result<Option<&'a str>, AppError> {
+    default: &'a str,
+) -> Result<&'a str, AppError> {
     match provided {
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
                 Err(invalid())
             } else {
-                Ok(Some(trimmed))
+                Ok(trimmed)
             }
         }
         None => Ok(default),

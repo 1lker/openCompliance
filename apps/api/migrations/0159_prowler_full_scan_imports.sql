@@ -103,13 +103,13 @@ CREATE TABLE prowler_framework_tag_suggestions (
     workspace_id text NOT NULL,
     scan_id bigint NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
-    prowler_check_id text NOT NULL CHECK (length(prowler_check_id) BETWEEN 1 AND 128),
+    prowler_check_ids text[] NOT NULL CHECK (cardinality(prowler_check_ids) > 0),
     framework text NOT NULL CHECK (framework IN ('soc2', 'iso27001', 'gdpr')),
     source_framework_key text NOT NULL CHECK (length(source_framework_key) BETWEEN 1 AND 64),
     source_requirement_code text NOT NULL CHECK (length(source_requirement_code) BETWEEN 1 AND 128),
-    suggested_pack_framework text,
-    suggested_pack_edition text,
-    suggested_requirement_identifier text,
+    suggested_pack_framework text NOT NULL CHECK (suggested_pack_framework <> ''),
+    suggested_pack_edition text NOT NULL CHECK (suggested_pack_edition <> ''),
+    suggested_requirement_identifier text NOT NULL CHECK (suggested_requirement_identifier <> ''),
     status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'dismissed')),
     confirmed_control_id bigint,
     confirmed_control_revision integer CHECK (confirmed_control_revision IS NULL OR confirmed_control_revision > 0),
@@ -126,13 +126,13 @@ CREATE TABLE prowler_framework_tag_suggestions (
         OR (status IN ('pending', 'dismissed') AND confirmed_control_id IS NULL AND confirmed_control_revision IS NULL AND confirmed_requirement_id IS NULL)
     ),
     PRIMARY KEY (workspace_id, scan_id, id),
-    UNIQUE (workspace_id, scan_id, prowler_check_id, framework, source_framework_key, source_requirement_code),
+    UNIQUE (workspace_id, scan_id, framework, suggested_requirement_identifier),
     FOREIGN KEY (workspace_id, scan_id) REFERENCES prowler_scan_imports (workspace_id, id),
     FOREIGN KEY (workspace_id, confirmed_control_id) REFERENCES program_controls (workspace_id, id),
     FOREIGN KEY (workspace_id, confirmed_requirement_id) REFERENCES framework_pack_requirements (workspace_id, id)
 );
 
--- Restate access_events_kind_check (from 0157) with every kind on main plus full Prowler scan
+-- Restate access_events_kind_check (from 0158) with every kind on main plus full Prowler scan
 -- import events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -203,5 +203,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'nonconformity_revised',
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
+    'jumpcloud_connected', 'jumpcloud_disconnected', 'jumpcloud_collected',
+    'jumpcloud_schedule_configured',
     'prowler_scan_imported', 'prowler_import_settings_updated',
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded'));

@@ -2034,6 +2034,10 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     let iso2022_sugg = find_suggestion("ISO27001-2022");
     let gdpr_sugg = find_suggestion("GDPR");
     assert_eq!(soc2_sugg["suggestedRequirementIdentifier"], "CC6.1");
+    assert_eq!(
+        soc2_sugg["prowlerCheckIds"],
+        json!(["s3_account_level_public_access_blocks"])
+    );
     assert_eq!(iso2022_sugg["suggestedRequirementIdentifier"], "A.8.24");
     assert_eq!(gdpr_sugg["suggestedRequirementIdentifier"], "ART-32");
 
@@ -2079,6 +2083,10 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     assert_eq!(status, StatusCode::OK, "{confirmed}");
     assert_eq!(confirmed["suggestion"]["status"], "confirmed");
     assert_eq!(confirmed["suggestion"]["confirmedControlId"], ctrl_target);
+    assert_eq!(
+        confirmed["suggestion"]["prowlerCheckIds"],
+        json!(["s3_account_level_public_access_blocks"])
+    );
 
     let (status, retry_confirmed) = send_json(
         &f.app,
@@ -3595,6 +3603,42 @@ fn openapi_contract_describes_prowler_upload_and_source_download_wire_payloads()
     );
 }
 
+#[test]
+fn openapi_contract_drops_suggestion_target_required_and_exposes_prowler_check_ids() {
+    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
+
+    let error_codes = contract["components"]["schemas"]["ErrorCode"]["enum"]
+        .as_array()
+        .expect("ErrorCode enum");
+    assert!(
+        !error_codes
+            .iter()
+            .any(|code| code == "suggestion_target_required"),
+        "dead ErrorCode suggestion_target_required must not appear in OpenAPI"
+    );
+
+    let suggestion_schema = &contract["components"]["schemas"]["ProwlerFrameworkSuggestionView"];
+    let properties = suggestion_schema["properties"]
+        .as_object()
+        .expect("ProwlerFrameworkSuggestionView properties");
+    assert!(
+        !properties.contains_key("prowlerCheckId"),
+        "singular prowlerCheckId must be replaced by prowlerCheckIds"
+    );
+    assert_eq!(properties["prowlerCheckIds"]["type"], "array");
+    assert_eq!(properties["prowlerCheckIds"]["items"]["type"], "string");
+    for field in [
+        "suggestedPackFramework",
+        "suggestedPackEdition",
+        "suggestedRequirementIdentifier",
+    ] {
+        assert_eq!(
+            properties[field]["type"], "string",
+            "{field} must be a non-nullable string: {suggestion_schema}"
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn handles_declined_starter_controls_and_imported_controls_without_error() {
@@ -4559,4 +4603,272 @@ async fn records_access_event_on_prowler_source_download() {
     .await
     .unwrap();
     assert_eq!(after, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn groups_framework_suggestions_per_requirement_with_ordered_check_ids_and_confirms_once() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(10);
+
+    activate_pack(&f.app, &f.workspace, &f.operator, SOC2_PACK, "act-soc2-g").await;
+    activate_pack(&f.app, &f.workspace, &f.operator, ISO_PACK, "act-iso-g").await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let ctrl_target = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-map-once",
+        "Access Control Mapped Once",
+        "operator",
+        None,
+    )
+    .await;
+
+    let mut s3_first = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    s3_first.finding_uid = "prowler-grp-1".to_owned();
+    s3_first.compliance = Some(json!({
+        "SOC2": ["cc_6_1"],
+        "ISO27001-2022": ["A.8.24"],
+    }));
+
+    let mut ct_second = FindingSpec::new(
+        ACCOUNT_A,
+        "cloudtrail_multi_region_enabled",
+        "cloudtrail",
+        "us-east-1",
+        observed,
+    );
+    ct_second.finding_uid = "prowler-grp-2".to_owned();
+    ct_second.compliance = Some(json!({
+        "SOC2": ["CC6.1"],
+    }));
+
+    // Repeat the first check ID on another resource to verify deduplication and stable order.
+    let mut s3_repeat = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "eu-west-1",
+        observed,
+    );
+    s3_repeat.finding_uid = "prowler-grp-3".to_owned();
+    s3_repeat.resource_uid = format!("arn:aws:s3:eu-west-1:{ACCOUNT_A}:account-repeat");
+    s3_repeat.compliance = Some(json!({
+        "SOC2": ["cc_6_1"],
+    }));
+
+    let mut kms_third = FindingSpec::new(
+        ACCOUNT_A,
+        "kms_key_not_publicly_accessible",
+        "kms",
+        "eu-west-1",
+        observed,
+    );
+    kms_third.finding_uid = "prowler-grp-4".to_owned();
+    kms_third.compliance = Some(json!({
+        "SOC2-2017": ["CC_6_1"],
+        "ISO27001-2022": ["A.8.24"],
+    }));
+
+    let (status, imported) = upload_report(
+        &f.app,
+        &f.operator,
+        None,
+        encode_findings(&[s3_first, ct_second, s3_repeat, kms_third]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+    let scan_id_i64: i64 = scan_id.parse().unwrap();
+
+    // Four findings across three checks tagged two distinct shipped requirements:
+    // exactly two suggestion rows must exist for the scan.
+    assert_eq!(imported["frameworkSuggestions"]["total"], 2);
+    assert_eq!(imported["frameworkSuggestions"]["pending"], 2);
+
+    let stored_rows: Vec<(String, String, Vec<String>)> = sqlx::query_as(
+        "SELECT framework, suggested_requirement_identifier, prowler_check_ids
+         FROM prowler_framework_tag_suggestions
+         WHERE workspace_id = $1 AND scan_id = $2
+         ORDER BY id ASC",
+    )
+    .bind(&f.workspace)
+    .bind(scan_id_i64)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_rows.len(), 2, "{stored_rows:?}");
+    let stored_soc2 = stored_rows
+        .iter()
+        .find(|(framework, _, _)| framework == "soc2")
+        .expect("stored soc2 suggestion");
+    let stored_iso = stored_rows
+        .iter()
+        .find(|(framework, _, _)| framework == "iso27001")
+        .expect("stored iso27001 suggestion");
+    assert_eq!(
+        *stored_soc2,
+        (
+            "soc2".to_owned(),
+            "CC6.1".to_owned(),
+            vec![
+                "s3_account_level_public_access_blocks".to_owned(),
+                "cloudtrail_multi_region_enabled".to_owned(),
+                "kms_key_not_publicly_accessible".to_owned(),
+            ],
+        )
+    );
+    assert_eq!(
+        *stored_iso,
+        (
+            "iso27001".to_owned(),
+            "A.8.24".to_owned(),
+            vec![
+                "s3_account_level_public_access_blocks".to_owned(),
+                "kms_key_not_publicly_accessible".to_owned(),
+            ],
+        )
+    );
+
+    // Database UNIQUE (workspace_id, scan_id, framework, suggested_requirement_identifier) rejects a
+    // second row for the same scan requirement even under a different check list or source key.
+    let dup_insert = sqlx::query(
+        "INSERT INTO prowler_framework_tag_suggestions (
+             workspace_id, scan_id, prowler_check_ids, framework, source_framework_key,
+             source_requirement_code, suggested_pack_framework, suggested_pack_edition,
+             suggested_requirement_identifier
+         ) VALUES ($1, $2, ARRAY['other_check'], 'soc2', 'SOC2-2017', 'CC6.1',
+                   'aicpa-soc2-security', '2017', 'CC6.1')",
+    )
+    .bind(&f.workspace)
+    .bind(scan_id_i64)
+    .execute(&f.pool)
+    .await;
+    let dup_err = dup_insert.expect_err("duplicate (scan, framework, requirement) must fail");
+    assert_eq!(
+        dup_err
+            .as_database_error()
+            .and_then(|err| err.code())
+            .as_deref(),
+        Some("23505"),
+        "expected unique violation, got {dup_err}"
+    );
+
+    let (status, page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/framework-suggestions"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let suggestions = page["suggestions"].as_array().unwrap();
+    assert_eq!(suggestions.len(), 2, "{suggestions:?}");
+
+    let soc2 = suggestions
+        .iter()
+        .find(|row| row["framework"] == "soc2")
+        .expect("soc2 suggestion in page");
+    assert_eq!(soc2["suggestedPackFramework"], "aicpa-soc2-security");
+    assert_eq!(soc2["suggestedPackEdition"], "2017");
+    assert_eq!(soc2["suggestedRequirementIdentifier"], "CC6.1");
+    assert!(soc2.get("prowlerCheckId").is_none());
+    let expected_soc2_checks = json!([
+        "s3_account_level_public_access_blocks",
+        "cloudtrail_multi_region_enabled",
+        "kms_key_not_publicly_accessible",
+    ]);
+    assert_eq!(soc2["prowlerCheckIds"], expected_soc2_checks);
+
+    let iso = suggestions
+        .iter()
+        .find(|row| row["framework"] == "iso27001")
+        .expect("iso27001 suggestion in page");
+    assert_eq!(iso["suggestedRequirementIdentifier"], "A.8.24");
+    let expected_iso_checks = json!([
+        "s3_account_level_public_access_blocks",
+        "kms_key_not_publicly_accessible",
+    ]);
+    assert_eq!(iso["prowlerCheckIds"], expected_iso_checks);
+
+    // Confirm SOC 2 CC6.1 once for the scan; decision response and idempotent retry both return
+    // the ordered list of check IDs.
+    let soc2_id = soc2["id"].as_str().unwrap();
+    let soc2_decision_path =
+        format!("{IMPORTS}/{scan_id}/framework-suggestions/{soc2_id}/decision");
+    let confirm_body = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "requestId": "confirm-grouped-soc2",
+        "decision": "confirm",
+        "controlId": ctrl_target,
+        "expectedRevision": 1,
+    });
+    let (status, confirmed) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(confirm_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    assert_eq!(confirmed["suggestion"]["status"], "confirmed");
+    assert_eq!(confirmed["suggestion"]["confirmedControlId"], ctrl_target);
+    assert_eq!(
+        confirmed["suggestion"]["prowlerCheckIds"],
+        expected_soc2_checks
+    );
+
+    let (status, retry) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(confirm_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{retry}");
+    assert_eq!(retry["suggestion"]["prowlerCheckIds"], expected_soc2_checks);
+
+    // Dismiss ISO 27001 A.8.24; decision response carries its ordered check IDs.
+    let iso_id = iso["id"].as_str().unwrap();
+    let iso_decision_path = format!("{IMPORTS}/{scan_id}/framework-suggestions/{iso_id}/decision");
+    let (status, dismissed) = send_json(
+        &f.app,
+        Method::POST,
+        &iso_decision_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "dismiss-grouped-iso",
+            "decision": "dismiss",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dismissed}");
+    assert_eq!(dismissed["suggestion"]["status"], "dismissed");
+    assert_eq!(
+        dismissed["suggestion"]["prowlerCheckIds"],
+        expected_iso_checks
+    );
 }

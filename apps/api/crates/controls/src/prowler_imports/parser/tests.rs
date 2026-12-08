@@ -840,39 +840,32 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
 
     // SOC 2
     let soc2_cc61 = lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6_1").expect("cc_6_1");
+    assert_eq!(soc2_cc61.suggested_pack_framework, "aicpa-soc2-security");
+    assert_eq!(soc2_cc61.suggested_pack_edition, "2017");
+    assert_eq!(soc2_cc61.suggested_requirement_identifier, "CC6.1");
     assert_eq!(
-        soc2_cc61.suggested_pack_framework,
-        Some("aicpa-soc2-security")
-    );
-    assert_eq!(soc2_cc61.suggested_pack_edition, Some("2017"));
-    assert_eq!(
-        soc2_cc61.suggested_requirement_identifier.as_deref(),
-        Some("CC6.1")
+        soc2_cc61.prowler_check_ids,
+        vec!["rds_instance_storage_encrypted"]
     );
     assert_eq!(
         lookup(FrameworkTagKind::Soc2, "SOC2", "CC7.2")
             .expect("CC7.2")
-            .suggested_requirement_identifier
-            .as_deref(),
-        Some("CC7.2")
+            .suggested_requirement_identifier,
+        "CC7.2"
     );
     assert!(lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6").is_none());
     assert!(lookup(FrameworkTagKind::Soc2, "SOC2", "a_1_2").is_none());
 
     // ISO 27001:2022 kept; section header and ISO 27001:2013 dropped.
     let iso_a824 = lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.8.24").expect("A.8.24");
-    assert_eq!(iso_a824.suggested_pack_framework, Some("iso-iec-27001"));
-    assert_eq!(iso_a824.suggested_pack_edition, Some("2022"));
-    assert_eq!(
-        iso_a824.suggested_requirement_identifier.as_deref(),
-        Some("A.8.24")
-    );
+    assert_eq!(iso_a824.suggested_pack_framework, "iso-iec-27001");
+    assert_eq!(iso_a824.suggested_pack_edition, "2022");
+    assert_eq!(iso_a824.suggested_requirement_identifier, "A.8.24");
     assert_eq!(
         lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.5.1")
             .expect("A.5.1")
-            .suggested_requirement_identifier
-            .as_deref(),
-        Some("A.5.1")
+            .suggested_requirement_identifier,
+        "A.5.1"
     );
     assert!(lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.5").is_none());
     assert!(lookup(FrameworkTagKind::Iso27001, "ISO27001-2013", "A.10.1.A").is_none());
@@ -880,26 +873,21 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
 
     // GDPR
     let gdpr_25 = lookup(FrameworkTagKind::Gdpr, "GDPR", "article_25").expect("article_25");
-    assert_eq!(gdpr_25.suggested_pack_framework, Some("eu-gdpr"));
-    assert_eq!(gdpr_25.suggested_pack_edition, Some("2016-679"));
-    assert_eq!(
-        gdpr_25.suggested_requirement_identifier.as_deref(),
-        Some("ART-25")
-    );
+    assert_eq!(gdpr_25.suggested_pack_framework, "eu-gdpr");
+    assert_eq!(gdpr_25.suggested_pack_edition, "2016-679");
+    assert_eq!(gdpr_25.suggested_requirement_identifier, "ART-25");
     assert_eq!(
         lookup(FrameworkTagKind::Gdpr, "GDPR", "Article 32")
             .expect("Article 32")
-            .suggested_requirement_identifier
-            .as_deref(),
-        Some("ART-32")
+            .suggested_requirement_identifier,
+        "ART-32"
     );
     assert!(lookup(FrameworkTagKind::Gdpr, "GDPR", "article_32_1").is_none());
     assert_eq!(
         catalog::normalize_framework_tag("GDPR", "article_32_1")
             .expect("article_32_1 normalizes to ART-32")
-            .suggested_requirement_identifier
-            .as_deref(),
-        Some("ART-32")
+            .suggested_requirement_identifier,
+        "ART-32"
     );
     assert!(lookup(FrameworkTagKind::Gdpr, "GDPR", "article_999").is_none());
 
@@ -1559,19 +1547,19 @@ fn bounds_compliance_suggestions_by_shipped_packs_and_rejects_duplicate_keys_or_
     .expect("repeated GDPR sub-article aliases must parse");
     assert_eq!(parsed_aliases.framework_suggestions.len(), 1);
     assert_eq!(
-        parsed_aliases.framework_suggestions[0]
-            .suggested_requirement_identifier
-            .as_deref(),
-        Some("ART-32")
+        parsed_aliases.framework_suggestions[0].suggested_requirement_identifier,
+        "ART-32"
     );
 
-    // (b) Duplicate keys inside unmapped.compliance are rejected as Malformed.
+    // (b) Duplicate recognised or rejected keys inside unmapped.compliance are rejected as Malformed.
     let base_raw = serde_json::to_string(&[default_finding("5.54.0")]).expect("serialize base");
     let compliance_needle = "\"compliance\":{\"SOC2\":[\"cc_6_1\"]}";
     assert!(base_raw.contains(compliance_needle));
     for dup_compliance in [
         "\"compliance\":{\"SOC2\":[\"cc_6_1\"],\"SOC2\":[\"CC7.2\"]}",
-        "\"compliance\":{\"CIS-3.0\":[\"1.1\"],\"CIS-3.0\":[\"1.2\"]}",
+        "\"compliance\":{\"ISO27001-2022\":[\"A.8.24\"],\"ISO27001-2022\":[\"A.5.1\"]}",
+        "\"compliance\":{\"GDPR\":[\"article_25\"],\"GDPR\":[\"article_32\"]}",
+        "\"compliance\":{\"SOC2\\u202E\":[\"cc_6_1\"],\"SOC2\\u202E\":[\"CC7.2\"]}",
     ] {
         let dup_raw = base_raw.replacen(compliance_needle, dup_compliance, 1);
         assert_eq!(
@@ -1909,4 +1897,150 @@ fn shape_checks_extra_resources_while_retaining_first_resource() {
         ),
         Err(ParseError::Malformed)
     );
+}
+
+#[test]
+fn groups_framework_suggestions_per_scan_requirement_across_many_checks() {
+    let mut soc2_reqs: Vec<&'static str> = catalog::mappable_set(FrameworkTagKind::Soc2)
+        .iter()
+        .copied()
+        .collect();
+    let mut iso_reqs: Vec<&'static str> = catalog::mappable_set(FrameworkTagKind::Iso27001)
+        .iter()
+        .copied()
+        .collect();
+    let mut gdpr_reqs: Vec<&'static str> = catalog::mappable_set(FrameworkTagKind::Gdpr)
+        .iter()
+        .copied()
+        .collect();
+    soc2_reqs.sort_unstable();
+    iso_reqs.sort_unstable();
+    gdpr_reqs.sort_unstable();
+    assert!(!soc2_reqs.is_empty());
+    assert!(!iso_reqs.is_empty());
+    assert!(!gdpr_reqs.is_empty());
+
+    let expected_total = soc2_reqs.len() + iso_reqs.len() + gdpr_reqs.len();
+    let check_ids: Vec<String> = (0..250_usize)
+        .map(|idx| format!("custom_check_{idx:03}"))
+        .collect();
+
+    let all_tags = json!({
+        "SOC2": soc2_reqs,
+        "ISO27001-2022": iso_reqs,
+        "GDPR": gdpr_reqs,
+    });
+
+    let mut rows = Vec::with_capacity(check_ids.len() + 1);
+    for (idx, check_id) in check_ids.iter().enumerate() {
+        let mut finding = sample_finding(
+            "5.54.0",
+            check_id,
+            "s3",
+            "us-east-1",
+            &format!("arn:aws:s3:::bucket-{idx}"),
+            "PASS",
+            SAMPLE_EPOCH + idx as i64,
+        );
+        finding["unmapped"]["compliance"] = all_tags.clone();
+        rows.push(finding);
+    }
+
+    // Repeat the first check ID at the end on a second resource to confirm deduplication and
+    // first-seen ordering within `prowler_check_ids`.
+    let mut repeat_first = sample_finding(
+        "5.54.0",
+        &check_ids[0],
+        "s3",
+        "eu-west-1",
+        "arn:aws:s3:::bucket-repeat-first",
+        "PASS",
+        SAMPLE_EPOCH + 10_000,
+    );
+    repeat_first["unmapped"]["compliance"] = json!({
+        "SOC2": [soc2_reqs[0]],
+    });
+    rows.push(repeat_first);
+
+    let bytes = encode_report(&rows);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("many-check report tagging every shipped requirement must parse");
+
+    assert_eq!(parsed.findings.len(), check_ids.len() + 1);
+    assert_eq!(parsed.framework_suggestions.len(), expected_total);
+
+    let mut seen_pairs = HashSet::with_capacity(expected_total);
+    for suggestion in &parsed.framework_suggestions {
+        let (expected_pack_framework, expected_pack_edition) = suggestion.framework.shipped_pack();
+        assert_eq!(suggestion.suggested_pack_framework, expected_pack_framework);
+        assert_eq!(suggestion.suggested_pack_edition, expected_pack_edition);
+        assert!(
+            seen_pairs.insert((
+                suggestion.framework,
+                suggestion.suggested_requirement_identifier.clone(),
+            )),
+            "duplicate suggestion key for {:?}",
+            suggestion.suggested_requirement_identifier
+        );
+        assert_eq!(
+            suggestion.prowler_check_ids, check_ids,
+            "suggestion {} must list all checks in first-seen order without duplicates",
+            suggestion.suggested_requirement_identifier
+        );
+    }
+    assert_eq!(seen_pairs.len(), expected_total);
+}
+
+#[test]
+fn skips_many_distinct_ignored_compliance_keys_without_storing_them() {
+    let mut compliance_json = String::from("{");
+    for idx in 0..5_000_usize {
+        compliance_json.push_str(&format!("\"ignored_fw_{idx}\":[\"1.1\"],"));
+    }
+    // Include one recognised key and a repeated ignored key to prove ignored keys are skipped
+    // without being stored in `seen_keys`.
+    compliance_json.push_str("\"CIS-3.0\":[\"1.1\"],\"SOC2\":[\"cc_6_1\"],\"CIS-3.0\":[\"1.2\"]}");
+
+    let raw_compliance: RawCompliance =
+        serde_json::from_str(&compliance_json).expect("ignored keys must deserialize cleanly");
+    assert_eq!(
+        raw_compliance.tracked_key_count, 1,
+        "only recognised SOC2 key may be stored in seen_keys"
+    );
+    assert_eq!(raw_compliance.tags.len(), 1);
+    assert_eq!(raw_compliance.tags[0].suggested_requirement_identifier, "CC6.1");
+    assert!(raw_compliance.invalid_text.is_none());
+
+    // Stream the exact same compliance object through parse_stream inside a full finding.
+    let base_raw = serde_json::to_string(&[default_finding("5.54.0")]).expect("serialize base");
+    let needle = "\"compliance\":{\"SOC2\":[\"cc_6_1\"]}";
+    assert!(base_raw.contains(needle));
+    let full_report = base_raw.replacen(needle, &format!("\"compliance\":{compliance_json}"), 1);
+    let parsed = parse_stream(
+        Cursor::new(full_report.as_bytes()),
+        MAX_OBJECT_BYTES,
+        Some(ACCOUNT),
+        false,
+    )
+    .expect("report with many ignored compliance keys must parse");
+    assert_eq!(parsed.framework_suggestions.len(), 1);
+    assert_eq!(
+        parsed.framework_suggestions[0].suggested_requirement_identifier,
+        "CC6.1"
+    );
+
+    // A rejected control/BiDi key alongside many ignored keys is still tracked (only 1 entry)
+    // and fails schema validation, while duplicating it fails as Malformed.
+    let mut rejected_json = String::from("{");
+    for idx in 0..5_000_usize {
+        rejected_json.push_str(&format!("\"ignored_other_{idx}\":[\"2.1\"],"));
+    }
+    rejected_json.push_str("\"BAD\\u202E\":[\"1.1\"]}");
+    let raw_rejected: RawCompliance =
+        serde_json::from_str(&rejected_json).expect("single rejected key records invalid_text");
+    assert_eq!(raw_rejected.tracked_key_count, 1);
+    assert!(raw_rejected.invalid_text.is_some());
+
+    let dup_rejected_json = "{\"BAD\\u202E\":[\"1.1\"],\"BAD\\u202E\":[\"1.2\"]}";
+    assert!(serde_json::from_str::<RawCompliance>(dup_rejected_json).is_err());
 }

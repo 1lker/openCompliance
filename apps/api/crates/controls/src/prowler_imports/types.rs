@@ -550,22 +550,19 @@ pub struct ListSuggestionsQuery {
     pub after: Option<String>,
 }
 
-/// One Prowler compliance tag suggestion stored for explicit operator review.
+/// One Prowler compliance tag suggestion stored per scan requirement for explicit operator review.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProwlerFrameworkSuggestionView {
     pub id: String,
     pub scan_id: String,
-    pub prowler_check_id: String,
+    pub prowler_check_ids: Vec<String>,
     pub framework: FrameworkTagKind,
     pub source_framework_key: String,
     pub source_requirement_code: String,
-    #[schema(required = true)]
-    pub suggested_pack_framework: Option<String>,
-    #[schema(required = true)]
-    pub suggested_pack_edition: Option<String>,
-    #[schema(required = true)]
-    pub suggested_requirement_identifier: Option<String>,
+    pub suggested_pack_framework: String,
+    pub suggested_pack_edition: String,
+    pub suggested_requirement_identifier: String,
     pub status: SuggestionStatus,
     #[schema(required = true)]
     pub confirmed_control_id: Option<String>,
