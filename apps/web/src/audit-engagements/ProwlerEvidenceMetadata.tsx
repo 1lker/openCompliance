@@ -171,6 +171,7 @@ export default function ProwlerEvidenceMetadata({
   periodAnswer,
   periodFailed = false,
   showDisclaimer = false,
+  factsPlacement = "page",
 }: {
   controlId: string;
   controlTitle?: string;
@@ -180,6 +181,7 @@ export default function ProwlerEvidenceMetadata({
   /** The period check failed, so a missing answer will not arrive by itself. */
   periodFailed?: boolean;
   showDisclaimer?: boolean;
+  factsPlacement?: "page" | "stack";
 }) {
   return (
     <ContentStack>
@@ -203,7 +205,7 @@ export default function ProwlerEvidenceMetadata({
           Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
         </Text>
       )}
-      <Facts placement="page">
+      <Facts placement={factsPlacement}>
         <MetadataListItem label="Resource">
           <Code size="inherit">
             <bdi>

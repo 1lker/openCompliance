@@ -121,6 +121,7 @@ export function ProwlerFindingVerificationDrawer({
       title={title}
       subtitle={subtitle}
       isOpen={isOpen}
+      wholeTimes
       onClose={onClose}
       footer={footer}
     >

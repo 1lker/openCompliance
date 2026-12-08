@@ -1139,6 +1139,7 @@ export function ProwlerEvidenceChoices({
               periodAnswer={periodValid ? activeLegacyAnswer ?? null : undefined}
               periodFailed={preview.failed}
               showDisclaimer
+              factsPlacement="stack"
             />
             {activeLegacyAnswer?.status === "outside_period" && (
               <Banner

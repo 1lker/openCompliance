@@ -750,6 +750,7 @@ export default function ControlProwlerEvidence({
       {vm.verificationState.kind !== "closed" && (
         <InfoDrawer
           isOpen
+          wholeTimes
           title={vm.verificationState.finding.checkTitle}
           subtitle={`Scan #${vm.verificationState.finding.scanId} · Finding #${vm.verificationState.finding.findingIndex}`}
           onClose={vm.closeVerification}
