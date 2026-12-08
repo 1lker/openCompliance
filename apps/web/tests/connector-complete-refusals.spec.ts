@@ -141,7 +141,7 @@ for (const connection of connections) {
       ["tester", tester, { name: "Go to My work", href: "/my-work" }],
       ["participant", participant, { name: "Go to My work", href: "/my-work" }],
     ] as const) {
-      test(`tells a ${role} that only an operator can connect it, and who to ask`, { tag: "@matrix" }, async ({ page }) => {
+      test(`tells a ${role} that only an operator can connect it, and who to ask`, async ({ page }) => {
         await routeSession(page, access, { oidc: true });
         const reads = await routeConnectorScreen(page, access);
         await page.goto(returnedPath(connection, connection.roleNotAllowed));
@@ -165,7 +165,7 @@ for (const connection of connections) {
       });
     }
 
-    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@matrix" }, async ({ page }) => {
+    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@narrow" }, async ({ page }) => {
       await routeSession(page, participant, { oidc: true });
       await routeConnectorScreen(page, participant);
       await page.goto(returnedPath(connection, connection.roleNotAllowed));
@@ -178,7 +178,7 @@ for (const connection of connections) {
       await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
     });
 
-    test("does not carry a refusal into the next session on the same address", { tag: "@matrix" }, async ({ page }) => {
+    test("does not carry a refusal into the next session on the same address", { tag: "@narrow" }, async ({ page }) => {
       await routeSession(page, reviewer, { oidc: false, signsInAs: reviewer });
       await routeConnectorScreen(page, reviewer);
       await page.goto(returnedPath(connection, connection.roleNotAllowed));

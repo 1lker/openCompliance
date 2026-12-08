@@ -246,7 +246,7 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 
-test("lists the same work as the first page of My work, from one read of the same queue", { tag: "@matrix" }, async ({ page }) => {
+test("lists the same work as the first page of My work, from one read of the same queue", async ({ page }) => {
   await routeWorkspace(page, operator);
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -277,7 +277,7 @@ test("counts every open item when a group holds more than its first page", async
   await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
-test("says No due date for work without a date, never a blank cell", { tag: "@matrix" }, async ({ page }) => {
+test("says No due date for work without a date, never a blank cell", async ({ page }) => {
   test.skip(!isWide(page), "Below 640 px the row has no Why column");
   await routeWorkspace(page, operator);
   const task = item({ kind: "remediation_task", primaryAction: "open_check", id: "55", checkId: "chk-failed-101", title: "Enable branch protection" });
@@ -308,7 +308,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
-test("Home, the frameworks list and the framework page show the same readiness figure", { tag: "@matrix" }, async ({ page }) => {
+test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
     json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
@@ -364,7 +364,7 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
   expect(reads).not.toContain("/api/framework-packs");
 });
 
-test("gives each row one action below 640 px and a title link with its action above", { tag: "@matrix" }, async ({ page }) => {
+test("gives each row one action below 640 px and a title link with its action above", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const rows = queue(page).getByRole("row").filter({ has: page.getByRole("cell") });
@@ -878,7 +878,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
     .toEqual({ queue: 1, counts: 1, overdue: 0 });
 });
 
-test("reads in the dark appearance with every text readable", { tag: "@matrix" }, async ({ page }) => {
+test("reads in the dark appearance with every text readable", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));

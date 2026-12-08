@@ -86,7 +86,7 @@ async function mockRegister(page: Page, requests: (string | null)[] = []) {
   });
 }
 
-test("shows the evidence type of every control and, for an automated one, its test and connection", { tag: "@matrix" }, async ({ page }) => {
+test("shows the evidence type of every control and, for an automated one, its test and connection", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route("**/api/controls/*/revisions*", (route) => {
@@ -147,7 +147,7 @@ test("shows the evidence type of every control and, for an automated one, its te
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("filters the register by evidence type in the URL and keeps the filter on reload", { tag: "@matrix" }, async ({ page }) => {
+test("filters the register by evidence type in the URL and keeps the filter on reload", async ({ page }) => {
   await mockSession(page);
   const requests: (string | null)[] = [];
   await mockRegister(page, requests);
@@ -185,7 +185,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
   expect(requests.at(-1)).toBeNull();
 });
 
-test("explains a filter that matches nothing and clears it", { tag: "@matrix" }, async ({ page }) => {
+test("explains a filter that matches nothing and clears it", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route(controlsPath, (route) => {
@@ -203,7 +203,7 @@ test("explains a filter that matches nothing and clears it", { tag: "@matrix" },
   await expect(page.getByRole("link", { name: twoStep.title })).toBeVisible();
 });
 
-test("keeps a filtered register to the controls that match after a revision or a new control", { tag: "@matrix" }, async ({ page }) => {
+test("keeps a filtered register to the controls that match after a revision or a new control", async ({ page }) => {
   await mockSession(page);
   const acceptableUse: Control = { ...base, id: "8", title: "Acceptable use policy", evidenceCadence: "policy" };
   const policies = [policy, acceptableUse];
@@ -286,7 +286,7 @@ async function mockRevisions(page: Page, submissions: components["schemas"]["Rev
   });
 }
 
-test("asks one evidence question whose follow-up fields belong to the chosen type", { tag: "@matrix" }, async ({ page }) => {
+test("asks one evidence question whose follow-up fields belong to the chosen type", async ({ page }) => {
   await mockSession(page);
   const submissions: components["schemas"]["ReviseControl"][] = [];
   await mockRevisions(page, submissions);

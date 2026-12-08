@@ -50,7 +50,7 @@ async function mockRegister(page: Page, rows: Row[], writes: Array<{ path: strin
   });
 }
 
-test("administrators create an API token and see its value once", { tag: "@matrix" }, async ({ page }) => {
+test("administrators create an API token and see its value once", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockRegister(page, [], writes);

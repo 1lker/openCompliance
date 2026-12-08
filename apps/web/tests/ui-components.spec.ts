@@ -72,7 +72,7 @@ test.describe("dates", () => {
 });
 
 test.describe("people", () => {
-  test("show the display name and keep the ID out of the label", { tag: "@matrix" }, async ({ page }) => {
+  test("show the display name and keep the ID out of the label", async ({ page }) => {
     await openGallery(page);
 
     const owner = page.getByTestId("person-owner");
@@ -111,7 +111,7 @@ test.describe("people", () => {
     await expect(page.getByTestId("person-no-reviewer")).toContainText("No reviewer");
   });
 
-  test.describe("at the narrowest width", { tag: "@matrix" }, () => {
+  test.describe("at the narrowest width", () => {
     test.use({ viewport: { width: NARROWEST_WIDTH, height: VIEWPORT_HEIGHT } });
 
     test("a long name wraps instead of overflowing the page", async ({ page }) => {
@@ -215,7 +215,7 @@ test.describe("statuses", () => {
     }
   });
 
-  test("only a failed check and insufficient evidence are badges, tinted and readable in both modes", { tag: "@matrix" }, async ({ page }) => {
+  test("only a failed check and insufficient evidence are badges, tinted and readable in both modes", async ({ page }) => {
     for (const mode of ["light", "dark"] as const) {
       await openGallery(page, mode);
       const badges = page.locator("main.gallery .astryx-badge");
@@ -309,7 +309,7 @@ test.describe("statuses", () => {
   });
 });
 
-test.describe("not set up", { tag: "@matrix" }, () => {
+test.describe("not set up", () => {
   test("offers an operator Setup check and tells everyone else whom to ask, in both modes", async ({ page }) => {
     for (const mode of ["light", "dark"] as const) {
       await openGallery(page, mode);
@@ -328,7 +328,7 @@ test.describe("not set up", { tag: "@matrix" }, () => {
   });
 });
 
-test.describe("page header", { tag: "@matrix" }, () => {
+test.describe("page header", { tag: "@webkit" }, () => {
   test("reaches the primary action first from the keyboard", async ({ page }) => {
     await openGallery(page);
     await page.keyboard.press("Tab");
@@ -352,7 +352,7 @@ test.describe("icons", () => {
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`has no accessibility violations in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`has no accessibility violations in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
     await openGallery(page, mode);
     await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag22aa"]));

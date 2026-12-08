@@ -86,7 +86,7 @@ async function expectNoViolations(page: Page) {
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", { tag: "@matrix" }, async ({ page }) => {
+test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", { tag: "@narrow" }, async ({ page }) => {
   await routeSession(page, operator);
   let current = courier;
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
@@ -165,7 +165,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toHaveCount(0);
 });
 
-test("subprocessor list is its own tab and a reviewer reads only vendors shared through an engagement", { tag: "@matrix" }, async ({ page }) => {
+test("subprocessor list is its own tab and a reviewer reads only vendors shared through an engagement", async ({ page }) => {
   await routeSession(page, reviewer);
   const lists: string[] = [];
   await page.route(listPath, (route) => {
@@ -332,7 +332,7 @@ test("an in-use vendor that starts receiving personal data records why there is 
   });
 });
 
-test("a high-tier review states what it must examine and cannot be saved until a report or a certificate with its document is given", { tag: "@matrix" }, async ({ page }) => {
+test("a high-tier review states what it must examine and cannot be saved until a report or a certificate with its document is given", { tag: "@narrow" }, async ({ page }) => {
   await routeSession(page, operator);
   await routeDocuments(page);
   const reviews: Array<Record<string, unknown>> = [];
@@ -386,7 +386,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   });
 });
 
-test("a review points at an exact older version of a document chosen in the document picker", { tag: "@matrix" }, async ({ page }) => {
+test("a review points at an exact older version of a document chosen in the document picker", { tag: "@webkit" }, async ({ page }) => {
   await routeSession(page, operator);
   await routeDocuments(page);
   const reviews: Array<Record<string, unknown>> = [];
@@ -434,7 +434,7 @@ function revisionOf(vendor: Vendor, revision: number, change: Vendor["change"], 
   return { ...vendor, revision, change, revisedAt: `2026-0${revision}-15T10:00:00Z`, ...changes };
 }
 
-test("history shows only the fields each revision changed with old and new values, and pages back to earlier revisions", { tag: "@matrix" }, async ({ page }) => {
+test("history shows only the fields each revision changed with old and new values, and pages back to earlier revisions", async ({ page }) => {
   await routeSession(page, operator);
   const proposedRevision = revisionOf(payroll, 1, "created", {
     status: "proposed", dpaReference: null, dpaSignedOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null,
@@ -502,7 +502,7 @@ test("the Vendors breadcrumb is a link carrying the register's search and return
   await expect(page.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
 });
 
-test("buttons and tabs on the register and in its drawers use Astryx's largest element size on narrow screens", { tag: "@matrix" }, async ({ page }) => {
+test("buttons and tabs on the register and in its drawers use Astryx's largest element size on narrow screens", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 1024, "Touch sizing applies below 1024 px");
   await routeSession(page, operator);
   await routeDocuments(page);

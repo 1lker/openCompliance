@@ -158,7 +158,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows the unconfigured state with required scope and never asks for credentials", { tag: "@matrix" }, async ({ page }) => {
+test("shows the unconfigured state with required scope and never asks for credentials", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -175,7 +175,7 @@ test("shows the unconfigured state with required scope and never asks for creden
   await expectAccessible(page);
 });
 
-test("renders tests, managed computer coverage, unmatched Falcon hosts, scope status, and links without credential inputs", { tag: "@matrix" }, async ({ page }) => {
+test("renders tests, managed computer coverage, unmatched Falcon hosts, scope status, and links without credential inputs", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page, [{
     ruleId: "crowdstrike-falcon-sensor-coverage",

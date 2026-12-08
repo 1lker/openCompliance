@@ -177,7 +177,7 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audit-engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@matrix" }, async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@narrow" }, async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();

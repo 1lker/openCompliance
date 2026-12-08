@@ -111,7 +111,7 @@ test("each framework row says whether its identifiers are the source's own or as
   }
 });
 
-test("searching the register finds the United Kingdom frameworks by name and leaves the rest out", { tag: "@matrix" }, async ({ page }) => {
+test("searching the register finds the United Kingdom frameworks by name and leaves the rest out", async ({ page }) => {
   const files = shippedFiles();
   await mockSession(page);
   await mockShipped(page, files, []);

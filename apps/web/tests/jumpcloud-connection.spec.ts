@@ -151,7 +151,7 @@ async function openActionsMenu(page: Page) {
   await page.getByRole("button", { name: "JumpCloud connection actions" }).click();
 }
 
-test("shows the shared not-set-up view when JumpCloud is not configured on the server", { tag: "@matrix" }, async ({ page }) => {
+test("shows the shared not-set-up view when JumpCloud is not configured on the server", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(basePath, (route) => route.fulfill({
     json: makeConnection({ configured: false, region: null, health: "not_configured", connection: null, latestRun: null }),
@@ -237,7 +237,7 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   ]);
 });
 
-test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", { tag: "@matrix" }, async ({ page }) => {
+test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   const mspRun = makeRun();
   mspRun.receipt.inputs.providerId = "prov-northwind";

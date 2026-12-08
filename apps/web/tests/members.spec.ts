@@ -80,7 +80,7 @@ async function openMenu(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("operators add a member and see the one-time code once", { tag: "@matrix" }, async ({ page }) => {
+test("operators add a member and see the one-time code once", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
@@ -130,7 +130,7 @@ test("operators add a member and see the one-time code once", { tag: "@matrix" }
   await expect(addButton).toBeFocused();
 });
 
-test("operators add an operator with the presets they choose", { tag: "@matrix" }, async ({ page }) => {
+test("operators add an operator with the presets they choose", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester], writes);
@@ -188,7 +188,7 @@ test("operators change an operator's presets from the row menu", async ({ page }
   await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
 });
 
-test("operators change a role in place and focus returns to the row menu", { tag: "@matrix" }, async ({ page }) => {
+test("operators change a role in place and focus returns to the row menu", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester], writes);
@@ -250,7 +250,7 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });
 
-test("a member with no display name reads Name not set, with the ID as plain text, in the table, the menu and both dialogs", { tag: "@matrix" }, async ({ page }) => {
+test("a member with no display name reads Name not set, with the ID as plain text, in the table, the menu and both dialogs", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   const nameless: Row = { ...tester, memberId: "svc-9f3a2c71", displayName: null, role: "reviewer" };
@@ -359,7 +359,7 @@ test("a member list that cannot be found keeps the Members view unavailable", as
   await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
 
-test("the member list fits narrow screens with a 44 px action target", { tag: "@matrix" }, async ({ page }) => {
+test("the member list fits narrow screens with a 44 px action target", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockDirectory(page, [owner, tester, former]);
   await page.goto("/?view=members");

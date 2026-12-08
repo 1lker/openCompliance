@@ -85,7 +85,7 @@ async function openConfigured(page: Page, serve: () => object) {
 const testsRegion = (page: Page) => page.getByRole("region", { name: "Repository settings tests" });
 const organizationRegion = (page: Page) => page.getByRole("region", { name: "Organization tests" });
 
-test("shows each repository's results, names the permission to accept and lists the tests in a side panel", { tag: "@matrix" }, async ({ page }) => {
+test("shows each repository's results, names the permission to accept and lists the tests in a side panel", { tag: "@narrow" }, async ({ page }) => {
   const reads = await openConfigured(page, () => report({ accepted: false }));
   const region = testsRegion(page);
   await expect(region.getByRole("row")).toHaveCount(3);
@@ -245,7 +245,7 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
   await expect(created).toHaveCount(0);
 });
 
-test("closes the created App's panel without asking once the key is downloaded", { tag: "@matrix" }, async ({ page }) => {
+test("closes the created App's panel without asking once the key is downloaded", { tag: "@webkit" }, async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
   await page.route(conversionPath, (route) => route.fulfill({
     json: {

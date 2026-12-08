@@ -20,7 +20,7 @@ async function openScopeDrawer(page: Page) {
   return drawer;
 }
 
-test("a form drawer's footer reads the reason on its own line, then Cancel, then the primary at the end", { tag: "@matrix" }, async ({ page }) => {
+test("a form drawer's footer reads the reason on its own line, then Cancel, then the primary at the end", async ({ page }) => {
   const drawer = await openScopeDrawer(page);
   const reason = drawer.getByRole("status").filter({ hasText: "Choose a scope type." });
   const cancel = drawer.getByRole("button", { name: "Cancel", exact: true });

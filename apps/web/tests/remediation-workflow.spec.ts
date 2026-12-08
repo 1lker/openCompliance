@@ -333,7 +333,7 @@ async function switchAppearance(page: Page, optionName: string) {
   await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
 }
 
-test("reuses stable requestId across retries, rotates on target/success, separates no-op receipts from history, and verifies later proof", { tag: "@matrix" }, async ({ page }) => {
+test("reuses stable requestId across retries, rotates on target/success, separates no-op receipts from history, and verifies later proof", { tag: "@narrow" }, async ({ page }) => {
   let task: RemediationTask | null = null;
   // Mirrors `github_remediation_assignment_receipts` separately from `github_remediation_history`.
   const receipts = new Map<string, { taskId: string; ownerMemberId: string }>();
@@ -562,7 +562,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expectAccessible(page);
 });
 
-test("renders truncated history notice, retains history after owner removal, and paginates Overview", { tag: "@matrix" }, async ({ page, browserName }) => {
+test("renders truncated history notice, retains history after owner removal, and paginates Overview", { tag: ["@narrow", "@webkit"] }, async ({ page, browserName }) => {
   const truncatedHistory: RemediationHistoryEntry[] = Array.from({ length: 30 }, (_, idx) => {
     const seq = 31 - idx;
     const second = String(seq % 60).padStart(2, "0");
@@ -800,7 +800,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   expect(evidenceReads).toBe(0);
 });
 
-test("keeps remediation read-only for reviewers without calling operator-only APIs", { tag: "@matrix" }, async ({ page }) => {
+test("keeps remediation read-only for reviewers without calling operator-only APIs", { tag: "@narrow" }, async ({ page }) => {
   const reviewerAccess = { workspaceId: scope.workspaceId, memberId: "auditor-1", role: "reviewer" as const };
   let remediationRequests = 0;
   let scheduleRequests = 0;
@@ -836,7 +836,7 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
   expect(remediationRequests).toBe(0);
 });
 
-test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proof state, and 401 session revalidation", { tag: "@matrix" }, async ({ page }) => {
+test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proof state, and 401 session revalidation", async ({ page }) => {
   let activeAccess = { ...scope, role: "operator" as const };
   let mode: "404" | "500" | "ready" | "409-proof" | "401-recover" | "401-expired" = "404";
   const openTask: RemediationTask = {
@@ -947,7 +947,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
-test("fetches fresh scheduled runs on both reopening proof selection and clicking Refresh without component remount", { tag: "@matrix" }, async ({ page }) => {
+test("fetches fresh scheduled runs on both reopening proof selection and clicking Refresh without component remount", async ({ page }) => {
   let exposeLaterPassingRun = false;
   let task: RemediationTask = {
     id: "201",
@@ -1101,7 +1101,7 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   await expectAccessible(page);
 });
 
-test("distinguishes 5-page capped incomplete remediation and scheduled-run lookups from confirmed absence", { tag: "@matrix" }, async ({ page }) => {
+test("distinguishes 5-page capped incomplete remediation and scheduled-run lookups from confirmed absence", async ({ page }) => {
   const targetTaskOnPage6: RemediationTask = {
     id: "606",
     failureRunId: "44",
@@ -1296,7 +1296,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await expectAccessible(page);
 });
 
-test("recovers cleanly from request timeouts across Overview and Evidence without stranding loading or busy flags", { tag: "@matrix" }, async ({ page }) => {
+test("recovers cleanly from request timeouts across Overview and Evidence without stranding loading or busy flags", async ({ page }) => {
   await page.addInitScript(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
@@ -1550,7 +1550,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   await expectAccessible(page);
 });
 
-test("cancels in-flight pagination and lookup requests cleanly on replacement without stranding busy or loadingOlderRuns flags", { tag: "@matrix" }, async ({ page }) => {
+test("cancels in-flight pagination and lookup requests cleanly on replacement without stranding busy or loadingOlderRuns flags", async ({ page }) => {
   const task201: RemediationTask = {
     id: "201",
     failureRunId: "44",
@@ -1780,7 +1780,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   await expectAccessible(page);
 });
 
-test("ignores outdated 401 session revalidations after a replacement request succeeds across Overview and Evidence", { tag: "@matrix" }, async ({ page }) => {
+test("ignores outdated 401 session revalidations after a replacement request succeeds across Overview and Evidence", async ({ page }) => {
   let task201: RemediationTask = {
     id: "201",
     failureRunId: "44",
@@ -1980,7 +1980,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await expectAccessible(page);
 });
 
-test("distinguishes cached empty scheduled-run snapshots from confirmed-empty results when a fresh run fetch fails", { tag: "@matrix" }, async ({ page }) => {
+test("distinguishes cached empty scheduled-run snapshots from confirmed-empty results when a fresh run fetch fails", async ({ page }) => {
   const task201: RemediationTask = {
     id: "201",
     failureRunId: "44",

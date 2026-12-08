@@ -86,7 +86,7 @@ function ruleBox(drawer: Locator, rule: Definition) {
   return drawer.getByRole("checkbox", { name: new RegExp(rule.title) });
 }
 
-test("a token that pushes results is not created while no custom rule can be chosen", { tag: "@matrix" }, async ({ page }) => {
+test("a token that pushes results is not created while no custom rule can be chosen", async ({ page }) => {
   await signIn(page);
   const writes = await mockTokens(page, []);
   const reads = await mockRules(page, () => ({ rules: [], nextAfter: null }));

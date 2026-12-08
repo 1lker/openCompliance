@@ -312,7 +312,7 @@ test.describe("screens recover from a dropped connection or a server error", () 
   });
 });
 
-test.describe("the desktop rail", { tag: "@matrix" }, () => {
+test.describe("the desktop rail", { tag: "@webkit" }, () => {
   test("stays collapsed across a reload once collapsed on this device", async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only on a desktop-width screen.");
     await routeWorkspace(page, operator);

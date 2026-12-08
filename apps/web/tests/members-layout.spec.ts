@@ -38,7 +38,7 @@ async function openMembers(page: Page, width: number) {
 }
 
 for (const width of [768, 1024, 1440]) {
-  test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, { tag: "@matrix" }, async ({ page }) => {
+  test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
     await expect(table.getByRole("columnheader")).toHaveCount(6);

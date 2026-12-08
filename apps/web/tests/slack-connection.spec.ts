@@ -238,7 +238,7 @@ test.describe("Slack connection", () => {
     await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
-  test("shows health in header, facts strip, Tests table with links, Access section, and Run again", { tag: "@matrix" }, async ({ page }) => {
+  test("shows health in header, facts strip, Tests table with links, Access section, and Run again", async ({ page }) => {
     const reads = await open(page, operatorAccess, () => connected);
     let runs = 0;
     await page.route("**/api/connectors/slack/run", (route) => {

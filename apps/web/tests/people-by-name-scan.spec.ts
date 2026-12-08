@@ -52,7 +52,7 @@ test.describe("the approval example", () => {
 test.skip(!project || !origin, "Run the isolated Docker approval example to exercise this spec.");
 test.setTimeout(240_000);
 for (const role of roles) {
-  test(`${role}: no screen names a person by member ID`, { tag: "@matrix" }, async ({ page }) => {
+  test(`${role}: no screen names a person by member ID`, async ({ page }) => {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();

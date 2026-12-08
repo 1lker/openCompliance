@@ -95,7 +95,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows the facts strip, tests table, domains table with Add domain, and Run again in the header", { tag: "@matrix" }, async ({ page }) => {
+test("shows the facts strip, tests table, domains table with Add domain, and Run again in the header", { tag: "@narrow" }, async ({ page }) => {
   await open(page, listed);
   const header = pageHeader(page);
   await expect(header.getByText("Needs attention", { exact: true })).toBeVisible();
@@ -131,7 +131,7 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expectAccessible(page);
 });
 
-test("opens a result to show where its records were read and how to fix it", { tag: "@matrix" }, async ({ page }) => {
+test("opens a result to show where its records were read and how to fix it", async ({ page }) => {
   await open(page, listed);
   await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
   const drawer = page.getByRole("dialog", { name: "DKIM key published" });
@@ -141,7 +141,7 @@ test("opens a result to show where its records were read and how to fix it", { t
   await expectAccessible(page);
 });
 
-test("an empty list places Add domain in the Domains section and lists the domain as entered", { tag: "@matrix" }, async ({ page }) => {
+test("an empty list places Add domain in the Domains section and lists the domain as entered", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
   await expect(pageHeader(page).getByRole("button", { name: "Add domain" })).toHaveCount(0);
@@ -345,7 +345,7 @@ test("lists a parked domain whatever the hidden DKIM selectors field holds", asy
   }]);
 });
 
-test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@matrix" }, async ({ page }) => {
+test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@webkit" }, async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
   await page.getByRole("button", { name: "Add domain" }).click();
@@ -402,7 +402,7 @@ test("reads a run in progress again at the connector screens' interval", async (
   await expect.poll(() => reads.length).toBe(before + 1);
 });
 
-test("reads in the dark appearance", { tag: "@matrix" }, async ({ page }) => {
+test("reads in the dark appearance", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
   });

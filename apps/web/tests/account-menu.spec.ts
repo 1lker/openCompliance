@@ -122,8 +122,8 @@ async function openAccountArea(page: Page): Promise<Locator> {
   return drawer;
 }
 
-test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
-  test("opens from the rail dock with Switch role, Appearance, About and Sign out in the example workspace, with no separate dock buttons", async ({ page }) => {
+test.describe("account menu (IAN-332)", () => {
+  test("opens from the rail dock with Switch role, Appearance, About and Sign out in the example workspace, with no separate dock buttons", { tag: "@matrix" }, async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -151,7 +151,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 
-  test("switches role from the account menu in the example workspace", async ({ page }) => {
+  test("switches role from the account menu in the example workspace", { tag: "@narrow" }, async ({ page }) => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -172,7 +172,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(nextArea.getByRole("button", { name: /Marco Alvarez/ })).toBeVisible();
   });
 
-  test("opens About from the account menu and returns focus to the trigger when closed", async ({ page }) => {
+  test("opens About from the account menu and returns focus to the trigger when closed", { tag: "@webkit" }, async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -192,7 +192,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("signs out from the account menu", async ({ page }) => {
+  test("signs out from the account menu", { tag: "@narrow" }, async ({ page }) => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -224,7 +224,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
   });
 
-  test("opens from the collapsed rail with the same menu items and no separate dock buttons", async ({ page }) => {
+  test("opens from the collapsed rail with the same menu items and no separate dock buttons", { tag: "@webkit" }, async ({ page }) => {
     test.skip(isCompact(page), "The rail collapses only on a desktop-width screen.");
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
@@ -255,7 +255,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("opens with Enter and Space, closes with Escape, and returns focus to its trigger", async ({ page }) => {
+  test("opens with Enter and Space, closes with Escape, and returns focus to its trigger", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
     await routeSignedInWorkspace(page, regularOperator, { roster: null });
     await page.goto("/");
 
@@ -279,7 +279,7 @@ test.describe("account menu (IAN-332)", { tag: "@matrix" }, () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("keeps Appearance and About without identity or Sign out in the read-only shell", async ({ page }) => {
+  test("keeps Appearance and About without identity or Sign out in the read-only shell", { tag: "@narrow" }, async ({ page }) => {
     await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await routeChecks(page, (route) => route.fulfill({ json: { checks: [] } }));

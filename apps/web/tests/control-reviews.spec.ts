@@ -74,7 +74,7 @@ async function openControl(page: Page) {
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
 }
 
-test("records a review that confirms the control and clears the overdue state", { tag: "@matrix" }, async ({ page }) => {
+test("records a review that confirms the control and clears the overdue state", { tag: "@narrow" }, async ({ page }) => {
   let page1: ControlReviewPage = { access: operator, schedule: overdue, reviews: [earlier], nextBefore: null };
   await mockControl(page, () => page1);
   const posted: components["schemas"]["RecordControlReview"][] = [];
@@ -353,7 +353,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
   await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
 });
 
-test("the interval dialog keeps the next review within the date range", { tag: "@matrix" }, async ({ page }) => {
+test("the interval dialog keeps the next review within the date range", async ({ page }) => {
   // The interval fitted the range when it was set; a month later it reaches past December 9999.
   await mockControl(page, () => reviewsPage([earlier], { ...overdue, intervalMonths: INTERVAL_MAX + 1 }));
   const sent: unknown[] = [];
@@ -690,7 +690,7 @@ for (const { name, reply, ends } of unloadable) {
   });
 }
 
-test("a review's remediation item holds its place while it loads, and says when it cannot refresh", { tag: "@matrix" }, async ({ page }) => {
+test("a review's remediation item holds its place while it loads, and says when it cannot refresh", async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = () => resolve(); });
   let task = remediationTask();

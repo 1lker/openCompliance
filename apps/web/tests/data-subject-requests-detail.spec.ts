@@ -251,7 +251,7 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess) {
 
 test(
   "operator logs a new access request, verifies identity, pauses and resumes the clock, updates workflow, and records an on-time response",
-  { tag: "@matrix" },
+  { tag: "@narrow" },
   async ({ page }) => {
     await routeBaseSession(page, privacyOperator);
     let current = makeDetail(makeSummary());
@@ -783,7 +783,6 @@ test(
 
 test(
   "create form drawer guards unsaved edits on close and detail page handles missing records and retryable load errors",
-  { tag: "@matrix" },
   async ({ page }) => {
     await routeBaseSession(page, privacyOperator);
     const record = makeDetail(makeSummary({ id: "206", requesterRef: "DSR-2026-006" }));

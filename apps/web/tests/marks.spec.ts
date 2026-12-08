@@ -176,7 +176,7 @@ test("every shipped framework and every owned connector uses its owner's file, w
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`a framework the manifest draws as a text tile shows it, and an unknown one the neutral tile, each before its name (${mode})`, { tag: "@matrix" }, async ({ page }) => {
+  test(`a framework the manifest draws as a text tile shows it, and an unknown one the neutral tile, each before its name (${mode})`, async ({ page }) => {
     test.skip(!tilePack, "every framework in the manifest has its owner's file");
     const tile = tilePack!;
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
@@ -268,7 +268,7 @@ const appearances: { mode: Appearance; os: "light" | "dark"; shows: "light" | "d
 ];
 
 for (const { mode, os, shows } of appearances) {
-  test(`GitHub's row draws GitHub's own ${shows} file, as it was made, before its name (${mode} mode, ${os} system)`, { tag: "@matrix" }, async ({ page }) => {
+  test(`GitHub's row draws GitHub's own ${shows} file, as it was made, before its name (${mode} mode, ${os} system)`, { tag: "@webkit" }, async ({ page }) => {
     await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
     await open(page, mode, "/?view=connectors", os);
     if (mode === "system") await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
@@ -293,7 +293,7 @@ for (const { mode, os, shows } of appearances) {
 }
 
 /** Every owner's file, for both appearances, is served as shipped and decodes: the Connectors table lists every connector. */
-test("every connector's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+test("every connector's owner file is served as shipped and decodes", { tag: "@webkit" }, async ({ page }) => {
   const ownedProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
   const expected = markAssets.filter((asset) => asset.kind === "connector");
   expect(ownedProviders.length).toBeGreaterThan(0);
@@ -305,7 +305,7 @@ test("every connector's owner file is served as shipped and decodes", { tag: "@m
 });
 
 /** Every framework owner file, for both appearances, is served as shipped and decodes. */
-test("every framework's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+test("every framework's owner file is served as shipped and decodes", { tag: "@webkit" }, async ({ page }) => {
   const packs = Object.entries(frameworkMarks)
     .filter(([, mark]) => mark.decision === "file")
     .map(([framework, mark]) => asPack({ framework, edition: "2026", name: mark.text }));
@@ -323,7 +323,7 @@ test("every framework's owner file is served as shipped and decodes", { tag: "@m
 });
 
 /** Every vendor owner file, for both appearances, is served as shipped and decodes. */
-test("every vendor's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+test("every vendor's owner file is served as shipped and decodes", { tag: "@webkit" }, async ({ page }) => {
   const vendorIds = Object.keys(vendorMarks);
   expect(vendorIds.length).toBeGreaterThan(0);
   const expected = markAssets.filter((asset) => asset.kind === "vendor");
@@ -409,7 +409,7 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@matr
   }
 });
 
-test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {
+test("the name beside GitHub's file stays where it is while the file is still arriving", async ({ page }) => {
   let release = () => {};
   const arrived = new Promise<void>((resolve) => { release = resolve; });
   const stems = githubFiles.map((asset) => asset.file.replace(/\.[^.]+$/, ""));
@@ -432,7 +432,7 @@ test("the name beside GitHub's file stays where it is while the file is still ar
 // A name beside a mark wraps at its words; one unbroken word wider than the room wraps inside the room it has,
 // in a fixed-layout table cell (which clips what overflows it) and on a page (which would scroll sideways).
 for (const width of [360, 768]) {
-  test(`an unbroken name wider than its table cell wraps inside the cell, not past it, at ${width} px`, { tag: "@matrix" }, async ({ page }) => {
+  test(`an unbroken name wider than its table cell wraps inside the cell, not past it, at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1024 });
     const unbroken = { ...custom, name: "Northwind_Security_Baseline_2026" };
     const wide = { ...soc2, name: "Cybersecurity2026Framework" };
@@ -446,7 +446,7 @@ for (const width of [360, 768]) {
   });
 }
 
-test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", { tag: "@matrix" }, async ({ page }) => {
+test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const ruleId = "google_workspace.selected_super_admin_2sv_enforcement";
   await mockViewSession(page);
@@ -456,7 +456,7 @@ test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", { tag:
   await expectContained(page.getByText(ruleId, { exact: true }));
 });
 
-test("an unbroken framework name beside a heading's mark wraps inside the page at 360 px", { tag: "@matrix" }, async ({ page }) => {
+test("an unbroken framework name beside a heading's mark wraps inside the page at 360 px", { tag: "@webkit" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const name = "ISO27001_Annex_A_Controls_2022_Baseline_Edition";
   await mockViewSession(page);

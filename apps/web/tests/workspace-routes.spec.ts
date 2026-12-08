@@ -148,7 +148,7 @@ test("leaves a screen whose code is still loading for the address the user opens
   await expect(page).toHaveURL("/controls?control=701&revision=2");
 });
 
-test("moves back and forward across routes without reloading the workspace", { tag: "@matrix" }, async ({ page }) => {
+test("moves back and forward across routes without reloading the workspace", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
   let documentLoads = 0;
@@ -256,7 +256,7 @@ test("lists the risks on a direct link when the session answers after the screen
   expect(reads.count).toBe(1);
 });
 
-test("lists the risks when the risk register is opened from the navigation", { tag: "@matrix" }, async ({ page }) => {
+test("lists the risks when the risk register is opened from the navigation", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => operator);
   await mockChecks(page, operator);
   const reads = await countRiskReads(page);

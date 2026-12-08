@@ -313,7 +313,7 @@ async function waitForPageSettled(page: Page) {
 }
 
 for (const view of operatorViews) {
-  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, { tag: "@matrix" }, async ({ page }) => {
+  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, async ({ page }) => {
     const { unanswered } = await mockOperatorWorkspace(page);
     await view.mock?.(page);
     await page.goto(view.path);
@@ -338,7 +338,7 @@ for (const view of operatorViews) {
   });
 }
 
-test("each navigation label is the title of the page it opens", { tag: "@matrix" }, async ({ page }) => {
+test("each navigation label is the title of the page it opens", { tag: "@narrow" }, async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

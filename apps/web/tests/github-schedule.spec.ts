@@ -154,7 +154,7 @@ test("manages the schedule and pages one UTC run history page at a time", { tag:
   ]);
 });
 
-test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@matrix" }, async ({ page }) => {
+test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@narrow" }, async ({ page }) => {
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
@@ -328,7 +328,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@matrix" }, async ({ page }) => {
+test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@narrow" }, async ({ page }) => {
   const firstFrom = "2026-11-24T01:00:00Z";
   const firstUntil = "2026-11-24T05:00:00Z";
   const secondFrom = "2026-11-24T05:00:00Z";
@@ -387,7 +387,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@matrix" }, async ({ page }) => {
+test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@narrow" }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -523,7 +523,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
-test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: "@matrix" }, async ({ page }) => {
+test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -662,7 +662,7 @@ test("shows a first-load skeleton, gives every schedule banner a heading title, 
   await expect(actionAlert.getByRole("heading", { level: 3 })).toBeVisible();
 });
 
-test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@matrix" }, async ({ page }) => {
+test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@webkit" }, async ({ page }) => {
   const secondEvidenceId = "capture-" + "b".repeat(56);
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";

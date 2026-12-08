@@ -445,7 +445,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   return form;
 }
 
-test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
   let controlsReads = 0;
@@ -647,7 +647,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   });
 });
 
-test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", { tag: "@matrix" }, async ({ page }) => {
+test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", async ({ page }) => {
   const checks: Check[] = Array.from({ length: 48 }, (_, index) => ({
     ...legacyCheck,
     id: `check-${index + 1}`,
@@ -738,7 +738,7 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });
 
-test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", { tag: "@matrix" }, async ({ page }) => {
+test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   let controlsVersion = 1;
   let includeRecord501 = true;
@@ -866,7 +866,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   expect(requestIds[2]).not.toBe(requestIds[1]);
 });
 
-test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let operatorCatalogCalls = 0;
@@ -1144,7 +1144,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   expect(demoControlsCalls).toBe(0);
 });
 
-test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   const requestedPaths: string[] = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
@@ -1373,7 +1373,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expectNoHorizontalOverflow(page);
 });
 
-test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let forbiddenCalls = 0;

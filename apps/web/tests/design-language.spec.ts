@@ -36,7 +36,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   return drawer;
 }
 
-test("every custom property a stylesheet reads is defined, so no declaration is dropped", { tag: "@matrix" }, async ({ page }) => {
+test("every custom property a stylesheet reads is defined, so no declaration is dropped", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/notifications(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
@@ -166,12 +166,12 @@ test.describe("About", () => {
     await expect(opener).toBeFocused();
   });
 
-  test("opens from the rail, each license under its own heading, and closes with its one Close button", { tag: "@matrix" }, async ({ page }) => {
+  test("opens from the rail, each license under its own heading, and closes with its one Close button", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
     const area = await openAccountArea(page);
     await openAndCloseAbout(page, area.getByRole("button", { name: "Operator", exact: true }), "Close");
   });
 
-  test("opens from the collapsed rail's icon", { tag: "@matrix" }, async ({ page }) => {
+  test("opens from the collapsed rail's icon", { tag: "@webkit" }, async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only in the desktop layout");
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
@@ -192,7 +192,7 @@ test.describe("About", () => {
   });
 });
 
-test("About opens from the participant's account area", { tag: "@matrix" }, async ({ page }) => {
+test("About opens from the participant's account area", { tag: "@webkit" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => route.fulfill({
@@ -256,7 +256,7 @@ const railHeights = [1000, 720];
 for (const { label, access, roster } of railWorkspaces) {
   for (const height of railHeights) {
     for (const collapsed of [false, true]) {
-      test(`${label} keeps every link reachable above the dock at 1440 by ${height}${collapsed ? ", collapsed" : ""}`, { tag: "@matrix" }, async ({ page }) => {
+      test(`${label} keeps every link reachable above the dock at 1440 by ${height}${collapsed ? ", collapsed" : ""}`, { tag: "@webkit" }, async ({ page }) => {
         test.skip((page.viewportSize()?.width ?? 0) < 1024, "The rail and its dock are the desktop layout");
         await page.setViewportSize({ width: 1440, height });
         if (roster) await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));

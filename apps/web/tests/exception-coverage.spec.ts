@@ -94,7 +94,7 @@ async function contained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test("a later failed run covered by an exception names it, its owner, expiry and rationale", { tag: "@matrix" }, async ({ page }) => {
+test("a later failed run covered by an exception names it, its owner, expiry and rationale", { tag: "@narrow" }, async ({ page }) => {
   await workspace(page, later, { exception: null, earlier: [exception], coveredBy: covering });
   await page.goto(`/?view=evidence&check=${later.id}`);
   const covered = governance(page).getByRole("region", { name: "Covered by an exception", exact: true });
@@ -125,7 +125,7 @@ test("a run covered by an exception approved without an independent approver car
   await expect(covered.getByText("No independent approver", { exact: true })).toBeVisible();
 });
 
-test("a covered run offers to renew the exception once it has expired", { tag: "@matrix" }, async ({ page }) => {
+test("a covered run offers to renew the exception once it has expired", async ({ page }) => {
   const expired = { ...exception, state: "expired" as const, expiresAt: "2026-12-01T00:00:00Z" };
   await workspace(page, later, {
     exception: null, earlier: [expired], coveredBy: { ...covering, state: "expired", expiresAt: expired.expiresAt },
@@ -140,7 +140,7 @@ test("a covered run offers to renew the exception once it has expired", { tag: "
   await contained(page);
 });
 
-test("a run whose rule and target has an exception waiting for a decision shows it instead of a new proposal", { tag: "@matrix" },
+test("a run whose rule and target has an exception waiting for a decision shows it instead of a new proposal",
   async ({ page }) => {
     const pending: CheckException = { ...exception, state: "pending", decision: null };
     const rejected: CheckException = {
@@ -165,7 +165,7 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     await contained(page);
   });
 
-test("a reviewer sees the exception waiting for a decision without being told to propose", { tag: "@matrix" }, async ({ page }) => {
+test("a reviewer sees the exception waiting for a decision without being told to propose", async ({ page }) => {
   const pending: CheckException = { ...exception, state: "pending", decision: null };
   await workspace(page, later, { exception: null, earlier: [pending], proposalWaitsFor: pending.id }, reviewer);
   await page.goto(`/?view=evidence&check=${later.id}`);
@@ -183,7 +183,7 @@ const rejectedAt = (id: string, proposedAt: string): CheckException => ({
   decision: { ...exception.decision!, decision: "rejected", decidedAt: proposedAt },
 });
 
-test("a rejected exception lists no expiry, and the rows of Earlier exceptions draw their date lines alike", { tag: "@matrix" }, async ({ page }) => {
+test("a rejected exception lists no expiry, and the rows of Earlier exceptions draw their date lines alike", async ({ page }) => {
   const rejected = rejectedAt("9", "2026-09-22T10:00:00Z");
   const waiting: CheckException = { ...exception, id: "15", state: "pending", decision: null,
     proposedAt: "2026-12-01T10:00:00Z", expiresAt: "2027-03-01T00:00:00Z" };
@@ -204,7 +204,7 @@ test("a rejected exception lists no expiry, and the rows of Earlier exceptions d
   await contained(page);
 });
 
-test("the record of a rejected exception names when it was proposed and decided, not an expiry", { tag: "@matrix" }, async ({ page }) => {
+test("the record of a rejected exception names when it was proposed and decided, not an expiry", async ({ page }) => {
   const rejected = rejectedAt("9", "2026-09-22T10:00:00Z");
   const decided = { ...rejected, decision: { ...rejected.decision!, decidedAt: "2026-09-23T10:00:00Z" } };
   await workspace(page, excepted, { exception: decided });
@@ -216,7 +216,7 @@ test("the record of a rejected exception names when it was proposed and decided,
   await contained(page);
 });
 
-test("a proposal whose evidence changed reads as no longer decidable and a new proposal replaces it", { tag: "@matrix" }, async ({ page }) => {
+test("a proposal whose evidence changed reads as no longer decidable and a new proposal replaces it", async ({ page }) => {
   await workspace(page, later, { exception: null, earlier: [undecidable] });
   const writes: Record<string, unknown>[] = [];
   await page.route(new RegExp(`/api/checks/${later.id}/exceptions$`), (request) => {
@@ -252,7 +252,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   expect(writes[0]).not.toHaveProperty("renewsExceptionId");
 });
 
-test("a reviewer sees a proposal that can no longer be decided without being asked to decide or propose", { tag: "@matrix" },
+test("a reviewer sees a proposal that can no longer be decided without being asked to decide or propose",
   async ({ page }) => {
     await workspace(page, later, { exception: null, earlier: [undecidable] }, reviewer);
     await page.goto(`/?view=evidence&check=${later.id}`);
@@ -265,7 +265,7 @@ test("a reviewer sees a proposal that can no longer be decided without being ask
 
 const lapsed: CheckException = { ...exception, state: "lapsed", decision: null, expiresAt: "2026-11-30T00:00:00Z" };
 
-test("a proposal nobody decided in time is listed with the date it asked for, as neither expired nor undecidable", { tag: "@matrix" },
+test("a proposal nobody decided in time is listed with the date it asked for, as neither expired nor undecidable",
   async ({ page }) => {
     await workspace(page, later, { exception: null, earlier: [lapsed] });
     await page.goto(`/?view=evidence&check=${later.id}`);
@@ -282,7 +282,7 @@ test("a proposal nobody decided in time is listed with the date it asked for, as
     await contained(page);
   });
 
-test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request", { tag: "@matrix" },
+test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request", { tag: "@narrow" },
   async ({ page }) => {
     const newest = [rejectedAt("30", "2026-11-18T10:00:00Z"), rejectedAt("29", "2026-11-17T10:00:00Z")];
     await workspace(page, later, { exception: null, earlier: newest, earlierNextBefore: "29" });
@@ -304,7 +304,7 @@ test("earlier exceptions page by a cursor: the newest page comes with the check,
     await contained(page);
   });
 
-test("earlier exceptions that fail to load keep the page and can be retried", { tag: "@matrix" }, async ({ page }) => {
+test("earlier exceptions that fail to load keep the page and can be retried", async ({ page }) => {
   const newest = [rejectedAt("30", "2026-11-18T10:00:00Z")];
   await workspace(page, later, { exception: null, earlier: newest, earlierNextBefore: "30" });
   let attempts = 0;
@@ -327,7 +327,7 @@ test("earlier exceptions that fail to load keep the page and can be retried", { 
   expect(attempts).toBe(2);
 });
 
-test("an approved exception lists the later runs it covered, newest first, with older pages", { tag: "@matrix" }, async ({ page }) => {
+test("an approved exception lists the later runs it covered, newest first, with older pages", async ({ page }) => {
   await workspace(page, excepted, { exception });
   const pages: (string | null)[] = [];
   await page.route(`**/api/checks/${excepted.id}/exceptions/${exception.id}/covered-runs*`, (request) => {
@@ -352,7 +352,7 @@ test("an approved exception lists the later runs it covered, newest first, with 
   await contained(page);
 });
 
-test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception", { tag: "@matrix" },
+test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception", { tag: "@narrow" },
   async ({ page }) => {
     const expired = { ...exception, state: "expired" as const, expiresAt: "2026-11-30T00:00:00Z" };
     // The limit and its wording come from the server's read.

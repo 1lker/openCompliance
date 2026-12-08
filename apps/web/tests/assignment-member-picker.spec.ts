@@ -77,7 +77,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", { tag: "@matrix" }, async ({ page }) => {
+test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", { tag: "@narrow" }, async ({ page }) => {
   await setupBaseRoutes(page);
   const memberRequests: Array<Record<string, string | null>> = [];
   let failing = false;
@@ -370,7 +370,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await expect(page.getByText("Tessa Tester")).toHaveCount(0);
 });
 
-test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", { tag: "@matrix" }, async ({ page }) => {
+test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await setupBaseRoutes(page);
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");

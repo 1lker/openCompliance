@@ -109,7 +109,7 @@ async function shot(page: Page, name: string) {
 
 const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 
-test("adopts the previewed starter set for the active frameworks with one owner", { tag: "@matrix" }, async ({ page }) => {
+test("adopts the previewed starter set for the active frameworks with one owner", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: Record<string, unknown>[] = [];
   await page.route("**/api/starter-controls/adoptions", (route) => {
@@ -272,7 +272,7 @@ test("imports a control list and lists row problems when it is malformed", async
   await shot(page, "step-import-problems");
 });
 
-test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", { tag: "@matrix" }, async ({ page }) => {
+test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   let reads = 0;
   await page.route("**/api/starter-controls", (route) => {

@@ -176,7 +176,7 @@ test("creates a definition with an active operator owner and retries the exact r
   expect(submitted[1]).toEqual(submitted[0]);
 });
 
-test("keeps Controls out of public, reviewer and tester navigation and never fetches their data", { tag: "@matrix" }, async ({ page }) => {
+test("keeps Controls out of public, reviewer and tester navigation and never fetches their data", { tag: "@narrow" }, async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   await mockSession(page, () => access);
   let controlCalls = 0;

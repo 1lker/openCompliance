@@ -1,10 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
-import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
-import { person } from "./support/people";
+import { control, evidenceItems, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
 
-test("an adopted control lists each evidence item with its type, cadence, providing role and state", { tag: "@matrix" }, async ({ page }) => {
+test("an adopted control lists each evidence item with its type, cadence, providing role and state", { tag: "@narrow" }, async ({ page }) => {
   await mockEvidenceItems(page);
   const section = await openControl(page);
   const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
@@ -297,7 +296,7 @@ test("a retirement that fails is reported inside the confirmation, which stays o
   await expect(page.getByLabel("Notifications").getByText(/The item changed since you opened it/)).toHaveCount(0);
 });
 
-test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", { tag: "@matrix" }, async ({ page }) => {
+test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", async ({ page }) => {
   const writes: Write[] = [];
   await mockEvidenceItems(page, writes, { historyDelay: 1500 });
   const section = await openControl(page);
@@ -419,7 +418,7 @@ test("a history with a person without a name is refused instead of shown", async
   await expect(page.getByRole("dialog", { name: "Item history" }).getByText("Could not load the history.")).toBeVisible({ timeout: 20_000 });
 });
 
-test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", { tag: "@matrix" }, async ({ page }) => {
+test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", async ({ page }) => {
   await mockEvidenceItems(page, [], { fail: ({ body }) => body.status === "not_applicable" ? { status: 409, error: "revision_changed" } : undefined });
   const section = await openControl(page);
   await section.getByRole("button", { name: `More actions for ${evidenceItems[2].name}` }).click();
@@ -438,7 +437,7 @@ test("marking an item not applicable asks its one required question with one pri
   await expect(failure).toBeVisible();
 });
 
-test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", { tag: "@matrix" }, async ({ page }) => {
+test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   await mockEvidenceItems(page);

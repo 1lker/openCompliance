@@ -383,7 +383,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
 });
 
-test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
+test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@narrow" }, async ({ page }) => {
   let forbiddenCalls = 0;
   let revoked = false;
   let threadResolved = false;
@@ -677,7 +677,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(forbiddenCalls).toBe(0);
 });
 
-test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@matrix" }, async ({ page }) => {
+test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@webkit" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: {
@@ -728,7 +728,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
-test("shows a reviewer with nothing assigned one empty state and no empty list", { tag: "@matrix" }, async ({ page }) => {
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },

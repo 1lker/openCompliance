@@ -180,7 +180,7 @@ async function mockCatalog(
 const scanPage = (page: Page) =>
   scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
 
-test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@matrix" }, async ({ page }) => {
+test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@narrow" }, async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
@@ -231,7 +231,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(page).toHaveURL(/\/tests$/);
 });
 
-test("a test no control names yet points the operator to the starter control meant for it", { tag: "@matrix" }, async ({ page }) => {
+test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
@@ -311,7 +311,7 @@ test("a JumpCloud test links to the JumpCloud screen only for a member whose pre
   }
 });
 
-test("an adopted starter control is not offered again, and one revised away from the test is linked", { tag: "@matrix" }, async ({ page }) => {
+test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, operator, [github, google], adoption);
@@ -344,7 +344,7 @@ test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await expect(testsTable.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
-test("a disabled test's record sends the operator to connect its source", { tag: "@matrix" }, async ({ page }) => {
+test("a disabled test's record sends the operator to connect its source", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -461,7 +461,7 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
   await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
 });
 
-test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@matrix" }, async ({ page }) => {
+test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@webkit" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.goto("/tests");
@@ -517,7 +517,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(page.getByRole("region", { name: "Controls that name this test" })).toBeVisible();
 });
 
-test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@matrix" }, async ({ page }) => {
+test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@webkit" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
@@ -569,7 +569,7 @@ test("browser Back closes a switched test peek directly to the filtered page and
   }).toBe("/tests?provider=aws&page=2&peek=null");
 });
 
-test("shows Test unavailable without stale summary facts when opening a peek returns 404", { tag: "@matrix" }, async ({ page }) => {
+test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.route("**/api/test-catalog/github.change-approval*", (route) =>

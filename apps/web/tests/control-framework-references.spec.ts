@@ -87,7 +87,7 @@ function saved(input: Attach, id: string): Reference {
   return { id, framework, edition, referenceCode, controlRevision: expectedRevision, mappedByMemberId: memberId, mappedAt: replay.mappedAt };
 }
 
-test("loads citations lazily, retries canonical input and keeps the original mapper on replay", { tag: "@matrix" }, async ({ page }) => {
+test("loads citations lazily, retries canonical input and keeps the original mapper on replay", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: Attach[] = [];
   const cursors: Array<string | null> = [];
@@ -288,7 +288,7 @@ test("lists a control mapped only to GDPR, which has no recorded citation", asyn
   await expect(section.getByText("No framework references recorded")).toHaveCount(0);
 });
 
-test("lists every pack requirement across pages with its framework and shows a recorded citation only once", { tag: "@matrix" }, async ({ page }) => {
+test("lists every pack requirement across pages with its framework and shows a recorded citation only once", async ({ page }) => {
   await mockWorkspace(page);
   const custom = mapping({ origin: "custom", framework: "internal-ops", packName: "Internal operations", edition: "2026",
     requirementIdentifier: "OPS-7", requirementTitle: "Operational access review" });

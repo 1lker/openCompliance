@@ -295,7 +295,7 @@ test("maps a control from an unmapped citation with the requirement and control 
   expect(state.writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.15", controlId: control.id })]);
 });
 
-test("the framework page shows one readiness figure, its parts as counts, and each part lists exactly what it is missing", { tag: "@matrix" }, async ({ page }) => {
+test("the framework page shows one readiness figure, its parts as counts, and each part lists exactly what it is missing", { tag: "@narrow" }, async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
@@ -354,7 +354,7 @@ test("the requirements not met list names each one with its readiness and opens 
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
 });
 
-test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@matrix" }, async ({ page }) => {
+test("a requirement shows its readiness, and each mapped control its owner and evidence", { tag: "@narrow" }, async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
   await expect(page.getByRole("treeitem", { name: /A\.5\.9/ })).toContainText("Met");
@@ -634,7 +634,7 @@ test("a check not passing opens in Evidence", async ({ page }) => {
     .toHaveAttribute("href", /check=31/);
 });
 
-test("a check not passing that a script reported says it was self-reported, on a narrow row as on a wide one, and a connector's does not", { tag: "@matrix" }, async ({ page }) => {
+test("a check not passing that a script reported says it was self-reported, on a narrow row as on a wide one, and a connector's does not", { tag: "@narrow" }, async ({ page }) => {
   const readiness = isoReadiness();
   readiness.checks.total += 1;
   readiness.checks.missing.push({
@@ -723,7 +723,7 @@ test("a control whose required documents are not collected says how many, on the
   await expect(detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toContainText("2 required documents");
 });
 
-test("the open missing list marks its readiness link current", { tag: "@matrix" }, async ({ page }) => {
+test("the open missing list marks its readiness link current", async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
@@ -735,7 +735,7 @@ test("the open missing list marks its readiness link current", { tag: "@matrix" 
   await expect(readiness.locator("[aria-current]")).toHaveCount(1);
 });
 
-test("each mapped control names its owner or says it has none", { tag: "@matrix" }, async ({ page }) => {
+test("each mapped control names its owner or says it has none", async ({ page }) => {
   const view = judgedGaps();
   for (const item of view.requirements) {
     if (item.identifier !== "A.5.15") continue;
@@ -758,7 +758,7 @@ test("each mapped control names its owner or says it has none", { tag: "@matrix"
   await expect(ownedRow).toContainText("Priya Shah");
 });
 
-test("a mapped control whose owner left the workspace says so, on a narrow row as on a wide one", { tag: "@matrix" }, async ({ page }) => {
+test("a mapped control whose owner left the workspace says so, on a narrow row as on a wide one", { tag: "@narrow" }, async ({ page }) => {
   const view = judgedGaps();
   for (const item of view.requirements) {
     if (item.identifier !== "A.5.15") continue;
@@ -797,7 +797,7 @@ test("the list links to what each connector would test", async ({ page }) => {
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
 });
 
-test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", { tag: "@matrix" }, async ({ page }) => {
+test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
   await mockConnectorCoverage(page);
@@ -964,7 +964,7 @@ test("every shipped pack has the short attribution its framework page shows unde
   expect(Object.keys(packAttributions).filter((framework) => !frameworks.includes(framework))).toEqual([]);
 });
 
-test("a requirement lists the tests of its mapped controls apart from its automated tests, read again whenever its mapped controls change", { tag: "@matrix" }, async ({ page }) => {
+test("a requirement lists the tests of its mapped controls apart from its automated tests, read again whenever its mapped controls change", async ({ page }) => {
   await mockSession(page);
   const state = { isoActive: true, mapped: false, writes: [] as unknown[], alsoMapped: [] as Control[] };
   await mockPackRoutes(page, state);
@@ -1374,7 +1374,7 @@ test("a failed activation stays in the confirmation, and Try again sends the sam
   await expect(toastCount(page)).toHaveCount(1);
 });
 
-test("opening a form closes a lasting error toast, so the form's own buttons are not covered", { tag: "@matrix" }, async ({ page }) => {
+test("opening a form closes a lasting error toast, so the form's own buttons are not covered", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await failUndoReactivation(page);
   await page.goto("/?view=frameworks");
@@ -1469,7 +1469,7 @@ async function choosePeriod(page: Page, name: string | RegExp) {
   await page.getByRole("option", { name }).click();
 }
 
-test("readiness is read as of a closed audit period's last day, labelled with that date, and Today reads today's again", { tag: "@matrix" }, async ({ page }) => {
+test("readiness is read as of a closed audit period's last day, labelled with that date, and Today reads today's again", async ({ page }) => {
   const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
   const reads = await openIsoWithPeriods(page, [surveillance]);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
@@ -1587,7 +1587,7 @@ test("a requirement opened from a closed period's missing list is read today, an
   expect(reads.at(-1)).toBeNull();
 });
 
-test("an operating period shows each control's schedule periods, a quarter with no evidence as not covered", { tag: "@matrix" }, async ({ page }) => {
+test("an operating period shows each control's schedule periods, a quarter with no evidence as not covered", { tag: "@narrow" }, async ({ page }) => {
   const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-372), lastDay: dayFromNow(-5) };
   const pointInTime: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
   const quarters = [
@@ -1621,7 +1621,7 @@ test("an operating period shows each control's schedule periods, a quarter with 
   await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
 });
 
-test("a passed check whose custom rule is not reported reads Not reported in readiness and on its requirement", { tag: "@matrix" }, async ({ page }) => {
+test("a passed check whose custom rule is not reported reads Not reported in readiness and on its requirement", async ({ page }) => {
   const readiness = isoReadiness();
   readiness.checks.total += 1;
   readiness.checks.missing.push({
@@ -1925,7 +1925,7 @@ test("every framework register row fills its Coverage cell for active, inactive,
   }
 });
 
-test("gap view clears a stale requirement on mismatched URL load, reload, and after mapping under No control", { tag: "@matrix" }, async ({ page }) => {
+test("gap view clears a stale requirement on mismatched URL load, reload, and after mapping under No control", async ({ page }) => {
   await mockSession(page);
   let accessMapped = true;
   let identityMapped = false;
@@ -2170,7 +2170,7 @@ async function mockDoraNonSectionParent(page: Page, options?: { parentMapped?: b
   };
 }
 
-test("gap view keeps a visible non-section parent requirement open from tree and breadcrumb under search and No control, and clears it when neither parent nor child matches", { tag: "@matrix" }, async ({ page }) => {
+test("gap view keeps a visible non-section parent requirement open from tree and breadcrumb under search and No control, and clears it when neither parent nor child matches", async ({ page }) => {
   const { parentLabel, childLabel, mappedIds, writes } = await mockDoraNonSectionParent(page);
   const parentTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6 / });
   const childTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6\(4\) / });
@@ -2503,7 +2503,7 @@ async function mockUsGapPack(
   );
 }
 
-test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserves ancestor context, persists in URL, clears stale detail, renders Baselines, and passes accessibility", { tag: "@matrix" }, async ({ page }) => {
+test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserves ancestor context, persists in URL, clears stale detail, renders Baselines, and passes accessibility", { tag: "@narrow" }, async ({ page }) => {
   let enhancementMapped = false;
   const writes: { requirementIdentifier: string; controlId: string }[] = [];
   const buildView = (): Gaps => {
@@ -2654,7 +2654,7 @@ test("CMMC level picker filters L1, L2 and L3, persists across reload, clears fi
   await expect(count).toHaveText("3 requirements");
 });
 
-test("FedRAMP role, risk class and applies-from pickers combine without splitting verbatim risk classes, persist across reload, format dates, and pass accessibility", { tag: "@matrix" }, async ({ page }) => {
+test("FedRAMP role, risk class and applies-from pickers combine without splitting verbatim risk classes, persist across reload, format dates, and pass accessibility", async ({ page }) => {
   const view = usPackFixture("fedramp", "cr26-v33", "FedRAMP", [
     requirement("KSI", "Key Security Indicators", null, "section"),
     {
