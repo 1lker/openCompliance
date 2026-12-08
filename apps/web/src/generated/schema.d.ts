@@ -26632,7 +26632,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            /** @description Origin, actor binding, or withdrawn evidence record refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -45432,6 +45432,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Redacted text exceeds the workspace document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Only text/plain and text/csv originals support server-side text redaction */
             415: {
                 headers: {
@@ -59576,7 +59585,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID was already used for a different legal hold */
+            /** @description Request ID was already used for a different legal hold or targeted record is already tombstoned */
             409: {
                 headers: {
                     [name: string]: unknown;

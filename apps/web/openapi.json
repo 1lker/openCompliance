@@ -2527,7 +2527,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin, actor binding, or withdrawn evidence record refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -25441,6 +25441,16 @@
               }
             }
           },
+          "413": {
+            "description": "Redacted text exceeds the workspace document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "415": {
             "description": "Only text/plain and text/csv originals support server-side text redaction",
             "content": {
@@ -43538,7 +43548,7 @@
             }
           },
           "409": {
-            "description": "Request ID was already used for a different legal hold",
+            "description": "Request ID was already used for a different legal hold or targeted record is already tombstoned",
             "content": {
               "application/json": {
                 "schema": {
