@@ -74,6 +74,16 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("eu-cra", "2024-2847"),
         ("uk-gdpr", "2016-679-uk-2026-09-30"),
         ("uk-cyber-essentials", "v3.3"),
+        ("nist-csf", "2.0"),
+        ("nist-sp-800-53", "r5-5.2.0"),
+        ("nist-sp-800-171", "r3"),
+        ("cmmc", "2.0-32cfr170"),
+        ("fedramp", "cr26-v33"),
+        ("nist-ai-rmf", "1.0"),
+        ("hipaa-security-rule", "45cfr164c-2020"),
+        ("ccpa-cpra", "2026"),
+        ("nydfs-500", "23nycrr500-2023"),
+        ("ftc-safeguards", "16cfr314-2024"),
     ];
     let listed = || {
         shipped_packs.into_iter().flat_map(|(framework, edition)| {

@@ -8,7 +8,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type ReactNode } from "react";
 import { useAppearance } from "../../appearance";
-import "../../styles.css";
+import "../ui.css";
 import { DateField } from "../DateField";
 import { DateText } from "../DateText";
 import type { WorkspaceAccess } from "../../api";

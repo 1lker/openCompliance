@@ -156,6 +156,50 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let jumpcloud = match &target.jumpcloud {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let supabase = match &target.supabase {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let vercel = match &target.vercel {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let cloudflare = match &target.cloudflare {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let netlify = match &target.netlify {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let heroku = match &target.heroku {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let render = match &target.render {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let digitalocean = match &target.digitalocean {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let mongodb_atlas = match &target.mongodb_atlas {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let intune = match &target.intune {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let jamf_pro = match &target.jamf_pro {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -165,6 +209,17 @@ pub(super) async fn connector_workspaces(
         (ProbeId::EntraWorkspace, entra),
         (ProbeId::OktaWorkspace, okta),
         (ProbeId::RipplingWorkspace, rippling),
+        (ProbeId::JumpcloudWorkspace, jumpcloud),
+        (ProbeId::SupabaseWorkspace, supabase),
+        (ProbeId::VercelWorkspace, vercel),
+        (ProbeId::CloudflareWorkspace, cloudflare),
+        (ProbeId::NetlifyWorkspace, netlify),
+        (ProbeId::HerokuWorkspace, heroku),
+        (ProbeId::RenderWorkspace, render),
+        (ProbeId::DigitaloceanWorkspace, digitalocean),
+        (ProbeId::MongodbAtlasWorkspace, mongodb_atlas),
+        (ProbeId::IntuneWorkspace, intune),
+        (ProbeId::JamfProWorkspace, jamf_pro),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

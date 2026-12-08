@@ -1,11 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { SEND_BACK_REASON_MAX } from "./remediationTransport";
 
 function validateReason(value: string): string {
@@ -52,8 +47,7 @@ export function SendBackFixDialog({
 
   const reasonError = validateReason(reason);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (busy) return;
     setTouched(true);
     if (reasonError) {
@@ -64,46 +58,31 @@ export function SendBackFixDialog({
   }
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Send fix back"
-              subtitle={taskTitle}
-              onOpenChange={busy ? undefined : (open) => { if (!open) onClose(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                <TextArea
-                  label="Reason"
-                  description="Explain what needs to change. The returned fix and reason stay in the task history."
-                  value={reason}
-                  onChange={setReason}
-                  onBlur={() => setTouched(true)}
-                  maxLength={SEND_BACK_REASON_MAX}
-                  rows={4}
-                  hasAutoFocus
-                  isDisabled={busy}
-                  status={touched && reasonError ? { type: "error", message: reasonError } : undefined}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" label="Send back" variant="primary" isLoading={busy} isDisabled={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      isOpen={isOpen}
+      title="Send fix back"
+      subtitle={taskTitle}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Send back"
+      isSubmitting={busy}
+      isSubmitDisabled={busy}
+      error={error || undefined}
+      formRef={formRef}
+    >
+      <TextArea
+        label="Reason"
+        description="Explain what needs to change. The returned fix and reason stay in the task history."
+        value={reason}
+        onChange={setReason}
+        onBlur={() => setTouched(true)}
+        maxLength={SEND_BACK_REASON_MAX}
+        rows={4}
+        hasAutoFocus
+        isDisabled={busy}
+        status={touched && reasonError ? { type: "error", message: reasonError } : undefined}
+      />
+    </FormDialog>
   );
 }
 

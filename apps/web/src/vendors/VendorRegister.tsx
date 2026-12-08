@@ -1,12 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { viewSearchForLocation } from "../routes/paths";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
 import { useVendors } from "./useVendors";
@@ -24,7 +21,6 @@ import { VendorPeek } from "./VendorPeek";
 import { VendorRecord } from "./VendorRecord";
 
 const VENDORS_DESCRIPTION = "The vendors you depend on, how critical each one is, and when each review is due.";
-const TOUCH_CONTROLS_QUERY = "(width < 64rem)";
 const PEEK_ORIGIN_STATE_KEY = "vendorPeekListSearch";
 
 function isStateRecord(value: unknown): value is Record<string, unknown> {
@@ -85,7 +81,6 @@ export default function VendorRegister({
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const toast = useActionToast();
-  const touch = useMediaQuery(TOUCH_CONTROLS_QUERY);
   const operator = access.role === "operator";
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
@@ -174,20 +169,18 @@ export default function VendorRegister({
   // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
   if (route.vendorId !== null) {
     return (
-      <SizeProvider value="lg">
-        <VendorRecord
-          route={route}
-          state={vm.detail}
-          access={access}
-          onTask={setTask}
-          onRetry={vm.reload}
-          onSaved={(message) => saved(message)}
-          onBack={() => navigate({ vendorId: null, peekId: null })}
-          onTab={(tab) => navigate({ tab }, true)}
-          onAccessChange={onAccessChange}
-        />
-        {drawer}
-      </SizeProvider>
+      <VendorRecord
+        route={route}
+        state={vm.detail}
+        access={access}
+        overlays={drawer}
+        onTask={setTask}
+        onRetry={vm.reload}
+        onSaved={(message) => saved(message)}
+        onBack={() => navigate({ vendorId: null, peekId: null })}
+        onTab={(tab) => navigate({ tab }, true)}
+        onAccessChange={onAccessChange}
+      />
     );
   }
 
@@ -197,24 +190,8 @@ export default function VendorRegister({
   const previousPeekId = peekIndex > 0 ? vendors[peekIndex - 1]!.id : null;
   const nextPeekId = peekIndex >= 0 && peekIndex + 1 < vendors.length ? vendors[peekIndex + 1]!.id : null;
 
-  return (
+  const overlays = (
     <>
-      <PageHeaderDescription>{VENDORS_DESCRIPTION}</PageHeaderDescription>
-      {operator && (
-        <PageHeaderActions>
-          <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
-        </PageHeaderActions>
-      )}
-      <SizeProvider value={touch ? "lg" : null}>
-        <VendorList
-          route={route}
-          state={vm.page}
-          operator={operator}
-          onRetry={vm.reload}
-          onAdd={() => setTask("add")}
-          onRoute={navigate}
-        />
-      </SizeProvider>
       {route.peekId !== null && !task && (
         <VendorPeek
           route={route}
@@ -232,5 +209,21 @@ export default function VendorRegister({
       )}
       {drawer}
     </>
+  );
+
+  return (
+    <VendorList
+      route={route}
+      state={vm.page}
+      operator={operator}
+      description={VENDORS_DESCRIPTION}
+      primaryAction={operator
+        ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
+        : undefined}
+      overlays={overlays}
+      onRetry={vm.reload}
+      onAdd={() => setTask("add")}
+      onRoute={navigate}
+    />
   );
 }

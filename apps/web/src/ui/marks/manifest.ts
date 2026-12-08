@@ -38,9 +38,15 @@ export type ConnectorMark = Provenance & {
   researchDecision: "use-official-mark" | "use-monochrome-mark" | "name-only";
 };
 
-export type MarkKind = "framework" | "connector";
+/**
+ * A catalog vendor shows its owner's logo (`file`, listed in `markAssets`) where one ships. A catalog vendor
+ * without an entry here, and every custom vendor, shows its name alone with no placeholder.
+ */
+export type VendorMark = Provenance & { decision: "file" };
 
-/** The framework or connector a heading, a title or a panel is about, by the id its manifest decision is under. */
+export type MarkKind = "framework" | "connector" | "vendor";
+
+/** The framework, connector or catalog vendor a heading, a title or a panel is about, by the id its manifest decision is under. */
 export type MarkRef = { kind: MarkKind; id: string };
 
 /**
@@ -76,6 +82,15 @@ const euLogo = {
   checkedOn: "2026-12-06",
 } as const;
 
+/** The official U.S. Department of Commerce seal (NIST's parent department; NIST publishes no square symbol of its own), shared across the NIST frameworks. */
+const nistLogo = {
+  owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
+  sourceUrl: "https://github.com/CommerceGov/CommerceGov.github.io",
+  guidelinesUrl: "https://www.nist.gov/disclaimer",
+  rule: "The official U.S. Department of Commerce seal from the department's CommerceGov repository (NIST publishes no square symbol of its own), one colour file that reads on both light and dark.",
+  checkedOn: "2026-12-08",
+} as const;
+
 /**
  * The tile of a framework no pack on this release covers. Each entry keeps the owner pages and `checkedOn` date
  * from the 2026-12-04 audit and was not re-read for a logo file on 2026-12-06.
@@ -102,23 +117,27 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   "eu-dora": { ...euLogo, decision: "file", text: "DORA" },
   "eu-ai-act": { ...euLogo, decision: "file", text: "AI Act" },
   "eu-cra": { ...euLogo, decision: "file", text: "CRA" },
-  "nist-csf": {
-    decision: "monogram",
-    text: "NIST CSF",
-    owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_found",
-    guidelinesUrl: "not_found",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+  "nist-csf": { ...nistLogo, decision: "file", text: "NIST CSF" },
+  "nist-sp-800-53": { ...nistLogo, decision: "file", text: "NIST 800-53" },
+  "nist-sp-800-171": { ...nistLogo, decision: "file", text: "NIST 800-171" },
+  "nist-ai-rmf": { ...nistLogo, decision: "file", text: "NIST AI RMF" },
+  "cmmc": {
+    decision: "file",
+    text: "CMMC",
+    owner: "U.S. Department of Defense (DoD), Office of the Chief Information Officer",
+    sourceUrl: "https://github.com/deptofdefense/code.mil.page",
+    guidelinesUrl: "https://www.defense.gov/Brand-Guide/",
+    rule: "The official U.S. Department of Defense seal from DoD's code.mil repository (DoD publishes no standalone CMMC logo), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
   },
-  "nist-sp-800-53": {
-    decision: "monogram",
-    text: "NIST 800-53",
-    owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_found",
-    guidelinesUrl: "not_found",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+  "fedramp": {
+    decision: "file",
+    text: "FedRAMP",
+    owner: "U.S. General Services Administration (GSA), Federal Risk and Authorization Management Program (FedRAMP)",
+    sourceUrl: "https://www.fedramp.gov/2026/",
+    guidelinesUrl: "https://www.gsa.gov/reference/gsa-logo-policy",
+    rule: "FedRAMP's own FR symbol from fedramp.gov/2026: black on light, white on dark.",
+    checkedOn: "2026-12-07",
   },
   "cis-controls": {
     decision: "monogram",
@@ -148,13 +167,40 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     checkedOn: "2026-12-04",
   },
   "hipaa-security-rule": {
-    decision: "monogram",
+    decision: "file",
     text: "HIPAA",
     owner: "U.S. Department of Health and Human Services (HHS)",
-    sourceUrl: "not_found",
+    sourceUrl: "https://design.cms.gov/components/logos/hhs-logo/",
     guidelinesUrl: "https://www.hhs.gov/web/policies-and-standards/web-policies/logo-seal-and-symbol-policies/index.html",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The U.S. Department of Health and Human Services eagle symbol from the CMS Design System: HHS blue on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  "ccpa-cpra": {
+    decision: "file",
+    text: "CCPA",
+    owner: "California Privacy Protection Agency (CPPA), State of California",
+    sourceUrl: "https://cppa.ca.gov/",
+    guidelinesUrl: "https://www.ca.gov/legal/conditions-of-use/",
+    rule: "The CPPA's own golden California padlock emblem, cut from its website's logo file on cppa.ca.gov, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  "nydfs-500": {
+    decision: "file",
+    text: "NYDFS",
+    owner: "New York State Department of Financial Services (NYDFS), State of New York",
+    sourceUrl: "https://designsystem.ny.gov/components/unavheader/",
+    guidelinesUrl: "https://www.dfs.ny.gov/disclaimer",
+    rule: "The official New York State outline symbol, cut from the New York State Design System brand mark (shared with dfs.ny.gov): blue on light, white on dark.",
+    checkedOn: "2026-12-08",
+  },
+  "ftc-safeguards": {
+    decision: "file",
+    text: "FTC",
+    owner: "Federal Trade Commission (FTC)",
+    sourceUrl: "https://reportfraud.ftc.gov/",
+    guidelinesUrl: "https://www.ftc.gov/about-ftc/history/our-seal",
+    rule: "The official Federal Trade Commission seal, cut from the agency's vector logo file on reportfraud.ftc.gov, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
   },
   "uk-gdpr": {
     decision: "file",
@@ -318,10 +364,162 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchId: "rippling",
     researchDecision: "use-official-mark",
     owner: "People Center, Inc. (Rippling)",
-    sourceUrl: "https://www.rippling.com/en-GB/company/press",
+    sourceUrl: "https://www.rippling.com/en-GB/company/newsroom",
     guidelinesUrl: "not_found",
     rule: "Rippling's own three-stroke symbol, cut from its press logo file: black on light, white on dark.",
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-08",
+  },
+  jumpcloud: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jumpcloud",
+    researchDecision: "use-official-mark",
+    owner: "JumpCloud, Inc.",
+    sourceUrl: "https://jumpcloud.com/press",
+    guidelinesUrl: "https://jumpcloud.com/legal/trademarks",
+    rule: "JumpCloud's own cloud-and-people symbol from jumpcloud.com's official light and dark icon manifests: Ocean Blue on light, Sea Green on dark.",
+    checkedOn: "2026-12-07",
+  },
+  supabase: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "supabase",
+    researchDecision: "use-official-mark",
+    owner: "Supabase, Inc.",
+    sourceUrl: "https://supabase.com/brand-assets/supabase-icon-green-transparent.svg",
+    guidelinesUrl: "https://supabase.com/brand",
+    rule: "Supabase's own green icon from supabase.com/brand, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  vercel: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "vercel",
+    researchDecision: "use-official-mark",
+    owner: "Vercel Inc.",
+    sourceUrl: "https://vercel.com/geist/brands",
+    guidelinesUrl: "https://vercel.com/geist/brands",
+    rule: "Vercel's own triangle symbol from its Geist brands page: black on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  cloudflare: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "cloudflare",
+    researchDecision: "use-official-mark",
+    owner: "Cloudflare, Inc.",
+    sourceUrl: "https://www.cloudflare.com/press/press-kit/",
+    guidelinesUrl: "https://www.cloudflare.com/brand/logo/",
+    rule: "Cloudflare's own cloud symbol from cloudflare.com/logo.svg (linked from cloudflare.com/press/logos/), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  netlify: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "netlify",
+    researchDecision: "use-official-mark",
+    owner: "Netlify, Inc.",
+    sourceUrl: "https://www.netlify.com/about/#brand-assets",
+    guidelinesUrl: "https://www.netlify.com/about/#brand-assets",
+    rule: "Netlify's own monogram logo from netlify.com/about/#brand-assets (netlify-logo-monogram.zip): dark ink on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  heroku: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "heroku",
+    researchDecision: "use-official-mark",
+    owner: "Salesforce, Inc. (Heroku)",
+    sourceUrl: "https://devcenter.heroku.com/articles/heroku-brand-guidelines",
+    guidelinesUrl: "https://devcenter.heroku.com/articles/heroku-brand-guidelines",
+    rule: "Heroku's own logo mark from its official logo kit (heroku-logos.zip): purple on light, light purple on dark.",
+    checkedOn: "2026-12-07",
+  },
+  render: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "render",
+    researchDecision: "use-official-mark",
+    owner: "Render Services, Inc.",
+    sourceUrl: "https://render.com/newsroom",
+    guidelinesUrl: "https://render.com/terms",
+    rule: "Render's own logomark from its Brand Kit on render.com/newsroom: black on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  digitalocean: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "digitalocean",
+    researchDecision: "use-official-mark",
+    owner: "DigitalOcean, LLC",
+    sourceUrl: "https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/index.html",
+    guidelinesUrl: "https://www.digitalocean.com/legal/trademark-guidelines",
+    rule: "DigitalOcean's own icon mark from its attribution guide: blue on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  mongodb_atlas: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "mongodb-atlas",
+    researchDecision: "use-official-mark",
+    owner: "MongoDB, Inc.",
+    sourceUrl: "https://www.mongodb.com/company/newsroom/brand-resources",
+    guidelinesUrl: "https://www.mongodb.com/legal/trademark-usage-guidelines",
+    rule: "MongoDB's own leaf logo mark from its Brand Resources page: Forest Green on light, Spring Green on dark.",
+    checkedOn: "2026-12-07",
+  },
+  intune: {
+    decision: "file",
+    tile: "directory",
+    researchId: "microsoft-intune",
+    researchDecision: "use-official-mark",
+    owner: "Microsoft Corporation",
+    sourceUrl: "https://learn.microsoft.com/en-us/azure/architecture/icons/",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft's own Intune service icon from its Azure architecture icon set, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  jamf_pro: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jamf-pro",
+    researchDecision: "use-official-mark",
+    owner: "Jamf Software, LLC",
+    sourceUrl: "https://www.jamf.com/about/media-kit/",
+    guidelinesUrl: "https://www.jamf.com/brand/",
+    rule: "Jamf's own blue icon symbol from its media kit, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+};
+
+/**
+ * Starter-catalog vendors that ship an owner's square symbol outside the connector set. Connector-backed catalog
+ * vendors reuse their entry in `connectorMarks`.
+ */
+export const vendorMarks: Record<string, VendorMark> = {
+  posthog: {
+    decision: "file",
+    owner: "PostHog, Inc.",
+    sourceUrl: "https://brand.posthog.com/logo",
+    guidelinesUrl: "https://brand.posthog.com/logo#using-the-logo",
+    rule: "PostHog's square logomark from brand.posthog.com: full-colour on light, solid white on dark.",
+    checkedOn: "2026-12-08",
+  },
+  sentry: {
+    decision: "file",
+    owner: "Functional Software, Inc. (Sentry)",
+    sourceUrl: "https://sentry.io/branding/",
+    guidelinesUrl: "https://live.standards.site/sentry",
+    rule: "Sentry's glyph from sentry.io/branding/ with transparent background: dark (#181225) on light, white (#ffffff) on dark.",
+    checkedOn: "2026-12-08",
+  },
+  resend: {
+    decision: "file",
+    owner: "Plus Five Five, Inc. (Resend)",
+    sourceUrl: "https://resend.com/brand",
+    guidelinesUrl: "https://resend.com/brand",
+    rule: "Resend's square icon from resend.com/brand: black on light, white on dark.",
+    checkedOn: "2026-12-08",
   },
 };
 
@@ -340,7 +538,7 @@ function assetOf(
   return { file, kind, id, theme, width, height, owner, sourceUrl, guidelinesUrl, rule, checkedOn };
 }
 
-/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
+/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU, NIST) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
 export const markAssets: MarkAsset[] = [
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-black.svg", "light", 98, 96),
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-white.svg", "dark", 98, 96),
@@ -355,6 +553,24 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "okta", connectorMarks.okta, "okta-dark.svg", "dark", 33.01, 33.01, "https://www.okta.com/newsroom/"),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 150.72, 114),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 150.72, 114),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-light.png", "light", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-light.png"),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-dark.png", "dark", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-dark.png"),
+  assetOf("connector", "supabase", connectorMarks.supabase, "supabase.svg", "any", 109, 113),
+  assetOf("connector", "vercel", connectorMarks.vercel, "vercel-light.svg", "light", 115, 100, "https://vercel.com/geist/brands/assets/vercel-symbol-black.svg"),
+  assetOf("connector", "vercel", connectorMarks.vercel, "vercel-dark.svg", "dark", 115, 100, "https://vercel.com/geist/brands/assets/vercel-symbol-white.svg"),
+  assetOf("connector", "cloudflare", connectorMarks.cloudflare, "cloudflare.svg", "any", 341, 156, "https://www.cloudflare.com/logo.svg"),
+  assetOf("connector", "netlify", connectorMarks.netlify, "netlify-light.svg", "light", 365, 361),
+  assetOf("connector", "netlify", connectorMarks.netlify, "netlify-dark.svg", "dark", 365, 361),
+  assetOf("connector", "heroku", connectorMarks.heroku, "heroku-light.svg", "light", 113.3, 125.89),
+  assetOf("connector", "heroku", connectorMarks.heroku, "heroku-dark.svg", "dark", 113.3, 125.89),
+  assetOf("connector", "render", connectorMarks.render, "render-light.svg", "light", 400, 400),
+  assetOf("connector", "render", connectorMarks.render, "render-dark.svg", "dark", 400, 400),
+  assetOf("connector", "digitalocean", connectorMarks.digitalocean, "digitalocean-light.svg", "light", 180, 180),
+  assetOf("connector", "digitalocean", connectorMarks.digitalocean, "digitalocean-dark.svg", "dark", 176.4, 176.5),
+  assetOf("connector", "mongodb_atlas", connectorMarks.mongodb_atlas, "mongodb-atlas-light.svg", "light", 51.56, 111.39),
+  assetOf("connector", "mongodb_atlas", connectorMarks.mongodb_atlas, "mongodb-atlas-dark.svg", "dark", 51.56, 111.39),
+  assetOf("connector", "intune", connectorMarks.intune, "intune.svg", "any", 18, 18),
+  assetOf("connector", "jamf_pro", connectorMarks.jamf_pro, "jamf-pro.svg", "any", 43, 42),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),
@@ -373,4 +589,23 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 69.24, 51.79, "https://www.cyber.gov.au/"),
   assetOf("framework", "uk-gdpr", frameworkMarks["uk-gdpr"]!, "uk-gdpr.svg", "any", 32, 32),
   assetOf("framework", "uk-cyber-essentials", frameworkMarks["uk-cyber-essentials"]!, "uk-cyber-essentials.svg", "any", 88, 68),
+  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "cmmc", frameworkMarks["cmmc"]!, "dod-seal.png", "any", 200, 200),
+  assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-light.png", "light", 2048, 1499),
+  assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-dark.png", "dark", 2048, 1499),
+  assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-light.svg", "light", 252, 252),
+  assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-dark.svg", "dark", 252, 252),
+  assetOf("framework", "ccpa-cpra", frameworkMarks["ccpa-cpra"]!, "cppa.png", "any", 116, 181),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 69.28, 55.01, "https://designsystem.ny.gov/components/unavheader/"),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 69.28, 55.01, "https://designsystem.ny.gov/components/unavfooter/"),
+  assetOf("framework", "ftc-safeguards", frameworkMarks["ftc-safeguards"]!, "ftc.svg", "any", 104, 104),
+  assetOf("vendor", "posthog", vendorMarks.posthog!, "posthog-light.svg", "light", 65, 65, "https://brand.posthog.com/logo/posthog-logomark-square.svg"),
+  assetOf("vendor", "posthog", vendorMarks.posthog!, "posthog-dark.svg", "dark", 65, 65, "https://brand.posthog.com/logo/posthog-logomark-square-white.svg"),
+  assetOf("vendor", "sentry", vendorMarks.sentry!, "sentry-light.svg", "light", 30.682, 27),
+  assetOf("vendor", "sentry", vendorMarks.sentry!, "sentry-dark.svg", "dark", 30.682, 27),
+  assetOf("vendor", "resend", vendorMarks.resend!, "resend-light.svg", "light", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-black.svg"),
+  assetOf("vendor", "resend", vendorMarks.resend!, "resend-dark.svg", "dark", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-white.svg"),
 ];

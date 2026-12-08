@@ -2,24 +2,21 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useState, type HTMLAttributes } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Actions, ContentStack, FilterBar, Page, RegisterTable, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderDescription } from "../ui/PageHeader";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
@@ -32,14 +29,6 @@ const DOCUMENTS_DESCRIPTION = "Documents your team stored or referenced as evide
 
 type SelectedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & { "data-selected"?: "selected" };
 
-function DocumentsSkeleton() {
-  return (
-    <VStack gap={3} role="status" aria-busy="true" aria-label="Loading documents">
-      {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-11)" />)}
-    </VStack>
-  );
-}
-
 function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocument; selectedId: string | null }) {
   return (
     <Link
@@ -51,10 +40,9 @@ function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocumen
   );
 }
 
-function DocumentList({ documents, selectedId, narrow }: {
+function DocumentList({ documents, selectedId }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
-  narrow: boolean;
 }) {
   const plugins = useMemo<Record<string, TablePlugin<EvidenceDocument>>>(() => ({
     current: {
@@ -67,72 +55,70 @@ function DocumentList({ documents, selectedId, narrow }: {
     },
   }), [selectedId]);
 
-  const columns: TableColumn<EvidenceDocument>[] = narrow
-    ? [
-      {
-        key: "title",
-        header: "Document",
-        renderCell: (document) => (
-          <VStack gap={0.5}>
-            <DocumentTitleLink document={document} selectedId={selectedId} />
-            <Text type="supporting" color="secondary">
-              Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
-            </Text>
-            <Text type="supporting" color="secondary" className="oc-whole-times">
-              <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
-              <DateText value={document.currentVersion.uploadedAt} withTime />
-            </Text>
-          </VStack>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "title",
-        header: "Document",
-        width: proportional(3),
-        renderCell: (document) => (
-          <VStack gap={0.5}>
-            <DocumentTitleLink document={document} selectedId={selectedId} />
-            <Text type="supporting" color="secondary">
-              Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
-            </Text>
-          </VStack>
-        ),
-      },
-      {
-        key: "ownerMemberId",
-        header: "Owner",
-        width: proportional(2),
-        renderCell: (document) => <MemberPerson person={document.owner} />,
-      },
-      {
-        key: "classification",
-        header: "Classification",
-        width: proportional(2),
-        renderCell: (document) => <Text>{classificationLabels[document.classification]}</Text>,
-      },
-      {
-        key: "uploadedAt",
-        header: "Last uploaded",
-        width: proportional(2),
-        renderCell: (document) => (
-          <Text className="oc-whole-times"><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
-        ),
-      },
-    ];
+  const narrowColumns: TableColumn<EvidenceDocument>[] = [
+    {
+      key: "title",
+      header: "Document",
+      renderCell: (document) => (
+        <TightStack>
+          <DocumentTitleLink document={document} selectedId={selectedId} />
+          <Text type="supporting" color="secondary">
+            Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
+          </Text>
+          <Text type="supporting" color="secondary">
+            <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
+            <DateText value={document.currentVersion.uploadedAt} withTime />
+          </Text>
+        </TightStack>
+      ),
+    },
+  ];
+
+  const columns: TableColumn<EvidenceDocument>[] = [
+    {
+      key: "title",
+      header: "Document",
+      width: proportional(3),
+      renderCell: (document) => (
+        <TightStack>
+          <DocumentTitleLink document={document} selectedId={selectedId} />
+          <Text type="supporting" color="secondary">
+            Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
+          </Text>
+        </TightStack>
+      ),
+    },
+    {
+      key: "ownerMemberId",
+      header: "Owner",
+      width: proportional(2),
+      renderCell: (document) => <MemberPerson person={document.owner} />,
+    },
+    {
+      key: "classification",
+      header: "Classification",
+      width: proportional(2),
+      renderCell: (document) => <Text>{classificationLabels[document.classification]}</Text>,
+    },
+    {
+      key: "uploadedAt",
+      header: "Last uploaded",
+      width: proportional(2),
+      renderCell: (document) => (
+        <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
+      ),
+    },
+  ];
 
   return (
-    <Table
+    <RegisterTable
+      kind="records"
       aria-label="Documents"
       data={documents}
       idKey="id"
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
       emptyState={false}
       columns={columns}
+      narrowColumns={narrowColumns}
       plugins={plugins}
     />
   );
@@ -145,7 +131,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
-  const narrow = useIsNarrow();
   const [target, setTarget] = useState<UploadTarget | null>(null);
   const toast = useActionToast();
   const list = vm.list;
@@ -177,7 +162,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       />
     );
   } else if (list.kind === "loading") {
-    body = <DocumentsSkeleton />;
+    body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
   } else if (list.kind === "error") {
     body = (
       <Banner
@@ -199,38 +184,31 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   } else {
     const { value } = list;
     body = (
-      <VStack gap={3}>
-        <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-          <HStack gap={2} wrap="wrap" vAlign="center" width={narrow ? "100%" : undefined}>
-            <TextInput
-              label="Search documents"
-              isLabelHidden
-              placeholder="Search documents"
-              startIcon="search"
-              hasClear
-              type="search"
-              width={narrow ? "100%" : undefined}
-              value={vm.filters.search}
-              onChange={(next) => vm.setFilters((current) => ({ ...current, search: next }))}
-            />
-            <Selector
-              label="Classification"
-              isLabelHidden
-              value={vm.filters.classification}
-              hasClear
-              placeholder="All classifications"
-              width={narrow ? "100%" : undefined}
-              onChange={(next) => vm.setFilters((current) => ({ ...current, classification: next as Classification | null }))}
-              options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
-                value: key,
-                label: classificationLabels[key],
-              }))}
-            />
-          </HStack>
-          <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-            {value.total === 1 ? "1 document" : `${value.total} documents`}
-          </Text>
-        </HStack>
+      <ContentStack>
+        <FilterBar count={value.total === 1 ? "1 document" : `${value.total} documents`}>
+          <TextInput
+            label="Search documents"
+            isLabelHidden
+            placeholder="Search documents"
+            startIcon="search"
+            hasClear
+            type="search"
+            value={vm.filters.search}
+            onChange={(next) => vm.setFilters((current) => ({ ...current, search: next }))}
+          />
+          <Selector
+            label="Classification"
+            isLabelHidden
+            value={vm.filters.classification}
+            hasClear
+            placeholder="All classifications"
+            onChange={(next) => vm.setFilters((current) => ({ ...current, classification: next as Classification | null }))}
+            options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
+              value: key,
+              label: classificationLabels[key],
+            }))}
+          />
+        </FilterBar>
         {value.documents.length === 0 ? (
           <EmptyState
             title="No documents match"
@@ -239,50 +217,35 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             actions={<Button label="Clear filters" variant="secondary" onClick={() => vm.setFilters({ search: "", classification: null })} />}
           />
         ) : (
-          <DocumentList documents={value.documents} selectedId={vm.selectedId} narrow={narrow} />
+          <DocumentList documents={value.documents} selectedId={vm.selectedId} />
         )}
         {value.nextBefore !== null && (
-          narrow ? (
-            <Button label="Load more" variant="secondary" width="100%" isLoading={vm.loadingMore} onClick={() => void vm.loadMore()} />
-          ) : (
-            <HStack>
-              <Button label="Load more" variant="secondary" isLoading={vm.loadingMore} onClick={() => void vm.loadMore()} />
-            </HStack>
-          )
+          <Actions stretchBelow="narrow">
+            <Button label="Load more" variant="secondary" isLoading={vm.loadingMore} onClick={() => void vm.loadMore()} />
+          </Actions>
         )}
-      </VStack>
+      </ContentStack>
     );
   }
 
-  return (
-    <VStack gap={5}>
-      <PageHeaderDescription>{DOCUMENTS_DESCRIPTION}</PageHeaderDescription>
-      <EvidenceSections current="documents" />
-      {!documentUnavailable && list.kind === "ready" && list.stale && (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Documents could not be refreshed</Heading>}
-          description={<>Showing results loaded at <DateText value={list.loadedAt} withTime />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.reload} />}
-        />
-      )}
-      {!documentUnavailable && storageSetUp === false && (
-        <NotSetUp
-          capability="Document storage"
-          consequence="Files cannot be uploaded or downloaded until private storage is set up."
-          access={access}
-          headingLevel={2}
-        />
-      )}
-      {body}
+  const notice = !documentUnavailable && list.kind === "ready" && list.stale ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={<Heading level={2}>Documents could not be refreshed</Heading>}
+      description={<>Showing results loaded at <DateText value={list.loadedAt} withTime />.</>}
+      endContent={<Button label="Retry" variant="secondary" onClick={vm.reload} />}
+    />
+  ) : undefined;
+
+  const overlays = (
+    <>
       <DocumentPeek
         detail={vm.detail}
         isOpen={peekOpen}
         isStorageSetUp={storageSetUp !== false}
         isRetrying={vm.retryingDetail}
         isLoadingMoreVersions={vm.loadingMoreVersions}
-        narrow={narrow}
         onClose={() => vm.select(null)}
         onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}
@@ -305,6 +268,26 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         }}
         onAccessChange={onAccessChange}
       />
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      description={DOCUMENTS_DESCRIPTION}
+      tabs={<EvidenceSections current="documents" hasDivider={false} />}
+      notice={notice}
+      overlays={overlays}
+    >
+      {!documentUnavailable && storageSetUp === false && (
+        <NotSetUp
+          capability="Document storage"
+          consequence="Files cannot be uploaded or downloaded until private storage is set up."
+          access={access}
+          headingLevel={2}
+        />
+      )}
+      {body}
+    </Page>
   );
 }

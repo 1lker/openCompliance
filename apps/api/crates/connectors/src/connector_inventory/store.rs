@@ -10,7 +10,7 @@ use crate::{
 
 #[derive(sqlx::FromRow)]
 pub struct Row {
-    pub(crate) resources: Vec<String>,
+    pub resources: Vec<String>,
     pub secret_reference: Option<String>,
     pub(crate) previous_secret_reference: Option<String>,
     pub(crate) rotated_at: Option<DateTime<Utc>>,
@@ -295,6 +295,138 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM rippling_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Jumpcloud => {
+            "SELECT
+                (SELECT max(finished_at) FROM jumpcloud_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM jumpcloud_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM jumpcloud_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM jumpcloud_connections
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Supabase => {
+            "SELECT
+                (SELECT max(finished_at) FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM supabase_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Vercel => {
+            "SELECT
+                (SELECT max(finished_at) FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM vercel_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Cloudflare => {
+            "SELECT
+                (SELECT max(finished_at) FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM cloudflare_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Netlify => {
+            "SELECT
+                (SELECT max(finished_at) FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM netlify_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Heroku => {
+            "SELECT
+                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM heroku_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM heroku_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Render => {
+            "SELECT
+                (SELECT max(finished_at) FROM render_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM render_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM render_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM render_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Digitalocean => {
+            "SELECT
+                (SELECT max(finished_at) FROM digitalocean_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM digitalocean_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM digitalocean_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM digitalocean_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::MongodbAtlas => {
+            "SELECT
+                (SELECT max(finished_at) FROM mongodb_atlas_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM mongodb_atlas_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM mongodb_atlas_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM mongodb_atlas_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Intune => {
+            "SELECT
+                (SELECT max(finished_at) FROM intune_runs
+                 WHERE workspace_id = $1 AND tenant_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM intune_runs
+                 WHERE workspace_id = $1 AND tenant_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM intune_runs WHERE workspace_id = $1 AND tenant_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM intune_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::JamfPro => {
+            "SELECT
+                (SELECT max(finished_at) FROM jamf_pro_runs
+                 WHERE workspace_id = $1 AND server_host = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM jamf_pro_runs
+                 WHERE workspace_id = $1 AND server_host = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM jamf_pro_runs
+                 WHERE workspace_id = $1 AND server_host = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM jamf_pro_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::CrowdstrikeFalcon => {
             "SELECT
                 (SELECT max(finished_at) FROM crowdstrike_falcon_runs
@@ -326,6 +458,12 @@ pub(crate) async fn run_times(
     match provider {
         Provider::Entra
         | Provider::Okta
+        | Provider::Supabase
+        | Provider::Vercel
+        | Provider::Cloudflare
+        | Provider::Netlify
+        | Provider::Intune
+        | Provider::JamfPro
         | Provider::CrowdstrikeFalcon
         | Provider::MicrosoftDefenderEndpoint => query.bind(resources),
         _ => query,

@@ -1,4 +1,3 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -7,11 +6,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { createRequestId } from "../audit-engagements/helpers";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { characterCount, isHttpsLink, TEXT_MAX, TITLE_MAX } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
@@ -265,7 +265,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={locked} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
-        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked} width="100%"
+        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
       <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
@@ -294,10 +294,15 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       ))}
       {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
       {registered && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open) setRegistered(null); }}
-          title="Discard changes?" description={`${registered.name} is already in the register. What you entered in Add vendor will be lost.`}
-          actionLabel="Discard changes" cancelLabel="Keep editing"
-          onAction={() => { setRegistered(null); onOpenExisting?.(registered); }} />
+        <ConfirmDialog
+          isOpen
+          onClose={() => setRegistered(null)}
+          title="Discard changes?"
+          description={`${registered.name} is already in the register. What you entered in Add vendor will be lost.`}
+          actionLabel="Discard changes"
+          cancelLabel="Keep editing"
+          onConfirm={() => { setRegistered(null); onOpenExisting?.(registered); }}
+        />
       )}
     </Shell>
   );
@@ -551,13 +556,17 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={2000} isDisabled={write.busy} />
       </Shell>
       {confirming && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open && !write.busy) setConfirming(false); }}
+        <ConfirmDialog
+          isOpen
+          onClose={() => setConfirming(false)}
           title={`Offboard ${vendor.name}?`}
           description="The vendor ends and can no longer change. Its reviews and history stay."
-          actionLabel="Offboard vendor" isActionLoading={write.busy}
-          onAction={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
+          actionLabel="Offboard vendor"
+          isBusy={write.busy}
+          onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
             endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} offboarded.`); })} />
+          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} offboarded.`); })}
+        />
       )}
     </>
   );

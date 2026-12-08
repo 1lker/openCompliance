@@ -3,16 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateField } from "../../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { ContentStack, Facts, InlineRow } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { BreachClockText, NotificationDecisionText } from "../display";
@@ -288,22 +286,32 @@ export function CloseIncidentDrawer({
       formRef={formRef}
     >
       {isBreach && (
-        <VStack gap={3}>
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Authority notification">
-              <NotificationDecisionText
-                decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
-              />
-            </MetadataListItem>
-            <MetadataListItem label="Data subject notification">
-              <NotificationDecisionText
-                decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
-              />
-            </MetadataListItem>
-            <MetadataListItem label="72-hour clock">
-              <BreachClockText breach={incident.breachAssessment} />
-            </MetadataListItem>
-          </MetadataList>
+        <ContentStack>
+          <Facts
+            placement="peek"
+            items={[
+              {
+                label: "Authority notification",
+                value: (
+                  <NotificationDecisionText
+                    decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
+                  />
+                ),
+              },
+              {
+                label: "Data subject notification",
+                value: (
+                  <NotificationDecisionText
+                    decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
+                  />
+                ),
+              },
+              {
+                label: "72-hour clock",
+                value: <BreachClockText breach={incident.breachAssessment} />,
+              },
+            ]}
+          />
 
           {missingBreach.length > 0 && (
             <Banner
@@ -322,7 +330,7 @@ export function CloseIncidentDrawer({
             />
           )}
           <Divider />
-        </VStack>
+        </ContentStack>
       )}
 
       <TextArea
@@ -379,8 +387,8 @@ export function CloseIncidentDrawer({
       />
 
       <Divider />
-      <VStack gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+      <ContentStack>
+        <InlineRow justify="between">
           <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
             Follow-up items
           </Heading>
@@ -391,7 +399,7 @@ export function CloseIncidentDrawer({
             isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
             onClick={addFollowUp}
           />
-        </HStack>
+        </InlineRow>
         <Text type="supporting" color="secondary">
           Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
         </Text>
@@ -402,9 +410,9 @@ export function CloseIncidentDrawer({
           const ownerField: CloseField = `followUp:${item.key}:owner`;
           const dueField: CloseField = `followUp:${item.key}:dueOn`;
           return (
-            <VStack key={item.key} gap={2}>
+            <ContentStack key={item.key}>
               {index > 0 && <Divider />}
-              <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+              <InlineRow justify="between">
                 <Text type="label" weight="semibold">Follow-up item {number}</Text>
                 <Button
                   type="button"
@@ -414,7 +422,7 @@ export function CloseIncidentDrawer({
                   isDisabled={write.busy}
                   onClick={() => removeFollowUp(item.key)}
                 />
-              </HStack>
+              </InlineRow>
               <TextInput
                 label={`Follow-up item ${number} title`}
                 value={item.title}
@@ -426,7 +434,6 @@ export function CloseIncidentDrawer({
                   }
                 }}
                 isDisabled={write.busy}
-                width="100%"
                 status={fieldStatus(problem, titleField)}
               />
               <PersonPicker
@@ -438,7 +445,6 @@ export function CloseIncidentDrawer({
                 onAuthFailure={onAccessChange}
                 isRequired
                 isDisabled={write.busy}
-                width="100%"
                 status={fieldStatus(problem, ownerField)}
               />
               <DateField
@@ -449,10 +455,10 @@ export function CloseIncidentDrawer({
                 isDisabled={write.busy}
                 status={fieldStatus(problem, dueField)}
               />
-            </VStack>
+            </ContentStack>
           );
         })}
-      </VStack>
+      </ContentStack>
     </FormDrawer>
   );
 }

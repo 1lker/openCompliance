@@ -2,14 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -19,19 +17,17 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { bounded } from "../program-scope/useScopeRecords";
 import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
-import { FrameworkCoverage, FrameworkCoverageFacts } from "./FrameworkCoverage";
+import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
 import GapView from "./GapView";
 import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
-import { isScopeFailure, useIsBelowWide, useIsNarrow } from "./useFrameworkPacks";
-import "./framework-packs.css";
+import { isScopeFailure } from "./useFrameworkPacks";
+import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Fact } from "../ui/Fact";
+import { FilterBar, InlineFacts, Page, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { PageHeaderDescription } from "../ui/PageHeader";
-import { Region } from "../ui/Region";
 
 type Props = {
   access: WorkspaceAccess;
@@ -59,7 +55,7 @@ const COLUMN_WIDTHS = {
   status: proportional(1.5, { minWidth: 0 }),
   readiness: proportional(1.3, { minWidth: 0 }),
   coverage: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(108),
+  actions: pixel(128),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -74,9 +70,13 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   }
   // A link that names a framework in a form no framework has says so, instead of showing the list as if none were named.
   if (params.has("pack")) {
-    return <EmptyState title="Framework unavailable" headingLevel={2}
-      description="This framework is not available in the current workspace."
-      actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
+    return (
+      <Page type="register">
+        <EmptyState title="Framework unavailable" headingLevel={2}
+          description="This framework is not available in the current workspace."
+          actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />
+      </Page>
+    );
   }
   return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
 }
@@ -103,14 +103,27 @@ export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "re
 function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAccessChange">) {
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
-  const narrow = useIsNarrow();
-  const belowWide = useIsBelowWide();
+  const belowWide = useIsCompact();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [activating, setActivating] = useState<PackSummary>();
   const [deactivating, setDeactivating] = useState<PackSummary>();
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
+  const toastFrame = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+  }, []);
+
+  /** Shows a confirmation toast on the next frame, once the closing AlertDialog has unmounted from the top layer. */
+  function showToastAfterDialogClose(show: () => void) {
+    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+    toastFrame.current = window.requestAnimationFrame(() => {
+      toastFrame.current = null;
+      show();
+    });
+  }
 
   const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
   useEffect(() => {
@@ -145,7 +158,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     setActive.mutate({ pack, active: true }, {
       onSuccess: (updated) => {
         setActivating(undefined);
-        toast.done(`${updated.name} activated.`, { href: packHref(updated) });
+        showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
       },
     });
   }
@@ -166,19 +179,25 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     setActive.mutate({ pack, active: false }, {
       onSuccess: (updated) => {
         setDeactivating(undefined);
-        toast.done(`${updated.name} deactivated.`, { undo: () => reactivate(updated) });
+        showToastAfterDialogClose(() => toast.done(`${updated.name} deactivated.`, { undo: () => reactivate(updated) }));
       },
     });
   }
 
   if (scopeFailure) {
-    return <EmptyState title="Frameworks unavailable" headingLevel={2}
-      actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
+    return (
+      <Page type="register">
+        <EmptyState title="Frameworks unavailable" headingLevel={2}
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      </Page>
+    );
   }
   if (!packs.data) {
     return packs.isError ? (
-      <Banner status="error" role="alert" title={<Heading level={2}>Could not load frameworks.</Heading>}
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
+      <Page type="register">
+        <Banner status="error" role="alert" title={<Heading level={2}>Could not load frameworks.</Heading>}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
+      </Page>
     ) : <WorkspacePending view="frameworks" />;
   }
 
@@ -193,16 +212,18 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
       {pack.active
-        ? <Text type="body"><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
+        ? <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
         : <Text weight="semibold">{pack.name}</Text>}
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
-    <Text type="supporting" className="oc-facts-line">
-      <Fact><OriginLabel pack={pack} /></Fact>
-      <Fact>{pack.edition} edition</Fact>
-      <Fact>{pack.requirementCount} requirements</Fact>
-    </Text>
+    <InlineFacts
+      items={[
+        <OriginLabel key="origin" pack={pack} />,
+        `${pack.edition} edition`,
+        `${pack.requirementCount} requirements`,
+      ]}
+    />
   );
   /**
    * Routine activation is a ghost in-row action; deactivation is destructive and sits in a MoreMenu
@@ -234,36 +255,38 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     />
   );
   /**
-   * Below 768 px a row is three layers at most (DESIGN.md 4.3): the name with its mark, one supporting
+   * Below 640 px a row is three layers at most (DESIGN.md 4.3): the name with its mark, one supporting
    * line, then one line of the status, the readiness and the coverage. The row action stays in its own
    * end-aligned column so every framework name starts at the same horizontal position.
    */
-  const nameCell = (pack: PackSummary) => (
-    narrow ? (
-      <VStack gap={1}>
-        {name(pack)}
-        {supporting(pack)}
-        <Text className="oc-facts-line">
-          <Fact><PackStatus pack={pack} /></Fact>
-          {pack.active && pack.readiness && (
-            <Fact><Text hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text></Fact>
-          )}
-          <FrameworkCoverageFacts pack={pack} />
-        </Text>
-      </VStack>
-    ) : belowWide ? (
-      <VStack gap={1}>{name(pack)}{supporting(pack)}</VStack>
-    ) : (
-      <VStack gap={1}>{name(pack)}<OriginLabel pack={pack} /></VStack>
-    )
+  const narrowNameCell = (pack: PackSummary) => (
+    <TightStack>
+      {name(pack)}
+      {supporting(pack)}
+      <InlineFacts
+        tone="body"
+        items={[
+          <PackStatus key="status" pack={pack} />,
+          pack.active && pack.readiness && (
+            <Text key="readiness" hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>
+          ),
+          ...frameworkCoverageFactItems(pack),
+        ]}
+      />
+    </TightStack>
+  );
+  const desktopNameCell = (pack: PackSummary) => (
+    belowWide
+      ? <TightStack>{name(pack)}{supporting(pack)}</TightStack>
+      : <TightStack>{name(pack)}<OriginLabel pack={pack} /></TightStack>
   );
   const status: TableColumn<PackRow> = {
     key: "active", header: "Status", width: COLUMN_WIDTHS.status,
     renderCell: (pack) => (
-      <VStack gap={1}>
+      <TightStack>
         <PackStatus pack={pack} />
         <ActiveSince pack={pack} />
-      </VStack>
+      </TightStack>
     ),
   };
   const readiness: TableColumn<PackRow> = {
@@ -278,56 +301,27 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     key: "action", header: "Actions", width: COLUMN_WIDTHS.actions, align: "end",
     renderCell: (pack) => rowAction(pack),
   };
-  const columns: TableColumn<PackRow>[] = narrow
-    ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: nameCell }, actions]
-    : belowWide
-      ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: nameCell }, status, readiness, coverage, actions]
-      : [
-        { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: nameCell },
-        { key: "edition", header: "Edition", width: COLUMN_WIDTHS.edition, renderCell: (pack) => <Text>{pack.edition}</Text> },
-        { key: "requirementCount", header: "Requirements", width: COLUMN_WIDTHS.number, renderCell: (pack) => <Text className="framework-count">{pack.requirementCount}</Text> },
-        status, readiness, coverage, actions,
-      ];
+  const narrowColumns: TableColumn<PackRow>[] = [
+    { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: narrowNameCell },
+    actions,
+  ];
+  const columns: TableColumn<PackRow>[] = belowWide
+    ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell }, status, readiness, coverage, actions]
+    : [
+      { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
+      { key: "edition", header: "Edition", width: COLUMN_WIDTHS.edition, renderCell: (pack) => <Text>{pack.edition}</Text> },
+      { key: "requirementCount", header: "Requirements", width: COLUMN_WIDTHS.number, renderCell: (pack) => <Text hasTabularNumbers>{pack.requirementCount}</Text> },
+      status, readiness, coverage, actions,
+    ];
 
-  return (
-    <VStack gap={4} className="framework-packs">
-      <PageHeaderDescription>{frameworksSummary(all)}</PageHeaderDescription>
-      {packs.isError && (
-        <Banner status="warning" role="status" title={<Heading level={2}>Could not refresh frameworks.</Heading>}
-          description={<>Showing results loaded <CheckTimestamp value={new Date(packs.dataUpdatedAt).toISOString()} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
-      )}
-      <Region
-        title="All frameworks"
-        headingId="frameworks-register-heading"
-        actions={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
-      >
-        <VStack gap={3}>
-          <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
-            <TextInput label="Search frameworks" value={query} onChange={setQuery} />
-            <SegmentedControl label="Framework status" value={stateFilter} onChange={(value) => setStateFilter(value as StateFilter)}>
-              <SegmentedControlItem value="all" label="All" />
-              <SegmentedControlItem value="active" label="Active" />
-              <SegmentedControlItem value="inactive" label="Not active" />
-            </SegmentedControl>
-            <Text type="supporting" role="status" className="framework-result-count">{resultCount(rows.length, all.length)}</Text>
-          </HStack>
-          <VStack className="oc-whole-times">
-            <Table
-              aria-labelledby="frameworks-register-heading"
-              data={rows}
-              idKey="key"
-              density="compact"
-              dividers="rows"
-              hasHover
-              verticalAlign="middle"
-              columns={columns}
-              emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
-                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
-            />
-          </VStack>
-        </VStack>
-      </Region>
+  const notice = packs.isError ? (
+    <Banner status="warning" role="status" title={<Heading level={2}>Could not refresh frameworks.</Heading>}
+      description={<>Showing results loaded <CheckTimestamp value={new Date(packs.dataUpdatedAt).toISOString()} />.</>}
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
+  ) : undefined;
+
+  const overlays = (
+    <>
       {activating && (
         <ActivateFrameworksDialog names={[activating.name]} isBusy={setActive.isPending}
           error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${activating.name}. Nothing was changed.` : undefined}
@@ -338,6 +332,47 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not deactivate ${deactivating.name}. Nothing was changed.` : undefined}
           onConfirm={() => deactivate(deactivating)} onCancel={() => { setDeactivating(undefined); setActive.reset(); }} />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      description={frameworksSummary(all)}
+      notice={notice}
+      overlays={overlays}
+    >
+      <Region
+        title="All frameworks"
+        headingId="frameworks-register-heading"
+        actions={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
+      >
+        <FilterBar label="Filter frameworks" count={resultCount(rows.length, all.length)}>
+          <TextInput
+            label="Search frameworks"
+            isLabelHidden
+            placeholder="Search frameworks"
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={setQuery}
+          />
+          <SegmentedControl label="Framework status" value={stateFilter} onChange={(value) => setStateFilter(value as StateFilter)}>
+            <SegmentedControlItem value="all" label="All" />
+            <SegmentedControlItem value="active" label="Active" />
+            <SegmentedControlItem value="inactive" label="Not active" />
+          </SegmentedControl>
+        </FilterBar>
+        <RegisterTable
+          aria-labelledby="frameworks-register-heading"
+          data={rows}
+          idKey="key"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+        />
+      </Region>
+    </Page>
   );
 }

@@ -1,15 +1,12 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
-import { Region } from "../ui/Region";
+import { InlineFact, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { riskRegisterKeys } from "./queries";
@@ -38,7 +35,7 @@ function RevisionEntry({ risk }: { risk: Risk }) {
   return (
     <ListItem
       label={(
-        <HStack gap={2} wrap="wrap" vAlign="center">
+        <InlineRow>
           <Text type="label">Revision {risk.revision} · {risk.title}</Text>
           {risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) && (
             <LifecycleText
@@ -47,32 +44,32 @@ function RevisionEntry({ risk }: { risk: Risk }) {
               detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
             />
           )}
-        </HStack>
+        </InlineRow>
       )}
       description={(
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>Owner {personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive)}</Fact>
-            <Fact>{actor} <DateText value={timestamp} withTime /></Fact>
+        <TightStack>
+          <InlineFacts>
+            <InlineFact>Owner {personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive)}</InlineFact>
+            <InlineFact>{actor} <DateText value={timestamp} withTime /></InlineFact>
             {ownerAccepted && (
-              <Fact>
+              <InlineFact>
                 Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}{" "}
                 <DateText value={ownerAccepted.acceptedAt} withTime />
-              </Fact>
+              </InlineFact>
             )}
             {governanceDecision && (
-              <Fact>
+              <InlineFact>
                 {governanceDecision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
                 {personInSentence(governanceDecision.decidedBy ?? governanceDecision.decidedByMemberId)}{" "}
                 <DateText value={governanceDecision.decidedAt} withTime />
-              </Fact>
+              </InlineFact>
             )}
             {!ownerAccepted && !governanceDecision && summary ? (
-              <Fact>{summary}</Fact>
+              <InlineFact>{summary}</InlineFact>
             ) : null}
-          </Text>
+          </InlineFacts>
           <WrittenText as="p">{risk.riskStatement}</WrittenText>
-        </VStack>
+        </TightStack>
       )}
     />
   );
@@ -93,9 +90,9 @@ export default function RiskHistory({ current, access, onAccessError }: {
   return (
     <Region title="Risk history" headingId="risk-history-heading">
       {history.page?.items.length ? (
-        <List hasDividers edge="flush" aria-label="Risk revisions">
+        <Rows aria-label="Risk revisions">
           {history.page.items.map(({ id, risk }) => <RevisionEntry key={id} risk={risk} />)}
-        </List>
+        </Rows>
       ) : history.page && (
         <EmptyState isCompact headingLevel={3} title="No risk revisions recorded"
           description="Reassessing this risk records each revision here." />

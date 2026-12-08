@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -13,8 +12,8 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
 
@@ -86,9 +85,9 @@ export default function RequirementControlTests({
         <Banner status="error" role="alert" title={<Heading level={4}>Could not load the tests of mapped controls.</Heading>} endContent={retry} />
       ))}
       {tests && (
-        <VStack gap={3} as="ul">
+        <DividerRows>
           {tests.map((test) => (
-            <VStack gap={1} as="li" key={test.ruleId}>
+            <TightStack key={test.ruleId}>
               <Mark kind="connector" id={test.provider}>
                 <Text>
                   <Link href={coverageHref(test.provider)} hasUnderline>{providerDisplay[test.provider].label}</Link>
@@ -106,9 +105,9 @@ export default function RequirementControlTests({
                   </Fragment>
                 ))}
               </Text>
-            </VStack>
+            </TightStack>
           ))}
-        </VStack>
+        </DividerRows>
       )}
     </Region>
   );

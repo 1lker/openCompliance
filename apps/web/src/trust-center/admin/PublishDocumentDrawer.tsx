@@ -2,13 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
@@ -16,7 +13,9 @@ import { listDocuments, loadDocument, type EvidenceDocument } from "../../eviden
 import { workspaceHref } from "../../routes/paths";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
+import { Actions } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
 import {
@@ -26,8 +25,6 @@ import {
 } from "../types";
 
 type Field = "documentId" | "version" | "publicTitle" | "publicSummary";
-
-const LOADING_ROWS = ["first", "second"] as const;
 
 function titleProblem(value: string): FieldProblem<Field> | null {
   const trimmed = value.trim();
@@ -228,12 +225,9 @@ export default function PublishDocumentDrawer({
             onChange={setSearch}
             isOptional
             isDisabled={busy}
-            width="100%"
           />
           {documentsQuery.isPending ? (
-            <VStack gap={2} role="status" aria-label="Loading evidence documents">
-              {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-            </VStack>
+            <RegionSkeleton label="Loading evidence documents" rows={2} />
           ) : documentsQuery.isError && documents.length === 0 ? (
             <Banner
               status="error"
@@ -265,7 +259,7 @@ export default function PublishDocumentDrawer({
                 isDisabled={busy || documentOptions.length === 0}
               />
               {documentsQuery.hasNextPage && (
-                <HStack>
+                <Actions align="start">
                   <Button
                     label="Load more documents"
                     variant="ghost"
@@ -273,7 +267,7 @@ export default function PublishDocumentDrawer({
                     isDisabled={busy}
                     onClick={() => void documentsQuery.fetchNextPage()}
                   />
-                </HStack>
+                </Actions>
               )}
               {chosen && (
                 versionsQuery.isError && versions.length === 0 ? (
@@ -303,7 +297,7 @@ export default function PublishDocumentDrawer({
                       isDisabled={busy || versions.length === 0}
                     />
                     {versionsQuery.hasNextPage && (
-                      <HStack>
+                      <Actions align="start">
                         <Button
                           label="Load older versions"
                           variant="ghost"
@@ -311,7 +305,7 @@ export default function PublishDocumentDrawer({
                           isDisabled={busy}
                           onClick={() => void versionsQuery.fetchNextPage()}
                         />
-                      </HStack>
+                      </Actions>
                     )}
                   </>
                 )
@@ -333,7 +327,6 @@ export default function PublishDocumentDrawer({
             status={fieldStatus(problem, "publicTitle")}
             isOptional
             isDisabled={busy}
-            width="100%"
           />
           <TextArea
             label="Public summary"

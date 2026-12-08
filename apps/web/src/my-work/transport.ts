@@ -98,6 +98,17 @@ const connectionViews = {
   entra: "entra",
   okta: "okta",
   rippling: "rippling",
+  jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
+  heroku: "heroku",
+  render: "render",
+  digitalocean: "digitalocean",
+  mongodb_atlas: "mongodb-atlas",
+  intune: "intune",
+  jamf_pro: "jamf-pro",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

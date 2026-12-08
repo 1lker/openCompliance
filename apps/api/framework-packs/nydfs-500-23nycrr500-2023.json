@@ -1,0 +1,606 @@
+{
+  "formatVersion": 2,
+  "framework": "nydfs-500",
+  "name": "NYDFS Part 500",
+  "edition": "23nycrr500-2023",
+  "sourceEdition": "23 NYCRR Part 500 as amended by the Second Amendment (adopted Nov 1, 2023; all transitional phases completed Nov 1, 2025; verified against NYDFS October 2026 compiled PDF on 2026-12-05)",
+  "sourceNote": "Identifiers and headings follow the operative sections and subdivisions of 23 NYCRR Part 500 (§§ 500.2–500.17) as amended by the Second Amendment (adopted November 1, 2023; final transitional phase completed November 1, 2025), verified against the NYDFS compiled regulation PDF (https://www.dfs.ny.gov/system/files/documents/2026/10/NYCRR-part-500-Cybersecurity-Regulation_1.pdf). Non-control introduction, definitions, confidentiality, exemptions, enforcement, effective date, transitional periods, severability and electronic filing exemption sections (§§ 500.0, 500.1, 500.18–500.24) are omitted. Section 500.4(a) is marked mappable (section: false) as the core CISO designation duty above conditional affiliate/third-party clauses. Where subdivisions have no separate section heading, concise regulatory clause extracts are used. Class A company provisions carry role: class_a_company and Second Amendment transitional dates are recorded in appliesFrom. Consult official New York State regulatory texts for authoritative wording.",
+  "licenceNote": "23 NYCRR Part 500 is a binding New York State administrative regulation and an uncopyrightable edict of government under federal copyright law (Georgia v. Public.Resource.Org, Inc., 590 U.S. 255 (2020); U.S. Copyright Office Compendium, 3d ed., § 313.6(C)(2)). Identifiers, headings and regulatory clause extracts are sourced from the NYDFS compiled regulation PDF (https://www.dfs.ny.gov/system/files/documents/2026/10/NYCRR-part-500-Cybersecurity-Regulation_1.pdf). No NYDFS non-regulatory website prose, Industry Letters, guidance pages, or Westlaw/Thomson Reuters NYCRR editorial annotations are included.",
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "required",
+      "requirements": [
+        "500.3"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required",
+      "requirements": [
+        "500.9(b)(1)",
+        "500.9(b)(2)",
+        "500.9(b)(3)"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required",
+      "requirements": [
+        "500.3",
+        "500.7(a)(1)",
+        "500.7(a)(2)",
+        "500.7(a)(3)"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required",
+      "requirements": [
+        "500.11(a)(1)",
+        "500.11(a)(2)",
+        "500.11(a)(3)",
+        "500.11(a)(4)",
+        "500.11(b)(1)",
+        "500.11(b)(2)",
+        "500.11(b)(3)",
+        "500.11(b)(4)"
+      ],
+      "starterControl": "supplier-security-policy"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "500.14(a)(1)"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "cryptography-and-key-management-policy",
+      "title": "Cryptography and key management policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "500.15(a)"
+      ],
+      "starterControl": "encryption"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "500.16(a)(1)"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "500.16(a)(2)"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "500.16(a)(2)"
+      ],
+      "starterControl": "backup-policy"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "500.2",
+      "title": "Cybersecurity program"
+    },
+    {
+      "identifier": "500.2(a)",
+      "title": "Maintain a cybersecurity program designed to protect the confidentiality, integrity and availability of information systems and nonpublic information",
+      "parent": "500.2"
+    },
+    {
+      "identifier": "500.2(b)",
+      "title": "Base the cybersecurity program on the risk assessment to perform the six core functions: identify, protect, detect, respond, recover, and regulatory reporting",
+      "parent": "500.2"
+    },
+    {
+      "identifier": "500.2(c)",
+      "title": "Design and conduct independent audits of the cybersecurity program based on the risk assessment",
+      "parent": "500.2",
+      "appliesFrom": "2024-04-29",
+      "role": "class_a_company"
+    },
+    {
+      "identifier": "500.2(d)",
+      "title": "May meet this Part by adopting relevant and applicable provisions of an affiliate’s cybersecurity program, provided that such provisions satisfy this Part",
+      "parent": "500.2",
+      "description": "A covered entity may meet the requirement(s) of this Part by adopting the relevant and applicable provisions of a cybersecurity program maintained by an affiliate, provided that such provisions satisfy the requirements of this Part, as applicable to the covered entity."
+    },
+    {
+      "identifier": "500.2(e)",
+      "title": "Make all documentation relevant to the cybersecurity program, including adopted affiliate provisions, available to the superintendent upon request",
+      "parent": "500.2"
+    },
+    {
+      "identifier": "500.3",
+      "title": "Cybersecurity policy",
+      "description": "Implement and maintain a written policy or policies, approved at least annually by a senior officer or the covered entity’s senior governing body, and procedures based on the risk assessment addressing: (a) information security; (b) data governance, classification and retention; (c) asset inventory, device management and end of life management; (d) access controls, including remote access and identity management; (e) business continuity and disaster recovery planning and resources; (f) systems operations and availability concerns; (g) systems and network security and monitoring; (h) security awareness and training; (i) systems and application security and development and quality assurance; (j) physical security and environmental controls; (k) customer data privacy; (l) vendor and third-party service provider management; (m) risk assessment; (n) incident response and notification; and (o) vulnerability management.",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.4",
+      "title": "Cybersecurity governance"
+    },
+    {
+      "identifier": "500.4(a)",
+      "title": "Chief information security officer: designate a CISO (employed by the covered entity, an affiliate, or a third-party service provider)",
+      "parent": "500.4",
+      "section": false
+    },
+    {
+      "identifier": "500.4(a)(1)",
+      "title": "Retain responsibility for compliance with Part 500 when the CISO is employed by a third-party service provider or an affiliate",
+      "parent": "500.4(a)"
+    },
+    {
+      "identifier": "500.4(a)(2)",
+      "title": "Designate a senior member of the covered entity’s personnel responsible for direction and oversight of a third-party service provider CISO",
+      "parent": "500.4(a)"
+    },
+    {
+      "identifier": "500.4(a)(3)",
+      "title": "Require a third-party service provider or affiliate employing the CISO to maintain a cybersecurity program protecting the covered entity per Part 500",
+      "parent": "500.4(a)"
+    },
+    {
+      "identifier": "500.4(b)",
+      "title": "Report: CISO reports in writing at least annually to the senior governing body on the cybersecurity program (areas (1)–(6))",
+      "parent": "500.4",
+      "description": "Report in writing at least annually to the senior governing body including, to the extent applicable: (1) the confidentiality of nonpublic information and the integrity and security of the covered entity’s information systems; (2) the covered entity’s cybersecurity policies and procedures; (3) material cybersecurity risks to the covered entity; (4) overall effectiveness of the covered entity’s cybersecurity program; (5) material cybersecurity events involving the covered entity during the time period addressed by the report; and (6) plans for remediating material inadequacies.",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(c)",
+      "title": "CISO timely reports to the senior governing body or senior officer(s) on material cybersecurity issues, such as significant events and program changes",
+      "parent": "500.4",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(d)",
+      "title": "Senior governing body oversight of the covered entity’s cybersecurity risk management",
+      "parent": "500.4",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(d)(1)",
+      "title": "Senior governing body has sufficient understanding of cybersecurity-related matters to exercise oversight, which may include the use of advisors",
+      "parent": "500.4(d)",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(d)(2)",
+      "title": "Require executive management or its designees to develop, implement and maintain the cybersecurity program",
+      "parent": "500.4(d)",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(d)(3)",
+      "title": "Regularly receive and review management reports about cybersecurity matters",
+      "parent": "500.4(d)",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.4(d)(4)",
+      "title": "Confirm that management has allocated sufficient resources to implement and maintain an effective cybersecurity program",
+      "parent": "500.4(d)",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.5",
+      "title": "Vulnerability management"
+    },
+    {
+      "identifier": "500.5(a)(1)",
+      "title": "Conduct penetration testing from inside and outside information systems’ boundaries by a qualified internal or external party at least annually",
+      "parent": "500.5",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.5(a)(2)",
+      "title": "Conduct automated vulnerability scans, and manual review of unscanned systems, at risk-based frequency and promptly after material system changes",
+      "parent": "500.5",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.5(b)",
+      "title": "Have a monitoring process in place to be promptly informed of new security vulnerabilities",
+      "parent": "500.5",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.5(c)",
+      "title": "Timely remediate vulnerabilities, giving priority to vulnerabilities based on the risk they pose to the covered entity",
+      "parent": "500.5",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.6",
+      "title": "Audit trail"
+    },
+    {
+      "identifier": "500.6(a)(1)",
+      "title": "Securely maintain systems designed to reconstruct material financial transactions sufficient to support normal operations and obligations",
+      "parent": "500.6"
+    },
+    {
+      "identifier": "500.6(a)(2)",
+      "title": "Securely maintain systems with audit trails designed to detect and respond to cybersecurity events reasonably likely to materially harm normal operations",
+      "parent": "500.6"
+    },
+    {
+      "identifier": "500.6(b)",
+      "title": "Maintain records required by § 500.6(a)(1) for not fewer than five years and records required by § 500.6(a)(2) for not fewer than three years",
+      "parent": "500.6"
+    },
+    {
+      "identifier": "500.7",
+      "title": "Access privileges and management"
+    },
+    {
+      "identifier": "500.7(a)(1)",
+      "title": "Limit user access privileges to information systems providing access to nonpublic information to only those necessary to perform the user’s job",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(a)(2)",
+      "title": "Limit the number of privileged accounts and limit the access functions of privileged accounts to only those necessary to perform the user’s job",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(a)(3)",
+      "title": "Limit the use of privileged accounts to only when performing functions requiring the use of such access",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(a)(4)",
+      "title": "Periodically, but at a minimum annually, review all user access privileges and remove or disable accounts and access that are no longer necessary",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(a)(5)",
+      "title": "Disable or securely configure all protocols that permit remote control of devices",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(a)(6)",
+      "title": "Promptly terminate access following departures",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(b)",
+      "title": "To the extent passwords are employed as a method of authentication, implement a written password policy that meets industry standards",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.7(c)(1)",
+      "title": "Monitor privileged access activity and implement a privileged access management solution",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01",
+      "role": "class_a_company"
+    },
+    {
+      "identifier": "500.7(c)(2)",
+      "title": "Implement an automated method of blocking commonly used passwords, or where infeasible obtain annual written CISO approval of compensating controls",
+      "parent": "500.7",
+      "appliesFrom": "2025-05-01",
+      "role": "class_a_company"
+    },
+    {
+      "identifier": "500.8",
+      "title": "Application security"
+    },
+    {
+      "identifier": "500.8(a)",
+      "title": "Maintain written secure development procedures for in-house applications and security evaluation, assessment or testing procedures for external applications",
+      "parent": "500.8"
+    },
+    {
+      "identifier": "500.8(b)",
+      "title": "Review, assess and update application security procedures, guidelines and standards as necessary by the CISO or qualified designee at least annually",
+      "parent": "500.8",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.9",
+      "title": "Risk assessment"
+    },
+    {
+      "identifier": "500.9(a)",
+      "title": "Conduct a periodic risk assessment of information systems, reviewed and updated at least annually and upon material business or technology changes",
+      "parent": "500.9",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.9(b)(1)",
+      "title": "Written risk assessment policies and procedures including criteria for the evaluation and categorization of identified cybersecurity risks or threats",
+      "parent": "500.9"
+    },
+    {
+      "identifier": "500.9(b)(2)",
+      "title": "Written criteria for assessing confidentiality, integrity, security and availability of information systems and nonpublic information and existing controls",
+      "parent": "500.9"
+    },
+    {
+      "identifier": "500.9(b)(3)",
+      "title": "Written requirements describing how identified risks will be mitigated or accepted based on the risk assessment and addressed by the cybersecurity program",
+      "parent": "500.9"
+    },
+    {
+      "identifier": "500.10",
+      "title": "Cybersecurity personnel and intelligence"
+    },
+    {
+      "identifier": "500.10(a)(1)",
+      "title": "Utilize qualified cybersecurity personnel of the covered entity, an affiliate or a third-party service provider to manage risks and perform core functions",
+      "parent": "500.10"
+    },
+    {
+      "identifier": "500.10(a)(2)",
+      "title": "Provide cybersecurity personnel with cybersecurity updates and training sufficient to address relevant cybersecurity risks",
+      "parent": "500.10"
+    },
+    {
+      "identifier": "500.10(a)(3)",
+      "title": "Verify that key cybersecurity personnel take steps to maintain current knowledge of changing cybersecurity threats and countermeasures",
+      "parent": "500.10"
+    },
+    {
+      "identifier": "500.11",
+      "title": "Third-party service provider security policy"
+    },
+    {
+      "identifier": "500.11(a)(1)",
+      "title": "Written third-party service provider security policies addressing identification and risk assessment of third-party service providers",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(a)(2)",
+      "title": "Written policies addressing minimum cybersecurity practices required to be met by third-party service providers to do business with the covered entity",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(a)(3)",
+      "title": "Written policies addressing due diligence processes used to evaluate the adequacy of cybersecurity practices of third-party service providers",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(a)(4)",
+      "title": "Written policies addressing periodic assessment of third-party service providers based on risk and continued adequacy of their cybersecurity practices",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(b)(1)",
+      "title": "Due diligence and/or contractual guidelines addressing third-party service provider access controls, including multi-factor authentication per § 500.12",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(b)(2)",
+      "title": "Due diligence and/or contractual guidelines addressing third-party service provider use of encryption per § 500.15 for nonpublic information",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(b)(3)",
+      "title": "Due diligence and/or contractual guidelines addressing notice to the covered entity upon a cybersecurity event impacting its systems or nonpublic information",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.11(b)(4)",
+      "title": "Due diligence and/or contractual guidelines addressing third-party service provider representations and warranties on cybersecurity policies and procedures",
+      "parent": "500.11"
+    },
+    {
+      "identifier": "500.12",
+      "title": "Multi-factor authentication"
+    },
+    {
+      "identifier": "500.12(a)",
+      "title": "Utilize multi-factor authentication for any individual accessing any information systems (or scoped remote, cloud NPI, and privileged access under § 500.19(a))",
+      "parent": "500.12",
+      "description": "Multi-factor authentication shall be utilized for any individual accessing any information systems of a covered entity, unless the covered entity qualifies for a limited exemption pursuant to § 500.19(a), in which case multi-factor authentication shall be utilized for: (1) remote access to the covered entity’s information systems; (2) remote access to third-party applications, including cloud-based applications, from which nonpublic information is accessible; and (3) all privileged accounts other than service accounts that prohibit interactive login.",
+      "appliesFrom": "2025-11-01"
+    },
+    {
+      "identifier": "500.12(b)",
+      "title": "CISO may approve in writing reasonably equivalent or more secure compensating controls for MFA, reviewed periodically and at least annually",
+      "parent": "500.12",
+      "appliesFrom": "2025-11-01"
+    },
+    {
+      "identifier": "500.13",
+      "title": "Asset management and data retention requirements"
+    },
+    {
+      "identifier": "500.13(a)(1)",
+      "title": "Written asset inventory policies with a method to track owner, location, classification or sensitivity, support expiration date, and recovery time objectives",
+      "parent": "500.13",
+      "appliesFrom": "2025-11-01"
+    },
+    {
+      "identifier": "500.13(a)(2)",
+      "title": "Written asset inventory policies specifying the frequency required to update and validate the covered entity’s asset inventory",
+      "parent": "500.13",
+      "appliesFrom": "2025-11-01"
+    },
+    {
+      "identifier": "500.13(b)",
+      "title": "Policies and procedures for periodic secure disposal of § 500.1(k)(2)–(3) nonpublic information no longer necessary, unless legally retained or infeasible",
+      "parent": "500.13"
+    },
+    {
+      "identifier": "500.14",
+      "title": "Monitoring and training"
+    },
+    {
+      "identifier": "500.14(a)(1)",
+      "title": "Implement risk-based policies, procedures and controls to monitor authorized users and detect unauthorized access, use or tampering with nonpublic information",
+      "parent": "500.14"
+    },
+    {
+      "identifier": "500.14(a)(2)",
+      "title": "Implement risk-based controls to protect against malicious code, including monitoring and filtering web traffic and electronic mail to block malicious content",
+      "parent": "500.14",
+      "appliesFrom": "2025-05-01"
+    },
+    {
+      "identifier": "500.14(a)(3)",
+      "title": "Provide periodic, at least annual, cybersecurity awareness training including social engineering for all personnel, updated to reflect risk assessment risks",
+      "parent": "500.14",
+      "appliesFrom": "2024-04-29"
+    },
+    {
+      "identifier": "500.14(b)(1)",
+      "title": "Implement an endpoint detection and response solution to monitor anomalous activity including lateral movement (unless CISO approves compensating controls)",
+      "parent": "500.14",
+      "appliesFrom": "2025-05-01",
+      "role": "class_a_company"
+    },
+    {
+      "identifier": "500.14(b)(2)",
+      "title": "Implement a solution that centralizes logging and security event alerting (unless the CISO approves reasonably equivalent or more secure compensating controls)",
+      "parent": "500.14",
+      "appliesFrom": "2025-05-01",
+      "role": "class_a_company"
+    },
+    {
+      "identifier": "500.15",
+      "title": "Encryption of nonpublic information"
+    },
+    {
+      "identifier": "500.15(a)",
+      "title": "Implement a written policy requiring industry-standard encryption to protect nonpublic information in transit over external networks and at rest",
+      "parent": "500.15",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.15(b)",
+      "title": "Where encryption at rest is infeasible, may use CISO-approved written compensating controls; CISO reviews feasibility and effectiveness at least annually",
+      "parent": "500.15",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16",
+      "title": "Incident response and business continuity management"
+    },
+    {
+      "identifier": "500.16(a)(1)",
+      "title": "Incident response plan: written plan for prompt response to and recovery from cybersecurity events, including ransomware, addressing areas (i)–(ix)",
+      "parent": "500.16",
+      "description": "Incident response plans shall address the following areas with respect to different types of cybersecurity events, including disruptive events such as ransomware incidents: (i) goals of the incident response plan; (ii) internal processes for responding to a cybersecurity event; (iii) definition of clear roles, responsibilities and levels of decision-making authority; (iv) external and internal communications and information sharing; (v) identification of requirements for remediation of identified weaknesses; (vi) documentation and reporting regarding cybersecurity events and related activities; (vii) recovery from backups; (viii) preparation of root cause analysis describing how and why the event occurred, business impact, and steps to prevent reoccurrence; and (ix) updating of incident response plans as necessary.",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(a)(2)",
+      "title": "Business continuity and disaster recovery (BCDR) plan: written plan ensuring availability and functionality during disruptions, addressing areas (i)–(vi)",
+      "parent": "500.16",
+      "description": "BCDR plans shall, at minimum: (i) identify documents, data, facilities, infrastructure, services, personnel and competencies essential to continued operations; (ii) identify supervisory personnel responsible for implementing each aspect of the BCDR plan; (iii) include a plan to communicate with essential persons during a cybersecurity-related disruption; (iv) include procedures for timely recovery of critical data and information systems and resumption of operations; (v) include procedures for backing up or copying essential information with sufficient frequency and storing it offsite; and (vi) identify third parties necessary to continued operations of information systems.",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(b)",
+      "title": "Ensure current copies of incident response and BCDR plans are distributed or accessible, including during a cybersecurity event, to responsible employees",
+      "parent": "500.16",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(c)",
+      "title": "Provide relevant training to all employees responsible for implementing incident response and BCDR plans regarding their roles and responsibilities",
+      "parent": "500.16",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(d)(1)",
+      "title": "Periodically, at least annually, test incident response and BCDR plans with all staff and management critical to the response, and revise as necessary",
+      "parent": "500.16",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(d)(2)",
+      "title": "Periodically, at least annually, test the ability to restore critical data and information systems from backups",
+      "parent": "500.16",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.16(e)",
+      "title": "Maintain backups necessary to restore material operations, adequately protected from unauthorized alterations or destruction",
+      "parent": "500.16",
+      "appliesFrom": "2024-11-01"
+    },
+    {
+      "identifier": "500.17",
+      "title": "Notices to superintendent"
+    },
+    {
+      "identifier": "500.17(a)(1)",
+      "title": "Notify superintendent no later than 72 hours after determining a cybersecurity incident at the covered entity, its affiliates, or a third-party service provider",
+      "parent": "500.17",
+      "description": "Each covered entity shall notify the superintendent electronically in the form set forth on the department’s website as promptly as possible but in no event later than 72 hours after determining that a cybersecurity incident has occurred at the covered entity, its affiliates, or a third-party service provider.",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(a)(2)",
+      "title": "Promptly provide requested incident information to the superintendent and continue updating with material changes or newly available information",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(b)(1)",
+      "title": "Notice of compliance: annually submit electronically by April 15 a written certification of material compliance or written acknowledgment of noncompliance",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(b)(2)",
+      "title": "Submit compliance certification or acknowledgment electronically, signed by the highest-ranking executive and CISO (or responsible senior officer)",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(b)(3)",
+      "title": "Maintain all records, schedules, documentation and remediation plans supporting the compliance certification or acknowledgment for five years",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(c)(1)",
+      "title": "Notice and explanation of extortion payment: notify the superintendent electronically within 24 hours of making a cybersecurity extortion payment",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    },
+    {
+      "identifier": "500.17(c)(2)",
+      "title": "Within 30 days of an extortion payment, submit written reasons for necessity, alternatives considered, diligence performed, and OFAC compliance diligence",
+      "parent": "500.17",
+      "appliesFrom": "2023-12-01"
+    }
+  ]
+}

@@ -3,7 +3,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { clearToasts } from "../feedback";
+import { Actions } from "../layout/Actions";
 import "../ui.css";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
@@ -134,13 +134,13 @@ export function FormDrawer({
                 <VStack gap={2}>
                   <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                   {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
-                  <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+                  <Actions align="end">
                     <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
                     {secondaryActions}
                     {onSubmit && submitLabel && (
                       <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
                     )}
-                  </HStack>
+                  </Actions>
                 </VStack>
               </LayoutFooter>
             )}

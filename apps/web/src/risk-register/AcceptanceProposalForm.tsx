@@ -108,7 +108,7 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
           endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
-      <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy} width="100%" status={fieldStatus(shownProblem, "reasonCode")}
+      <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy} status={fieldStatus(shownProblem, "reasonCode")}
         onChange={(value) => {
           if (Object.hasOwn(riskAcceptanceReasons, value)) {
             setReasonCode(value as RiskAcceptanceReason);

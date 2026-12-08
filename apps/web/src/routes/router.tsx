@@ -1,9 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -16,11 +13,12 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
+import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
-import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -71,21 +69,15 @@ function PublicTrustCenterPending() {
   const appearanceMenu = usePublicAppearanceMenu();
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <VStack gap={4} aria-busy="true">
-        <VisuallyHidden role="status">Loading Trust Center</VisuallyHidden>
-        <VStack gap={4} aria-hidden="true">
-          <Skeleton width="min(60%, 16rem)" height="var(--spacing-7)" />
-          <Skeleton width="min(90%, 28rem)" height="var(--spacing-4)" />
-          <Skeleton width="100%" height="var(--spacing-12)" />
-        </VStack>
-      </VStack>
+      <PageSkeleton kind="record" label="Loading Trust Center" />
     </PublicTrustCenterShell>
   );
 }
 
 function PublicTrustCenterRouteError() {
+  const appearanceMenu = usePublicAppearanceMenu();
   return (
-    <VStack as="main" gap={5} className="evidence-page">
+    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
       <Banner
         status="error"
         role="alert"
@@ -93,7 +85,7 @@ function PublicTrustCenterRouteError() {
         description="The Trust Center page could not be loaded. Try again."
         endContent={<Button label="Retry" onClick={() => window.location.reload()} />}
       />
-    </VStack>
+    </PublicTrustCenterShell>
   );
 }
 
@@ -257,7 +249,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement", "starter", "missing", "period", "state", "q"),
+    validateSearch: searchParams(
+      "pack", "requirement", "starter", "missing", "period", "state", "q",
+      "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
+    ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
@@ -313,6 +308,72 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.rippling,
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
+  });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
+  const supabaseRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.supabase,
+    validateSearch: searchParams(),
+    ...screenOptions("supabase", () => import("./screens/SupabaseScreen")),
+  });
+  const vercelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vercel,
+    validateSearch: searchParams(),
+    ...screenOptions("vercel", () => import("./screens/VercelScreen")),
+  });
+  const cloudflareRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.cloudflare,
+    validateSearch: searchParams(),
+    ...screenOptions("cloudflare", () => import("./screens/CloudflareScreen")),
+  });
+  const netlifyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.netlify,
+    validateSearch: searchParams(),
+    ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
+  });
+  const herokuRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.heroku,
+    validateSearch: searchParams(),
+    ...screenOptions("heroku", () => import("./screens/HerokuScreen")),
+  });
+  const renderRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.render,
+    validateSearch: searchParams(),
+    ...screenOptions("render", () => import("./screens/RenderScreen")),
+  });
+  const digitaloceanRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.digitalocean,
+    validateSearch: searchParams(),
+    ...screenOptions("digitalocean", () => import("./screens/DigitalOceanScreen")),
+  });
+  const mongodbAtlasRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["mongodb-atlas"],
+    validateSearch: searchParams(),
+    ...screenOptions("mongodb-atlas", () => import("./screens/MongoDbAtlasScreen")),
+  });
+  const intuneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.intune,
+    validateSearch: searchParams(),
+    ...screenOptions("intune", () => import("./screens/IntuneScreen")),
+  });
+  const jamfProRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["jamf-pro"],
+    validateSearch: searchParams(),
+    ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
   });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -474,6 +535,17 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      jumpcloudRoute,
+      supabaseRoute,
+      vercelRoute,
+      cloudflareRoute,
+      netlifyRoute,
+      herokuRoute,
+      renderRoute,
+      digitaloceanRoute,
+      mongodbAtlasRoute,
+      intuneRoute,
+      jamfProRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

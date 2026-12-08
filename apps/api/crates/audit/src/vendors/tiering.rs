@@ -176,3 +176,294 @@ pub fn rule() -> Result<&'static Tiering, AppError> {
         .as_ref()
         .map_err(|_| AppError::internal(ErrorCode::VendorTieringUnavailable))
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn answers(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(question, option)| ((*question).to_owned(), (*option).to_owned()))
+            .collect()
+    }
+
+    fn fixture_json() -> Value {
+        json!({
+            "formatVersion": FORMAT_VERSION,
+            "note": "Fixture tiering rule.",
+            "dataShared": {
+                "source": "Fixture source",
+                "tiers": {
+                    "none": "low",
+                    "internal": "medium",
+                    "personal": "high",
+                    "special_category": "high"
+                }
+            },
+            "questions": [
+                {
+                    "id": "system_access",
+                    "text": "System access question",
+                    "source": "Fixture source",
+                    "options": [
+                        { "id": "no", "label": "No", "tier": "low" },
+                        { "id": "yes", "label": "Yes", "tier": "medium" },
+                        { "id": "admin", "label": "Admin", "tier": "high" }
+                    ]
+                },
+                {
+                    "id": "service_dependency",
+                    "text": "Service dependency question",
+                    "source": "Fixture source",
+                    "options": [
+                        { "id": "no", "label": "No", "tier": "low" },
+                        { "id": "yes", "label": "Yes", "tier": "medium" }
+                    ]
+                }
+            ],
+            "tiers": [
+                {
+                    "id": "high",
+                    "reviewInterval": "quarterly",
+                    "reviewMustExamineOneOf": ["report", "certificate"],
+                    "source": "Fixture source"
+                },
+                {
+                    "id": "medium",
+                    "reviewInterval": "half_yearly",
+                    "reviewMustExamineOneOf": ["report", "questionnaire"],
+                    "source": "Fixture source"
+                },
+                {
+                    "id": "low",
+                    "reviewInterval": "yearly",
+                    "reviewMustExamineOneOf": [],
+                    "source": "Fixture source"
+                }
+            ]
+        })
+    }
+
+    #[test]
+    fn shipped_tiering_rule_passes_require_valid() {
+        assert!(require_valid().is_ok());
+        let Ok(loaded) = rule() else {
+            panic!("shipped tiering rule must load");
+        };
+        assert_eq!(loaded.format_version(), FORMAT_VERSION);
+        let baseline = answers(&[("system_access", "no"), ("service_dependency", "no")]);
+        assert_eq!(
+            loaded.tier(DataShared::SpecialCategory, &baseline),
+            Some(Tier::High)
+        );
+    }
+
+    #[test]
+    fn invalid_format_version_is_rejected() {
+        assert!(parse(&fixture_json().to_string()).is_ok());
+
+        for version in [0, FORMAT_VERSION + 1] {
+            let mut broken = fixture_json();
+            broken["formatVersion"] = json!(version);
+            assert!(
+                parse(&broken.to_string()).is_err(),
+                "formatVersion {version} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_or_duplicate_tier_rule_is_rejected() {
+        for tier in ["low", "medium", "high"] {
+            let mut missing = fixture_json();
+            missing["tiers"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|rule| rule["id"].as_str() != Some(tier));
+            assert!(
+                parse(&missing.to_string()).is_err(),
+                "missing tier rule {tier} must be rejected"
+            );
+
+            let mut duplicate = fixture_json();
+            let extra = duplicate["tiers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|rule| rule["id"].as_str() == Some(tier))
+                .cloned()
+                .unwrap();
+            duplicate["tiers"].as_array_mut().unwrap().push(extra);
+            assert!(
+                parse(&duplicate.to_string()).is_err(),
+                "duplicate tier rule {tier} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_data_shared_tier_mapping_is_rejected() {
+        for key in ["none", "internal", "personal", "special_category"] {
+            let mut broken = fixture_json();
+            broken["dataShared"]["tiers"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            assert!(
+                parse(&broken.to_string()).is_err(),
+                "missing dataShared tier {key} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn question_with_empty_options_is_rejected() {
+        for index in 0..2 {
+            let mut broken = fixture_json();
+            broken["questions"][index]["options"] = json!([]);
+            assert!(
+                parse(&broken.to_string()).is_err(),
+                "question {index} with empty options must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected() {
+        let mut top_level = fixture_json();
+        top_level["unexpected"] = json!(true);
+        assert!(parse(&top_level.to_string()).is_err());
+
+        let mut data_shared = fixture_json();
+        data_shared["dataShared"]["unexpected"] = json!(true);
+        assert!(parse(&data_shared.to_string()).is_err());
+
+        let mut question = fixture_json();
+        question["questions"][0]["unexpected"] = json!(true);
+        assert!(parse(&question.to_string()).is_err());
+
+        let mut option = fixture_json();
+        option["questions"][0]["options"][0]["unexpected"] = json!(true);
+        assert!(parse(&option.to_string()).is_err());
+
+        let mut tier_rule = fixture_json();
+        tier_rule["tiers"][0]["unexpected"] = json!(true);
+        assert!(parse(&tier_rule.to_string()).is_err());
+    }
+
+    #[test]
+    fn tier_evaluates_all_data_shared_kinds_and_rejects_invalid_answers() {
+        let tiering = parse(&fixture_json().to_string()).unwrap();
+
+        for (shared, access, dependency, expected) in [
+            (DataShared::None, "no", "no", Tier::Low),
+            (DataShared::None, "yes", "no", Tier::Medium),
+            (DataShared::None, "no", "yes", Tier::Medium),
+            (DataShared::None, "admin", "no", Tier::High),
+            (DataShared::Internal, "no", "no", Tier::Medium),
+            (DataShared::Internal, "admin", "no", Tier::High),
+            (DataShared::Personal, "no", "no", Tier::High),
+            (DataShared::SpecialCategory, "no", "no", Tier::High),
+        ] {
+            let reply = answers(&[
+                ("system_access", access),
+                ("service_dependency", dependency),
+            ]);
+            assert_eq!(
+                tiering.tier(shared, &reply),
+                Some(expected),
+                "{shared:?} ({access}, {dependency})"
+            );
+        }
+
+        // Verify SpecialCategory reads its own mapping independently of Personal.
+        let mut distinct = fixture_json();
+        distinct["dataShared"]["tiers"]["personal"] = json!("medium");
+        distinct["dataShared"]["tiers"]["special_category"] = json!("high");
+        let distinct_tiering = parse(&distinct.to_string()).unwrap();
+        let baseline = answers(&[("system_access", "no"), ("service_dependency", "no")]);
+        assert_eq!(
+            distinct_tiering.tier(DataShared::Personal, &baseline),
+            Some(Tier::Medium)
+        );
+        assert_eq!(
+            distinct_tiering.tier(DataShared::SpecialCategory, &baseline),
+            Some(Tier::High)
+        );
+
+        for invalid in [
+            answers(&[]),
+            answers(&[("system_access", "no")]),
+            answers(&[("system_access", "no"), ("unknown_question", "no")]),
+            answers(&[("system_access", "maybe"), ("service_dependency", "no")]),
+            answers(&[
+                ("system_access", "no"),
+                ("service_dependency", "no"),
+                ("extra", "yes"),
+            ]),
+        ] {
+            assert_eq!(
+                tiering.tier(DataShared::None, &invalid),
+                None,
+                "invalid answers {invalid:?} must return None"
+            );
+        }
+    }
+
+    #[test]
+    fn review_complete_checks_required_examined_kinds_for_each_tier() {
+        let tiering = parse(&fixture_json().to_string()).unwrap();
+
+        // Low has no required examined kinds.
+        assert!(tiering.review_complete(Tier::Low, &[]));
+        assert!(tiering.review_complete(Tier::Low, &[ExaminedKind::Report]));
+        assert!(tiering.review_complete(Tier::Low, &[ExaminedKind::Questionnaire]));
+        assert!(tiering.review_complete(Tier::Low, &[ExaminedKind::Certificate]));
+
+        // Medium in the fixture requires report or questionnaire.
+        assert!(!tiering.review_complete(Tier::Medium, &[]));
+        assert!(!tiering.review_complete(Tier::Medium, &[ExaminedKind::Certificate]));
+        assert!(tiering.review_complete(Tier::Medium, &[ExaminedKind::Report]));
+        assert!(tiering.review_complete(Tier::Medium, &[ExaminedKind::Questionnaire]));
+        let mixed_medium = [ExaminedKind::Certificate, ExaminedKind::Questionnaire];
+        assert!(tiering.review_complete(Tier::Medium, &mixed_medium));
+
+        // High in the fixture requires report or certificate.
+        assert!(!tiering.review_complete(Tier::High, &[]));
+        assert!(!tiering.review_complete(Tier::High, &[ExaminedKind::Questionnaire]));
+        assert!(tiering.review_complete(Tier::High, &[ExaminedKind::Report]));
+        assert!(tiering.review_complete(Tier::High, &[ExaminedKind::Certificate]));
+        let mixed_high = [ExaminedKind::Questionnaire, ExaminedKind::Report];
+        assert!(tiering.review_complete(Tier::High, &mixed_high));
+    }
+
+    #[test]
+    fn tier_helpers_compute_next_review_and_report_options_and_requirements() {
+        let tiering = parse(&fixture_json().to_string()).unwrap();
+        let start = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+
+        assert_eq!(
+            tiering.next_review(Tier::High, start),
+            NaiveDate::from_ymd_opt(2026, 4, 15)
+        );
+        assert_eq!(
+            tiering.next_review(Tier::Medium, start),
+            NaiveDate::from_ymd_opt(2026, 7, 15)
+        );
+        assert_eq!(
+            tiering.next_review(Tier::Low, start),
+            NaiveDate::from_ymd_opt(2027, 1, 15)
+        );
+        assert!(tiering.has_question_option("system_access", "yes"));
+        assert!(!tiering.has_question_option("system_access", "maybe"));
+        assert!(!tiering.has_question_option("unknown", "yes"));
+        assert_eq!(
+            tiering.review_must_examine_one_of(Tier::High),
+            vec![ExaminedKind::Report, ExaminedKind::Certificate]
+        );
+        assert!(tiering.review_must_examine_one_of(Tier::Low).is_empty());
+    }
+}

@@ -272,9 +272,11 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
 
   await expectOneActionPerRow(page, page.getByRole("main").getByRole("row").filter({ has: page.getByRole("cell") }));
-  for (const action of await page.getByRole("link", { name: /^(Upload evidence|Review control|Open check|Decide)$/ }).all()) {
-    const box = await action.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  if (!wide) {
+    for (const action of await page.getByRole("link", { name: /^(Upload evidence|Review control|Open check|Decide)$/ }).all()) {
+      const box = await action.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
   }
   await expectNoHorizontalOverflow(page);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
@@ -505,6 +507,36 @@ test("an Okta connection that needs attention is named Okta and opens the Okta s
   await page.goto("/?view=my-work");
   const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "Okta" });
   await expect(rowLink(page, row, "Okta", "Open connection")).toHaveAttribute("href", "/okta");
+});
+
+test("a JumpCloud connection that needs attention opens the JumpCloud screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([item({ kind: "connector_attention", id: "jumpcloud", title: "JumpCloud", waitingSince: "2026-12-02" })]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "JumpCloud" });
+  await expect(rowLink(page, row, "JumpCloud", "Open connection")).toHaveAttribute("href", "/jumpcloud");
+});
+
+test("Microsoft Intune and Jamf Pro connections needing attention open their own screens", { tag: "@matrix" }, async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([
+        item({ kind: "connector_attention", id: "intune", title: "Microsoft Intune", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "jamf_pro", title: "Jamf Pro", waitingSince: "2026-12-02" }),
+      ]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const intuneRow = waiting.getByRole("row").filter({ hasText: "Microsoft Intune" });
+  await expect(rowLink(page, intuneRow, "Microsoft Intune", "Open connection")).toHaveAttribute("href", "/intune");
+  const jamfRow = waiting.getByRole("row").filter({ hasText: "Jamf Pro" });
+  await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
 });
 
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {

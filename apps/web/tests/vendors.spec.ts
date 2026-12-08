@@ -509,29 +509,43 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [courier, payroll]) }));
   await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
 
-  // Astryx's `lg` element size (`--size-element-lg`) is 36 px, its largest. DESIGN asks for 44 px, which Astryx
-  // cannot reach without CSS, so this asserts the size that is met. Not met, and not asserted here: row title links
-  // and the breadcrumb link (20 and 28 px), the inner trigger of a field (the field around it is 36 px) and the
-  // offboard confirmation buttons (31 px).
-  const lg = 36;
+  // DESIGN.md 4.4: one rule in ui/ui.css sets 44 px (var(--spacing-11)) below 40rem and on a coarse pointer;
+  // wider fine-pointer viewports keep normal control sizes.
+  const minTouchTarget = 44;
+  const hasTouchTargets = () => page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
   async function expectLargeElements(
     scope: Locator,
     buttons: Array<string | RegExp>,
     options: { tabs?: Array<string | RegExp>; menuTrigger?: string } = {},
   ) {
+    const checkTouchSize = await hasTouchTargets();
     for (const name of buttons) {
-      const box = await scope.getByRole("button", { name, exact: typeof name === "string" }).first().boundingBox();
-      expect(box, String(name)).not.toBeNull();
-      expect(box!.height, String(name)).toBeGreaterThanOrEqual(lg);
+      const button = scope.getByRole("button", { name, exact: typeof name === "string" }).first();
+      await expect(button, String(name)).toBeVisible();
+      if (checkTouchSize) {
+        const box = await button.boundingBox();
+        expect(box, String(name)).not.toBeNull();
+        expect(box!.height, String(name)).toBeGreaterThanOrEqual(minTouchTarget);
+      }
     }
     for (const name of options.tabs ?? []) {
-      const box = await scope.getByRole("tab", { name, exact: typeof name === "string" }).first().boundingBox();
-      expect(box, String(name)).not.toBeNull();
-      expect(box!.height, String(name)).toBeGreaterThanOrEqual(lg);
+      const tab = scope.getByRole("tab", { name, exact: typeof name === "string" }).first();
+      await expect(tab, String(name)).toBeVisible();
+      if (checkTouchSize) {
+        const box = await tab.boundingBox();
+        expect(box, String(name)).not.toBeNull();
+        expect(box!.height, String(name)).toBeGreaterThanOrEqual(minTouchTarget);
+      }
     }
     if (options.menuTrigger) {
-      const box = await scope.getByRole("button", { name: options.menuTrigger }).boundingBox();
-      expect(box!.width).toBeGreaterThanOrEqual(lg);
+      const trigger = scope.getByRole("button", { name: options.menuTrigger });
+      await expect(trigger, options.menuTrigger).toBeVisible();
+      if (checkTouchSize) {
+        const box = await trigger.boundingBox();
+        expect(box, options.menuTrigger).not.toBeNull();
+        expect(box!.width, options.menuTrigger).toBeGreaterThanOrEqual(minTouchTarget);
+        expect(box!.height, options.menuTrigger).toBeGreaterThanOrEqual(minTouchTarget);
+      }
     }
   }
   const fitsWidth = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

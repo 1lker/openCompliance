@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 import { hrefForViewSearch } from "../routes/paths";
 
@@ -13,12 +14,12 @@ export function parseGapFilter(value: string | null): GapFilter {
 export type PackSearchFilters = {
   state?: GapFilter;
   q?: string;
-};
+} & RequirementFacetFilters;
 
 /**
  * The Frameworks view search for a pack and requirement, or for the list one readiness part is missing, as
  * `onNavigateSearch` takes it; with `period`, the readiness is read as of that closed audit period's last day,
- * and `filters` keeps the gap view's state filter and search query in the URL.
+ * and `filters` keeps the gap view's state, search query and metadata facet filters in the URL.
  */
 export function packSearch(
   pack?: PackKey,
@@ -34,6 +35,12 @@ export function packSearch(
   if (pack && period) params.set("period", period);
   if (pack && filters?.state && filters.state !== "all") params.set("state", filters.state);
   if (pack && filters?.q) params.set("q", filters.q);
+  if (pack && filters) {
+    for (const key of REQUIREMENT_FACETS) {
+      const value = filters[key];
+      if (value) params.set(key, value);
+    }
+  }
   return `?${params}`;
 }
 

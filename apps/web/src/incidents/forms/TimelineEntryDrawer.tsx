@@ -2,16 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDateTime } from "../../ui/format";
+import { TightStack } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, TIMELINE_KIND_LABELS } from "../display";
 import { useIncidentCacheSync, useIncidentTimelinePage } from "../queries";
 import { appendTimelineEntry } from "../transport";
@@ -277,11 +277,10 @@ export function TimelineEntryDrawer({
           }
         }}
         isDisabled={write.busy}
-        width="100%"
       />
 
       {entryKind === "correction" && (correctionOptions.length > 0 || correctionPageNumber > 1 || correctionNextBefore !== null) && (
-        <VStack gap={2} hAlign="stretch">
+        <TightStack>
           {correctionCursors.length > 0 && pagedTimeline.isError && (
             <Banner
               status="error"
@@ -299,7 +298,7 @@ export function TimelineEntryDrawer({
             />
           )}
           {correctionCursors.length > 0 && pagedTimeline.isLoading ? (
-            <Skeleton width="100%" height="var(--spacing-10)" />
+            <RegionSkeleton label="Loading timeline entries" rows={1} />
           ) : (
             <Selector
               label="Corrects entry"
@@ -314,7 +313,6 @@ export function TimelineEntryDrawer({
               hasClear
               isOptional
               isDisabled={write.busy}
-              width="100%"
             />
           )}
           {(correctionPageNumber > 1 || correctionNextBefore !== null) && (
@@ -327,7 +325,7 @@ export function TimelineEntryDrawer({
               onChange={goToCorrectionPage}
             />
           )}
-        </VStack>
+        </TightStack>
       )}
 
       <Selector
@@ -338,7 +336,6 @@ export function TimelineEntryDrawer({
         hasClear
         isOptional
         isDisabled={write.busy}
-        width="100%"
       />
 
       <UtcDateTimeField
@@ -360,7 +357,6 @@ export function TimelineEntryDrawer({
         onBlur={() => { if (summary.trim()) setProblem((current) => current ?? validateSummary()); }}
         hasAutoFocus
         isDisabled={write.busy}
-        width="100%"
         status={fieldStatus(problem, "summary")}
       />
 

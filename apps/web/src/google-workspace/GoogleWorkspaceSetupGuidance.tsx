@@ -1,10 +1,8 @@
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { Identifier } from "../ui/Identifier";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { Facts, Region, Rows } from "../ui/layout";
 import { GOOGLE_DIRECTORY_CALLBACK_PATH, GOOGLE_SCOPES } from "./transport";
 
 type ServerSettingRow = {
@@ -46,53 +44,49 @@ export default function GoogleWorkspaceSetupGuidance() {
       title="Self-hosted setup"
       description="Open Compliance completes each approval on the server and stores the 2-Step Verification settings of the administrator roster and, when the encryption secret is set, an encrypted refresh token. Set these up once on your server."
     >
-      <VStack gap={4}>
-        <Panel>
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Sign-in requirement">
-              <Text as="p">
-                Shared single sign-in with multi-factor authentication, on a private workspace served
-                over public HTTPS.
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Redirect address for the Google OAuth client">
-              <Identifier value={callbackUri} label="redirect address" isWhole />
-            </MetadataListItem>
-            <MetadataListItem label="Read-only access Google is asked for">
-              <List density="compact" edge="flush">
-                {GOOGLE_SCOPES.map((scope) => (
-                  <ListItem
-                    key={scope}
-                    label={<Identifier value={scope} label="scope" isWhole />}
-                  />
-                ))}
-              </List>
-            </MetadataListItem>
-            <MetadataListItem label="After approving in Google">
-              <Text as="p">
-                Google returns to a confirmation page on this server. Confirm there, in the same
-                browser within 10 minutes, to record the collection.
-              </Text>
-            </MetadataListItem>
-          </MetadataList>
-        </Panel>
-
-        <Region level={3} title="Server settings">
-          <List hasDividers edge="flush" aria-label="Server settings">
-            {SERVER_SETTINGS.map((setting) => (
+      <Facts placement="page">
+        <MetadataListItem label="Sign-in requirement">
+          <Text as="p">
+            Shared single sign-in with multi-factor authentication, on a private workspace served
+            over public HTTPS.
+          </Text>
+        </MetadataListItem>
+        <MetadataListItem label="Redirect address for the Google OAuth client">
+          <Identifier value={callbackUri} label="redirect address" isWhole />
+        </MetadataListItem>
+        <MetadataListItem label="Read-only access Google is asked for">
+          <Rows kind="log">
+            {GOOGLE_SCOPES.map((scope) => (
               <ListItem
-                key={setting.key}
-                label={<Identifier value={setting.key} label="setting name" isWhole />}
-                description={
-                  <Text as="span" type="supporting" color="secondary">
-                    {setting.description}
-                  </Text>
-                }
+                key={scope}
+                label={<Identifier value={scope} label="scope" isWhole />}
               />
             ))}
-          </List>
-        </Region>
-      </VStack>
+          </Rows>
+        </MetadataListItem>
+        <MetadataListItem label="After approving in Google">
+          <Text as="p">
+            Google returns to a confirmation page on this server. Confirm there, in the same
+            browser within 10 minutes, to record the collection.
+          </Text>
+        </MetadataListItem>
+      </Facts>
+
+      <Region level={3} title="Server settings">
+        <Rows aria-label="Server settings">
+          {SERVER_SETTINGS.map((setting) => (
+            <ListItem
+              key={setting.key}
+              label={<Identifier value={setting.key} label="setting name" isWhole />}
+              description={
+                <Text as="span" type="supporting" color="secondary">
+                  {setting.description}
+                </Text>
+              }
+            />
+          ))}
+        </Rows>
+      </Region>
     </Region>
   );
 }

@@ -328,6 +328,17 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Entra,
             Provider::Okta,
             Provider::Rippling,
+            Provider::Jumpcloud,
+            Provider::Supabase,
+            Provider::Vercel,
+            Provider::Cloudflare,
+            Provider::Netlify,
+            Provider::Heroku,
+            Provider::Render,
+            Provider::Digitalocean,
+            Provider::MongodbAtlas,
+            Provider::Intune,
+            Provider::JamfPro,
             Provider::CrowdstrikeFalcon,
             Provider::MicrosoftDefenderEndpoint
         ]
@@ -725,6 +736,17 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "entra",
             "okta",
             "rippling",
+            "jumpcloud",
+            "supabase",
+            "vercel",
+            "cloudflare",
+            "netlify",
+            "heroku",
+            "render",
+            "digitalocean",
+            "mongodb_atlas",
+            "intune",
+            "jamf_pro",
             "crowdstrike_falcon",
             "microsoft_defender_endpoint"
         ]
@@ -2882,4 +2904,236 @@ async fn api_responses_are_compressed_for_a_client_that_accepts_gzip() {
     assert_eq!(plain_encoding, None);
     assert_eq!(encoding.unwrap(), "gzip");
     assert!(compressed < plain, "{compressed} of {plain} bytes");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn platform_connectors_are_gated_by_deployment_config_across_views() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let base_app = app(&pool, None);
+    let operator = sign_in(&pool, &base_app, &workspace, "operator", Role::Operator).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = dir.path().join("token");
+    std::fs::write(&token_file, "tok-gating-test\n").unwrap();
+    let origin = url::Url::parse("http://127.0.0.1:9").unwrap();
+
+    let providers = [
+        (Provider::Heroku, "heroku", "target-heroku-1"),
+        (Provider::Render, "render", "target-render-1"),
+        (Provider::Digitalocean, "digitalocean", "target-do-1"),
+        (Provider::MongodbAtlas, "mongodb_atlas", "target-atlas-1"),
+    ];
+
+    // Seed DB connection rows, enabled schedules, Verified health, and a complete check record for
+    // one shipped rule of each provider.
+    sqlx::query(
+        "INSERT INTO heroku_connections
+            (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'target-heroku-1', 'Heroku Org', 'teams', $2, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO render_connections
+            (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'target-render-1', 'Render Team', 'pro', $2, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO digitalocean_connections
+            (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'target-do-1', 'DO Team', 'standard', $2, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO mongodb_atlas_connections
+            (workspace_id, target_id, target_name, client_id, sealed_client_secret, connected_by_member_id)
+         VALUES ($1, 'target-atlas-1', 'Atlas Org', 'sa-client', $2, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for table in [
+        "heroku_check_schedules",
+        "render_check_schedules",
+        "digitalocean_check_schedules",
+        "mongodb_atlas_check_schedules",
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO {table}
+                (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, 24, true, statement_timestamp() + interval '1 day', 'operator')"
+        ))
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mut rule_ids = Vec::new();
+    for (provider, _, target_id) in providers {
+        record_health(&pool, &workspace, provider, HealthState::Verified).await;
+        let rule = SHIPPED
+            .iter()
+            .find(|entry| entry.rule.provider == provider)
+            .unwrap()
+            .rule;
+        rule_ids.push((provider.as_str(), rule.id));
+        let now = at(10);
+        let result = CheckResult::new(
+            Collection {
+                rule,
+                target: Target {
+                    id: target_id.to_owned(),
+                    name: target_id.to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec![target_id.to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version: "test",
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            Outcome::Passed,
+            Vec::new(),
+            "passed".to_owned(),
+        );
+        let mut tx = pool.begin().await.unwrap();
+        checks::record(&mut tx, &workspace, &result).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let with_configs = |ws: &str| {
+        app(&pool, None)
+            .layer(axum::Extension(crate::heroku_connector::Config::fixture(
+                ws,
+                origin.clone(),
+                token_file.clone(),
+            )))
+            .layer(axum::Extension(crate::render_connector::Config::fixture(
+                ws,
+                origin.clone(),
+                token_file.clone(),
+                None,
+                None,
+            )))
+            .layer(axum::Extension(
+                crate::digitalocean_connector::Config::fixture(
+                    ws,
+                    origin.clone(),
+                    token_file.clone(),
+                ),
+            ))
+            .layer(axum::Extension(
+                crate::mongodb_atlas_connector::Config::fixture(
+                    ws,
+                    origin.clone(),
+                    None,
+                    None,
+                    token_file.clone(),
+                ),
+            ))
+    };
+
+    // 1) Without deployment config (or bound to another workspace): all 4 read as not_configured
+    // in test-catalog, connector-coverage (covers=false, Listed::Only(empty)), and setup-checklist.
+    for router in [base_app, with_configs(&other_workspace)] {
+        let (status, catalog) = get(&router, "/api/test-catalog", &operator).await;
+        assert_eq!(status, StatusCode::OK);
+        for (_, rule_id) in &rule_ids {
+            let entry = catalog["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["ruleId"] == *rule_id)
+                .unwrap();
+            assert_eq!(entry["connectorHealth"], "not_configured", "{entry}");
+            assert_eq!(entry["state"], "disabled", "{entry}");
+            assert_eq!(entry["cadence"], json!({ "kind": "on_request" }), "{entry}");
+        }
+
+        let (status, cov) = get(&router, ENDPOINT, &operator).await;
+        assert_eq!(status, StatusCode::OK);
+        for (provider, rule_id) in &rule_ids {
+            let conn = cov["connectors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["provider"] == *provider)
+                .unwrap();
+            assert_eq!(conn["state"], "not_set_up", "{conn}");
+            let test = test_of(&cov, provider, rule_id);
+            assert_eq!(test["covers"], false, "{test}");
+        }
+
+        let (status, checklist) = get(&router, "/api/workspace/setup-checklist", &operator).await;
+        assert_eq!(status, StatusCode::OK);
+        let systems_step = checklist["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| stage["steps"].as_array().unwrap())
+            .find(|step| step["key"] == "connectors_working")
+            .unwrap();
+        assert_eq!(systems_step["counts"][0]["total"], 0, "{systems_step}");
+    }
+
+    // 2) With deployment config matching this workspace: all 4 read as active, scheduled, covering,
+    // and counted in setup-checklist.
+    let active_app = with_configs(&workspace);
+    let (status, catalog) = get(&active_app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    for (_, rule_id) in &rule_ids {
+        let entry = catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["ruleId"] == *rule_id)
+            .unwrap();
+        assert_eq!(entry["connectorHealth"], "verified", "{entry}");
+        assert_eq!(
+            entry["cadence"],
+            json!({ "kind": "scheduled", "intervalHours": 24 }),
+            "{entry}"
+        );
+    }
+
+    let (status, cov) = get(&active_app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    for (provider, rule_id) in &rule_ids {
+        let test = test_of(&cov, provider, rule_id);
+        assert_eq!(test["covers"], true, "{test}");
+    }
+
+    let (status, checklist) = get(&active_app, "/api/workspace/setup-checklist", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let systems_step = checklist["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|stage| stage["steps"].as_array().unwrap())
+        .find(|step| step["key"] == "connectors_working")
+        .unwrap();
+    assert_eq!(systems_step["counts"][0]["done"], 4, "{systems_step}");
+    assert_eq!(systems_step["counts"][0]["total"], 4, "{systems_step}");
 }

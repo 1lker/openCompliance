@@ -1,29 +1,35 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, Table } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useMemo, type MouseEvent } from "react";
+import { Fragment, useCallback, useMemo, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules from "../custom-rules/CustomRules";
 import { useCustomCatalog } from "../custom-rules/queries";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { viewSearchForLocation } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import {
+  FilterBar,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  NavigationRoot,
+  Page,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { PageHeaderDescription } from "../ui/PageHeader";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -52,98 +58,115 @@ import {
 import TestPeek from "./TestPeek";
 import TestRecord from "./TestRecord";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
-import "./test-catalog.css";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
 function LastCompleteRun({ entry }: { entry: TestCatalogEntry }) {
   const value = lastCompleteRun(entry.scopes);
-  return value ? <Text type="body"><DateText value={value} withTime /></Text> : <Text type="body" color="secondary">No complete run</Text>;
+  return value ? <Text><DateText value={value} withTime /></Text> : <Text color="secondary">No complete run</Text>;
 }
 
 function Requirements({ entry }: { entry: TestCatalogEntry }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       {requirementsByFramework(entry.requirements).map((group) => (
         <Text type="supporting" key={group.key}>
           <Text type="supporting" color="secondary">{group.name}</Text>{" "}
           {group.codes.map((requirement, index) => (
-            <span key={requirement.identifier}>
+            <Fragment key={requirement.identifier}>
               {index > 0 && ", "}
-              <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
-            </span>
+              <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+            </Fragment>
           ))}
         </Text>
       ))}
-    </VStack>
+    </TightStack>
   );
 }
 
-/** Requirement codes grouped by framework, formatted as one Fact in a narrow row's supporting line. */
-function NarrowSupports({ entry }: { entry: TestCatalogEntry }) {
+/** Requirement codes grouped by framework, formatted as one fact item in a narrow row's supporting line. */
+function narrowSupportsContent(entry: TestCatalogEntry) {
   const groups = requirementsByFramework(entry.requirements);
   if (groups.length === 0) return null;
   return (
-    <Fact>
+    <>
       Supports{" "}
       {groups.map((group, groupIndex) => (
-        <span key={group.key}>
+        <Fragment key={group.key}>
           {groupIndex > 0 && "; "}
           {group.name}{" "}
           {group.codes.map((requirement, codeIndex) => (
-            <span key={requirement.identifier}>
+            <Fragment key={requirement.identifier}>
               {codeIndex > 0 && ", "}
-              <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
-            </span>
+              <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+            </Fragment>
           ))}
-        </span>
+        </Fragment>
       ))}
-    </Fact>
+    </>
   );
 }
 
-function UnknownRules({ rules, narrow }: { rules: UnknownTestRule[]; narrow: boolean }) {
+function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
   if (rules.length === 0) return null;
   const results = (rule: UnknownTestRule) => (
-    <VStack gap={2}>
+    <TightStack>
       {rule.scopes.map((scope) => (
-        <VStack gap={1} key={scope.targetId}>
+        <TightStack key={scope.targetId}>
           <ScopeResult scope={scope} showTarget ruleKnown={false} />
           <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
-        </VStack>
+        </TightStack>
       ))}
-    </VStack>
+    </TightStack>
   );
+  const columns: TableColumn<UnknownTestRule>[] = [
+    {
+      key: "ruleId",
+      header: "Rule",
+      renderCell: (rule) => (
+        <ItemLines
+          lead={(
+            <Mark kind="connector" id={rule.provider}>
+              <MachineText>{rule.ruleId}</MachineText>
+            </Mark>
+          )}
+          supporting={`${providerDisplay[rule.provider].label} · Unknown rule`}
+        />
+      ),
+    },
+    { key: "scopes", header: "Latest result", renderCell: results },
+  ];
+  const narrowColumns: TableColumn<UnknownTestRule>[] = [
+    {
+      key: "ruleId",
+      header: "Rule",
+      renderCell: (rule) => (
+        <ItemLines
+          lead={(
+            <Mark kind="connector" id={rule.provider}>
+              <MachineText>{rule.ruleId}</MachineText>
+            </Mark>
+          )}
+          supporting={`${providerDisplay[rule.provider].label} · Unknown rule`}
+        >
+          {results(rule)}
+        </ItemLines>
+      ),
+    },
+  ];
   return (
     <Region
       title="Unknown tests"
       headingId="unknown-tests-heading"
       description="Stored results name a rule this release does not describe."
     >
-      <Table
+      <RegisterTable
+        kind="records"
         aria-labelledby="unknown-tests-heading"
         data={rules}
         idKey="ruleId"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-        columns={[
-          {
-            key: "ruleId",
-            header: "Rule",
-            renderCell: (rule: UnknownTestRule) => (
-              <VStack gap={1}>
-                <Mark kind="connector" id={rule.provider}>
-                  <Text type="body" className="test-catalog-mono">{rule.ruleId}</Text>
-                </Mark>
-                <Text type="supporting" color="secondary">{providerDisplay[rule.provider].label} · Unknown rule</Text>
-                {narrow && results(rule)}
-              </VStack>
-            ),
-          },
-          ...(narrow ? [] : [{ key: "scopes", header: "Latest result", renderCell: results }]),
-        ]}
+        columns={columns}
+        narrowColumns={narrowColumns}
       />
     </Region>
   );
@@ -164,7 +187,6 @@ function CatalogList({
 }) {
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
-  const narrow = useNarrowViewport();
   const custom = useCustomCatalog(access, filters.q, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
 
@@ -227,15 +249,23 @@ function CatalogList({
     onNavigateSearch(buildCatalogSearch(filters, null), { replace: true, settled: true });
   }, [filters, onNavigateSearch]);
 
-  if (catalog.status === "unavailable") return <EmptyState title="Tests unavailable" headingLevel={2} />;
+  if (catalog.status === "unavailable") {
+    return (
+      <Page type="register">
+        <EmptyState title="Tests unavailable" headingLevel={2} />
+      </Page>
+    );
+  }
   if (!catalog.data) {
     return catalog.status === "error" ? (
-      <Banner
-        status="error"
-        role="alert"
-        title="Could not load tests."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
-      />
+      <Page type="register">
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load tests."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
+        />
+      </Page>
     ) : <WorkspacePending view="tests" />;
   }
 
@@ -246,64 +276,77 @@ function CatalogList({
     ? () => openPeek(pageRows[peekIndex + 1]!.ruleId, true)
     : undefined;
 
-  const titleCell = (entry: TestCatalogEntry) => {
-    if (narrow) {
+  const narrowColumns: TableColumn<TestCatalogEntry>[] = [{
+    key: "title",
+    header: "Test",
+    renderCell: (entry) => {
       const lastComplete = lastCompleteRun(entry.scopes);
       return (
-        <VStack gap={1}>
-          <Mark kind="connector" id={entry.provider}>
-            <Link href={testRecordHref(entry.ruleId, "runs", filters)} hasUnderline>
-              {entry.title}
-            </Link>
-          </Mark>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{providerDisplay[entry.provider].label}</Fact>
-            <Fact>{versionLabel(entry.version)}</Fact>
-            <NarrowSupports entry={entry} />
-          </Text>
-          <HStack gap={2} vAlign="center" wrap="wrap">
+        <ItemLines
+          lead={(
+            <Mark kind="connector" id={entry.provider}>
+              <Link href={testRecordHref(entry.ruleId, "runs", filters)} hasUnderline>
+                {entry.title}
+              </Link>
+            </Mark>
+          )}
+          supporting={(
+            <InlineFacts
+              items={[
+                providerDisplay[entry.provider].label,
+                versionLabel(entry.version),
+                narrowSupportsContent(entry),
+              ]}
+            />
+          )}
+        >
+          <InlineRow>
             <NarrowEntryState entry={entry} />
             <Text type="supporting" color="secondary">
               {lastComplete ? <>Last complete run <DateText value={lastComplete} withTime /></> : "No complete run"}
             </Text>
-          </HStack>
-        </VStack>
+          </InlineRow>
+        </ItemLines>
       );
-    }
-    const isCurrent = peekEntry?.ruleId === entry.ruleId;
-    return (
-      <VStack gap={1}>
-        <Mark kind="connector" id={entry.provider}>
-          <Link
-            href={catalogHref(filters, entry.ruleId)}
-            hasUnderline
-            aria-current={isCurrent ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
-              openPeek(entry.ruleId, peekEntry !== null);
-            }}
-          >
-            {entry.title}
-          </Link>
-        </Mark>
-        <Text type="supporting" color="secondary">
-          {providerDisplay[entry.provider].label} · {versionLabel(entry.version)}
-        </Text>
-      </VStack>
-    );
-  };
+    },
+  }];
 
-  const columns = narrow
-    ? [{ key: "title", header: "Test", renderCell: titleCell }]
-    : [
-      { key: "title", header: "Test", width: proportional(2), renderCell: titleCell },
-      { key: "state", header: "Latest result", renderCell: (entry: TestCatalogEntry) => <EntryState entry={entry} /> },
-      { key: "lastComplete", header: "Last complete run", renderCell: (entry: TestCatalogEntry) => <LastCompleteRun entry={entry} /> },
-      { key: "cadence", header: "Runs", renderCell: (entry: TestCatalogEntry) => <Text type="body">{cadenceText(entry.cadence)}</Text> },
-      { key: "requirements", header: "Supports", renderCell: (entry: TestCatalogEntry) => <Requirements entry={entry} /> },
-    ];
+  const columns: TableColumn<TestCatalogEntry>[] = [
+    {
+      key: "title",
+      header: "Test",
+      width: proportional(2),
+      renderCell: (entry) => {
+        const isCurrent = peekEntry?.ruleId === entry.ruleId;
+        return (
+          <ItemLines
+            lead={(
+              <Mark kind="connector" id={entry.provider}>
+                <Link
+                  href={catalogHref(filters, entry.ruleId)}
+                  hasUnderline
+                  aria-current={isCurrent ? "true" : undefined}
+                  onClick={(event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
+                    openPeek(entry.ruleId, peekEntry !== null);
+                  }}
+                >
+                  {entry.title}
+                </Link>
+              </Mark>
+            )}
+            supporting={`${providerDisplay[entry.provider].label} · ${versionLabel(entry.version)}`}
+          />
+        );
+      },
+    },
+    { key: "state", header: "Latest result", renderCell: (entry) => <EntryState entry={entry} /> },
+    { key: "lastComplete", header: "Last complete run", renderCell: (entry) => <LastCompleteRun entry={entry} /> },
+    { key: "cadence", header: "Runs", renderCell: (entry) => <Text>{cadenceText(entry.cadence)}</Text> },
+    { key: "requirements", header: "Supports", renderCell: (entry) => <Requirements entry={entry} /> },
+  ];
 
   const reviewer = access.role === "reviewer";
   // "No tests to show" waits until a page of custom rules has answered for the search shown, or a page read before stays
@@ -360,22 +403,84 @@ function CatalogList({
     />
   );
 
-  return (
-    <VStack gap={5} className="test-catalog">
-      <PageHeaderDescription>
-        {reviewer
-          ? "Tests behind the records selected for your audit engagements."
-          : "What each connected source checks, which version runs and how it has run so far."}
-      </PageHeaderDescription>
-      {catalog.status === "error" && (
-        <Banner
-          status="warning"
-          role="alert"
-          title="Could not refresh tests."
-          description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
-        />
+  const toolbar = searchable ? (
+    <FilterBar label="Filter tests" count={entries.length > 0 ? countText : undefined}>
+      <TextInput
+        label="Search tests"
+        isLabelHidden
+        placeholder="Search tests"
+        startIcon="search"
+        hasClear
+        value={filters.q}
+        onChange={(value) => updateFilters({ q: value })}
+      />
+      {entries.length > 0 && (
+        <>
+          <MultiSelector
+            label="Provider"
+            isLabelHidden
+            placeholder="Any provider"
+            hasClear
+            value={filters.provider}
+            options={providerOptions}
+            onChange={(values) => updateFilters({ provider: values })}
+          />
+          <MultiSelector
+            label="Status"
+            isLabelHidden
+            placeholder="Any status"
+            hasClear
+            value={filters.status}
+            options={TEST_STATUS_OPTIONS.map((option) => ({ ...option }))}
+            onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
+          />
+          <MultiSelector
+            label="Framework"
+            isLabelHidden
+            placeholder="Any framework"
+            hasClear
+            value={filters.framework}
+            options={frameworkOptions}
+            onChange={(values) => updateFilters({ framework: values })}
+          />
+        </>
       )}
+    </FilterBar>
+  ) : undefined;
+
+  const notice = catalog.status === "error" ? (
+    <Banner
+      status="warning"
+      role="alert"
+      title="Could not refresh tests."
+      description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />}
+    />
+  ) : undefined;
+
+  const overlays = peekEntry ? (
+    <TestPeek
+      access={access}
+      entry={peekEntry}
+      filters={filters}
+      onClose={closePeek}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={pageRows.length > 1}
+      onAccessChange={onAccessChange}
+    />
+  ) : undefined;
+
+  return (
+    <Page
+      type="register"
+      description={reviewer
+        ? "Tests behind the records selected for your audit engagements."
+        : "What each connected source checks, which version runs and how it has run so far."}
+      toolbar={toolbar}
+      notice={notice}
+      overlays={overlays}
+    >
       {noTests && (
         <EmptyState
           headingLevel={2}
@@ -385,101 +490,32 @@ function CatalogList({
             : "Connect a source to enable its tests."}
         />
       )}
-      {searchable && (
-        <VStack gap={3}>
-          <HStack gap={3} wrap="wrap" vAlign="center" justify="between" className="test-catalog-filters">
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <TextInput
-                label="Search tests"
-                isLabelHidden
-                placeholder="Search tests"
-                startIcon="search"
-                hasClear
-                value={filters.q}
-                onChange={(value) => updateFilters({ q: value })}
+      {searchable && entries.length > 0 && (
+        <RegisterTable
+          kind="records"
+          aria-label="Tests"
+          data={pageRows}
+          idKey="ruleId"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          emptyState={emptyTable}
+          pagination={showPagination ? (
+            <NavigationRoot onClick={onPaginationClick}>
+              <Pagination
+                variant="none"
+                label="Tests pages"
+                page={filters.page}
+                hasMore={hasMore}
+                onChange={() => undefined}
+                getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
               />
-              {entries.length > 0 && (
-                <>
-                  <MultiSelector
-                    label="Provider"
-                    isLabelHidden
-                    placeholder="Any provider"
-                    hasClear
-                    value={filters.provider}
-                    options={providerOptions}
-                    onChange={(values) => updateFilters({ provider: values })}
-                  />
-                  <MultiSelector
-                    label="Status"
-                    isLabelHidden
-                    placeholder="Any status"
-                    hasClear
-                    value={filters.status}
-                    options={TEST_STATUS_OPTIONS.map((option) => ({ ...option }))}
-                    onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
-                  />
-                  <MultiSelector
-                    label="Framework"
-                    isLabelHidden
-                    placeholder="Any framework"
-                    hasClear
-                    value={filters.framework}
-                    options={frameworkOptions}
-                    onChange={(values) => updateFilters({ framework: values })}
-                  />
-                </>
-              )}
-            </HStack>
-            {entries.length > 0 && (
-              <Text type="supporting" color="secondary" role="status" hasTabularNumbers className="test-catalog-count">
-                {countText}
-              </Text>
-            )}
-          </HStack>
-          {entries.length > 0 && (
-            <VStack gap={3}>
-              <Table
-                aria-label="Tests"
-                data={pageRows}
-                idKey="ruleId"
-                density="compact"
-                dividers="rows"
-                hasHover
-                verticalAlign="middle"
-                columns={columns}
-                emptyState={emptyTable}
-              />
-              {showPagination && (
-                <HStack onClick={onPaginationClick}>
-                  <Pagination
-                    variant="none"
-                    label="Tests pages"
-                    page={filters.page}
-                    hasMore={hasMore}
-                    onChange={() => undefined}
-                    getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
-                  />
-                </HStack>
-              )}
-            </VStack>
-          )}
-        </VStack>
-      )}
-      <CustomRules access={access} catalog={custom} narrow={narrow} onAccessChange={onAccessChange} />
-      <UnknownRules rules={catalog.data.value.unknown} narrow={narrow} />
-      {peekEntry && (
-        <TestPeek
-          access={access}
-          entry={peekEntry}
-          filters={filters}
-          onClose={closePeek}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          hasNavigation={pageRows.length > 1}
-          onAccessChange={onAccessChange}
+            </NavigationRoot>
+          ) : undefined}
         />
       )}
-    </VStack>
+      <CustomRules access={access} catalog={custom} onAccessChange={onAccessChange} />
+      <UnknownRules rules={catalog.data.value.unknown} />
+    </Page>
   );
 }
 

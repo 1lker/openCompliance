@@ -1,4 +1,4 @@
-import type { MarkRef } from "../ui/marks/manifest";
+import { vendorMarks, type MarkRef } from "../ui/marks/manifest";
 import {
   listVendors,
   type CatalogVendor,
@@ -33,7 +33,7 @@ export const certificationAccessLabels = {
   gated: "Sign-in or NDA required",
 } as const;
 
-/** The connector whose mark a catalog vendor shares, by catalog ID. A vendor with no connector has no mark. */
+/** The connector whose mark a catalog vendor shares, by catalog ID. */
 const connectorMarkIds: Readonly<Record<string, string>> = {
   github: "github",
   slack: "slack",
@@ -43,11 +43,35 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "amazon-web-services": "aws",
   "microsoft-entra-id": "entra",
   okta: "okta",
+  rippling: "rippling",
+  jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
+  heroku: "heroku",
+  render: "render",
+  digitalocean: "digitalocean",
+  "mongodb-atlas": "mongodb_atlas",
+  "microsoft-intune": "intune",
+  jamf: "jamf_pro",
 };
 
-export function catalogMark(vendor: CatalogVendor): MarkRef | null {
-  const id = connectorMarkIds[vendor.id];
-  return id ? { kind: "connector", id } : null;
+/**
+ * The mark for a catalog vendor ID, or `null` when the manifest carries no logo for it. Checks connector-backed
+ * catalog vendors first, then standalone vendor marks. A vendor with no mark shows no placeholder.
+ */
+export function vendorMark(catalogVendorId: string | null | undefined): MarkRef | null {
+  if (!catalogVendorId) return null;
+  const id = catalogVendorId.trim().toLowerCase();
+  if (!id) return null;
+  if (Object.hasOwn(connectorMarkIds, id)) return { kind: "connector", id: connectorMarkIds[id]! };
+  if (Object.hasOwn(vendorMarks, id)) return { kind: "vendor", id };
+  return null;
+}
+
+export function catalogMark(vendor: Pick<CatalogVendor, "id">): MarkRef | null {
+  return vendorMark(vendor.id);
 }
 
 /** A lowercase token as a sentence: `employee-personal-data` reads `Employee personal data`. */

@@ -4,10 +4,10 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
-import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ContentStack, NavigationRoot, Page } from "./ui/layout";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -161,38 +161,41 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
-        description={(
-          <>
-            {checkView
-              ? "You do not have permission to view these checks."
-              : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-            {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-          </>
-        )}
-      />
+      <Page type="register">
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
+          description={(
+            <>
+              {checkView
+                ? "You do not have permission to view these checks."
+                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+              {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            </>
+          )}
+        />
+      </Page>
     );
   } else if (protectedView && state.kind === "error") {
     content = (
-      <VStack as="section" gap={0} aria-labelledby="workspace-error-heading">
-        {view === "evidence" && documentsAvailable && <EvidenceSections current="checks" />}
-        <Banner
-          status="error"
-          role="alert"
-          title={(
-            <Heading level={2} id="workspace-error-heading">
-              {checkView ? "Could not load evidence" : "Could not verify workspace session"}
-            </Heading>
-          )}
-          description={checkView
-            ? "The checks could not be retrieved. Try again."
-            : "Your workspace session could not be verified. Try again."}
-          endContent={<Button label="Retry" onClick={refresh} />}
-        />
-      </VStack>
+      <Page type="register" toolbar={view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" /> : undefined}>
+        <ContentStack as="section" aria-labelledby="workspace-error-heading">
+          <Banner
+            status="error"
+            role="alert"
+            title={(
+              <Heading level={2} id="workspace-error-heading">
+                {checkView ? "Could not load evidence" : "Could not verify workspace session"}
+              </Heading>
+            )}
+            description={checkView
+              ? "The checks could not be retrieved. Try again."
+              : "Your workspace session could not be verified. Try again."}
+            endContent={<Button label="Retry" onClick={refresh} />}
+          />
+        </ContentStack>
+      </Page>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
@@ -222,8 +225,28 @@ function WorkspaceApp({
     );
   }
 
+  const shellBanners = (
+    <>
+      {signOutState.error && (
+        <Banner status="error" role="alert" title={signOutState.error} />
+      )}
+      <ExampleRoleNotice />
+      {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
+        <ContentStack as="section" aria-label="Workspace refresh status">
+          <Banner
+            status="warning"
+            role="status"
+            title="Workspace data could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+            endContent={<Button label="Retry" onClick={refresh} />}
+          />
+        </ContentStack>
+      )}
+    </>
+  );
+
   return (
-    <div className="workspace-app" onClick={navigate}>
+    <NavigationRoot onClick={navigate}>
       <WorkspaceShell
         view={shellView}
         access={access}
@@ -232,6 +255,7 @@ function WorkspaceApp({
         onNavigate={navigate}
         description={roleRestricted ? undefined : headerDescription(view, search)}
         hasOwnHeader={screenHeader}
+        banners={shellBanners}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
@@ -280,24 +304,9 @@ function WorkspaceApp({
           ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
           : undefined}
       >
-        {signOutState.error && (
-          <Banner status="error" role="alert" title={signOutState.error} />
-        )}
-        <ExampleRoleNotice />
-        {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
-          <VStack as="section" gap={0} aria-label="Workspace refresh status">
-            <Banner
-              status="warning"
-              role="status"
-              title="Workspace data could not be refreshed"
-              description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-              endContent={<Button label="Retry" onClick={refresh} />}
-            />
-          </VStack>
-        )}
         <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
       </WorkspaceShell>
-    </div>
+    </NavigationRoot>
   );
 }
 

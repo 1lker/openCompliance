@@ -1,27 +1,34 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import {
+  ContentStack,
+  Facts,
+  FilterBar,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { NONCONFORMITY_SOURCE_LABELS, NONCONFORMITY_STATUS_LABELS, SEVERITY_LABELS } from "./constants";
@@ -106,11 +113,7 @@ function NonconformityPeek({
       ) : undefined}
     >
       {detailQuery.isLoading && !detail ? (
-        <VStack gap={3} role="status" aria-busy="true" aria-label="Loading corrective action">
-          <Skeleton height="var(--spacing-6)" width="60%" />
-          <Skeleton height="var(--spacing-10)" width="100%" />
-          <Skeleton height="var(--spacing-12)" width="100%" />
-        </VStack>
+        <PeekSkeleton label="Loading corrective action" />
       ) : detailQuery.isError && !detail ? (
         <Banner
           status="error"
@@ -120,51 +123,51 @@ function NonconformityPeek({
           endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
         />
       ) : detail && nc ? (
-        <VStack gap={4}>
-          <NonconformityStatusText status={nc.status} />
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Source">
-              <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Severity">
-              <Text>{SEVERITY_LABELS[nc.severity]}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Owner">
-              <Person person={nc.owner} inline />
-            </MetadataListItem>
-            <MetadataListItem label="Due date">
-              {nc.status === "closed"
-                ? <DateText value={nc.dueOn} />
-                : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
-            </MetadataListItem>
-            <MetadataListItem label="Effectiveness reviews">
-              <Text hasTabularNumbers>{detail.effectivenessReviews.length}</Text>
-            </MetadataListItem>
-          </MetadataList>
-          <Divider />
-          <VStack gap={1}>
-            <Heading level={3} accessibilityLevel={2}>Description</Heading>
+        <>
+          <ContentStack>
+            <NonconformityStatusText status={nc.status} />
+            <Facts placement="peek">
+              <MetadataListItem label="Source">
+                <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Severity">
+                <Text>{SEVERITY_LABELS[nc.severity]}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Owner">
+                <Person person={nc.owner} inline />
+              </MetadataListItem>
+              <MetadataListItem label="Due date">
+                {nc.status === "closed"
+                  ? <DateText value={nc.dueOn} />
+                  : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
+              </MetadataListItem>
+              <MetadataListItem label="Effectiveness reviews">
+                <Text hasTabularNumbers>{detail.effectivenessReviews.length}</Text>
+              </MetadataListItem>
+            </Facts>
+          </ContentStack>
+          <PeekBlock title="Description">
             <WrittenText as="p">{nc.description}</WrittenText>
-          </VStack>
+          </PeekBlock>
           {nc.correctiveAction && (
-            <VStack gap={1}>
-              <Heading level={3} accessibilityLevel={2}>Corrective action</Heading>
+            <PeekBlock title="Corrective action">
               <WrittenText as="p">{nc.correctiveAction}</WrittenText>
-            </VStack>
+            </PeekBlock>
           )}
-          <Divider />
-          <VStack gap={1}>
-            <Link href={nonconformityHref(nc.id, "details")} onClick={(event) => { event.preventDefault(); onOpenFull(nc.id); }}>
-              Details and root cause
-            </Link>
-            <Link href={nonconformityHref(nc.id, "effectiveness")}>
-              Effectiveness reviews · {detail.effectivenessReviews.length}
-            </Link>
-            <Link href={nonconformityHref(nc.id, "history")}>
-              History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
-            </Link>
-          </VStack>
-        </VStack>
+          <PeekBlock>
+            <TightStack>
+              <Link href={nonconformityHref(nc.id, "details")} onClick={(event) => { event.preventDefault(); onOpenFull(nc.id); }}>
+                Details and root cause
+              </Link>
+              <Link href={nonconformityHref(nc.id, "effectiveness")}>
+                Effectiveness reviews · {detail.effectivenessReviews.length}
+              </Link>
+              <Link href={nonconformityHref(nc.id, "history")}>
+                History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
+              </Link>
+            </TightStack>
+          </PeekBlock>
+        </>
       ) : null}
     </InfoDrawer>
   );
@@ -223,13 +226,67 @@ export default function NonconformitiesSection({
     }
   }
 
-  const columns: TableColumn<Nonconformity>[] = narrow
-    ? [{
-        key: "nonconformity",
-        header: "Corrective action",
-        width: proportional(1),
-        renderCell: (nc) => (
-          <VStack gap={1}>
+  const columns: TableColumn<Nonconformity>[] = [
+    {
+      key: "title",
+      header: "Nonconformity",
+      width: proportional(2.5, { minWidth: 0 }),
+      renderCell: (nc) => (
+        <ItemLines
+          lead={(
+            <Link
+              href={governanceHref({ section: "corrective-actions", peek: { kind: "nonconformity", id: nc.id } })}
+              aria-current={peekId === nc.id ? "true" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                openRow(nc);
+              }}
+            >
+              {nc.title}
+            </Link>
+          )}
+          supporting={(
+            <InlineFacts>
+              <InlineFact>NC-{nc.id}</InlineFact>
+              <InlineFact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</InlineFact>
+              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+            </InlineFacts>
+          )}
+        />
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.3, { minWidth: 0 }),
+      renderCell: (nc) => <Person person={nc.owner} />,
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(1.2, { minWidth: 0 }),
+      renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
+    },
+    {
+      key: "due",
+      header: "Due date",
+      width: proportional(1.2, { minWidth: 0 }),
+      renderCell: (nc) => (
+        nc.status === "closed"
+          ? <DateText value={nc.dueOn} />
+          : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />
+      ),
+    },
+  ];
+
+  const narrowColumns: TableColumn<Nonconformity>[] = [
+    {
+      key: "nonconformity",
+      header: "Corrective action",
+      width: proportional(1),
+      renderCell: (nc) => (
+        <ItemLines
+          lead={(
             <Link
               href={nonconformityHref(nc.id)}
               onClick={(event) => {
@@ -239,68 +296,26 @@ export default function NonconformitiesSection({
             >
               {nc.title}
             </Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>NC-{nc.id}</Fact>
-              <Fact>{SEVERITY_LABELS[nc.severity]}</Fact>
-              <Fact>{ownerLabel(nc)}</Fact>
-            </Text>
-            <HStack gap={3} vAlign="center" wrap="wrap">
+          )}
+          supporting={(
+            <InlineFacts>
+              <InlineFact>NC-{nc.id}</InlineFact>
+              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+              <InlineFact>{ownerLabel(nc)}</InlineFact>
+            </InlineFacts>
+          )}
+          body={(
+            <InlineRow>
               <NonconformityStatusText status={nc.status} />
               {nc.status === "closed"
                 ? <DateText value={nc.dueOn} />
                 : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} prefix="Due" />}
-            </HStack>
-          </VStack>
-        ),
-      }]
-    : [
-        {
-          key: "title",
-          header: "Nonconformity",
-          width: proportional(2.5, { minWidth: 0 }),
-          renderCell: (nc) => (
-            <VStack gap={0.5}>
-              <Link
-                href={governanceHref({ section: "corrective-actions", peek: { kind: "nonconformity", id: nc.id } })}
-                aria-current={peekId === nc.id ? "true" : undefined}
-                onClick={(event) => {
-                  event.preventDefault();
-                  openRow(nc);
-                }}
-              >
-                {nc.title}
-              </Link>
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>NC-{nc.id}</Fact>
-                <Fact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Fact>
-                <Fact>{SEVERITY_LABELS[nc.severity]}</Fact>
-              </Text>
-            </VStack>
-          ),
-        },
-        {
-          key: "owner",
-          header: "Owner",
-          width: proportional(1.3, { minWidth: 0 }),
-          renderCell: (nc) => <Person person={nc.owner} />,
-        },
-        {
-          key: "status",
-          header: "Status",
-          width: proportional(1.2, { minWidth: 0 }),
-          renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
-        },
-        {
-          key: "due",
-          header: "Due date",
-          width: proportional(1.2, { minWidth: 0 }),
-          renderCell: (nc) => (
-            nc.status === "closed"
-              ? <DateText value={nc.dueOn} />
-              : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />
-          ),
-        },
-      ];
+            </InlineRow>
+          )}
+        />
+      ),
+    },
+  ];
 
   const hasFilters = Boolean(route.status || route.source || route.q.trim());
   const statusSummary = !list.loaded
@@ -312,8 +327,8 @@ export default function NonconformitiesSection({
         : `Showing ${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"} · newest first`;
 
   return (
-    <VStack gap={4}>
-      <HStack gap={3} vAlign="center" wrap="wrap">
+    <ContentStack>
+      <FilterBar count={statusSummary}>
         <TextInput
           label="Search corrective actions"
           isLabelHidden
@@ -321,7 +336,6 @@ export default function NonconformitiesSection({
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
-          width={narrow ? "100%" : undefined}
         />
         <MultiSelector
           label="Status"
@@ -331,7 +345,6 @@ export default function NonconformitiesSection({
           options={STATUS_OPTIONS}
           value={route.status ? [route.status] : []}
           onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-          width={narrow ? "100%" : undefined}
         />
         <MultiSelector
           label="Source"
@@ -341,12 +354,8 @@ export default function NonconformitiesSection({
           options={SOURCE_OPTIONS}
           value={route.source ? [route.source] : []}
           onChange={(values) => onNavigate({ source: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-          width={narrow ? "100%" : undefined}
         />
-        <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {statusSummary}
-        </Text>
-      </HStack>
+      </FilterBar>
 
       {list.status === "unavailable" ? (
         <Banner
@@ -367,23 +376,18 @@ export default function NonconformitiesSection({
           )}
 
           {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
-            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading corrective actions">
-              {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-            </VStack>
+            <RegionSkeleton label="Loading corrective actions" rows={3} />
           ) : list.items.length > 0 ? (
-            <VStack gap={3}>
-              <Table
-                aria-label="Corrective actions"
-                aria-busy={list.busy}
-                data={list.items}
-                idKey="id"
-                columns={columns}
-                density="compact"
-                dividers="rows"
-                hasHover
-                verticalAlign="middle"
-              />
-              {(route.page > 1 || list.hasMore) && (
+            <RegisterTable
+              kind="records"
+              aria-label="Corrective actions"
+              aria-busy={list.busy}
+              data={list.items}
+              idKey="id"
+              columns={columns}
+              narrowColumns={narrowColumns}
+              verticalAlign="middle"
+              pagination={(route.page > 1 || list.hasMore) ? (
                 <Pagination
                   label="Corrective action pages"
                   page={route.page}
@@ -391,8 +395,8 @@ export default function NonconformitiesSection({
                   isDisabled={list.busy}
                   onChange={(target) => onNavigate({ page: target })}
                 />
-              )}
-            </VStack>
+              ) : undefined}
+            />
           ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
             <EmptyState
               isCompact
@@ -443,6 +447,6 @@ export default function NonconformitiesSection({
           onAccessChange={onAccessChange}
         />
       )}
-    </VStack>
+    </ContentStack>
   );
 }

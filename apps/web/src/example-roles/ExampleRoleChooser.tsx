@@ -1,10 +1,9 @@
 import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { Panel } from "../ui/Panel";
+import { Region, Rows } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { signInHref } from "../workspace-session/useSignInLanding";
 import { roleLabels } from "../workspace-nav";
 import ExampleRoleNotice from "./ExampleRoleNotice";
@@ -25,31 +24,28 @@ export default function ExampleRoleChooser({ requested }: { requested: string })
       title="Example workspace"
       headingId="example-role-heading"
       description="Choose a role to sign in as that person. Every record here is synthetic."
-      className="example-role-chooser"
     >
       <ExampleRoleNotice />
-      <Panel layout="flush">
-        <List hasDividers aria-label="Roles in the example workspace">
-          {roles.state.roster.members.map((member) => (
-            <ListItem
-              key={member.memberId}
-              label={(
-                <Person
-                  person={{ id: member.memberId, displayName: member.displayName }}
-                  secondary={roleLabels[member.role]}
-                  inline
-                />
-              )}
-              description={<Text type="supporting" color="secondary">{exampleRoleSummaries[member.role]}</Text>}
-              endContent={roles.pendingMemberId === member.memberId
-                ? <Spinner size="sm" aria-label={`Entering as ${member.displayName}`} />
-                : <Icon icon="chevronRight" size="sm" />}
-              isDisabled={roles.pendingMemberId !== null}
-              onClick={() => roles.switchTo(member, (access) => signInHref(access, requested))}
-            />
-          ))}
-        </List>
-      </Panel>
+      <Rows aria-label="Roles in the example workspace">
+        {roles.state.roster.members.map((member) => (
+          <ListItem
+            key={member.memberId}
+            label={(
+              <Person
+                person={{ id: member.memberId, displayName: member.displayName }}
+                secondary={roleLabels[member.role]}
+                inline
+              />
+            )}
+            description={<Text type="supporting" color="secondary">{exampleRoleSummaries[member.role]}</Text>}
+            endContent={roles.pendingMemberId === member.memberId
+              ? <Spinner size="sm" aria-label={`Entering as ${member.displayName}`} />
+              : <Icon icon="chevronRight" size="sm" />}
+            isDisabled={roles.pendingMemberId !== null}
+            onClick={() => roles.switchTo(member, (access) => signInHref(access, requested))}
+          />
+        ))}
+      </Rows>
     </Region>
   );
 }

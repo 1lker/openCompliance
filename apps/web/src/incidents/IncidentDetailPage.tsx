@@ -1,37 +1,43 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
-import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  IndentedRow,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TabPanel,
+  TightStack,
+} from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -93,35 +99,6 @@ import {
 
 type DetailDrawer = "edit" | "timeline" | "breach" | "close" | null;
 
-function DetailFrame({ children }: { children: ReactNode }) {
-  return (
-    <Layout
-      height="auto"
-      contentWidth={960}
-      padding={0}
-      content={(
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack width="100%" hAlign="center">
-            <VStack width="100%" maxWidth={960}>
-              {children}
-            </VStack>
-          </VStack>
-        </LayoutContent>
-      )}
-    />
-  );
-}
-
-function DetailSkeleton() {
-  return (
-    <VStack gap={4} aria-busy="true" aria-label="Loading incident">
-      <Skeleton width="45%" height="var(--spacing-8)" />
-      <Skeleton width="100%" height="var(--spacing-12)" />
-      <Skeleton width="100%" height="var(--spacing-12)" />
-    </VStack>
-  );
-}
-
 function CompleteFollowUpDialog({
   access,
   incidentId,
@@ -147,18 +124,13 @@ function CompleteFollowUpDialog({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  function close() {
-    if (!write.busy) onClose();
-  }
-
   function validateNote(): FieldProblem<"note"> | null {
     return isValidOptionalText(note, MAX_TEXT_CHARS)
       ? null
       : { field: "note", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (write.busy) return;
     const next = validateNote();
     setProblem(next);
@@ -181,52 +153,29 @@ function CompleteFollowUpDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit} onChange={write.clearError}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Complete follow-up item"
-              subtitle={followUp.title}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {write.error && <Banner status="error" role="alert" title={write.error} />}
-                <TextArea
-                  label="Completion note"
-                  description="Summarise what was done to close this action."
-                  value={note}
-                  onChange={(value) => { setNote(value); setProblem(null); }}
-                  onBlur={() => { if (note.trim()) setProblem(validateNote()); }}
-                  rows={3}
-                  maxLength={MAX_TEXT_CHARS}
-                  isOptional
-                  isDisabled={write.busy}
-                  status={fieldStatus(problem, "note")}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={write.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Mark completed"
-                  variant="primary"
-                  isLoading={write.busy}
-                  isDisabled={write.busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Complete follow-up item"
+      subtitle={followUp.title}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Mark completed"
+      isSubmitting={write.busy}
+      error={write.error || undefined}
+      formRef={formRef}
+    >
+      <TextArea
+        label="Completion note"
+        description="Summarise what was done to close this action."
+        value={note}
+        onChange={(value) => { setNote(value); setProblem(null); write.clearError(); }}
+        onBlur={() => { if (note.trim()) setProblem(validateNote()); }}
+        rows={3}
+        maxLength={MAX_TEXT_CHARS}
+        isOptional
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "note")}
+      />
+    </FormDialog>
   );
 }
 
@@ -238,19 +187,19 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
     <ListItem
       label={<Heading level={3}>{entry.summary}</Heading>}
       description={(
-        <VStack gap={1}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+        <ItemLines>
+          <InlineRow>
             <Person person={entry.author} inline />
             <Text type="supporting" color="secondary">
               · <DateText value={entry.occurredAt} withTime /> · {supportingKind}
             </Text>
-          </HStack>
+          </InlineRow>
           {entry.redacted ? (
             <Text color="secondary">Redacted for audit review.</Text>
           ) : entry.body ? (
             <WrittenText as="p">{entry.body}</WrittenText>
           ) : null}
-        </VStack>
+        </ItemLines>
       )}
     />
   );
@@ -297,7 +246,7 @@ function TimelineTab({
       meta={`${incident.timelineCount} ${incident.timelineCount === 1 ? "entry" : "entries"} · newest first`}
       description="Append-only response log. Entries cannot be edited or deleted; record corrections as new entries."
     >
-      <VStack gap={3}>
+      <ContentStack>
         {cursors.length > 0 && pagedQuery.isError && (
           <Banner
             status="error"
@@ -307,10 +256,7 @@ function TimelineTab({
           />
         )}
         {cursors.length > 0 && pagedQuery.isLoading ? (
-          <VStack gap={2} aria-busy="true" aria-label="Loading timeline entries">
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-          </VStack>
+          <RegionSkeleton label="Loading timeline entries" rows={2} />
         ) : entries.length === 0 ? (
           <EmptyState
             isCompact
@@ -322,9 +268,9 @@ function TimelineTab({
               : undefined}
           />
         ) : (
-          <List aria-label="Incident timeline" hasDividers edge="flush">
+          <Rows aria-label="Incident timeline">
             {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
-          </List>
+          </Rows>
         )}
         {(pageNumber > 1 || nextBefore !== null) && (
           <Pagination
@@ -336,7 +282,7 @@ function TimelineTab({
             onChange={goToPage}
           />
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }
@@ -345,13 +291,11 @@ function BreachAssessmentTab({
   assessment,
   settings,
   canManage,
-  narrow,
   onUpdate,
 }: {
   assessment: BreachAssessment | null;
   settings?: IncidentSettings;
   canManage: boolean;
-  narrow: boolean;
   onUpdate: () => void;
 }) {
   const art33Items = settings?.art33Checklist.length ? settings.art33Checklist : DEFAULT_ART33_CHECKLIST;
@@ -391,180 +335,198 @@ function BreachAssessmentTab({
     ].filter(Boolean).join(" · ") || "Not recorded";
 
   return (
-    <VStack gap={6}>
+    <>
       <Region
         title="Notification clock and scope"
         actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
       >
-        <MetadataList
-          columns={narrow ? "single" : (showProcessorField ? 5 : 4)}
-          orientation="vertical"
-          label={{ position: "top" }}
-        >
-          <MetadataListItem label="Awareness time">
-            {assessment.awareAt
-              ? <DateText value={assessment.awareAt} withTime />
-              : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Processing role">
-            <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Breach type">
-            {assessment.breachTypes.length > 0
-              ? <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>
-              : <Text color="secondary">Not specified</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Risk to individuals">
-            {assessment.riskToIndividuals
-              ? <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>
-              : <Text color="secondary">Not assessed</Text>}
-          </MetadataListItem>
-          {showProcessorField && (
-            <MetadataListItem label="Controller informed">
-              {assessment.processorControllerInformedAt
+        <Facts
+          placement="page"
+          items={[
+            {
+              label: "Awareness time",
+              value: assessment.awareAt
+                ? <DateText value={assessment.awareAt} withTime />
+                : <Text color="secondary">Not recorded</Text>,
+            },
+            {
+              label: "Processing role",
+              value: <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>,
+            },
+            {
+              label: "Breach type",
+              value: assessment.breachTypes.length > 0
+                ? <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>
+                : <Text color="secondary">Not specified</Text>,
+            },
+            {
+              label: "Risk to individuals",
+              value: assessment.riskToIndividuals
+                ? <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>
+                : <Text color="secondary">Not assessed</Text>,
+            },
+            ...(showProcessorField ? [{
+              label: "Controller informed",
+              value: assessment.processorControllerInformedAt
                 ? <DateText value={assessment.processorControllerInformedAt} withTime />
-                : <Text color="secondary">Not recorded</Text>}
-            </MetadataListItem>
-          )}
-        </MetadataList>
+                : <Text color="secondary">Not recorded</Text>,
+            }] : []),
+          ]}
+        />
       </Region>
 
-      <Divider />
-
       <Region title="Supervisory authority notification" description="GDPR Article 33(1) and Article 33(5) decision record.">
-        <MetadataList orientation="vertical" label={narrow ? { position: "top" } : undefined}>
-          <MetadataListItem label="Decision">
-            <VStack gap={1}>
-              <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
-              {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
-                  {assessment.authorityDecidedAt && (
-                    <Text type="supporting" color="secondary">
-                      {assessment.authorityDecidedBy ? "· " : ""}
-                      <DateText value={assessment.authorityDecidedAt} withTime />
-                    </Text>
+        <Facts
+          placement="peek"
+          items={[
+            {
+              label: "Decision",
+              value: (
+                <ItemLines>
+                  <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
+                  {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
+                    <InlineRow>
+                      {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
+                      {assessment.authorityDecidedAt && (
+                        <Text type="supporting" color="secondary">
+                          {assessment.authorityDecidedBy ? "· " : ""}
+                          <DateText value={assessment.authorityDecidedAt} withTime />
+                        </Text>
+                      )}
+                    </InlineRow>
                   )}
-                </HStack>
-              )}
-            </VStack>
-          </MetadataListItem>
-          <MetadataListItem label="Reasoning">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.authorityDecisionReasoning
-                ? <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>
-                : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Notified at">
-            {assessment.authorityNotifiedAt
-              ? <DateText value={assessment.authorityNotifiedAt} withTime />
-              : <Text color="secondary">Not notified</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Notification reference">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.authorityNotificationRef
-                ? <Text className="oc-machine-text">{assessment.authorityNotificationRef}</Text>
-                : <Text color="secondary">None recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Phased update references">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.phasedUpdateRefs.length > 0
-                ? <Text className="oc-machine-text">{assessment.phasedUpdateRefs.join(", ")}</Text>
-                : <Text color="secondary">None recorded</Text>}
-          </MetadataListItem>
-          {(assessment.clockState === "notified_late" || assessment.delayReason) && (
-            <MetadataListItem label="Reason for delay">
-              {redacted
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Reasoning",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.authorityDecisionReasoning
+                  ? <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>,
+            },
+            {
+              label: "Notified at",
+              value: assessment.authorityNotifiedAt
+                ? <DateText value={assessment.authorityNotifiedAt} withTime />
+                : <Text color="secondary">Not notified</Text>,
+            },
+            {
+              label: "Notification reference",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.authorityNotificationRef
+                  ? <MachineText>{assessment.authorityNotificationRef}</MachineText>
+                  : <Text color="secondary">None recorded</Text>,
+            },
+            {
+              label: "Phased update references",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.phasedUpdateRefs.length > 0
+                  ? <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>
+                  : <Text color="secondary">None recorded</Text>,
+            },
+            ...((assessment.clockState === "notified_late" || assessment.delayReason) ? [{
+              label: "Reason for delay",
+              value: redacted
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.delayReason
                   ? <WrittenText>{assessment.delayReason}</WrittenText>
-                  : <StatusMark form="attention" label="Required when notified past 72 hours" />}
-            </MetadataListItem>
-          )}
-        </MetadataList>
+                  : <StatusMark form="attention" label="Required when notified past 72 hours" />,
+            }] : []),
+          ]}
+        />
       </Region>
-
-      <Divider />
 
       <Region title="Data subject communication" description="GDPR Article 34 decision record.">
-        <MetadataList orientation="vertical" label={narrow ? { position: "top" } : undefined}>
-          <MetadataListItem label="Decision">
-            <VStack gap={1}>
-              <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
-              {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
-                  {assessment.dataSubjectsDecidedAt && (
-                    <Text type="supporting" color="secondary">
-                      {assessment.dataSubjectsDecidedBy ? "· " : ""}
-                      <DateText value={assessment.dataSubjectsDecidedAt} withTime />
-                    </Text>
+        <Facts
+          placement="peek"
+          items={[
+            {
+              label: "Decision",
+              value: (
+                <ItemLines>
+                  <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
+                  {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
+                    <InlineRow>
+                      {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
+                      {assessment.dataSubjectsDecidedAt && (
+                        <Text type="supporting" color="secondary">
+                          {assessment.dataSubjectsDecidedBy ? "· " : ""}
+                          <DateText value={assessment.dataSubjectsDecidedAt} withTime />
+                        </Text>
+                      )}
+                    </InlineRow>
                   )}
-                </HStack>
-              )}
-            </VStack>
-          </MetadataListItem>
-          <MetadataListItem label="Reasoning">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.dataSubjectsDecisionReasoning
-                ? <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText>
-                : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Notified at">
-            {assessment.dataSubjectsNotifiedAt
-              ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
-              : <Text color="secondary">Not notified</Text>}
-          </MetadataListItem>
-          {assessment.dataSubjectsExemptionBasis && (
-            <MetadataListItem label="Art. 34(3) exemption">
-              <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>
-            </MetadataListItem>
-          )}
-        </MetadataList>
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Reasoning",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.dataSubjectsDecisionReasoning
+                  ? <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>,
+            },
+            {
+              label: "Notified at",
+              value: assessment.dataSubjectsNotifiedAt
+                ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
+                : <Text color="secondary">Not notified</Text>,
+            },
+            ...(assessment.dataSubjectsExemptionBasis ? [{
+              label: "Art. 34(3) exemption",
+              value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
+            }] : []),
+          ]}
+        />
       </Region>
-
-      <Divider />
 
       <Region title="Affected people, data and impact">
-        <MetadataList orientation="vertical" label={narrow ? { position: "top" } : undefined}>
-          <MetadataListItem label="Data subjects">
-            <Text color={redacted ? "secondary" : "primary"}>{subjectsSummary}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Personal data records">
-            <Text color={redacted ? "secondary" : "primary"}>{recordsSummary}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Likely consequences">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.likelyConsequences
-                ? <WrittenText>{assessment.likelyConsequences}</WrittenText>
-                : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Measures taken">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.measuresTaken
-                ? <WrittenText>{assessment.measuresTaken}</WrittenText>
-                : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="DPO or contact point">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : assessment.dpoContact
-                ? <Text>{assessment.dpoContact}</Text>
-                : <Text color="secondary">Not recorded</Text>}
-          </MetadataListItem>
-        </MetadataList>
+        <Facts
+          placement="peek"
+          items={[
+            {
+              label: "Data subjects",
+              value: <Text color={redacted ? "secondary" : "primary"}>{subjectsSummary}</Text>,
+            },
+            {
+              label: "Personal data records",
+              value: <Text color={redacted ? "secondary" : "primary"}>{recordsSummary}</Text>,
+            },
+            {
+              label: "Likely consequences",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.likelyConsequences
+                  ? <WrittenText>{assessment.likelyConsequences}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>,
+            },
+            {
+              label: "Measures taken",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.measuresTaken
+                  ? <WrittenText>{assessment.measuresTaken}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>,
+            },
+            {
+              label: "DPO or contact point",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : assessment.dpoContact
+                  ? <Text>{assessment.dpoContact}</Text>
+                  : <Text color="secondary">Not recorded</Text>,
+            },
+          ]}
+        />
       </Region>
 
-      <Divider />
-
       <Region title="GDPR Article 33 checklist" meta={`${art33Checked.size} of ${art33Items.length} complete`}>
-        <List aria-label="GDPR Article 33 checklist" hasDividers edge="flush">
+        <Rows aria-label="GDPR Article 33 checklist">
           {art33Items.map((item) => (
             <ListItem
               key={item.id}
@@ -577,13 +539,11 @@ function BreachAssessmentTab({
               )}
             />
           ))}
-        </List>
+        </Rows>
       </Region>
 
-      <Divider />
-
       <Region title="GDPR Article 34 checklist" meta={`${art34Checked.size} of ${art34Items.length} complete`}>
-        <List aria-label="GDPR Article 34 checklist" hasDividers edge="flush">
+        <Rows aria-label="GDPR Article 34 checklist">
           {art34Items.map((item) => (
             <ListItem
               key={item.id}
@@ -596,9 +556,9 @@ function BreachAssessmentTab({
               )}
             />
           ))}
-        </List>
+        </Rows>
       </Region>
-    </VStack>
+    </>
   );
 }
 
@@ -606,7 +566,6 @@ function DetailsTab({
   incident,
   canManage,
   redacted,
-  narrow,
   unpinningId,
   onUnpinEngagement,
   onCompleteFollowUp,
@@ -614,173 +573,181 @@ function DetailsTab({
   incident: IncidentDetail;
   canManage: boolean;
   redacted: boolean;
-  narrow: boolean;
   unpinningId: string | null;
   onUnpinEngagement: (engagementId: string) => void;
   onCompleteFollowUp: (followUp: IncidentFollowUp) => void;
 }) {
   return (
-    <VStack gap={6}>
+    <>
       <Region title="Affected systems and links">
-        <MetadataList orientation="vertical" label={narrow ? { position: "top" } : undefined}>
-          <MetadataListItem label="Affected systems">
-            {incident.affectedSystems.length === 0 ? (
-              <Text color="secondary">None recorded</Text>
-            ) : (
-              <VStack gap={1}>
-                {incident.affectedSystems.map((system) => (
-                  <HStack key={system.id} gap={1.5} wrap="wrap" vAlign="center">
-                    {canManage ? (
-                      <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
-                        {system.name}
+        <Facts
+          placement="peek"
+          items={[
+            {
+              label: "Affected systems",
+              value: incident.affectedSystems.length === 0 ? (
+                <Text color="secondary">None recorded</Text>
+              ) : (
+                <ItemLines>
+                  {incident.affectedSystems.map((system) => (
+                    <InlineRow key={system.id}>
+                      {canManage ? (
+                        <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
+                          {system.name}
+                        </Link>
+                      ) : (
+                        <Text>{system.name}</Text>
+                      )}
+                      {system.kind && <Text type="supporting" color="secondary">· {system.kind}</Text>}
+                    </InlineRow>
+                  ))}
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Linked controls",
+              value: incident.linkedControls.length === 0 ? (
+                <Text color="secondary">None linked</Text>
+              ) : (
+                <ItemLines>
+                  {incident.linkedControls.map((control) => (
+                    canManage ? (
+                      <Link key={control.id} href={workspaceHref("controls", { control: control.id })} hasUnderline>
+                        {control.title}
                       </Link>
                     ) : (
-                      <Text>{system.name}</Text>
-                    )}
-                    {system.kind && <Text type="supporting" color="secondary">· {system.kind}</Text>}
-                  </HStack>
-                ))}
-              </VStack>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Linked controls">
-            {incident.linkedControls.length === 0 ? (
-              <Text color="secondary">None linked</Text>
-            ) : (
-              <VStack gap={1}>
-                {incident.linkedControls.map((control) => (
-                  canManage ? (
-                    <Link key={control.id} href={workspaceHref("controls", { control: control.id })} hasUnderline>
-                      {control.title}
-                    </Link>
-                  ) : (
-                    <Text key={control.id}>{control.title}</Text>
-                  )
-                ))}
-              </VStack>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Linked risks">
-            {incident.linkedRisks.length === 0 ? (
-              <Text color="secondary">None linked</Text>
-            ) : (
-              <VStack gap={1}>
-                {incident.linkedRisks.map((risk) => (
-                  canManage ? (
-                    <Link key={risk.id} href={riskRecordHref(risk.id)} hasUnderline>
-                      {risk.title}
-                    </Link>
-                  ) : (
-                    <Text key={risk.id}>{risk.title}</Text>
-                  )
-                ))}
-              </VStack>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Linked evidence">
-            {incident.linkedDocuments.length === 0 ? (
-              <Text color="secondary">None linked</Text>
-            ) : (
-              <VStack gap={1}>
-                {incident.linkedDocuments.map((doc) => (
-                  canManage ? (
-                    <Link key={doc.id} href={workspaceHref("evidence", { section: "documents", document: doc.id })} hasUnderline>
-                      {doc.title}
-                    </Link>
-                  ) : (
-                    <Text key={doc.id}>{doc.title}</Text>
-                  )
-                ))}
-              </VStack>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Audit engagements">
-            {incident.engagements.length === 0 ? (
-              <Text color="secondary">Not pinned to an engagement</Text>
-            ) : (
-              <VStack gap={2}>
-                {incident.engagements.map((pin) => (
-                  <HStack key={pin.engagementId} gap={2} justify="between" vAlign="center" wrap="wrap">
-                    <VStack gap={0.5}>
-                      <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} hasUnderline>
-                        {pin.title}
+                      <Text key={control.id}>{control.title}</Text>
+                    )
+                  ))}
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Linked risks",
+              value: incident.linkedRisks.length === 0 ? (
+                <Text color="secondary">None linked</Text>
+              ) : (
+                <ItemLines>
+                  {incident.linkedRisks.map((risk) => (
+                    canManage ? (
+                      <Link key={risk.id} href={riskRecordHref(risk.id)} hasUnderline>
+                        {risk.title}
                       </Link>
-                      <Text type="supporting" color="secondary">
-                        {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
-                      </Text>
-                    </VStack>
-                    {canManage && (
-                      <MoreMenu
-                        label={`More actions for ${pin.title}`}
-                        alignment="end"
-                        size="sm"
-                        isDisabled={unpinningId === pin.engagementId}
-                        items={[
-                          {
-                            id: "unpin",
-                            label: "Remove from engagement",
-                            variant: "destructive",
-                            onClick: () => onUnpinEngagement(pin.engagementId),
-                          },
-                        ]}
-                      />
-                    )}
-                  </HStack>
-                ))}
-              </VStack>
-            )}
-          </MetadataListItem>
-        </MetadataList>
+                    ) : (
+                      <Text key={risk.id}>{risk.title}</Text>
+                    )
+                  ))}
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Linked evidence",
+              value: incident.linkedDocuments.length === 0 ? (
+                <Text color="secondary">None linked</Text>
+              ) : (
+                <ItemLines>
+                  {incident.linkedDocuments.map((doc) => (
+                    canManage ? (
+                      <Link key={doc.id} href={workspaceHref("evidence", { section: "documents", document: doc.id })} hasUnderline>
+                        {doc.title}
+                      </Link>
+                    ) : (
+                      <Text key={doc.id}>{doc.title}</Text>
+                    )
+                  ))}
+                </ItemLines>
+              ),
+            },
+            {
+              label: "Audit engagements",
+              value: incident.engagements.length === 0 ? (
+                <Text color="secondary">Not pinned to an engagement</Text>
+              ) : (
+                <TightStack>
+                  {incident.engagements.map((pin) => (
+                    <InlineRow key={pin.engagementId} justify="between">
+                      <ItemLines>
+                        <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} hasUnderline>
+                          {pin.title}
+                        </Link>
+                        <Text type="supporting" color="secondary">
+                          {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
+                        </Text>
+                      </ItemLines>
+                      {canManage && (
+                        <MoreMenu
+                          label={`More actions for ${pin.title}`}
+                          alignment="end"
+                          size="sm"
+                          isDisabled={unpinningId === pin.engagementId}
+                          items={[
+                            {
+                              id: "unpin",
+                              label: "Remove from engagement",
+                              variant: "destructive",
+                              onClick: () => onUnpinEngagement(pin.engagementId),
+                            },
+                          ]}
+                        />
+                      )}
+                    </InlineRow>
+                  ))}
+                </TightStack>
+              ),
+            },
+          ]}
+        />
       </Region>
-
-      <Divider />
 
       <Region title="Closing review and learning">
-        <MetadataList orientation="vertical" label={narrow ? { position: "top" } : undefined}>
-          <MetadataListItem label="Root cause">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : incident.rootCause
-                ? <WrittenText>{incident.rootCause}</WrittenText>
-                : <Text color="secondary">Not recorded yet</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Corrective actions">
-            {incident.correctiveActions
-              ? <WrittenText>{incident.correctiveActions}</WrittenText>
-              : <Text color="secondary">Not recorded yet</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Lessons learned">
-            {redacted
-              ? <Text color="secondary">Redacted for audit review.</Text>
-              : incident.lessonsLearned
-                ? <WrittenText>{incident.lessonsLearned}</WrittenText>
-                : <Text color="secondary">Not recorded yet</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Reporter">
-            <Person person={incident.reporter} emptyLabel="No reporter recorded" />
-          </MetadataListItem>
-          <MetadataListItem label="Reported">
-            <DateText value={incident.reportedAt} withTime />
-          </MetadataListItem>
-          {incident.containedAt && (
-            <MetadataListItem label="Contained">
-              <DateText value={incident.containedAt} withTime />
-            </MetadataListItem>
-          )}
-          {incident.resolvedAt && (
-            <MetadataListItem label="Resolved">
-              <DateText value={incident.resolvedAt} withTime />
-            </MetadataListItem>
-          )}
-          {incident.closedAt && (
-            <MetadataListItem label="Closed">
-              <DateText value={incident.closedAt} withTime />
-            </MetadataListItem>
-          )}
-        </MetadataList>
+        <Facts
+          placement="peek"
+          items={[
+            {
+              label: "Root cause",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : incident.rootCause
+                  ? <WrittenText>{incident.rootCause}</WrittenText>
+                  : <Text color="secondary">Not recorded yet</Text>,
+            },
+            {
+              label: "Corrective actions",
+              value: incident.correctiveActions
+                ? <WrittenText>{incident.correctiveActions}</WrittenText>
+                : <Text color="secondary">Not recorded yet</Text>,
+            },
+            {
+              label: "Lessons learned",
+              value: redacted
+                ? <Text color="secondary">Redacted for audit review.</Text>
+                : incident.lessonsLearned
+                  ? <WrittenText>{incident.lessonsLearned}</WrittenText>
+                  : <Text color="secondary">Not recorded yet</Text>,
+            },
+            {
+              label: "Reporter",
+              value: <Person person={incident.reporter} emptyLabel="No reporter recorded" />,
+            },
+            {
+              label: "Reported",
+              value: <DateText value={incident.reportedAt} withTime />,
+            },
+            ...(incident.containedAt ? [{
+              label: "Contained",
+              value: <DateText value={incident.containedAt} withTime />,
+            }] : []),
+            ...(incident.resolvedAt ? [{
+              label: "Resolved",
+              value: <DateText value={incident.resolvedAt} withTime />,
+            }] : []),
+            ...(incident.closedAt ? [{
+              label: "Closed",
+              value: <DateText value={incident.closedAt} withTime />,
+            }] : []),
+          ]}
+        />
       </Region>
-
-      <Divider />
 
       {/* DESIGN-GATE check 6: each nested follow-up item gets its own indented row with state, Person with relationship label, DueText, and row MoreMenu. */}
       <Region
@@ -795,77 +762,77 @@ function DetailsTab({
             description="Follow-up actions recorded when closing the incident appear here with their owners and due dates."
           />
         ) : (
-          <List aria-label="Follow-up items" hasDividers edge="flush">
+          <Rows aria-label="Follow-up items">
             {incident.followUpItems.map((item) => (
               <ListItem
                 key={item.id}
                 label={<Text>{item.title}</Text>}
                 description={(
-                  <VStack gap={1}>
-                    <HStack gap={3} paddingInlineStart={4} vAlign="center" justify="between" wrap="wrap">
-                      <HStack gap={4} vAlign="center" wrap="wrap">
-                        <LifecycleText
-                          kind="remediation"
-                          state={item.status === "completed" ? "closed" : "open"}
-                        />
-                        <Person
-                          person={item.owner}
-                          secondary="Owner"
-                          operator={item.ownerActive ? undefined : false}
-                          inline
-                        />
-                        {item.status === "open" ? (
-                          <DueText
-                            date={item.dueOn}
-                            state={item.overdue ? "overdue" : "none"}
-                            prefix="Due"
+                  <ItemLines>
+                    <IndentedRow>
+                      <InlineRow justify="between">
+                        <InlineRow>
+                          <LifecycleText
+                            kind="remediation"
+                            state={item.status === "completed" ? "closed" : "open"}
                           />
-                        ) : item.completedAt ? (
-                          <Text type="supporting" color="secondary">
-                            Completed <DateText value={item.completedAt} />
-                          </Text>
-                        ) : null}
-                      </HStack>
-                      {canManage && item.status === "open" && (
-                        <MoreMenu
-                          label={`More actions for ${item.title}`}
-                          alignment="end"
-                          size="sm"
-                          items={[
-                            {
-                              id: "complete",
-                              label: "Mark completed",
-                              onClick: () => onCompleteFollowUp(item),
-                            },
-                          ]}
-                        />
-                      )}
-                    </HStack>
+                          <Person
+                            person={item.owner}
+                            secondary="Owner"
+                            operator={item.ownerActive ? undefined : false}
+                            inline
+                          />
+                          {item.status === "open" ? (
+                            <DueText
+                              date={item.dueOn}
+                              state={item.overdue ? "overdue" : "none"}
+                              prefix="Due"
+                            />
+                          ) : item.completedAt ? (
+                            <Text type="supporting" color="secondary">
+                              Completed <DateText value={item.completedAt} />
+                            </Text>
+                          ) : null}
+                        </InlineRow>
+                        {canManage && item.status === "open" && (
+                          <MoreMenu
+                            label={`More actions for ${item.title}`}
+                            alignment="end"
+                            size="sm"
+                            items={[
+                              {
+                                id: "complete",
+                                label: "Mark completed",
+                                onClick: () => onCompleteFollowUp(item),
+                              },
+                            ]}
+                          />
+                        )}
+                      </InlineRow>
+                    </IndentedRow>
                     {item.completionNote && (
-                      <VStack paddingInlineStart={4}>
+                      <IndentedRow>
                         <Text type="supporting" color="secondary">{item.completionNote}</Text>
-                      </VStack>
+                      </IndentedRow>
                     )}
-                  </VStack>
+                  </ItemLines>
                 )}
               />
             ))}
-          </List>
+          </Rows>
         )}
       </Region>
-    </VStack>
+    </>
   );
 }
 
 function ActivityTab({
   access,
   incidentId,
-  narrow,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   incidentId: string;
-  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [cursors, setCursors] = useState<string[]>([]);
@@ -875,53 +842,53 @@ function ActivityTab({
   const events = page?.events ?? [];
   const pageNumber = cursors.length + 1;
 
-  const columns: TableColumn<IncidentActivityEvent>[] = narrow
-    ? [{
-      key: "event",
-      header: "Event",
-      width: proportional(1, { minWidth: 0 }),
+  const narrowColumns: TableColumn<IncidentActivityEvent>[] = [{
+    key: "event",
+    header: "Event",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (event) => (
+      <ItemLines>
+        <Text>
+          {activityKindLabel(event.kind)}
+          {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
+        </Text>
+        <InlineRow>
+          <Person person={event.member} inline />
+          <Text type="supporting" color="secondary">· <DateText value={event.recordedAt} withTime /></Text>
+        </InlineRow>
+      </ItemLines>
+    ),
+  }];
+
+  const desktopColumns: TableColumn<IncidentActivityEvent>[] = [
+    {
+      key: "time",
+      header: "Time",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (event) => <DateText value={event.recordedAt} withTime />,
+    },
+    {
+      key: "actor",
+      header: "Actor",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (event) => <Person person={event.member} />,
+    },
+    {
+      key: "action",
+      header: "Action",
+      width: proportional(3, { minWidth: 0 }),
       renderCell: (event) => (
-        <VStack gap={1}>
-          <Text>
-            {activityKindLabel(event.kind)}
-            {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
-          </Text>
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            <Person person={event.member} inline />
-            <Text type="supporting" color="secondary">· <DateText value={event.recordedAt} withTime /></Text>
-          </HStack>
-        </VStack>
+        <Text>
+          {activityKindLabel(event.kind)}
+          {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
+        </Text>
       ),
-    }]
-    : [
-      {
-        key: "time",
-        header: "Time",
-        width: proportional(2, { minWidth: 0 }),
-        renderCell: (event) => <DateText value={event.recordedAt} withTime />,
-      },
-      {
-        key: "actor",
-        header: "Actor",
-        width: proportional(2, { minWidth: 0 }),
-        renderCell: (event) => <Person person={event.member} />,
-      },
-      {
-        key: "action",
-        header: "Action",
-        width: proportional(3, { minWidth: 0 }),
-        renderCell: (event) => (
-          <Text>
-            {activityKindLabel(event.kind)}
-            {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
-          </Text>
-        ),
-      },
-    ];
+    },
+  ];
 
   return (
     <Region title="Activity" meta="Newest first">
-      <VStack gap={3}>
+      <ContentStack>
         {query.isError && (
           <Banner
             status={page ? "warning" : "error"}
@@ -936,10 +903,7 @@ function ActivityTab({
           />
         )}
         {!page && query.isLoading ? (
-          <VStack gap={2} aria-busy="true" aria-label="Loading activity">
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-          </VStack>
+          <RegionSkeleton label="Loading activity" rows={2} />
         ) : events.length === 0 ? (
           <EmptyState
             isCompact
@@ -948,19 +912,16 @@ function ActivityTab({
             description="Changes and audit reads for this incident appear here."
           />
         ) : (
-          <VStack gap={3} className="oc-whole-times">
-            <Table
-              aria-label="Incident activity"
-              aria-busy={query.isFetching}
-              data={events}
-              idKey="id"
-              columns={columns}
-              density="compact"
-              dividers="rows"
-              hasHover
-              verticalAlign="middle"
-            />
-            {(pageNumber > 1 || page?.nextBefore !== null) && (
+          <RegisterTable
+            kind="log"
+            aria-label="Incident activity"
+            aria-busy={query.isFetching}
+            data={events}
+            idKey="id"
+            columns={desktopColumns}
+            narrowColumns={narrowColumns}
+            verticalAlign="middle"
+            pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
               <Pagination
                 variant="none"
                 label="Activity pages"
@@ -972,10 +933,10 @@ function ActivityTab({
                   else if (target < pageNumber) setCursors(cursors.slice(0, Math.max(target - 1, 0)));
                 }}
               />
-            )}
-          </VStack>
+            ) : undefined}
+          />
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }
@@ -994,7 +955,6 @@ export default function IncidentDetailPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentDetailRoute(search), [search]);
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -1044,8 +1004,8 @@ export default function IncidentDetailPage({
 
   if (detail.unavailable) {
     return (
-      <DetailFrame>
-        <VStack gap={4}>
+      <Page type="record" hideHeader>
+        <ContentStack>
           {crumbs}
           <EmptyState
             headingLevel={1}
@@ -1053,15 +1013,15 @@ export default function IncidentDetailPage({
             description="Your workspace access changed while reading this incident."
             actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
-        </VStack>
-      </DetailFrame>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (detail.notFound) {
     return (
-      <DetailFrame>
-        <VStack gap={4}>
+      <Page type="record" hideHeader>
+        <ContentStack>
           {crumbs}
           <EmptyState
             headingLevel={1}
@@ -1069,15 +1029,15 @@ export default function IncidentDetailPage({
             description="It may not exist, or it may not be shared with you."
             actions={<Button label="Back to incidents" variant="secondary" href={backHref} />}
           />
-        </VStack>
-      </DetailFrame>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!incident) {
     return (
-      <DetailFrame>
-        <VStack gap={4}>
+      <Page type="record" hideHeader>
+        <ContentStack>
           {crumbs}
           {detail.isError ? (
             <Banner
@@ -1087,10 +1047,10 @@ export default function IncidentDetailPage({
               endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
             />
           ) : (
-            <DetailSkeleton />
+            <PageSkeleton kind="record" label="Loading incident" />
           )}
-        </VStack>
-      </DetailFrame>
+        </ContentStack>
+      </Page>
     );
   }
 
@@ -1157,225 +1117,217 @@ export default function IncidentDetailPage({
     || incident.breach?.restrictedFieldsRedacted === true
     || (!canManage && incident.engagements.some((pin) => pin.redactRestrictedFields));
 
+  const notice = detail.isError ? (
+    <Banner
+      status="warning"
+      role="alert"
+      title="Incident could not be refreshed."
+      description={detail.loadedAt
+        ? <>Showing record loaded at <DateText value={new Date(detail.loadedAt).toISOString()} withTime />.</>
+        : "Showing the last loaded record."}
+      endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
+    />
+  ) : recordRedacted ? (
+    <ItemLines>
+      <InlineRow>
+        <Icon icon="info" size="sm" color="secondary" />
+        <Text weight="semibold">Restricted fields redacted for audit review</Text>
+      </InlineRow>
+      <Text color="secondary">
+        Sensitive personal data breach details and internal root-cause notes are hidden by the engagement's redaction setting.
+      </Text>
+    </ItemLines>
+  ) : undefined;
+
+  const tabs = (
+    <TabList
+      role="tablist"
+      value={activeTab}
+      onChange={(value) => selectTab(value as IncidentTab)}
+      aria-label="Incident sections"
+    >
+      <Tab
+        value="timeline"
+        label="Timeline"
+        panelId="incident-panel-timeline"
+        endContent={<Text type="supporting">{incident.timelineCount}</Text>}
+      />
+      {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
+      <Tab value="details" label="Details" panelId="incident-panel-details" />
+      <Tab value="activity" label="Activity" panelId="incident-panel-activity" />
+    </TabList>
+  );
+
+  const facts = (
+    <Facts
+      placement="page"
+      items={[
+        { label: "Status", value: <IncidentStateText state={incident.state} /> },
+        {
+          label: "Owner",
+          value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
+        },
+        { label: "Severity", value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { label: "Detected", value: <DateText value={incident.detectedAt} withTime /> },
+        hasBreach
+          ? {
+            label: "72-hour deadline",
+            value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} />,
+          }
+          : {
+            label: "Affected systems",
+            value: incident.affectedSystems.length === 0
+              ? <Text color="secondary">None recorded</Text>
+              : <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>,
+          },
+      ]}
+    />
+  );
+
+  const overlays = (
+    <>
+      {canManage && drawer === "edit" && (
+        <IncidentFormDrawer
+          access={access}
+          isOpen
+          incident={incident}
+          settings={settings}
+          onClose={() => setDrawer(null)}
+          onSaved={handleSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && drawer === "timeline" && (
+        <TimelineEntryDrawer
+          access={access}
+          isOpen
+          incident={incident}
+          entries={incident.timeline}
+          onClose={() => setDrawer(null)}
+          onSaved={(_, message) => {
+            setDrawer(null);
+            syncAfterTimelineAppend(incident.id);
+            toast.done(message);
+          }}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && drawer === "breach" && (
+        <BreachAssessmentDrawer
+          access={access}
+          isOpen
+          incident={incident}
+          settings={settings}
+          onClose={() => setDrawer(null)}
+          onSaved={handleSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && drawer === "close" && (
+        <CloseIncidentDrawer
+          access={access}
+          isOpen
+          incident={incident}
+          onClose={() => setDrawer(null)}
+          onSaved={handleSaved}
+          onOpenBreachAssessment={() => setDrawer("breach")}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && (
+        <SingleFactDialogs
+          access={access}
+          action={singleFact}
+          incident={incident}
+          settings={settings}
+          onClose={() => setSingleFact(null)}
+          onSaved={handleSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && completingFollowUp && (
+        <CompleteFollowUpDialog
+          access={access}
+          incidentId={incident.id}
+          followUp={completingFollowUp}
+          onClose={() => setCompletingFollowUp(null)}
+          onCompleted={() => {
+            setCompletingFollowUp(null);
+            syncAfterFollowUpChange(incident.id);
+            toast.done("Follow-up item completed.");
+          }}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </>
+  );
+
   return (
-    <DetailFrame>
-      <VStack gap={6}>
-        <VStack gap={2}>
-          {crumbs}
-          <PageHeader
-            title={incident.title}
-            description={summaryLine}
-            headingRef={headingRef}
-            primaryAction={primaryAction}
-            secondaryActions={menuItems.length > 0
-              ? <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
-              : undefined}
-          />
-        </VStack>
-
-        {detail.isError ? (
-          <Banner
-            status="warning"
-            role="alert"
-            title="Incident could not be refreshed."
-            description={detail.loadedAt
-              ? <>Showing record loaded at <DateText value={new Date(detail.loadedAt).toISOString()} withTime />.</>
-              : "Showing the last loaded record."}
-            endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
-          />
-        ) : recordRedacted && (
-          <>
-            <VStack gap={1}>
-              <HStack gap={2} vAlign="center">
-                <Icon icon="info" size="sm" color="secondary" />
-                <Text weight="semibold">Restricted fields redacted for audit review</Text>
-              </HStack>
-              <Text color="secondary">
-                Sensitive personal data breach details and internal root-cause notes are hidden by the engagement's redaction setting.
-              </Text>
-            </VStack>
-            <Divider />
-          </>
-        )}
-
-        <MetadataList
-          columns={narrow ? "single" : 5}
-          orientation="vertical"
-          label={{ position: "top" }}
-        >
-          <MetadataListItem label="Status">
-            <IncidentStateText state={incident.state} />
-          </MetadataListItem>
-          <MetadataListItem label="Owner">
-            <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />
-          </MetadataListItem>
-          <MetadataListItem label="Severity">
-            <IncidentSeverityText severity={incident.severity} settings={settings} />
-          </MetadataListItem>
-          <MetadataListItem label="Detected">
-            <DateText value={incident.detectedAt} withTime />
-          </MetadataListItem>
-          {hasBreach ? (
-            <MetadataListItem label="72-hour deadline">
-              <BreachClockText breach={incident.breachAssessment ?? incident.breach} />
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label="Affected systems">
-              {incident.affectedSystems.length === 0
-                ? <Text color="secondary">None recorded</Text>
-                : <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>}
-            </MetadataListItem>
-          )}
-        </MetadataList>
-
-        <Divider />
-
-        <TabList
-          role="tablist"
-          value={activeTab}
-          onChange={(value) => selectTab(value as IncidentTab)}
-          hasDivider
-          aria-label="Incident sections"
-        >
-          <Tab
-            value="timeline"
-            label="Timeline"
-            panelId="incident-panel-timeline"
-            endContent={<Text type="supporting">{incident.timelineCount}</Text>}
-          />
-          {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
-          <Tab value="details" label="Details" panelId="incident-panel-details" />
-          <Tab value="activity" label="Activity" panelId="incident-panel-activity" />
-        </TabList>
-
-        {activeTab === "timeline" && (
-          <VStack id="incident-panel-timeline" role="tabpanel" aria-label="Timeline">
-            <TimelineTab
-              access={access}
-              incident={incident}
-              canManage={canManage}
-              onAddEntry={() => setDrawer("timeline")}
-              onAccessChange={onAccessChange}
-            />
-          </VStack>
-        )}
-
-        {activeTab === "breach" && hasBreach && (
-          <VStack id="incident-panel-breach" role="tabpanel" aria-label="Breach assessment">
-            <BreachAssessmentTab
-              assessment={incident.breachAssessment}
-              settings={settings}
-              canManage={canManage && incident.state !== "closed"}
-              narrow={narrow}
-              onUpdate={() => setDrawer("breach")}
-            />
-          </VStack>
-        )}
-
-        {activeTab === "details" && (
-          <VStack id="incident-panel-details" role="tabpanel" aria-label="Details">
-            <DetailsTab
-              incident={incident}
-              canManage={canManage}
-              redacted={recordRedacted}
-              narrow={narrow}
-              unpinningId={unpinningId}
-              onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
-              onCompleteFollowUp={setCompletingFollowUp}
-            />
-          </VStack>
-        )}
-
-        {activeTab === "activity" && (
-          <VStack id="incident-panel-activity" role="tabpanel" aria-label="Activity">
-            <ActivityTab
-              access={access}
-              incidentId={incident.id}
-              narrow={narrow}
-              onAccessChange={onAccessChange}
-            />
-          </VStack>
-        )}
-
-        {canManage && drawer === "edit" && (
-          <IncidentFormDrawer
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={incident.title}
+      description={summaryLine}
+      headingRef={headingRef}
+      primaryAction={primaryAction}
+      secondaryActions={menuItems.length > 0
+        ? <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
+        : undefined}
+      notice={notice}
+      tabs={tabs}
+      facts={facts}
+      overlays={overlays}
+    >
+      {activeTab === "timeline" && (
+        <TabPanel id="incident-panel-timeline" aria-label="Timeline">
+          <TimelineTab
             access={access}
-            isOpen
             incident={incident}
+            canManage={canManage}
+            onAddEntry={() => setDrawer("timeline")}
+            onAccessChange={onAccessChange}
+          />
+        </TabPanel>
+      )}
+
+      {activeTab === "breach" && hasBreach && (
+        <TabPanel id="incident-panel-breach" aria-label="Breach assessment">
+          <BreachAssessmentTab
+            assessment={incident.breachAssessment}
             settings={settings}
-            onClose={() => setDrawer(null)}
-            onSaved={handleSaved}
-            onAccessChange={onAccessChange}
+            canManage={canManage && incident.state !== "closed"}
+            onUpdate={() => setDrawer("breach")}
           />
-        )}
+        </TabPanel>
+      )}
 
-        {canManage && drawer === "timeline" && (
-          <TimelineEntryDrawer
-            access={access}
-            isOpen
+      {activeTab === "details" && (
+        <TabPanel id="incident-panel-details" aria-label="Details">
+          <DetailsTab
             incident={incident}
-            entries={incident.timeline}
-            onClose={() => setDrawer(null)}
-            onSaved={(_, message) => {
-              setDrawer(null);
-              syncAfterTimelineAppend(incident.id);
-              toast.done(message);
-            }}
-            onAccessChange={onAccessChange}
+            canManage={canManage}
+            redacted={recordRedacted}
+            unpinningId={unpinningId}
+            onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
+            onCompleteFollowUp={setCompletingFollowUp}
           />
-        )}
+        </TabPanel>
+      )}
 
-        {canManage && drawer === "breach" && (
-          <BreachAssessmentDrawer
-            access={access}
-            isOpen
-            incident={incident}
-            settings={settings}
-            onClose={() => setDrawer(null)}
-            onSaved={handleSaved}
-            onAccessChange={onAccessChange}
-          />
-        )}
-
-        {canManage && drawer === "close" && (
-          <CloseIncidentDrawer
-            access={access}
-            isOpen
-            incident={incident}
-            onClose={() => setDrawer(null)}
-            onSaved={handleSaved}
-            onOpenBreachAssessment={() => setDrawer("breach")}
-            onAccessChange={onAccessChange}
-          />
-        )}
-
-        {canManage && (
-          <SingleFactDialogs
-            access={access}
-            action={singleFact}
-            incident={incident}
-            settings={settings}
-            onClose={() => setSingleFact(null)}
-            onSaved={handleSaved}
-            onAccessChange={onAccessChange}
-          />
-        )}
-
-        {canManage && completingFollowUp && (
-          <CompleteFollowUpDialog
+      {activeTab === "activity" && (
+        <TabPanel id="incident-panel-activity" aria-label="Activity">
+          <ActivityTab
             access={access}
             incidentId={incident.id}
-            followUp={completingFollowUp}
-            onClose={() => setCompletingFollowUp(null)}
-            onCompleted={() => {
-              setCompletingFollowUp(null);
-              syncAfterFollowUpChange(incident.id);
-              toast.done("Follow-up item completed.");
-            }}
             onAccessChange={onAccessChange}
           />
-        )}
-      </VStack>
-    </DetailFrame>
+        </TabPanel>
+      )}
+    </Page>
   );
 }

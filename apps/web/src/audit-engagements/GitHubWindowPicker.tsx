@@ -2,16 +2,15 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
@@ -35,7 +34,6 @@ type PickerProps = {
 function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks, disabled, pinLabel, canPin, onPin, onResolveCheckTitle, onAuthFailure }: PickerProps & {
   window: CollectionWindow;
 }) {
-  const narrow = useIsNarrow();
   const [candidates, setCandidates] = useState<WindowCandidate[]>();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -127,7 +125,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
   return (
     <>
       <Divider />
-      <VStack as="section" aria-labelledby="collection-window-preview-heading" gap={3}>
+      <ContentStack as="section" aria-labelledby="collection-window-preview-heading">
         <Heading level={3} accessibilityLevel={3} id="collection-window-preview-heading" ref={heading} tabIndex={-1}>
           Collection window preview
         </Heading>
@@ -140,7 +138,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           <Text as="p" type="supporting" color="secondary">None of the window’s checks were selected in this engagement.</Text>
         )}
         {options.length > 0 && (
-          <List aria-label="Window sample candidates" density="compact" hasDividers edge="flush">
+          <Rows kind="log" aria-label="Window sample candidates">
             {options.map(({ candidate, check }) => {
               const pin = samples.find((sample) => sample.checkId === candidate.checkId);
               const picked = pin !== undefined && (!check || pin.evidenceRevisionDigest === check.evidenceRevisionDigest);
@@ -148,31 +146,30 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
               return (
                 <ListItem key={`${candidate.checkId}:${check?.evidenceRevisionDigest ?? ""}`}
                   label={<Text weight="semibold">PR #{candidate.pullRequest}</Text>} description={(
-                    <VStack gap={2} hAlign={narrow ? "stretch" : "start"}>
+                    <Actions stretchBelow="narrow">
                       <Button type="button" label={action} variant="secondary"
                         isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
-                        width={narrow ? "100%" : undefined} onClick={() => {
+                        onClick={() => {
                           if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));
                           else void select(candidate, check);
                         }} />
-                    </VStack>
+                    </Actions>
                   )} />
               );
             })}
-          </List>
+          </Rows>
         )}
         {sampleError && <Banner status="error" role="alert" title={sampleError} />}
-        <VStack hAlign={narrow ? "stretch" : "start"}>
-          <Button type="button" label={pinLabel} variant="secondary" width={narrow ? "100%" : undefined} isDisabled={!canConfirm}
+        <Actions stretchBelow="narrow">
+          <Button type="button" label={pinLabel} variant="secondary" isDisabled={!canConfirm}
             onClick={() => { if (canConfirm) onPin({ window, samples }); }} />
-        </VStack>
-      </VStack>
+        </Actions>
+      </ContentStack>
     </>
   );
 }
 
 export default function GitHubWindowPicker(props: PickerProps) {
-  const narrow = useIsNarrow();
   const { access, disabled, onAuthFailure } = props;
   const [windowId, setWindowId] = useState<string>();
   const read = useCallback((before: string | null, signal: AbortSignal) => listCollectionWindows(access, before, signal), [access]);
@@ -182,25 +179,27 @@ export default function GitHubWindowPicker(props: PickerProps) {
   const cursor = catalogue.page?.nextBefore ?? null;
 
   return (
-    <VStack gap={3}>
+    <ContentStack>
       {catalogue.page?.items.length ? (
-        <List aria-label="Collection windows" hasDividers density="compact" edge="flush">
+        <Rows kind="log" aria-label="Collection windows">
           {catalogue.page.items.map((window) => (
             <ListItem key={window.collectionRunId} label={<Text weight="semibold">Collection run {window.collectionRunId}</Text>} description={(
-              <VStack gap={2} hAlign={narrow ? "stretch" : "start"}>
+              <TightStack>
                 <Text type="supporting" color="secondary"><CheckTimestamp value={window.windowFrom} /> to <CheckTimestamp value={window.windowUntil} /> (exclusive)</Text>
                 <Text type="supporting" color="secondary">{window.populationCount} pull {window.populationCount === 1 ? "request" : "requests"}</Text>
-                <Button type="button" label={`Review collection window ${window.collectionRunId}`} variant="secondary" isDisabled={disabled}
-                  aria-current={window.collectionRunId === windowId ? "true" : undefined}
-                  width={narrow ? "100%" : undefined} onClick={() => setWindowId(window.collectionRunId)} />
-              </VStack>
+                <Actions stretchBelow="narrow">
+                  <Button type="button" label={`Review collection window ${window.collectionRunId}`} variant="secondary" isDisabled={disabled}
+                    aria-current={window.collectionRunId === windowId ? "true" : undefined}
+                    onClick={() => setWindowId(window.collectionRunId)} />
+                </Actions>
+              </TightStack>
             )} />
           ))}
-        </List>
+        </Rows>
       ) : catalogue.page && <Text as="p" color="secondary">No completed collection windows are available.</Text>}
       <ScopePageActions label="collection windows" status={catalogue.status} hasOlder={cursor !== null}
         disabled={disabled} load={() => void catalogue.load(cursor)} />
       {selectedWindow && <WindowPreview key={selectedWindow.collectionRunId} window={selectedWindow} {...props} />}
-    </VStack>
+    </ContentStack>
   );
 }

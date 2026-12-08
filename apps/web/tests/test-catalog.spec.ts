@@ -290,6 +290,27 @@ test("the Okta test links to the Okta screen only for a member whose presets ope
   }
 });
 
+test("a JumpCloud test links to the JumpCloud screen only for a member whose presets open it", async ({ page }) => {
+  const jumpcloud: Entry = {
+    ...google, ruleId: "jumpcloud.admin-mfa", title: "JumpCloud requires MFA for every administrator of the Admin Portal",
+    provider: "jumpcloud", version: "jumpcloud.admin-mfa@1",
+    versions: google.versions.map((version) => ({ ...version, version: "jumpcloud.admin-mfa@1" })),
+  };
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const administeringOwner = {
+    ...operator, presets: ["administrator", "control_owner"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...controlOwner.capabilities],
+  } satisfies WorkspaceAccess;
+  for (const [access, links] of [[administeringOwner, 1], [controlOwner, 0]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, access, [github, google, jumpcloud]);
+    await page.goto("/?view=tests&rule=jumpcloud.admin-mfa");
+    await expect(page.getByRole("link", { name: "Open JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
+  }
+});
+
 test("an adopted starter control is not offered again, and one revised away from the test is linked", { tag: "@matrix" }, async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });
@@ -614,7 +635,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence header
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
-  const header = page.locator("header.oc-page-header");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText("Checks independent review on every merged pull request.");
   await expect(header).not.toContainText("Dismissed reviews and missing permissions");
 

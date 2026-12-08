@@ -3,19 +3,18 @@ import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   createDataSubjectRequest,
@@ -430,7 +429,6 @@ function DsrFormDrawerBody({
             onChange={set("requesterRef")}
             status={submitted && refError ? { type: "error", message: refError } : undefined}
             isDisabled={busy}
-            width="100%"
           />
         </>
       )}
@@ -466,7 +464,6 @@ function DsrFormDrawerBody({
         options={DSR_INTAKE_CHANNELS.map((value) => ({ value, label: INTAKE_CHANNEL_LABELS[value] }))}
         onChange={(value) => { if (value) set("intakeChannel")(value as DsrIntakeChannel); }}
         isDisabled={busy}
-        width="100%"
       />
 
       <RadioList
@@ -487,7 +484,6 @@ function DsrFormDrawerBody({
         options={DSR_REQUESTER_TYPES.map((value) => ({ value, label: REQUESTER_TYPE_LABELS[value] }))}
         onChange={(value) => { if (value) set("requesterType")(value as DsrRequesterType); }}
         isDisabled={busy}
-        width="100%"
       />
 
       <PersonPicker
@@ -516,7 +512,6 @@ function DsrFormDrawerBody({
               if (value) set("identityVerificationStatus")(value as DsrVerificationStatus);
             }}
             isDisabled={busy}
-            width="100%"
           />
           <TextInput
             label="Verification method"
@@ -526,7 +521,6 @@ function DsrFormDrawerBody({
             onChange={set("identityVerificationMethod")}
             status={submitted && methodError ? { type: "error", message: methodError } : undefined}
             isDisabled={busy}
-            width="100%"
           />
         </>
       )}
@@ -553,20 +547,18 @@ function DsrFormDrawerBody({
         isLoading={scope.loading}
         isDisabled={busy || (scope.loading && scopeOptions.length === 0)}
         status={submitted && systemsError ? { type: "error", message: systemsError } : undefined}
-        width="100%"
       />
 
       {canReadRequesterDetails && (
         <>
           <Divider />
-          <VStack gap={1}>
-            <Heading level={3} accessibilityLevel={2}>Restricted requester details</Heading>
+          <PeekBlock title="Restricted requester details">
             <Text color="secondary">
               {request?.anonymisedAt
                 ? "Identifying details for this closed request have been anonymised and cannot be restored."
                 : "Visible only to members with privacy access. Excluded from list views, auditor views, and exports."}
             </Text>
-          </VStack>
+          </PeekBlock>
           {canEditRequesterDetails && (
             <>
               <TextInput
@@ -576,7 +568,6 @@ function DsrFormDrawerBody({
                 onChange={set("fullName")}
                 status={submitted && fullNameError ? { type: "error", message: fullNameError } : undefined}
                 isDisabled={busy}
-                width="100%"
               />
               <TextInput
                 label="Contact email"
@@ -586,7 +577,6 @@ function DsrFormDrawerBody({
                 onChange={set("contactEmail")}
                 status={submitted && emailError ? { type: "error", message: emailError } : undefined}
                 isDisabled={busy}
-                width="100%"
               />
               <TextInput
                 label="Contact details"
@@ -596,7 +586,6 @@ function DsrFormDrawerBody({
                 onChange={set("contactDetails")}
                 status={submitted && contactDetailsError ? { type: "error", message: contactDetailsError } : undefined}
                 isDisabled={busy}
-                width="100%"
               />
               <TextArea
                 label="Identifying notes"

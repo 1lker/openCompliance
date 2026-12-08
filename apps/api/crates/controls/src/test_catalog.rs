@@ -17,16 +17,22 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
+    cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    crowdstrike_falcon,
+    crowdstrike_falcon, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
-    microsoft_defender_endpoint, okta_connector, rippling,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, microsoft_defender_endpoint,
+    mongodb_atlas_connector,
+    netlify::rules as netlify,
+    okta_connector, render_connector, rippling,
     slack_connector::rules as slack,
+    supabase::rules as supabase,
     test_settings::RuleParameters,
+    vercel::rules as vercel,
 };
 
 /// A requirement code a starter library entry maps to, as startup errors name it.
@@ -370,6 +376,174 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    jumpcloud_connector::rules::CATALOG[0],
+    jumpcloud_connector::rules::CATALOG[1],
+    jumpcloud_connector::rules::CATALOG[2],
+    jumpcloud_connector::rules::CATALOG[3],
+    supabase::CATALOG[0],
+    supabase::CATALOG[1],
+    supabase::CATALOG[2],
+    supabase::CATALOG[3],
+    supabase::CATALOG[4],
+    supabase::CATALOG[5],
+    supabase::CATALOG[6],
+    supabase::CATALOG[7],
+    supabase::CATALOG[8],
+    supabase::CATALOG[9],
+    supabase::CATALOG[10],
+    vercel::CATALOG[0],
+    vercel::CATALOG[1],
+    vercel::CATALOG[2],
+    vercel::CATALOG[3],
+    vercel::CATALOG[4],
+    vercel::CATALOG[5],
+    vercel::CATALOG[6],
+    vercel::CATALOG[7],
+    vercel::CATALOG[8],
+    vercel::CATALOG[9],
+    cloudflare::CATALOG[0],
+    cloudflare::CATALOG[1],
+    cloudflare::CATALOG[2],
+    cloudflare::CATALOG[3],
+    cloudflare::CATALOG[4],
+    cloudflare::CATALOG[5],
+    cloudflare::CATALOG[6],
+    cloudflare::CATALOG[7],
+    cloudflare::CATALOG[8],
+    cloudflare::CATALOG[9],
+    netlify::CATALOG[0],
+    netlify::CATALOG[1],
+    netlify::CATALOG[2],
+    netlify::CATALOG[3],
+    netlify::CATALOG[4],
+    netlify::CATALOG[5],
+    netlify::CATALOG[6],
+    netlify::CATALOG[7],
+    netlify::CATALOG[8],
+    netlify::CATALOG[9],
+    // Heroku (28 rules)
+    heroku_connector::rules::CATALOG[0],
+    heroku_connector::rules::CATALOG[1],
+    heroku_connector::rules::CATALOG[2],
+    heroku_connector::rules::CATALOG[3],
+    heroku_connector::rules::CATALOG[4],
+    heroku_connector::rules::CATALOG[5],
+    heroku_connector::rules::CATALOG[6],
+    heroku_connector::rules::CATALOG[7],
+    heroku_connector::rules::CATALOG[8],
+    heroku_connector::rules::CATALOG[9],
+    heroku_connector::rules::CATALOG[10],
+    heroku_connector::rules::CATALOG[11],
+    heroku_connector::rules::CATALOG[12],
+    heroku_connector::rules::CATALOG[13],
+    heroku_connector::rules::CATALOG[14],
+    heroku_connector::rules::CATALOG[15],
+    heroku_connector::rules::CATALOG[16],
+    heroku_connector::rules::CATALOG[17],
+    heroku_connector::rules::CATALOG[18],
+    heroku_connector::rules::CATALOG[19],
+    heroku_connector::rules::CATALOG[20],
+    heroku_connector::rules::CATALOG[21],
+    heroku_connector::rules::CATALOG[22],
+    heroku_connector::rules::CATALOG[23],
+    heroku_connector::rules::CATALOG[24],
+    heroku_connector::rules::CATALOG[25],
+    heroku_connector::rules::CATALOG[26],
+    heroku_connector::rules::CATALOG[27],
+    // Render (29 rules)
+    render_connector::rules::CATALOG[0],
+    render_connector::rules::CATALOG[1],
+    render_connector::rules::CATALOG[2],
+    render_connector::rules::CATALOG[3],
+    render_connector::rules::CATALOG[4],
+    render_connector::rules::CATALOG[5],
+    render_connector::rules::CATALOG[6],
+    render_connector::rules::CATALOG[7],
+    render_connector::rules::CATALOG[8],
+    render_connector::rules::CATALOG[9],
+    render_connector::rules::CATALOG[10],
+    render_connector::rules::CATALOG[11],
+    render_connector::rules::CATALOG[12],
+    render_connector::rules::CATALOG[13],
+    render_connector::rules::CATALOG[14],
+    render_connector::rules::CATALOG[15],
+    render_connector::rules::CATALOG[16],
+    render_connector::rules::CATALOG[17],
+    render_connector::rules::CATALOG[18],
+    render_connector::rules::CATALOG[19],
+    render_connector::rules::CATALOG[20],
+    render_connector::rules::CATALOG[21],
+    render_connector::rules::CATALOG[22],
+    render_connector::rules::CATALOG[23],
+    render_connector::rules::CATALOG[24],
+    render_connector::rules::CATALOG[25],
+    render_connector::rules::CATALOG[26],
+    render_connector::rules::CATALOG[27],
+    render_connector::rules::CATALOG[28],
+    // DigitalOcean (32 rules)
+    digitalocean_connector::rules::CATALOG[0],
+    digitalocean_connector::rules::CATALOG[1],
+    digitalocean_connector::rules::CATALOG[2],
+    digitalocean_connector::rules::CATALOG[3],
+    digitalocean_connector::rules::CATALOG[4],
+    digitalocean_connector::rules::CATALOG[5],
+    digitalocean_connector::rules::CATALOG[6],
+    digitalocean_connector::rules::CATALOG[7],
+    digitalocean_connector::rules::CATALOG[8],
+    digitalocean_connector::rules::CATALOG[9],
+    digitalocean_connector::rules::CATALOG[10],
+    digitalocean_connector::rules::CATALOG[11],
+    digitalocean_connector::rules::CATALOG[12],
+    digitalocean_connector::rules::CATALOG[13],
+    digitalocean_connector::rules::CATALOG[14],
+    digitalocean_connector::rules::CATALOG[15],
+    digitalocean_connector::rules::CATALOG[16],
+    digitalocean_connector::rules::CATALOG[17],
+    digitalocean_connector::rules::CATALOG[18],
+    digitalocean_connector::rules::CATALOG[19],
+    digitalocean_connector::rules::CATALOG[20],
+    digitalocean_connector::rules::CATALOG[21],
+    digitalocean_connector::rules::CATALOG[22],
+    digitalocean_connector::rules::CATALOG[23],
+    digitalocean_connector::rules::CATALOG[24],
+    digitalocean_connector::rules::CATALOG[25],
+    digitalocean_connector::rules::CATALOG[26],
+    digitalocean_connector::rules::CATALOG[27],
+    digitalocean_connector::rules::CATALOG[28],
+    digitalocean_connector::rules::CATALOG[29],
+    digitalocean_connector::rules::CATALOG[30],
+    digitalocean_connector::rules::CATALOG[31],
+    // MongoDB Atlas (25 rules)
+    mongodb_atlas_connector::rules::CATALOG[0],
+    mongodb_atlas_connector::rules::CATALOG[1],
+    mongodb_atlas_connector::rules::CATALOG[2],
+    mongodb_atlas_connector::rules::CATALOG[3],
+    mongodb_atlas_connector::rules::CATALOG[4],
+    mongodb_atlas_connector::rules::CATALOG[5],
+    mongodb_atlas_connector::rules::CATALOG[6],
+    mongodb_atlas_connector::rules::CATALOG[7],
+    mongodb_atlas_connector::rules::CATALOG[8],
+    mongodb_atlas_connector::rules::CATALOG[9],
+    mongodb_atlas_connector::rules::CATALOG[10],
+    mongodb_atlas_connector::rules::CATALOG[11],
+    mongodb_atlas_connector::rules::CATALOG[12],
+    mongodb_atlas_connector::rules::CATALOG[13],
+    mongodb_atlas_connector::rules::CATALOG[14],
+    mongodb_atlas_connector::rules::CATALOG[15],
+    mongodb_atlas_connector::rules::CATALOG[16],
+    mongodb_atlas_connector::rules::CATALOG[17],
+    mongodb_atlas_connector::rules::CATALOG[18],
+    mongodb_atlas_connector::rules::CATALOG[19],
+    mongodb_atlas_connector::rules::CATALOG[20],
+    mongodb_atlas_connector::rules::CATALOG[21],
+    mongodb_atlas_connector::rules::CATALOG[22],
+    mongodb_atlas_connector::rules::CATALOG[23],
+    mongodb_atlas_connector::rules::CATALOG[24],
+    intune::rules::CATALOG[0],
+    intune::rules::CATALOG[1],
+    intune::rules::CATALOG[2],
+    jamf_pro::rules::CATALOG[0],
+    jamf_pro::rules::CATALOG[1],
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
 ];
@@ -401,14 +575,25 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::rippling::rules::RULE_V1,
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
+    .chain(intune::rules::RULES)
+    .chain(jamf_pro::rules::RULES)
     .chain([
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
     ])
     .chain([slack::LEAVERS_DEACTIVATED])
+    .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
+    .chain(supabase::ALL)
+    .chain(vercel::ALL)
+    .chain(cloudflare::RULES)
+    .chain(netlify::ALL)
+    .chain(heroku_connector::rules::RULES.iter().copied())
+    .chain(render_connector::rules::RULES.iter().copied())
+    .chain(digitalocean_connector::rules::RULES.iter().copied())
+    .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -424,7 +609,14 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
+        .chain(intune::rules::PARAMETERS)
+        .chain(jamf_pro::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(jumpcloud_connector::rules::PARAMETERS)
+        .chain(supabase::PARAMETERS)
+        .chain(vercel::PARAMETERS)
+        .chain(cloudflare::PARAMETERS)
+        .chain(netlify::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -445,7 +637,14 @@ pub fn replay_judges() -> Vec<Judge> {
         ])
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
+        .chain(intune::rules::JUDGES)
+        .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(jumpcloud_connector::rules::JUDGES)
+        .chain(supabase::JUDGES)
+        .chain(vercel::JUDGES)
+        .chain(cloudflare::JUDGES)
+        .chain(netlify::JUDGES)
         .collect()
 }
 

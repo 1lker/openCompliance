@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import type { ElementSize } from "@astryxdesign/core/SizeContext";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -8,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
+import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type { PinChoice } from "./documentPinsTransport";
 import { isControlDate } from "./transport";
@@ -185,10 +185,10 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         isDisabled={busy || documentOptions.length === 0}
       />
       {olderDocuments && (
-        <HStack>
+        <Actions>
           <Button label="Load more documents" variant="secondary" isDisabled={busy}
             isLoading={loadingDocuments} onClick={() => readDocuments(search, olderDocuments)} />
-        </HStack>
+        </Actions>
       )}
       <Selector
         label="Version"
@@ -202,10 +202,10 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         isDisabled={busy || !versions}
       />
       {documentId && olderVersions && (
-        <HStack>
+        <Actions>
           <Button label="Load older versions" variant="secondary" isDisabled={busy}
             isLoading={loadingVersions} onClick={() => readVersions(documentId, olderVersions)} />
-        </HStack>
+        </Actions>
       )}
       {withDate && (
         <DateField

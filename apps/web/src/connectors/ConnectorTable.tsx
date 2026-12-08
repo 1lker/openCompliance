@@ -1,13 +1,12 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
+import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState } from "./connectionState";
@@ -42,10 +41,10 @@ const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; 
 export function HealthText({ health }: { health: ConnectorHealth }) {
   const { state, detail } = repositoryHealth[health];
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <ConnectorHealthText state={state} />
       {detail && <Text type="supporting">{detail}</Text>}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -78,8 +77,20 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   okta: ({ resources }) => count(resources.length, "org", "orgs"),
   // Rippling's settings name no company, so the inventory lists none for it.
   rippling: () => providerDisplay.rippling.resources,
+  // JumpCloud's server settings name no organisation; the connected org lives on the JumpCloud screen.
+  jumpcloud: () => providerDisplay.jumpcloud.resources,
+  intune: ({ resources }) => count(resources.length, "tenant", "tenants"),
+  jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
+  vercel: ({ resources }) => count(resources.length, "team", "teams"),
+  cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
+  netlify: ({ resources }) => count(resources.length, "team", "teams"),
+  heroku: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.heroku.resources),
+  render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
+  digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
+  mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
 };
 
 /** The one line under a connector's name: what it reads. */
@@ -91,7 +102,7 @@ function supportingText(row: ConnectorRow): string {
 
 /** A cell whose own read has not answered keeps its height, so the row does not move when it does. */
 function Pending() {
-  return <Skeleton width="var(--spacing-12)" height="var(--spacing-4)" radius="rounded" aria-hidden />;
+  return <EntryPendingSkeleton label="" />;
 }
 
 const NOT_AVAILABLE = "Not available";
@@ -102,7 +113,7 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
   if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} />;
   if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
   if (row.read.status === "loading") {
-    return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
+    return reason ? <InlineRow><Pending /><Text type="supporting">{reason}</Text></InlineRow> : <Pending />;
   }
   if (row.read.status === "failed") {
     return <Text color="secondary">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
@@ -133,10 +144,10 @@ function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
 function StateCell({ row }: { row: ConnectorRow }) {
   const detail = statusDetail(row);
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <StatusMark row={row} />
       {detail && <Text type="supporting">{detail}</Text>}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -155,14 +166,14 @@ function RunsCell({ row }: { row: ConnectorRow }) {
   if (row.kind !== "inventory") return <LastRun row={row} />;
   const { connector } = row;
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <LastRun row={row} />
       <RunTime label="Next run" value={connector.nextRunAt}
         empty={connector.collection === "disconnected" ? "stopped" : "not scheduled"} />
       {connector.lastAttemptAt && connector.lastAttemptAt !== connector.lastCompleteRunAt && (
         <RunTime label="Last attempt" value={connector.lastAttemptAt} empty="none yet" />
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -175,12 +186,12 @@ function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: Connect
   const unread = row.kind === "own" && row.read.status === "failed";
   const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
       {layout === "narrow" ? <StatusMark row={row} reason={supporting} /> : <Text type="supporting">{supporting}</Text>}
       {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
       {lastRun && <LastRun row={row} />}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -227,7 +238,7 @@ function SecretCell({ row }: { row: ConnectorRow }) {
   if (row.kind === "own") return <OwnSecretCell provider={row.provider} read={row.read} />;
   const { secretReference, previousSecretReference } = row.connector;
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       {secretReference.source === "setting" ? (
         <Text>Setting <Text type="code">{secretReference.reference}</Text></Text>
       ) : (
@@ -238,7 +249,7 @@ function SecretCell({ row }: { row: ConnectorRow }) {
       {previousSecretReference && (
         <Text type="supporting">Previous reference kept until the next complete run</Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -276,7 +287,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   const actions: TableColumn<ConnectorRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
         label={`Actions for ${providerDisplay[row.provider].label}`}
@@ -304,9 +315,13 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(connected ? [actions] : [])]
       : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
   return (
-    <VStack isScrollable maxWidth="100%">
-      <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"
-        columns={columns} />
-    </VStack>
+    <RegisterTable
+      kind="log"
+      aria-label="Connectors"
+      data={rows}
+      idKey="provider"
+      verticalAlign="top"
+      columns={columns}
+    />
   );
 }

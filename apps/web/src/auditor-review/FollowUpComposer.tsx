@@ -1,12 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { buildObservationOptions, countActiveFollowUps, nextAttempt, wholeCheckScope } from "./selectors";
 import { createReviewRequestId } from "./transport";
 import type { RequestTracker, ReviewFollowUp, WriteOutcome } from "./types";
@@ -75,15 +75,15 @@ export function FollowUpComposer({
 
   return (
     <>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <VStack gap={0.5}>
+      <InlineRow justify="between">
+        <TightStack>
           <Heading level={4} id="follow-ups-heading">Follow-up requests</Heading>
           <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
             {followUps.length === 0
               ? "No follow-up requests open for this check."
               : `${activeCount} active · ${followUps.length} total`}
           </Text>
-        </VStack>
+        </TightStack>
         {isReviewer && !formOpen && (
           <Button
             ref={triggerRef}
@@ -97,33 +97,33 @@ export function FollowUpComposer({
             }}
           />
         )}
-      </HStack>
+      </InlineRow>
 
       {isReviewer && formOpen && (
-        <form className="auditor-form-surface" onSubmit={(event) => void handleSubmit(event)}>
-          <VStack gap={3}>
-            <Selector
-              label="Scoped target"
-              description="Pin this follow-up to a specific observation or the entire check."
-              options={observationOptions}
-              value={scope}
-              onChange={setScope}
-              isDisabled={busy}
-              width="100%"
-            />
-            <TextArea
-              label="Requested clarification or artifact"
-              description="Workspace operators can reply with source-linked notes without modifying recorded observations."
-              value={prompt}
-              onChange={setPrompt}
-              rows={3}
-              maxLength={2000}
-              isRequired
-              isDisabled={busy}
-              width="100%"
-              hasAutoFocus
-            />
-            <HStack gap={2} wrap="wrap" className="auditor-action-bar">
+        <form onSubmit={(event) => void handleSubmit(event)}>
+          <ContentStack>
+            <FormLayout defaultOptionality="required">
+              <Selector
+                label="Scoped target"
+                description="Pin this follow-up to a specific observation or the entire check."
+                options={observationOptions}
+                value={scope}
+                onChange={setScope}
+                isDisabled={busy}
+              />
+              <TextArea
+                label="Requested clarification or artifact"
+                description="Workspace operators can reply with source-linked notes without modifying recorded observations."
+                value={prompt}
+                onChange={setPrompt}
+                rows={3}
+                maxLength={2000}
+                isRequired
+                isDisabled={busy}
+                hasAutoFocus
+              />
+            </FormLayout>
+            <Actions>
               <Button
                 type="submit"
                 label="Send follow-up request"
@@ -142,8 +142,8 @@ export function FollowUpComposer({
                   window.requestAnimationFrame(() => triggerRef.current?.focus());
                 }}
               />
-            </HStack>
-          </VStack>
+            </Actions>
+          </ContentStack>
         </form>
       )}
     </>

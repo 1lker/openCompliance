@@ -103,12 +103,133 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "JumpCloud",
+    path: viewPaths.jumpcloud,
+    apiPath: "**/api/connectors/jumpcloud",
+    payload: {
+      configured: false, region: null, health: "not_configured", disconnected: false,
+      scopes: [], connection: null, latestRun: null,
+    },
+  },
+  {
+    name: "Supabase",
+    path: viewPaths.supabase,
+    apiPath: "**/api/connectors/supabase",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Vercel",
+    path: viewPaths.vercel,
+    apiPath: "**/api/connectors/vercel",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Cloudflare",
+    path: viewPaths.cloudflare,
+    apiPath: "**/api/connectors/cloudflare",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Netlify",
+    path: viewPaths.netlify,
+    apiPath: "**/api/connectors/netlify",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      readOnlyWarning: "Netlify does not offer a read-only token.",
+      permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Microsoft Intune",
+    path: viewPaths.intune,
+    apiPath: "**/api/connectors/intune",
+    payload: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      tests: [
+        { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
+        { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+      ],
+      permissions: [
+        { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
+        { permission: "DeviceManagementConfiguration.Read.All", unlocks: "Compliance policies and per-device compliance states", licence: "Microsoft Intune", granted: null },
+      ],
+      parameters: {
+        diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
+        antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
+        defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+      },
+      latestRun: null,
+    },
+  },
+  {
+    name: "Jamf Pro",
+    path: viewPaths["jamf-pro"],
+    apiPath: "**/api/connectors/jamf-pro",
+    payload: {
+      access: operator, configured: false, serverHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      privileges: [{ privilege: "Read Computers", purpose: "Managed Mac inventory, FileVault status and installed applications.", granted: null }],
+      filevaultParameters: { excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      antimalwareParameters: { approvedApplications: null, excludedComputerGroupIds: [], maxDaysSinceInventoryReport: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
     payload: {
       configured: false, installMethod: "oauth", requiredScopes: ["users:read"], connection: null, latestRun: null,
       health: "not_configured", enterpriseInstallOffered: false,
+    },
+  },
+  {
+    name: "Heroku",
+    path: viewPaths.heroku,
+    apiPath: "**/api/connectors/heroku",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, disconnected: false, health: "not_configured",
+      scopes: [], connection: null, schedule: null, nextRunAt: null, running: false, latestRun: null,
+    },
+  },
+  {
+    name: "Render",
+    path: viewPaths.render,
+    apiPath: "**/api/connectors/render",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "DigitalOcean",
+    path: viewPaths.digitalocean,
+    apiPath: "**/api/connectors/digitalocean",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "MongoDB Atlas",
+    path: viewPaths["mongodb-atlas"],
+    apiPath: "**/api/connectors/mongodb-atlas",
+    payload: {
+      access: operator, configured: false, defaultOrgId: null, hasSecretFile: false, secretReference: "",
+      health: "not_configured", disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false,
+      permissions: [], latestRun: null,
     },
   },
 ];

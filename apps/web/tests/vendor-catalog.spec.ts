@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { parentName, searchCatalog } from "../src/vendors/catalog";
+import { vendorMarks } from "../src/ui/marks/manifest";
+import { catalogMark, parentName, searchCatalog, vendorMark } from "../src/vendors/catalog";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -648,7 +649,7 @@ test("every parent company in the shipped catalog has a name", () => {
   expect(unnamed).toEqual([]);
 });
 
-test("the catalog search lists names that start with it first, then names that contain it, then services", () => {
+test("the catalog search lists names that start with it first, then names that contain it, then services and categories", () => {
   const vendors = [
     catalogVendor({ id: "zapsign", name: "Zapsign", service: "Signatures" }),
     catalogVendor({ id: "cosign", name: "Cosign", service: "Signatures" }),
@@ -659,6 +660,22 @@ test("the catalog search lists names that start with it first, then names that c
   expect(searchCatalog(vendors, " SIGN ").map((vendor) => vendor.name)).toEqual(["Signly", "Cosign", "Zapsign", "Inkwell"]);
   expect(searchCatalog(vendors, "").map((vendor) => vendor.name)).toEqual(["Atlas", "Cosign", "Inkwell", "Signly", "Zapsign"]);
   expect(searchCatalog(vendors, "nothing like it")).toEqual([]);
+  // Category-label matches sit in the describes group behind name matches, ordered alphabetically with service matches.
+  const monitoring = [
+    catalogVendor({ id: "zephyr", name: "Zephyr", service: "Log aggregation", category: "monitoring-and-incident" }),
+    catalogVendor({ id: "cloud-monitoring", name: "CloudMonitoring", service: "Dashboards", category: "cloud-infrastructure" }),
+    catalogVendor({ id: "monitoring-hub", name: "MonitoringHub", service: "Dashboards", category: "cloud-infrastructure" }),
+    catalogVendor({ id: "beacon", name: "Beacon", service: "Alert routing", category: "monitoring-and-incident" }),
+    catalogVendor({ id: "metric-service", name: "MetricService", service: "Real-time monitoring for jobs", category: "cloud-infrastructure" }),
+    catalogVendor({ id: "atlas-host", name: "Atlas", service: "Hosting", category: "cloud-infrastructure" }),
+  ];
+  expect(searchCatalog(monitoring, "monitoring").map((vendor) => vendor.name)).toEqual([
+    "MonitoringHub",
+    "CloudMonitoring",
+    "Beacon",
+    "MetricService",
+    "Zephyr",
+  ]);
   // A category this console does not know yet is not a reason for the search to fail.
   const unknown = catalogVendor({ id: "newhost", name: "Newhost", category: "quantum-hosting" as CatalogVendor["category"] });
   expect(searchCatalog([unknown], "nothing like it")).toEqual([]);
@@ -1161,4 +1178,515 @@ test("adding a vendor by hand starts Data shared and Processing role empty until
     processingRole: "processor",
     catalogVendorId: null,
   });
+});
+
+test("catalog facts render sparse empty branches and populated metadata, entity roles, and certification details accurately", async ({ page }) => {
+  const sparse = catalogVendor({
+    id: "sparsehost",
+    name: "Sparsehost",
+    parent: null,
+    typicalDataAccess: [],
+    certifications: [],
+    lastChecked: "2026-11-18",
+    legalEntities: [
+      legalEntity("Sparsehost Holdings", null, { role: null, sourceUrl: null }),
+      legalEntity("Sparsehost UK Ltd", "GB", { role: null, sourceUrl: null }),
+    ],
+  });
+  const populated = catalogVendor({
+    id: "fullhost",
+    name: "Fullhost",
+    parent: null,
+    typicalDataAccess: ["employee-personal-data", "audit-logs"],
+    lastChecked: "2026-11-29",
+    legalEntities: [
+      legalEntity("Fullhost US Inc.", "us", { role: "US contracting entity", sourceUrl: "https://fullhost.example/legal/us", dateRead: "2026-11-28" }),
+      legalEntity("Fullhost GmbH", "DE", { role: null, sourceUrl: null, dateRead: "2026-11-28" }),
+    ],
+    certifications: [
+      statedCertification("SOC 2 Type II", "https://trust.fullhost.example/soc2", "2026-11-28", {
+        scope: null,
+        periodOrExpiry: "2025-10 to 2026-09",
+        access: null,
+      }),
+      statedCertification("ISO/IEC 27001", "https://trust.fullhost.example/iso", "2026-11-28", {
+        scope: "Core platform",
+        periodOrExpiry: "Valid until Dec 2027",
+        access: "trust-portal",
+      }),
+      statedCertification("other", "https://trust.fullhost.example/hipaa", "2026-11-28", {
+        scope: "HIPAA BAA",
+        periodOrExpiry: null,
+        access: null,
+      }),
+    ],
+  });
+
+  await openRegister(page, { vendors: [sparse, populated] });
+  const drawer = await openAddDrawer(page);
+
+  await pickVendor(page, drawer, "Sparsehost");
+  const sparseRef = drawer.getByRole("region", { name: "Sparsehost", exact: true });
+  await expect(sparseRef.locator('time[datetime="2026-11-18"]')).toBeVisible();
+  await expect(sparseRef.getByRole("term")).toHaveCount(0);
+  const sparseEntities = sparseRef.getByRole("region", { name: "Legal entities" });
+  await expect(sparseEntities.getByRole("listitem")).toHaveCount(2);
+  const holdings = sparseEntities.getByRole("listitem").filter({ hasText: "Sparsehost Holdings" });
+  await expect(holdings).toContainText(/not stated/i);
+  await expect(holdings.getByRole("link")).toHaveCount(0);
+  const uk = sparseEntities.getByRole("listitem").filter({ hasText: "Sparsehost UK Ltd" });
+  await expect(uk).toContainText("United Kingdom");
+  await expect(uk.getByRole("link")).toHaveCount(0);
+  const sparseCerts = sparseRef.getByRole("region", { name: "Certifications" });
+  await expect(sparseCerts.getByRole("listitem")).toHaveCount(0);
+  await expect(sparseCerts).toContainText(/none/i);
+
+  await pickVendor(page, drawer, "Fullhost");
+  const fullRef = drawer.getByRole("region", { name: "Fullhost", exact: true });
+  await expect(fullRef.locator('time[datetime="2026-11-29"]')).toBeVisible();
+  const handles = fullRef.getByRole("term").filter({ hasText: /^Usually handles$/ }).locator("+ dd");
+  await expect(handles).toContainText("Employee personal data, Audit logs");
+
+  const fullEntities = fullRef.getByRole("region", { name: "Legal entities" });
+  const usEntity = fullEntities.getByRole("listitem").filter({ hasText: "Fullhost US Inc." });
+  await expect(usEntity).toContainText("United States");
+  await expect(usEntity).toContainText("US contracting entity");
+  await expect(usEntity.getByRole("link", { name: /^Source of Fullhost US Inc\./ })).toHaveAttribute("href", "https://fullhost.example/legal/us");
+  const deEntity = fullEntities.getByRole("listitem").filter({ hasText: "Fullhost GmbH" });
+  await expect(deEntity).toContainText("Germany");
+  await expect(deEntity.getByRole("link")).toHaveCount(0);
+
+  const fullCerts = fullRef.getByRole("region", { name: "Certifications" });
+  const accessLabels = ["Public", "Trust portal", "On request", "Sign-in or NDA required"];
+
+  const soc2 = fullCerts.getByRole("listitem").filter({ hasText: "SOC 2 Type II" });
+  await expect(soc2).toContainText("2025-10 to 2026-09");
+  await expect(soc2.getByRole("link", { name: /^Source of SOC 2 Type II, 2025-10 to 2026-09/ }))
+    .toHaveAttribute("href", "https://trust.fullhost.example/soc2");
+  for (const label of accessLabels) await expect(soc2, label).not.toContainText(label);
+
+  const iso = fullCerts.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" });
+  await expect(iso).toContainText("Core platform, Valid until Dec 2027");
+  await expect(iso).toContainText("Trust portal");
+  await expect(iso.getByRole("link", { name: /^Source of ISO\/IEC 27001, Core platform, Valid until Dec 2027/ }))
+    .toHaveAttribute("href", "https://trust.fullhost.example/iso");
+
+  const other = fullCerts.getByRole("listitem").filter({ hasText: "HIPAA BAA" });
+  await expect(other.getByText("Other", { exact: true })).toBeVisible();
+  await expect(other.getByText("other", { exact: true })).toHaveCount(0);
+  await expect(other.getByRole("link", { name: /^Source of Other, HIPAA BAA/ }))
+    .toHaveAttribute("href", "https://trust.fullhost.example/hipaa");
+  for (const label of accessLabels) await expect(other, label).not.toContainText(label);
+});
+
+test("switching from a populated catalog vendor to a sparse one clears optional fields, resets operator answers, and submits nulls", async ({ page }) => {
+  const barehost = catalogVendor({
+    id: "barehost",
+    name: "Barehost",
+    service: "Bare-metal telemetry relay",
+    website: "https://barehost.example",
+    legalEntities: [],
+    trustPageUrl: null,
+    securityPageUrl: null,
+    dpaUrl: null,
+    subprocessorsUrl: null,
+  });
+  const { writes } = await openRegister(page, { vendors: [paperlane, barehost] });
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(field(drawer, "Legal entity")).toHaveValue("Paperlane GmbH");
+  await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
+  await expect(field(drawer, "Security page")).toHaveValue("https://paperlane.example/security");
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
+  await expect(field(drawer, "Subprocessor list")).toHaveValue("https://paperlane.example/legal/subprocessors");
+
+  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Personal data", exact: true }).click();
+  await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Processor", exact: true }).click();
+  await expect(add).toBeEnabled();
+
+  await pickVendor(page, drawer, "Barehost");
+  await expect(field(drawer, "Name")).toHaveValue("Barehost");
+  await expect(field(drawer, "Service provided")).toHaveValue(barehost.service);
+  await expect(field(drawer, "Website")).toHaveValue("https://barehost.example");
+  for (const label of ["Legal entity", "Country", "Trust page", "Security page", "Data processing agreement link", "Subprocessor list"]) {
+    await expect(field(drawer, label), label).toHaveValue("");
+  }
+  await expect(drawer.getByRole("combobox", { name: /^Data shared/ })).not.toContainText("Personal data");
+  await expect(drawer.getByRole("combobox", { name: /^Processing role/ })).not.toContainText("Processor");
+  await expect(add).toBeDisabled();
+
+  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Internal data", exact: true }).click();
+  await expect(add).toBeDisabled();
+
+  await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Not a processor", exact: true }).click();
+  await expect(add).toBeDisabled();
+
+  await field(drawer, "Country").fill("Netherlands");
+  await expect(add).toBeEnabled();
+  await add.click();
+
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Barehost",
+    service: barehost.service,
+    country: "Netherlands",
+    dataShared: "internal",
+    processingRole: "none",
+    legalEntity: null,
+    website: "https://barehost.example",
+    trustPageUrl: null,
+    securityPageUrl: null,
+    dpaUrl: null,
+    subprocessorsUrl: null,
+    catalogVendorId: "barehost",
+  });
+});
+
+test("typing a non-matching query in the catalog picker offers zero options and clearing restores the selectable list", async ({ page }) => {
+  await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const search = catalogPicker(drawer);
+
+  await search.click();
+  await expect(page.getByRole("option")).toHaveCount(catalog.length);
+
+  await search.fill("zzzz-no-such-vendor");
+  for (const vendor of catalog) {
+    await expect(page.getByRole("option", { name: new RegExp(`^${vendor.name}`) }), vendor.name).toHaveCount(0);
+  }
+  await expect(page.getByRole("option", { disabled: false })).toHaveCount(0);
+
+  await search.fill("");
+  await expect(page.getByRole("option")).toHaveCount(catalog.length);
+  await page.getByRole("option", { name: /^Paperlane/ }).click();
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+});
+
+test("entering a contract or DPA reference reveals its signed date, requires the date before saving, and submits both", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+
+  await field(drawer, "Name").fill("Signed Vendor");
+  await field(drawer, "Service provided").fill("Managed queue service");
+  await answerOwnUse(page, drawer);
+  await field(drawer, "Country").fill("Ireland");
+  await expect(add).toBeEnabled();
+
+  const contractSigned = drawer.getByLabel("Contract signed");
+  const agreementSigned = drawer.getByLabel("Agreement signed");
+  await expect(contractSigned).toHaveCount(0);
+  await expect(agreementSigned).toHaveCount(0);
+
+  await field(drawer, "Contract reference").fill("MSA-2026-09");
+  await expect(contractSigned).toBeVisible();
+  await expect(add).toBeDisabled();
+  await field(drawer, "Contract reference").fill("");
+  await expect(contractSigned).toHaveCount(0);
+  await expect(add).toBeEnabled();
+
+  await field(drawer, "Contract reference").fill("MSA-2026-09");
+  await expect(add).toBeDisabled();
+  await contractSigned.fill("2026-05-12");
+  await expect(add).toBeEnabled();
+
+  const dpaReference = drawer.getByRole("textbox", { name: /^Data processing agreement(?! link)/ });
+  await dpaReference.fill("DPA-2026-09");
+  await expect(agreementSigned).toBeVisible();
+  await expect(add).toBeDisabled();
+  await dpaReference.fill("");
+  await expect(agreementSigned).toHaveCount(0);
+  await expect(add).toBeEnabled();
+
+  await dpaReference.fill("DPA-2026-09");
+  await expect(add).toBeDisabled();
+  await agreementSigned.fill("2026-05-14");
+  await expect(add).toBeEnabled();
+
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Signed Vendor",
+    contractReference: "MSA-2026-09",
+    contractSignedOn: "2026-05-12",
+    dpaReference: "DPA-2026-09",
+    dpaSignedOn: "2026-05-14",
+  });
+});
+
+test("a failed vendor creation preserves entered form fields, shows an alert, and retries with the same requestId", async ({ page }) => {
+  await openRegister(page);
+  const attempts: Written[] = [];
+  const created = registered({ id: "31", name: "Retry Mail", status: "proposed", change: "created", tier: null, tierAnswers: null });
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    attempts.push(route.request().postDataJSON() as Written);
+    if (attempts.length === 1) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    return route.fulfill({ status: 201, json: { access: manager, vendor: created } });
+  });
+
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Retry Mail");
+  await field(drawer, "Service provided").fill("Outbound email");
+  await answerOwnUse(page, drawer);
+  await field(drawer, "Country").fill("Germany");
+  await field(drawer, "Contract reference").fill("MSA-77");
+  await drawer.getByLabel("Contract signed").fill("2026-06-01");
+  await field(drawer, "Website").fill("https://retrymail.example");
+
+  await add.click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await expect(field(drawer, "Name")).toHaveValue("Retry Mail");
+  await expect(field(drawer, "Service provided")).toHaveValue("Outbound email");
+  await expect(field(drawer, "Country")).toHaveValue("Germany");
+  await expect(field(drawer, "Contract reference")).toHaveValue("MSA-77");
+  await expect(field(drawer, "Website")).toHaveValue("https://retrymail.example");
+  expect(attempts).toHaveLength(1);
+
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(attempts).toHaveLength(2);
+  expect(typeof attempts[0]!.requestId).toBe("string");
+  expect(attempts[1]!.requestId).toBe(attempts[0]!.requestId);
+  expect(attempts[1]).toMatchObject({
+    name: "Retry Mail",
+    service: "Outbound email",
+    country: "Germany",
+    contractReference: "MSA-77",
+    contractSignedOn: "2026-06-01",
+    website: "https://retrymail.example",
+  });
+});
+
+test("a 401 from the vendor catalog hands off to session expiry without rendering the catalog retry banner", async ({ page }) => {
+  await openRegister(page, { catalog: (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }) });
+  await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
+
+  await expect(page.getByRole("heading", { name: "Sign in to view vendors" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add vendor", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /catalog/i })).toHaveCount(0);
+});
+
+test("duplicate lookup follows nextBefore on the catalogVendorId query past an ended match to open an active renamed vendor", async ({ page }) => {
+  const endedMatch = registered({
+    id: "21",
+    name: "Paperlane Legacy",
+    catalogVendorId: "paperlane",
+    status: "ended",
+    endedOn: "2026-09-01",
+  });
+  const activeRenamed = registered({
+    id: "22",
+    name: "Paperlane Europe (renamed)",
+    catalogVendorId: "paperlane",
+    status: "in_use",
+  });
+  const { reads, catalogReads, writes } = await openRegister(page, {
+    records: [endedMatch, activeRenamed],
+    registerPages: (_search, before, catalogVendorId) => {
+      if (catalogVendorId === "paperlane") {
+        return before === null
+          ? { vendors: [endedMatch], nextBefore: "cursor-page-2" }
+          : { vendors: [activeRenamed], nextBefore: null };
+      }
+      return { vendors: [], nextBefore: null };
+    },
+  });
+
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=22(?:&|$)/);
+  await expect(page.getByRole("heading", { name: "Paperlane Europe (renamed)", exact: true, level: 1 })).toBeVisible();
+  expect(catalogReads).toEqual([
+    { catalogVendorId: "paperlane", before: null },
+    { catalogVendorId: "paperlane", before: "cursor-page-2" },
+  ]);
+  expect(reads.filter(({ search }) => search !== null)).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
+test("catalogMark maps every connector-backed shipped vendor and every vendor mark, and returns null for unmarked vendors", () => {
+  const webRoot = fileURLToPath(new URL("..", import.meta.url));
+  const shipped = (JSON.parse(readFileSync(join(webRoot, "../api/vendor-catalog/vendor-catalog.json"), "utf8")) as {
+    vendors: CatalogVendor[];
+  }).vendors;
+  const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
+    components: { schemas: { ConnectorProvider: { enum: string[] } } };
+  };
+  const thirdPartyProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
+  const expectedConnectorCatalogIds: Record<string, string> = {
+    github: "github",
+    slack: "slack",
+    "google-workspace": "google_workspace",
+    "google-cloud": "google_cloud",
+    "microsoft-azure": "azure",
+    "amazon-web-services": "aws",
+    "microsoft-entra-id": "entra",
+    okta: "okta",
+    rippling: "rippling",
+    jumpcloud: "jumpcloud",
+    supabase: "supabase",
+    vercel: "vercel",
+    cloudflare: "cloudflare",
+    netlify: "netlify",
+    heroku: "heroku",
+    render: "render",
+    digitalocean: "digitalocean",
+    "mongodb-atlas": "mongodb_atlas",
+    "microsoft-intune": "intune",
+    jamf: "jamf_pro",
+  };
+  const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
+
+  for (const [catalogId, provider] of Object.entries(expectedConnectorCatalogIds)) {
+    const entry = byId.get(catalogId);
+    expect(entry, catalogId).toBeDefined();
+    expect(catalogMark(entry!), catalogId).toEqual({ kind: "connector", id: provider });
+  }
+  const mappedConnectorProviders = [
+    ...new Set(shipped.map((vendor) => catalogMark(vendor)).filter((mark) => mark?.kind === "connector").map((mark) => mark!.id)),
+  ].sort();
+  expect(mappedConnectorProviders).toEqual([...thirdPartyProviders].sort());
+
+  for (const vendorId of ["posthog", "sentry", "resend"]) {
+    expect(Object.hasOwn(vendorMarks, vendorId), vendorId).toBe(true);
+    const entry = byId.get(vendorId);
+    expect(entry, vendorId).toBeDefined();
+    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
+  }
+  for (const vendorId of Object.keys(vendorMarks)) {
+    const entry = byId.get(vendorId);
+    expect(entry, vendorId).toBeDefined();
+    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
+  }
+
+  const unmarkedShipped = shipped.filter(
+    (vendor) => !Object.hasOwn(expectedConnectorCatalogIds, vendor.id) && !Object.hasOwn(vendorMarks, vendor.id),
+  );
+  expect(unmarkedShipped.length).toBeGreaterThan(0);
+  for (const vendor of unmarkedShipped) {
+    expect(catalogMark(vendor), vendor.id).toBeNull();
+  }
+
+  expect(catalogMark(paperlane)).toBeNull();
+  expect(vendorMark(null)).toBeNull();
+  expect(vendorMark(undefined)).toBeNull();
+  expect(vendorMark("")).toBeNull();
+  expect(vendorMark("   ")).toBeNull();
+  expect(vendorMark(" POSTHOG ")).toEqual({ kind: "vendor", id: "posthog" });
+  expect(vendorMark("Rippling")).toEqual({ kind: "connector", id: "rippling" });
+});
+
+test("catalog facts render marks for connector-backed and vendor-marked vendors, omit them for unmarked vendors, and picker options stay name-only", async ({ page }) => {
+  const ripplingCatalog = catalogVendor({
+    id: "rippling",
+    name: "Rippling",
+    service: "HR, payroll, and device management",
+    category: "people-hr-and-recruiting",
+  });
+  const posthogCatalog = catalogVendor({
+    id: "posthog",
+    name: "PostHog",
+    service: "Product analytics and session replay",
+    category: "analytics-and-product",
+  });
+  await openRegister(page, { vendors: [ripplingCatalog, posthogCatalog, paperlane] });
+  const drawer = await openAddDrawer(page);
+
+  await catalogPicker(drawer).click();
+  await expect(page.getByRole("option")).toHaveCount(3);
+  await expect(page.getByRole("listbox").locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+
+  for (const name of ["Rippling", "PostHog"]) {
+    await pickVendor(page, drawer, name);
+    const reference = drawer.getByRole("region", { name, exact: true });
+    const heading = reference.getByRole("heading", { name, exact: true });
+    const mark = heading.locator("xpath=ancestor::*[@data-mark][1]");
+    await expect(mark, name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), name).toHaveAttribute("alt", "");
+    await expect(reference.locator(".oc-mark-tile"), name).toHaveCount(0);
+  }
+
+  await pickVendor(page, drawer, "Paperlane");
+  const unmarkedRef = drawer.getByRole("region", { name: "Paperlane", exact: true });
+  await expect(unmarkedRef.getByRole("heading", { name: "Paperlane", exact: true })).toBeVisible();
+  await expect(unmarkedRef.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+});
+
+test("vendor peek and record render marks for marked vendors and no placeholder for unmarked vendors while register rows stay name-only", async ({ page }) => {
+  const ripplingReg = registered({ id: "51", name: "Rippling", service: "HR platform", catalogVendorId: "rippling" });
+  const posthogReg = registered({ id: "52", name: "PostHog", service: "Product analytics", catalogVendorId: "posthog" });
+  const paperlaneReg = registered({ id: "53", name: "Paperlane", service: "Document signing", catalogVendorId: "paperlane" });
+  const customReg = registered({ id: "54", name: "Custom Payroll", service: "Payroll service", catalogVendorId: null });
+  const all = [ripplingReg, posthogReg, paperlaneReg, customReg];
+
+  await openRegister(page, {
+    records: all,
+    registerPages: (search, _before, catalogVendorId) => ({
+      vendors: search === null && catalogVendorId === null ? all : [],
+      nextBefore: null,
+    }),
+  });
+
+  const table = page.getByRole("table", { name: "Vendors" });
+  for (const vendor of all) {
+    await expect(table.getByRole("link", { name: vendor.name, exact: true })).toBeVisible();
+  }
+  await expect(table.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+
+  for (const vendor of [ripplingReg, posthogReg]) {
+    await table.getByRole("link", { name: vendor.name, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: vendor.name, exact: true });
+    await expect(peek).toBeVisible();
+    const mark = peek.locator("[data-mark]");
+    await expect(mark, vendor.name).toHaveCount(1);
+    await expect(mark, vendor.name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), vendor.name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), vendor.name).toHaveAttribute("alt", "");
+    await expect(peek.locator(".oc-mark-tile"), vendor.name).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
+  }
+
+  for (const vendor of [paperlaneReg, customReg]) {
+    await table.getByRole("link", { name: vendor.name, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: vendor.name, exact: true });
+    await expect(peek).toBeVisible();
+    await expect(peek.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot"), vendor.name).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
+  }
+
+  for (const vendor of [ripplingReg, posthogReg]) {
+    await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+    const heading = page.getByRole("heading", { level: 1, name: vendor.name, exact: true });
+    await expect(heading).toBeVisible();
+    const mark = heading.locator("xpath=ancestor::*[@data-mark][1]");
+    await expect(mark, vendor.name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), vendor.name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), vendor.name).toHaveAttribute("alt", "");
+    await expect(page.getByRole("main").locator(".oc-mark-tile"), vendor.name).toHaveCount(0);
+  }
+
+  for (const vendor of [paperlaneReg, customReg]) {
+    await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+    const heading = page.getByRole("heading", { level: 1, name: vendor.name, exact: true });
+    await expect(heading).toBeVisible();
+    await expect(heading.locator("xpath=ancestor::*[@data-mark]"), vendor.name).toHaveCount(0);
+    await expect(page.getByRole("main").locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot"), vendor.name).toHaveCount(0);
+  }
 });

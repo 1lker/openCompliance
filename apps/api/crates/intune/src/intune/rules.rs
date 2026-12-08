@@ -1,0 +1,635 @@
+//! The three critical Microsoft Intune rules (`IAN-221`), as pure functions of one Microsoft
+//! Graph v1.0 [`Snapshot`] and the workspace's resolved [`test_settings::Settings`]:
+//!
+//! 1. `microsoft-intune.disk-encryption` (`@1`)
+//! 2. `microsoft-intune.antimalware-policy` (`@1`)
+//! 3. `microsoft-intune.defender-protection-state` (`@1`)
+//!
+//! Every run stores a [`Receipt`] with all observed inputs and operator parameters, and each
+//! recorded [`CheckResult`] carries its recorded settings and compact judged inputs so both
+//! [`Receipt::replay`] and `connector_contract::portable::verify_judged` reproduce the exact
+//! verdict offline.
+
+pub mod antimalware;
+pub mod defender;
+pub mod disk_encryption;
+
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+pub use self::{
+    antimalware::{
+        ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwareDeviceResult,
+        AntimalwarePolicyAssessment, AntimalwarePolicyParameters, AntimalwareStanding,
+        CATALOG_ANTIMALWARE_POLICY, JUDGE as ANTIMALWARE_POLICY_JUDGE,
+    },
+    defender::{
+        CATALOG_DEFENDER_PROTECTION_STATE, DEFENDER_PROTECTION_PARAMETERS,
+        DEFENDER_PROTECTION_STATE, DefenderDeviceResult, DefenderProtectionAssessment,
+        DefenderProtectionParameters, DefenderStanding, JUDGE as DEFENDER_PROTECTION_JUDGE,
+    },
+    disk_encryption::{
+        CATALOG_DISK_ENCRYPTION, DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS,
+        DiskEncryptionAssessment, DiskEncryptionDeviceResult, DiskEncryptionParameters,
+        DiskEncryptionStanding, JUDGE as DISK_ENCRYPTION_JUDGE,
+    },
+};
+use super::{
+    collect::{Snapshot, SourceError},
+    constants::{
+        CONFIGURATION_READ, INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS,
+        INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS, INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS, INTUNE_LICENCE,
+        MANAGED_DEVICES_APP_LIMIT_PER_20S, MANAGED_DEVICES_READ,
+        MANAGED_DEVICES_TENANT_LIMIT_PER_20S, OTHER_INTUNE_APP_LIMIT_PER_20S,
+        OTHER_INTUNE_TENANT_LIMIT_PER_20S, THROTTLING_WINDOW_SECONDS, valid_intune_id,
+        valid_owner_type, valid_platform_setting,
+    },
+};
+use crate::{
+    connector_contract::{
+        CheckResult, Coverage, CoverageReason, CoverageState, Observation,
+        Outcome as ContractOutcome, RuleIdentity,
+        catalog::CatalogRule,
+        portable::{self, Judge},
+    },
+    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
+};
+
+pub(crate) const COLLECTOR_VERSION: &str = "microsoft-intune-collector@1";
+pub(crate) const SOURCE: &str = "Microsoft Graph v1.0 (Intune)";
+pub(crate) const SETTINGS_SOURCE: &str = "Open Compliance test settings";
+
+/// Receipt schema version for offline replay compatibility.
+pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@1";
+
+/// Research parameter names surfaced in missing-parameter observations.
+pub const MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME: &str = "maxDaysSinceLastSync";
+pub const INCLUDED_OWNER_TYPES_RESEARCH_NAME: &str = "includedOwnerTypes";
+pub const INCLUDED_PLATFORMS_RESEARCH_NAME: &str = "includedPlatforms";
+pub const SELECTED_POLICIES_RESEARCH_NAME: &str = "selectedCompliancePolicyIds";
+
+/// One read-only Microsoft Graph application permission the Intune connector uses, the facts it
+/// unlocks, and its licence prerequisite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IntunePermission)]
+pub struct Permission {
+    pub permission: &'static str,
+    pub unlocks: &'static str,
+    pub licence: &'static str,
+}
+
+pub const PERMISSIONS: [Permission; 2] = [
+    Permission {
+        permission: MANAGED_DEVICES_READ,
+        unlocks: "Managed device inventory, disk encryption status (isEncrypted), last sync time, and Windows Defender protection state (windowsProtectionState).",
+        licence: INTUNE_LICENCE,
+    },
+    Permission {
+        permission: CONFIGURATION_READ,
+        unlocks: "Device compliance policies, per-device policy statuses, and per-setting compliance summaries.",
+        licence: INTUNE_LICENCE,
+    },
+];
+
+/// Every shipped Microsoft Intune rule identity.
+pub const RULES: [RuleIdentity; 3] = [
+    DISK_ENCRYPTION,
+    ANTIMALWARE_POLICY,
+    DEFENDER_PROTECTION_STATE,
+];
+
+/// Every shipped Microsoft Intune catalog rule.
+pub const CATALOG: [CatalogRule; 3] = [
+    CATALOG_DISK_ENCRYPTION,
+    CATALOG_ANTIMALWARE_POLICY,
+    CATALOG_DEFENDER_PROTECTION_STATE,
+];
+
+/// Operator parameter definitions for all three shipped Intune rules.
+pub const PARAMETERS: [RuleParameters; 3] = [
+    DISK_ENCRYPTION_PARAMETERS,
+    ANTIMALWARE_POLICY_PARAMETERS,
+    DEFENDER_PROTECTION_PARAMETERS,
+];
+
+/// Offline replay judges for all three shipped Intune rules.
+pub const JUDGES: [Judge; 3] = [
+    DISK_ENCRYPTION_JUDGE,
+    ANTIMALWARE_POLICY_JUDGE,
+    DEFENDER_PROTECTION_JUDGE,
+];
+
+/// Maximum whole days since a managed device last synced (or reported status) to Intune.
+///
+/// Unset by default: Microsoft's Intune compliance overview documents 30 days (configurable 1 to
+/// 120 days) as the default compliance status validity period — recorded as the nearest provider
+/// value, not a device sync limit.
+pub const MAX_DAYS_SINCE_LAST_SYNC: Parameter = Parameter {
+    key: "max_days_since_last_sync",
+    label: "Last-sync window",
+    description: "Maximum whole days since a managed device last synced or reported status to Intune before its reading is stale (insufficient evidence). Microsoft's compliance overview defaults the compliance status validity period to 30 days (1 to 120 days) as the nearest provider value, not a sync limit, so this starts unset.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// Ownership categories (`managedDeviceOwnerType`) included in scope. Organisation-specific, so it
+/// starts unset.
+pub const INCLUDED_OWNER_TYPES: Parameter = Parameter {
+    key: "included_owner_types",
+    label: "Owner types in scope",
+    description: "Intune managedDeviceOwnerType values counted in scope: any of company, personal, or unknown.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_owner_type,
+    name_hint: "company, personal, or unknown",
+    ignore_case: true,
+};
+
+/// Operating system platforms counted in scope for disk encryption. Organisation-specific, so it
+/// starts unset.
+pub const INCLUDED_PLATFORMS: Parameter = Parameter {
+    key: "included_platforms",
+    label: "Platforms in scope",
+    description: "Device operating system platforms counted in scope: any of windows, macos, ios, ipados, android, or linux.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_platform_setting,
+    name_hint: "windows, macos, ios, ipados, android, or linux",
+    ignore_case: true,
+};
+
+/// Optional list of Intune managed device IDs excluded from scope (for example lab or shared
+/// devices). Unset or empty means no devices are excluded.
+pub const EXCLUDED_DEVICE_IDS: Parameter = Parameter {
+    key: "excluded_device_ids",
+    label: "Excluded device IDs",
+    description: "Optional Intune managed device IDs excluded from scope (for example lab or shared devices). Leave unset or empty to exclude none.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_intune_id,
+    name_hint: "Microsoft Intune managed device ID",
+    ignore_case: true,
+};
+
+/// Intune compliance policy IDs the operator selects to prove Windows anti-malware compliance.
+/// Graph v1.0 returns no Defender or antivirus properties on `windows10CompliancePolicy` (beta
+/// only), so the operator selects the policies and confirms they enable those settings.
+pub const SELECTED_COMPLIANCE_POLICY_IDS: Parameter = Parameter {
+    key: "selected_compliance_policy_ids",
+    label: "Selected anti-malware compliance policies",
+    description: "Microsoft Intune compliance policy IDs proving Windows anti-malware, real-time protection, and current signatures (Graph v1.0 reports per-device status only; confirm each selected policy enables those settings).",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_intune_id,
+    name_hint: "Microsoft Intune compliance policy ID",
+    ignore_case: true,
+};
+
+/// Outcome of one device or one check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = IntuneOutcome)]
+pub enum Outcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+}
+
+impl Outcome {
+    pub fn contract(self) -> ContractOutcome {
+        match self {
+            Self::Passed => ContractOutcome::Passed,
+            Self::Failed => ContractOutcome::Failed,
+            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.contract().as_str()
+    }
+}
+
+/// Resolved `test_settings::Settings` for all three shipped Intune rules in one run.
+#[derive(Clone, Debug)]
+pub struct RuleSettings {
+    pub disk_encryption: Settings,
+    pub antimalware_policy: Settings,
+    pub defender_protection_state: Settings,
+}
+
+impl RuleSettings {
+    pub fn defaults() -> Self {
+        Self {
+            disk_encryption: Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
+            antimalware_policy: Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters),
+            defender_protection_state: Settings::defaults(
+                DEFENDER_PROTECTION_PARAMETERS.parameters,
+            ),
+        }
+    }
+
+    pub async fn resolve(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            disk_encryption: test_settings::resolve(
+                connection,
+                workspace,
+                &DISK_ENCRYPTION_PARAMETERS,
+            )
+            .await?,
+            antimalware_policy: test_settings::resolve(
+                connection,
+                workspace,
+                &ANTIMALWARE_POLICY_PARAMETERS,
+            )
+            .await?,
+            defender_protection_state: test_settings::resolve(
+                connection,
+                workspace,
+                &DEFENDER_PROTECTION_PARAMETERS,
+            )
+            .await?,
+        })
+    }
+
+    pub fn parameters(&self) -> AllParameters {
+        AllParameters {
+            disk_encryption: DiskEncryptionParameters::from_settings(&self.disk_encryption),
+            antimalware_policy: AntimalwarePolicyParameters::from_settings(
+                &self.antimalware_policy,
+            ),
+            defender_protection_state: DefenderProtectionParameters::from_settings(
+                &self.defender_protection_state,
+            ),
+        }
+    }
+}
+
+/// The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+/// on the Intune connection view.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = IntuneAllParameters)]
+pub struct AllParameters {
+    pub disk_encryption: DiskEncryptionParameters,
+    pub antimalware_policy: AntimalwarePolicyParameters,
+    pub defender_protection_state: DefenderProtectionParameters,
+}
+
+impl AllParameters {
+    pub fn decided_for(&self, rule_id: &str) -> bool {
+        if rule_id == DISK_ENCRYPTION.id {
+            self.disk_encryption.decided()
+        } else if rule_id == ANTIMALWARE_POLICY.id {
+            self.antimalware_policy.decided()
+        } else if rule_id == DEFENDER_PROTECTION_STATE.id {
+            self.defender_protection_state.decided()
+        } else {
+            false
+        }
+    }
+}
+
+/// Returns the `RuleParameters` definition for a shipped Intune rule ID.
+pub fn parameters_for(rule_id: &str) -> Option<&'static RuleParameters> {
+    PARAMETERS.iter().find(|entry| entry.rule_id == rule_id)
+}
+
+/// All three checks produced from one Intune run.
+#[derive(Clone, Debug)]
+pub struct RunChecks {
+    pub disk_encryption: CheckResult,
+    pub antimalware_policy: CheckResult,
+    pub defender_protection_state: CheckResult,
+}
+
+impl RunChecks {
+    pub fn all(&self) -> [&CheckResult; 3] {
+        [
+            &self.disk_encryption,
+            &self.antimalware_policy,
+            &self.defender_protection_state,
+        ]
+    }
+}
+
+/// Outcomes produced by replaying a stored [`Receipt`] offline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReplayOutcomes {
+    pub overall: Outcome,
+    pub disk_encryption: Outcome,
+    pub antimalware_policy: Outcome,
+    pub defender_protection_state: Outcome,
+}
+
+/// The complete stored record of one Intune run: its Graph v1.0 inputs, the operator parameters
+/// in force when the run ran, and the three rule assessments. Replays offline without network or
+/// database access.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Receipt {
+    pub receipt_version: String,
+    pub inputs: Snapshot,
+    pub parameters: AllParameters,
+    pub disk_encryption: DiskEncryptionAssessment,
+    pub antimalware_policy: AntimalwarePolicyAssessment,
+    pub defender_protection_state: DefenderProtectionAssessment,
+}
+
+impl Receipt {
+    pub fn new(inputs: Snapshot, parameters: AllParameters) -> Self {
+        let disk_encryption = disk_encryption::assess(&inputs, &parameters.disk_encryption);
+        let antimalware_policy = antimalware::assess(&inputs, &parameters.antimalware_policy);
+        let defender_protection_state =
+            defender::assess(&inputs, &parameters.defender_protection_state);
+        Self {
+            receipt_version: RECEIPT_VERSION.to_owned(),
+            inputs,
+            parameters,
+            disk_encryption,
+            antimalware_policy,
+            defender_protection_state,
+        }
+    }
+
+    /// Overall roll-up outcome across all three critical Intune checks.
+    pub fn overall_outcome(&self) -> Outcome {
+        overall_outcome(
+            self.disk_encryption.outcome,
+            self.antimalware_policy.outcome,
+            self.defender_protection_state.outcome,
+        )
+    }
+
+    /// Whether every Microsoft Graph listing across all three checks finished with complete
+    /// coverage.
+    pub fn coverage_complete(&self) -> bool {
+        self.disk_encryption.coverage == CoverageState::Complete
+            && self.antimalware_policy.coverage == CoverageState::Complete
+            && self.defender_protection_state.coverage == CoverageState::Complete
+    }
+
+    /// Replays the receipt offline: recomputes all three rule assessments solely from the stored
+    /// inputs and recorded parameters. Returns `None` for an unknown receipt version.
+    pub fn replay(&self) -> Option<ReplayOutcomes> {
+        if self.receipt_version != RECEIPT_VERSION {
+            return None;
+        }
+        let disk = disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome;
+        let antimalware =
+            antimalware::assess(&self.inputs, &self.parameters.antimalware_policy).outcome;
+        let defender =
+            defender::assess(&self.inputs, &self.parameters.defender_protection_state).outcome;
+        Some(ReplayOutcomes {
+            overall: overall_outcome(disk, antimalware, defender),
+            disk_encryption: disk,
+            antimalware_policy: antimalware,
+            defender_protection_state: defender,
+        })
+    }
+}
+
+pub(crate) fn overall_outcome(disk: Outcome, antimalware: Outcome, defender: Outcome) -> Outcome {
+    if matches!(disk, Outcome::Failed)
+        || matches!(antimalware, Outcome::Failed)
+        || matches!(defender, Outcome::Failed)
+    {
+        Outcome::Failed
+    } else if matches!(disk, Outcome::Passed)
+        && matches!(antimalware, Outcome::Passed)
+        && matches!(defender, Outcome::Passed)
+    {
+        Outcome::Passed
+    } else {
+        Outcome::InsufficientEvidence
+    }
+}
+
+/// Builds all three `CheckResult` records for one run, each carrying its recorded settings and
+/// judged inputs for offline portable-export verification.
+pub fn results(
+    workspace: &str,
+    receipt: &Receipt,
+    settings: &RuleSettings,
+    started_at: DateTime<Utc>,
+) -> RunChecks {
+    RunChecks {
+        disk_encryption: disk_encryption::result(
+            workspace,
+            &receipt.inputs,
+            &receipt.disk_encryption,
+            &settings.disk_encryption,
+            started_at,
+        ),
+        antimalware_policy: antimalware::result(
+            workspace,
+            &receipt.inputs,
+            &receipt.antimalware_policy,
+            &settings.antimalware_policy,
+            started_at,
+        ),
+        defender_protection_state: defender::result(
+            workspace,
+            &receipt.inputs,
+            &receipt.defender_protection_state,
+            &settings.defender_protection_state,
+            started_at,
+        ),
+    }
+}
+
+/// Whether each Intune application permission was accepted by Microsoft Graph in `inputs`.
+/// `Some(true)` when at least one endpoint needing that permission succeeded; `Some(false)` when
+/// Microsoft Graph returned HTTP 403 for it; `None` when the run could not sign in or failed
+/// before Graph answered on permissions.
+pub fn granted_permissions(inputs: &Snapshot) -> [(&'static str, Option<bool>); 2] {
+    let managed = if inputs
+        .missing_permissions
+        .iter()
+        .any(|perm| perm == MANAGED_DEVICES_READ)
+    {
+        Some(false)
+    } else if inputs.managed_devices_error.is_none() || !inputs.managed_devices.is_empty() {
+        Some(true)
+    } else {
+        None
+    };
+
+    let config = if inputs
+        .missing_permissions
+        .iter()
+        .any(|perm| perm == CONFIGURATION_READ)
+    {
+        Some(false)
+    } else if inputs.compliance_policies_error.is_none() || !inputs.compliance_policies.is_empty() {
+        Some(true)
+    } else {
+        None
+    };
+
+    [
+        (MANAGED_DEVICES_READ, managed),
+        (CONFIGURATION_READ, config),
+    ]
+}
+
+/// Normalizes a list of IDs into sorted, deduplicated lowercase form.
+pub(crate) fn normalized_ids(values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// Returns `true` when `timestamp` is not in the future relative to `observed_at` and falls
+/// within `window_days` whole days of `observed_at`.
+pub(crate) fn is_within_window(
+    timestamp: DateTime<Utc>,
+    observed_at: DateTime<Utc>,
+    window_days: u16,
+) -> bool {
+    let Some(window) = Duration::try_days(i64::from(window_days)) else {
+        return false;
+    };
+    timestamp <= observed_at && observed_at - timestamp <= window
+}
+
+pub(crate) fn checked_increment(count: &mut u32) -> bool {
+    match count.checked_add(1) {
+        Some(next) => {
+            *count = next;
+            true
+        }
+        None => false,
+    }
+}
+
+pub(crate) fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
+    let observed_any = state == CoverageState::Partial;
+    reasons
+        .iter()
+        .fold(Coverage::complete(), |coverage, reason| {
+            coverage.and(observed_any, *reason)
+        })
+}
+
+pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
+    value.map_or_else(
+        || "never".to_owned(),
+        |timestamp| timestamp.format("%-d %b %Y, %H:%M UTC").to_string(),
+    )
+}
+
+/// Human-readable error observation classifying 401 vs 403 (naming the specific permission) vs
+/// 429 (citing Microsoft's stated throttling limits) vs failed page vs transient source failure.
+pub(crate) fn source_error_observation(
+    key: String,
+    endpoint: &str,
+    permission: &str,
+    error: SourceError,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let (label, detail) = match error {
+        SourceError::ExpiredCredential => (
+            "Credential rejected or expired",
+            format!(
+                "Microsoft Graph rejected the Intune app credential when reading {endpoint} (HTTP 401 or expired/invalid token). Rotate or renew the app secret or certificate; this is an authentication failure, not a missing permission."
+            ),
+        ),
+        SourceError::MissingPermission => (
+            "Permission missing",
+            format!(
+                "Microsoft Graph refused {endpoint} (HTTP 403). Grant application permission {permission} with tenant admin consent and confirm an active standalone Intune licence ({INTUNE_LICENCE})."
+            ),
+        ),
+        SourceError::RateLimited => (
+            "Rate limited by Microsoft Graph",
+            format!(
+                "Microsoft Graph returned HTTP 429 Too Many Requests when reading {endpoint}. Microsoft states limits of {MANAGED_DEVICES_TENANT_LIMIT_PER_20S} requests per {THROTTLING_WINDOW_SECONDS}s per tenant ({MANAGED_DEVICES_APP_LIMIT_PER_20S} per app) for managedDevices and {OTHER_INTUNE_TENANT_LIMIT_PER_20S} per tenant ({OTHER_INTUNE_APP_LIMIT_PER_20S} per app) for other Intune groups."
+            ),
+        ),
+        SourceError::FailedPage => (
+            "Listing incomplete (failed page)",
+            format!(
+                "The paginated Microsoft Graph listing for {endpoint} stopped before its last page or returned an invalid @odata.nextLink, so coverage is incomplete."
+            ),
+        ),
+        SourceError::Unavailable => (
+            "Microsoft Graph unavailable",
+            format!(
+                "Microsoft Graph could not be reached or returned an unexpected response when reading {endpoint}."
+            ),
+        ),
+        SourceError::DeadlineExceeded => (
+            "Run deadline reached",
+            format!(
+                "The collection run reached its lease deadline before finishing {endpoint}; remaining reads were skipped with partial coverage."
+            ),
+        ),
+    };
+    Observation {
+        key,
+        label: label.to_owned(),
+        detail,
+        source: SOURCE.to_owned(),
+        observed_at,
+    }
+}
+
+pub(crate) fn missing_parameter_observation(
+    research_name: &str,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let extra = if research_name == MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME {
+        format!(
+            " Microsoft's compliance overview defaults the compliance status validity period to {INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS} days (configurable {INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS} to {INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS} days) as the nearest provider value, not a sync limit."
+        )
+    } else {
+        String::new()
+    };
+    Observation {
+        key: format!("parameter-{research_name}"),
+        label: "Parameter not set".to_owned(),
+        detail: format!(
+            "The operator parameter {research_name} is not set on this test's Settings page, so the check cannot pass.{extra}"
+        ),
+        source: SETTINGS_SOURCE.to_owned(),
+        observed_at,
+    }
+}
+
+/// Keeps the largest prefix of `device_observations` whose portable export fits within
+/// `portable::MAX_BYTES`, appending a summary observation when any devices are omitted.
+pub(crate) fn fit_check_result(
+    workspace: &str,
+    device_count: usize,
+    build: impl Fn(usize) -> CheckResult,
+) -> CheckResult {
+    let whole = build(device_count);
+    if device_count == 0 || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let (mut fitting, mut over) = (0, device_count);
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &build(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    build(fitting)
+}

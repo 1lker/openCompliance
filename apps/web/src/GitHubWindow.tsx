@@ -5,15 +5,14 @@ import { DateInput } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, isRecord } from "./api";
 import { collectionRefusals } from "./connectors/CollectionNotice";
 import { ControlApiError } from "./controls/transport";
 import { DateText } from "./ui/DateText";
+import { Actions, ContentStack, TightStack } from "./ui/layout";
 import type { components } from "./generated/schema";
 import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
-import { useIsNarrow } from "./my-work/useIsNarrow";
 
 type WindowRequest = components["schemas"]["WindowRequest"];
 type WindowResult = components["schemas"]["WindowResult"];
@@ -141,7 +140,6 @@ export default function GitHubWindow({
   onHealthChanged?: () => void;
   backfill?: { runId: string; from: string; until: string; repositoryId?: string };
 }) {
-  const isNarrow = useIsNarrow();
   const [chosen, setChosen] = useState("");
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
@@ -222,7 +220,7 @@ export default function GitHubWindow({
   const explanation = result?.reason ? sourceMessages.get(result.reason) : undefined;
   return (
     <form onSubmit={(event) => void submit(event)} aria-labelledby={headingId}>
-      <VStack gap={4}>
+      <ContentStack>
         <Heading level={backfill ? 3 : 2} id={headingId}>
           {backfill ? "Backfill a shorter window" : "Date-window collection"}
         </Heading>
@@ -234,16 +232,18 @@ export default function GitHubWindow({
         ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
         {!backfill && <RepositorySelect selected={repositories} value={chosen} onChange={setChosen} isDisabled={busy} />}
         {startCheckpoint || backfill ? (
-          <VStack gap={2} hAlign="start">
+          <TightStack>
             <Text type="label" weight="semibold">
               {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
             </Text>
             {start && <DateText value={start} withTime />}
             {startCheckpoint && (
-              <Button label={backfill ? "Use run start" : "Choose a start date"}
-                variant="ghost" size="sm" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
+              <Actions>
+                <Button label={backfill ? "Use run start" : "Choose a start date"}
+                  variant="ghost" size="sm" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
+              </Actions>
             )}
-          </VStack>
+          </TightStack>
         ) : (
           <DateInput label="From date (UTC, inclusive)" presentation="native" value={from}
             max={today} onChange={setFrom} isRequired isDisabled={busy} />
@@ -271,46 +271,49 @@ export default function GitHubWindow({
             isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
           />
         ) : (
-          <VStack hAlign={isNarrow ? "stretch" : "start"}>
+          <Actions stretchBelow="narrow">
             <Button
               type="submit"
               label="Collect date window"
               variant="secondary"
-              width={isNarrow ? "100%" : undefined}
               isLoading={busy}
               isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
             />
-          </VStack>
+          </Actions>
         )}
         {result && (
-          <VStack gap={2} role="status" hAlign="start">
-            <Text as="p" weight="semibold">
-              {conflict ? "Start the next window at the checkpoint."
-                : incomplete ? "Collection incomplete" : "Collection complete"}
-            </Text>
-            <Text as="p">{result.captured} {result.captured === 1 ? "pull request" : "pull requests"} captured.</Text>
-            {result.checkpoint ? (
-              <Text as="p">
-                {incomplete ? "Checkpoint stays at " : "Checkpoint is at "}
-                <DateText value={result.checkpoint} withTime />.
+          <ContentStack role="status">
+            <TightStack>
+              <Text as="p" weight="semibold">
+                {conflict ? "Start the next window at the checkpoint."
+                  : incomplete ? "Collection incomplete" : "Collection complete"}
               </Text>
-            ) : (
-              <Text as="p">Checkpoint remains unset.</Text>
-            )}
-            {incomplete && !conflict && (
-              <Text as="p" color="secondary">Collection status describes source coverage. Check outcomes are evaluated separately.</Text>
-            )}
-            {explanation && <Text as="p" color="secondary">{explanation}</Text>}
-            {result.checkpoint && (
-              <Button label="Use checkpoint as start" variant="secondary" size="sm"
-                onClick={() => {
-                  setStartCheckpoint(result.checkpoint ?? undefined);
-                  untilField.current?.focus();
-                }} />
-            )}
-          </VStack>
+              <Text as="p">{result.captured} {result.captured === 1 ? "pull request" : "pull requests"} captured.</Text>
+              {result.checkpoint ? (
+                <Text as="p">
+                  {incomplete ? "Checkpoint stays at " : "Checkpoint is at "}
+                  <DateText value={result.checkpoint} withTime />.
+                </Text>
+              ) : (
+                <Text as="p">Checkpoint remains unset.</Text>
+              )}
+              {incomplete && !conflict && (
+                <Text as="p" color="secondary">Collection status describes source coverage. Check outcomes are evaluated separately.</Text>
+              )}
+              {explanation && <Text as="p" color="secondary">{explanation}</Text>}
+              {result.checkpoint && (
+                <Actions>
+                  <Button label="Use checkpoint as start" variant="secondary" size="sm"
+                    onClick={() => {
+                      setStartCheckpoint(result.checkpoint ?? undefined);
+                      untilField.current?.focus();
+                    }} />
+                </Actions>
+              )}
+            </TightStack>
+          </ContentStack>
         )}
-      </VStack>
+      </ContentStack>
     </form>
   );
 }

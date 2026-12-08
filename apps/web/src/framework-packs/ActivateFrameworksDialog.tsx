@@ -1,4 +1,4 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 
 /** What activating a framework does, said before anyone activates one. */
 export const ACTIVATION_EXPLAINED =
@@ -20,13 +20,17 @@ export function ActivateFrameworksDialog({ names, isBusy, error, onConfirm, onCa
 }) {
   const several = names.length > 1;
   return (
-    <AlertDialog isOpen
-      onOpenChange={(open) => { if (!open && !isBusy) onCancel(); }}
+    <ConfirmDialog
+      isOpen
+      onClose={onCancel}
       title={several ? `Activate ${names.length} frameworks?` : `Activate ${names[0]}?`}
-      description={[error, ACTIVATION_EXPLAINED].filter(Boolean).join(" ")}
+      description={ACTIVATION_EXPLAINED}
+      error={error}
       actionLabel={error ? "Try again" : several ? `Activate ${names.length} frameworks` : "Activate framework"}
-      actionVariant="primary" isActionLoading={isBusy}
-      onAction={onConfirm} />
+      actionVariant="primary"
+      isBusy={isBusy}
+      onConfirm={onConfirm}
+    />
   );
 }
 
@@ -40,12 +44,16 @@ export function DeactivateFrameworkDialog({ name, isBusy, error, onConfirm, onCa
   onCancel: () => void;
 }) {
   return (
-    <AlertDialog isOpen
-      onOpenChange={(open) => { if (!open && !isBusy) onCancel(); }}
+    <ConfirmDialog
+      isOpen
+      onClose={onCancel}
       title={`Deactivate ${name}?`}
-      description={[error, DEACTIVATION_EXPLAINED].filter(Boolean).join(" ")}
+      description={DEACTIVATION_EXPLAINED}
+      error={error}
       actionLabel={error ? "Try again" : "Deactivate framework"}
-      actionVariant="destructive" isActionLoading={isBusy}
-      onAction={onConfirm} />
+      actionVariant="destructive"
+      isBusy={isBusy}
+      onConfirm={onConfirm}
+    />
   );
 }

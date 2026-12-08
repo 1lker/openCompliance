@@ -336,7 +336,6 @@ export default function ControlDefinitionForm({
         value={cadence ?? NOT_SET}
         onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
         options={EVIDENCE_TYPE_OPTIONS}
-        width="100%"
         isDisabled={locked}
       />
       {cadence === "continuous_automated" && (
@@ -350,7 +349,6 @@ export default function ControlDefinitionForm({
             value={interval ?? undefined}
             onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
             options={INTERVAL_OPTIONS}
-            width="100%"
             status={fieldStatus(problem, "interval")}
             isRequired
             isDisabled={locked}

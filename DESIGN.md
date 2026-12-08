@@ -9,12 +9,12 @@ Sources used: the component inventory and interaction census of 4 Dec 2026, the 
 ## 0. The five rules everything else follows
 
 1. **One implementation per job.** Every job is done by an Astryx component or by one wrapper in `apps/web/src/ui`. A module never builds its own.
-2. **Module CSS only lays out.** It may set grid, flex, gap, wrap and overflow on theme tokens. It may not set `border`, `border-radius`, `background`, `box-shadow`, `font-size`, `line-height`, `letter-spacing`, a width in px or rem, or a media query.
+2. **Screens own no layout.** A screen passes no gap, padding, width, density or className, renders no raw layout element and imports no stack, grid, section, card or layout component; the wrappers in `src/ui` own every frame and every space (§4.9). There is no module CSS.
 3. **Stay in context.** Opening a record from a list opens a side panel over the list. A new page is the exception and has to earn it (section 1.2).
 4. **Quiet by default.** A status is a word with a small mark. A badge exists for exactly two states in the whole product (section 2.3).
 5. **The URL says what is open.** Reload, Back and a copied link all give the same screen.
 
-`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, and the feedback forms of section 4.5, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; outside `src/ui` it also refuses `useToast` and a lazy toast import (screens call `useActionToast` from `src/ui/feedback.ts`), an import of Astryx's `Drawer` anywhere but `apps/web/src/ui/overlay` (a form drawer is `FormDrawer`, which builds the one footer of section 1.6, and a read-only side panel is `InfoDrawer`), `role="alert"` on anything but a `Banner` (as an attribute or as a property of an object literal) and `status="success"` on any element, and `tests/lint-rules.spec.ts` lints a fixture for each; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
+`pnpm --dir apps/web lint` and `tests/layout-guard.spec.ts` (run inside `pnpm --dir apps/web test`) enforce the layout, stylesheet, inline-`style`, drawer and feedback rules. `oc-layout/screen-owns-no-layout` runs in its own ESLint namespace on every script file under `src` outside `src/ui/**` and `src/main.tsx` so `eslint-suppressions.json` cannot hide layout violations: it refuses spacing and sizing props (`gap`, `padding*`, `margin*`, `width`, `minWidth`, `maxWidth`, `height`, `contentWidth`, `density`, `className`, `xstyle`), raw HTML layout elements, direct imports of Astryx layout/dialog components (`VStack`, `HStack`, `Stack`, `StackItem`, `Grid`, `GridSpan`, `Center`, `Section`, `Card`, `Layout*`, `Toolbar`, `Dialog`, `AlertDialog`), and `type="body"` or `size` on `Text`. Outside `src/ui` and `src/main.tsx`, lint also refuses every stylesheet import (zero module CSS files remain outside `src/ui`), any new inline `style`, direct `useToast` / `Drawer` imports, `role="alert"` on anything but a `Banner`, and `status="success"` on any element. `tests/lint-rules.spec.ts` verifies a fixture for each rule (`layout-screen.txt`, drawer and feedback fixtures), `tests/layout-guard.spec.ts` fails on any `oc-layout/screen-owns-no-layout` message, any `oc-layout/*` suppression or raised `no-restricted-syntax` count in `eslint-suppressions.json`, or any `*.css` file outside `src/ui`, and `tests/design-language.spec.ts` fails on `@import` inside a stylesheet under `src`.
 
 ---
 
@@ -363,15 +363,13 @@ States the inventory found in code but the sheet did not capture:
 
 ### 4.1 Frames
 
-- A headed region of a page is a `Region` (`ui/Region.tsx`): its title, one supporting line beside it (a count, an "as of" time), its own actions at the end of the title row. The Region draws no frame.
-- When a region's content needs a frame, it is exactly one `Panel` (`ui/Panel.tsx`), the only wrapper that draws a border: `padded` for a block, `rows` for rows separated by dividers, `columns` for cells side by side (the dividers follow the number of columns the Panel's own width allows), `flush` when the content draws its own spacing. Astryx `Section` only paints a background, which does not show on the surface canvas, so the border lives in `ui/ui.css`.
-- **One frame level.** Nothing with a border sits inside something with a border. Inside a `Panel` use `Divider`, `List` and `Table`. `tests/visual-hierarchy.spec.ts` fails on any bordered box inside another on the views it covers.
-- A table that fills its region: `Section padding={0}`. A register's main table sits directly on the page with no frame.
-- `Card` is only for discrete, independent items laid out as a set (the connector cards on Connections). Never as a page region, never nested, never inside a `Section`, never with a colour variant.
+- A region is a `Region` (`ui/Region.tsx`) on the page line; regions are separated by space (`gap={6}`) and a `Divider` owned by `Page`; collections are rows (`RegisterTable`, `Rows`, `DividerRows`); `Card` is used only for count tiles (`TileGrid`), connector cards (`CardGrid`), and the one-time secret display (`SecretCard`). Bordered `Panel` frames are removed.
+- **One frame level.** Nothing with a border sits inside something with a border.
+- A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
-- Inside a drawer, peek or dialog there are no frames at all.
-- The header strip is the one frame at the top of a record page: a `Panel` holding a horizontal `MetadataList` of at most five facts. Inside a peek, a drawer or a split's detail pane the same strip draws no frame.
-- Module CSS never sets `border`, `border-radius`, `background` or `box-shadow`. The 37 frame rules and the `--oc-card-bg`, `--oc-subtle-bg`, `--oc-card-shadow` and `--auditor-surface-*` aliases are deleted.
+- Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9). Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start", width: 96 }}`) with no frame.
+- Module CSS does not exist outside `src/ui`.
 
 ### 4.2 Headings
 
@@ -401,25 +399,35 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - `tests/visual-hierarchy.spec.ts` resolves the five tokens in the page and fails on any visible text of another size on the views it covers.
 - The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
 
+- Body text is plain `<Text>` with no `type`, `size` or `color` prop (`type="body"` and `size` on `Text` are forbidden).
+- A sentence that supports something is `<Text color="secondary">` at body size: page, region and settings descriptions, test statements and explanations. Descriptions are never `type="supporting"`.
+- `type="supporting"` (12 px) is only for metadata: timestamps, counts, "as of", captions, the supporting line of `ItemLines` and column headings.
+- One lead per region: the `Heading` from `Region`, or `Text weight="semibold"` as an item's lead. No bold run-ins before a value; a label is a `MetadataList` label.
 - Never set `type`, `weight`, `size`, letter spacing or line height on a heading.
 - A record page shows no module title above the record title; the breadcrumb names the module. This removes the "Policies / Policies / Access control policy" stack.
 - `EmptyState headingLevel` is one below its host region.
 
 ### 4.3 Lists and tables
 
+| Region | Density | Control size in the row | Wrapper |
+| --- | --- | --- | --- |
+| Register tables of records (controls, risks, vendors, policies, tests, members, findings, engagements, scope, connectors, tokens, email domains, incidents, processing activities, data subject requests, changes, internal audits, Trust Center, vulnerabilities) | `balanced` | default (`md`) | `RegisterTable kind="records"` |
+| Logs and run histories (Activity, evidence checks, test runs, delivery history, connector run lists) | `compact` | `sm` | `RegisterTable kind="log"` / `Rows kind="log"` |
+| Settings rows and short selection lists | `spacious` (`List`) | default (`md`) | `Rows kind="settings"` |
+| Page header, peek and drawer footers | — | default (`md`), one size per row | `PageHeader`, `Actions` |
+| Pickers and menus | `compact` | `sm` | `RecordPicker`, menus |
+
+`RegisterTable` and `Rows` own `dividers="rows"` / `hasDividers`, `hasHover`, density and in-row control size (`SizeProvider`); no screen passes `density` or a control `size`.
+
 | Thing | Setting |
 | --- | --- |
-| Every `Table` | `density="compact"`, `dividers="rows"`, `hasHover`, `verticalAlign="middle"` |
-| Column widths | From `RegisterTable`'s named presets (`title`, `person`, `status`, `date`, `number`, `actions`). A module never passes a pixel `minWidth` |
+| Column widths | Proportional or shared presets inside `RegisterTable`. A screen never passes layout spacing or scroll wrappers |
 | Scroll | The `Table` owns its overflow. No wrapper `div` with `overflow-x` |
-| Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` under the table, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have |
+| Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have |
 | Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
-| "Load more / older" buttons | Gone (41 labels) |
-| Read-only `List` | Default density, `hasDividers`, `edge="flush"` |
-| `List` with interactive rows inside a `Section` | Default density, `hasDividers`, `edge="bleed"` |
-| `compact` list density | Only inside pickers and menus. `spacious` is not used |
-| Below 640 px | A register row stacks: title, then `reference · owner · status`, then result and due text |
-| Filters | One row above the table: search `TextInput`, `MultiSelector` per facet, `SegmentedControl` for a two- or three-way mode, then the count. `Button aria-pressed` pairs go |
+| "Load more / older" buttons | Gone |
+| Below 640 px | `RegisterTable` swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) |
+| Filters | One row above the table via `FilterBar`: search `TextInput`, `MultiSelector` per facet, `SegmentedControl` for a two- or three-way mode, then the count |
 
 ### 4.4 Links and buttons
 
@@ -509,16 +517,71 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 
 ### 4.8 Breakpoints and sizes
 
-- **Two breakpoints**, the two Astryx itself uses: **640 px** (Drawer and AlertDialog switch to their mobile layout) and **1024 px** (`AppShell` `lg`).
+- **Two breakpoints**, the two Astryx itself uses: **640 px** (`40rem`) and **1024 px** (`64rem`, `AppShell mobileNav.breakpoint="lg"`). The side rail collapses into the mobile drawer at 1024 px.
+- Responsive contract (owned by `Page`, `PageHeader`, `RegisterTable`, `SplitView`, `Facts`, `TileGrid`, `CardGrid`, `SettingsGroup`, and `ui/breakpoints.ts`):
 
-  | Below 640 | 640 to 1023 | 1024 and up |
-  | --- | --- | --- |
-  | Stacked register rows; drawers and peeks fill the width; actions full width | Table columns; drawers at their size | Rail instead of nav drawer; header actions on the title row; splits side by side |
+  | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
+  | --- | --- | --- | --- | --- |
+  | Navigation | Rail | Mobile drawer | Mobile drawer | `AppShell mobileNav.breakpoint` (1024 px) |
+  | Page header actions | On the title row | On the title row | Stack under the title, full width | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
+  | Register table | Columns | Columns | Stacked rows | `RegisterTable` (`narrowColumns`) |
+  | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
+  | `Facts`, `TileGrid`, `CardGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor) | Stacked with `Divider` | Stacked with `Divider` | `useIsCompact` (`useMediaQuery`) in `SplitView` |
+  | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
-- Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports the same two for scripts. The ten breakpoint values in module CSS (48rem, 767px, 1023px, 72rem …) are deleted.
-- **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (0, 0-5, 1, 1-5, 2, 3 … 12). `--spacing-2-5`, `--spacing-3-5` and `--spacing-16` do not exist and are removed. Radius: only through components. Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
-- Page padding is `AppShell contentPadding`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`); the 17 that do are deleted with the shell work.
-- The split is `Layout` with a `LayoutPanel width="40%"` (the approved "about two fifths"), side by side from 1024 px.
+- Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
+- **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: only through components. Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
+- Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`.
+- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px.
+
+### 4.9 Page frames and rhythm
+
+#### The one rhythm
+
+Every page, in every page type, uses these steps and no others. A screen never passes any of them; the wrapper in the third column owns each one.
+
+| Space | Value | Owner (`src/ui`) | Source |
+| --- | --- | --- | --- |
+| Page inset (the content line) | `6` (`--spacing-6`) on every edge, at every width | `Page` → `LayoutHeader padding={6}`, `LayoutContent padding={6}` | `shell-side-nav`, `work-item-detail`, `dashboard`, `library` |
+| Page header → first region | The header's own `padding={6}`, its divider (`hasDivider`), then the content's `padding={6}` | `Page` | `library`, `work-item-detail`, `headers-and-footers` |
+| Between top-level regions | `gap={6}` with a `Divider` between regions | `Page` body | `work-item-detail`, `dashboard`, `layout` |
+| Region heading row → region content | `gap={4}` | `Region` | `work-item-detail`, `settings`, `detail-page` |
+| Region title → its description | `gap={1}` | `Region` | `settings`, `layout-spacing` |
+| Inside a heading row (title, meta, actions) | `gap={2}`, `justify="between"`, `wrap` | `Region`, `PageHeader` | `work-item-detail` |
+| Buttons in one row | `gap={2}` | `Actions`, `PageHeader`, drawer and dialog footers | `DrawerForm`, `detail-page` |
+| Filter row | `gap={3}`, `wrap` | `FilterBar` | `table-page`, `incident-console` |
+| Records in a collection | Rows with dividers and no gap: `Table dividers="rows"` or `List hasDividers` | `RegisterTable`, `Rows`, `DividerRows` | `layout/structure` |
+| Inside one item (title line, supporting line, body) | `gap={1}` | `ItemLines`, `TightStack` | `layout-spacing`, `work-item-detail` |
+| Facts on one line | `gap={2}`, `wrap` | `InlineFacts`, `InlineRow` | `layout/structure` |
+| Count tiles | `Grid columns={{ minWidth: 240, max: 4 }} gap={3}` | `TileGrid` | `layout/responsive` |
+| Card set (connector cards) | `Grid columns={{ minWidth: 320, max: 6 }} gap={4}` | `CardGrid` | `library` |
+| Settings group: explanation beside fields | `Grid columns={{ minWidth: 320, max: 3 }} gap={10}`; explanation `VStack gap={1}` | `SettingsGroup` | `settings` |
+| Peek: between blocks | `gap={4}` with a `Divider` between blocks | `InfoDrawer`, `PeekPanel` | `incident-console` |
+| Peek: block heading → block content | `gap={2}` | `PeekBlock` | `incident-console` |
+| Form fields (drawer, dialog, settings) | `FormLayout` owns them; no gap | `FormDrawer`, `FormDialog`, `SettingsGroup` | `layout-spacing` |
+| Drawer and dialog content inset | The `LayoutContent` default (`--spacing-4`) | `FormDrawer`, `InfoDrawer`, `PeekPanel`, `FormDialog`, `InfoDialog` | `DrawerForm`, `LayoutContent` |
+
+Squint check: with every border removed, you can still name the groups. Gaps of 6 separate regions, 4 separate a heading from its content, and 1–2 bind the lines of an item.
+
+#### Frames by page type
+
+"Fill" means no `contentWidth`. "Capped" means `Layout contentWidth`, which also caps the header and keeps dividers full-bleed.
+
+| Page type | Start from (`astryx build`) | Frame | Width | Inside |
+| --- | --- | --- | --- | --- |
+| **Register**: Controls, Risks, Vendors, Policies, Tests, Members, Activity, Findings, Engagements list, Scope, Applicability, Frameworks list, Connectors, API tokens, Incidents, Processing activities, Data subject requests, Changes, Internal audits, Trust Center, Vulnerabilities | `table-filter` | `Layout height="fill"`. `header`: `LayoutHeader hasDivider padding={6}` holding `PageHeader`, then `FilterBar`. `content`: `LayoutContent padding={6}` holding `RegisterTable`, then `Pagination` | Fill | `RegisterTable` sits on the content line with nothing wrapping it. Empty state: `EmptyState` in place of the table |
+| **Record page**: control, risk, policy, engagement, finding, statement, test, vendor, evidence request, custom rule, migration report, incident, processing activity, data subject request, change, internal audit, management review, nonconformity, vulnerability | `detail-page`; facts per `table-page` | `Layout height="fill" contentWidth={960}`. `header`: `LayoutHeader hasDivider padding={6}` (`paddingBlockEnd={0}` with tabs) holding `Breadcrumbs`, title row (title, status, actions) and `RecordTabs` sitting on the divider. `content`: `LayoutContent padding={6}` holding `Facts`, a `Divider`, then the tab's regions | Capped at `960` | `Facts` is the record-level `MetadataList` in the content, with no frame |
+| **Connection page**: GitHub, Google Workspace, Google Cloud, Slack, AWS, Azure, Entra, Okta, Rippling, Email domains | `table-page` | As the record page, with no tabs: `header` holds `PageHeader` (mark, status, description, actions) | Capped at `960` | `Facts`, then regions: Tests (`RegisterTable kind="log"`), Access, Schedule… separated by `Divider` |
+| **Settings or form page**: Notifications, Setup check, Migrations | `settings` | `Layout height="fill" contentWidth={960}` (`640` for a pure short form). `header`: `LayoutHeader hasDivider padding={6}` holding `PageHeader`. `content`: `LayoutContent padding={6}` holding `SettingsGroup`s / `Region`s separated by `Divider` | Capped at `960` (short form `640`) | `SettingsGroup`, destinations or history lists as `Rows` or `RegisterTable kind="log"` |
+| **Overview**: Home, My work, Connector coverage | `dashboard` | `Layout height="fill"`. `header`: `PageHeader` in `LayoutHeader hasDivider padding={6}`. `content`: `LayoutContent padding={6}` holding bands separated by `Divider` | Fill | Counts in `TileGrid`; work queue and recent activity as `Rows`, `DividerRows` or `RegisterTable`. `Tile` (`Card`) is used only for count tiles |
+| **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Layout`. `content`: the list. `end`: `ResizeHandle isReversed hasDivider` + `LayoutPanel` reading pane sized by `useResizable` (58% default share clamped to preserve list width) | Fill | Stacks with `Divider` below 1024 px |
+| **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
+| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | Drawer default `400` | Body: `PeekBlock`s at `gap={4}` with dividers; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start", width: 96 }}`) |
+| **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width={480}`), `InfoDialog` (`width={480}`), `ConfirmDialog` (`AlertDialog`) | `480` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
+
+**Header slot.** Every page type pins its header in `Layout`'s `header` slot so every screen shares one `Page` wrapper.
+**The shell.** `AppShell` keeps `contentPadding` at `0` and renders the page's `Page` directly; the rail keeps the 240–280 SideNav budget and collapses at 1024 px.
 
 ---
 
@@ -538,20 +601,22 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `status/DispositionText` (new) | `StatusMark`, `Text` | `disposition`, `reviewer` | `ReviewBadges`, engagement disposition badges |
 | `status/LifecycleText` (exists, widened) | `StatusMark` | `kind` (record type), `state` | `PolicyStatus`, `ScopeStatus`, `EngagementStates`, `pack-display`, finding and remediation badges; `ExceptionStateText` and `RemediationStatusText` become thin maps onto it |
 | `status/DueText` (exists) | `StatusMark`, `DateText` | `state`, `date` | "Open · Overdue", raw ISO due dates |
-| `PageHeader` (exists, extended) | `Breadcrumbs`, `Heading`, `Text`, `Button`, `MoreMenu`, `marks/Mark` | `title`, `mark?` (a view about one connector), `description`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `menuItems?` | `WorkspacePageHeader`, five in-body record headers, in-body toolbars |
-| `Region` (exists) | `Heading`, `HStack`, `Text`, `marks/Mark` | `title`, `mark?` (a level 2 region about a framework or a connector), `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `isFocusTarget?`, `children` | Each module's region header row |
-| `Panel` (exists) | a bordered surface in `ui/ui.css` | `as?`, `layout?: "padded" \| "rows" \| "columns" \| "flush"`, `children` | 37 frame rules, `Card` page regions, `overview-surface`, tinted empty boxes |
-| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader` | `label`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `children` | Five split grids, the inline Controls detail |
-| `record/RecordPeek` | `PeekPanel`, `MetadataList`, `LifecycleText`, `Person`, `DueText` | `title`, `reference`, `kind`, `status`, `facts`, `tabs?: {label, count, href}[]`, `primaryAction?`, `pageHref?`, `menuItems?` | Detail sheets |
-| `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | 28 inline forms, 9 form shells, 3 flex shims |
-| `overlay/InfoDrawer` | `Drawer purpose="info"`, `Layout`, `DrawerHeader` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `footer?`, `children` | The handoff export panel's own drawer |
-| `overlay/ConfirmDialog` | `AlertDialog` | `title`, `consequence`, `actionLabel`, `onConfirm` (async), `isOpen`, `onClose` | Per-module alert dialogs, inline confirm panels |
-| `overlay/ReasonDialog` | `Dialog purpose="form"`, `Layout`, `TextArea`, `Banner` | as above plus `reasonLabel` | `RetireScopeDialog` shape |
-| `register/RegisterTable` | `Table`, `Link`, `Pagination`, `EmptyState`, `Skeleton` | `rows`, `columns` (presets), `titleHref`, `currentId`, `rowMenu?`, `hasMore`, `getPageHref`, `emptyState`, `selection?` | Each module's table, title-button CSS, scroll wrappers |
-| `register/FilterBar` | `TextInput`, `MultiSelector`, `SegmentedControl`, `Text` | `search`, `facets`, `mode?`, `countText` | Per-module filter rows |
-| `record/RecordFacts` | `Panel`, `MetadataList` horizontal | `facts` (max 5), `framed?` (off inside a peek, drawer or split pane) | Six header-strip frames |
-| `record/RecordTabs` | `TabList role="tablist"`, `Tab` with `panelId` | `tabs`, `value` (from the URL) | "View …" toggles, button tabs |
-| `record/SplitView` | `Layout`, `LayoutPanel` | `list`, `detail`, `listLabel` | Remaining split CSS |
+| `layout/Page` | `Layout`, `LayoutHeader`, `LayoutContent`, `PageHeader`, `Divider` | `type: "register" \| "record" \| "connection" \| "settings" \| "form" \| "overview" \| "split"`, `title`, `description`, `breadcrumbs?`, `status?`, `actions?`, `toolbar?`, `tabs?`, `facts?`, `notice?`, `overlays?`, `children` | `PageWithHeader`, per-screen shell padding and width CSS |
+| `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
+| `Region` | `Heading`, `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
+| `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
+| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?` | Per-screen `Table`, density props, narrow hooks |
+| `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
+| `layout/ItemLines`, `InlineFacts`, `InlineRow` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` | `Fact`, manual metadata lines |
+| `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
+| `layout/TileGrid`, `Tile`, `MetricTile`, `CardGrid`, `GridCard`, `SecretCard` | `Grid`, `Card`, `VStack` | `maxColumns?`, `aria-label?`, `children` | Hand-built stat grids, connector grids, secret boxes |
+| `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
+| `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
+| `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
+| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Actions` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `headerEndContent?`, `footer?`, `children` | Split detail sheets |
+| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `footer?`, `children` | Bespoke info drawers |
+| `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Actions`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | Inline forms, form shells |
+| `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width={480}`, `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
 | `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
 | `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
@@ -566,9 +631,9 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
-| `layout.css`, `breakpoints.ts`, `ui.css` | tokens | page max, measure, breakpoints, touch target | Three page widths, ten breakpoints, 26 touch-target copies |
+| `breakpoints.ts`, `shell.css`, `ui.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives | All module CSS, per-screen media queries |
 
-Guard rails planned for the lint config (no new CI job), not in it yet; migration step 14 turns them on: `Badge`, `Dialog`, `AlertDialog`, `Card` and `StatusDot` may be imported only under `src/ui` (`Drawer` already may be imported only under `src/ui/overlay`); module CSS may not contain the properties listed in rule 2 of section 0. What the lint enforces today is described in section 0.
+Lint and `tests/layout-guard.spec.ts` enforce the layout, stylesheet, drawer, feedback and inline-`style` guardrails described in section 0.
 
 ### 5.2 Migration order
 
@@ -659,11 +724,16 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Astryx tooling
 
-- Treat this file as the authoritative project design guide. When working in `apps/web`, use the project-scoped Astryx `0.7.17` component and CLI reference skill in [SKILL.md](apps/web/.agents/skills/astryx-project/SKILL.md) alongside these project rules, and verify project setup and compiled output with `pnpm --dir apps/web astryx:doctor` and `pnpm --dir apps/web astryx:doctor:built`. See the [Astryx workflow and theme audit](docs/astryx-workflow-and-theme-audit.md).
+- Treat this file as the authoritative project design guide. When working in `apps/web`, use the project-scoped Astryx `0.7.17` component and CLI reference skill in [SKILL.md](apps/web/.agents/skills/astryx-project/SKILL.md) alongside these project rules.
+- **Before building or changing any screen:**
+  1. Name the screen's page type from §4.9 (`register`, `record`, `connection`, `settings`, `form`, `overview`, or `split`) and check the `astryx build` template it maps to.
+  2. Read `astryx docs layout` (and the topic doc for the surface: `layout/scaffold`, `layout/structure`, `layout/layout-spacing`, `layout/responsive`, `layout/side-panels`, `layout/headers-and-footers`) before touching any frame or wrapper in `src/ui`.
+  3. Compose only wrappers from `src/ui/layout` and `src/ui/overlay`; never invent spacing, padding, width, or density values in a screen. Any new wrapper value in `src/ui` must cite its Astryx template or doc source.
+  4. Verify project setup and compiled output with `pnpm --dir apps/web astryx:doctor` and `pnpm --dir apps/web astryx:doctor:built`. See the [Astryx workflow and theme audit](docs/astryx-workflow-and-theme-audit.md).
 
 ## Page header and wording
 
-- Every view opens with one header: heading, optional one-line description, and the view's actions right-aligned on the same row at `>= 1024 px`; below that, stack heading, description, then actions at full width. One primary action per view; everything else is secondary, ghost or in a `MoreMenu`. The navigation label equals the page title.
+- Every view opens with one header: heading, optional one-line description, and the view's actions right-aligned on the same row at `>= 640 px`; below `640 px`, stack heading, description, then actions at full width (overflow menus stay compact). One primary action per view; everything else is secondary, ghost or in a `MoreMenu`. The navigation label equals the page title.
 - Never present a verdict of compliance or certification, and never the words certified, compliant or audit-ready about the workspace. The certification decision belongs to the independent auditor in every label and export.
 - A percentage appears only as an active framework's readiness, and never without its count: `77% ready · 24 of 31 requirements met` on the framework page, `77% · 24 of 31` where space is short (the frameworks list and Home). Its parts are counts with their denominators and no percent sign, each linked to the records behind it. Never a workspace-wide score. Everything else is counts with their denominators.
 - Connector health, source coverage, check result and reviewer disposition are separate facts with separate labels; never merge two into one word, color or column. Do not call a record-level reviewer disposition an attestation.
@@ -683,19 +753,20 @@ These come from `apps/web/src/ui`. A screen does not print a member ID, a digest
 
 ## Marks
 
-A framework or a connector is recognised by its mark before its name. `Mark` (`apps/web/src/ui/marks/Mark.tsx`) draws it from `manifest.ts` beside it, which records for each framework and connector the owner's logo file, or in one line why our own tile is shown. A screen never draws a logo of its own and never links to one on another site.
+A framework, a connector or a catalog vendor whose logo ships is recognised by its mark before its name. `Mark` (`apps/web/src/ui/marks/Mark.tsx`) draws it from `manifest.ts` beside it, which records for each framework, connector and catalog vendor the owner's logo file, or in one line why our own tile is shown. A screen never draws a logo of its own and never links to one on another site.
 
 - **The name is always shown.** A mark never replaces the name, never stands alone in a cell and is never the only way to tell two rows apart. The screen passes the name as `Mark`'s child (text, a link or a heading), and the mark is hidden from assistive technology because the name is read. Where the name sits in phrasing content (an Astryx `label` of a checkbox or a list item, a drawer's title), pass `inline`, so the mark draws spans and no `div` stands inside a `span`.
-- **Decisions.** Each id has one of four forms: the owner's own logo file (`file`), our own text tile (`monogram`, frameworks), our own glyph tile (`tile`, connectors), or, for an id the manifest does not know, a neutral tile (`fallback`). A framework or a connector shows its owner's logo where the owner publishes a file for it; where it publishes none, the manifest entry says why in one line and our own tile is shown. The glyph says what a connector reads (code, directory, cloud, chat, mail); two connectors of one kind share it, because the name tells them apart. A tile never imitates an owner's mark: its glyph is never a brand icon and never a shape an owner uses as a mark. A test carries the mark of the connector that runs it. A decision whose files are missing falls back to the neutral tile. A connector or framework is never drawn as a bare name where a mark belongs.
+- **Decisions.** Each id has one of four forms: the owner's own logo file (`file`), our own text tile (`monogram`, frameworks), our own glyph tile (`tile`, connectors), or, for an id the manifest does not know, a neutral tile (`fallback`). A framework or a connector shows its owner's logo where the owner publishes a file for it; where it publishes none, the manifest entry says why in one line and our own tile is shown. The glyph says what a connector reads (code, directory, cloud, chat, mail); two connectors of one kind share it, because the name tells them apart. A tile never imitates an owner's mark: its glyph is never a brand icon and never a shape an owner uses as a mark. A test carries the mark of the connector that runs it. A decision whose files are missing falls back to the neutral tile. A connector or framework is never drawn as a bare name where a mark belongs. A catalog vendor only ever uses an owner's logo file (`vendor` in `manifest.ts`, or the matching `connector` mark for connector-backed catalog vendors): a vendor without a logo carries no tile and no placeholder.
 - **Where marks appear.** On every list and title that names a framework or a connector as a record of its own: the frameworks register, a framework's requirement view and the connectors that would test a requirement, connector coverage with its connector peek, the connector table, the test catalog, a test's heading and the test a control names, every connector screen's title, the starter controls' framework picker and review, the packs a control is mapped to, Home's active frameworks, a heading about one connector (a connector's validation result, its remediations on Home), and a framework named beside its requirement codes on a row of its own (the connector peek, a test record's mappings). Where a test is named beside its connector in a `Source` row, the mark is on the test and the row stays plain. A name inside a sentence, a selector's option, a control's citation (a four-value list of frameworks that are not packs) and a framework cited in a table cell beside another record's row (the tests list's `Supports` column) show the name alone: that row is about the test, and a tile before each name in a cell that narrow breaks the name and its codes across lines.
+- **Catalog vendors.** A catalog vendor's mark is found from `catalogVendorId` (matching a connector mark for connector-backed catalog vendors or a `vendor` mark in `manifest.ts`). Show the mark only where the screen is about one vendor: the vendor peek (`PeekPanel`'s `mark` prop), the vendor record header (`PageHeader`'s `mark` prop through `Page`) and the catalog facts (`CatalogFacts`). Vendors register rows and the catalog picker's options stay name-only: most catalog vendors and every custom vendor have no logo, and a list where only a few rows carry one reads unevenly. A vendor with no mark shows its name alone and no placeholder.
 - **Placement.** The mark comes first, on the same line as the name, its middle on the middle of the name's first line, with `--spacing-2` between them. A long name wraps between its words beside the mark, which stays level with its first line and not with the middle of the block, and moves under the mark only when a single word would not fit beside it; the mark never shrinks, and a name never breaks inside a word that fits the line. A word wider than the whole line breaks inside the line, never past it, so a table cell does not clip it and a page does not scroll sideways. A title (`lg`) may break anywhere, because the boxes around a title take their minimum size from its longest word.
-- **Slot.** Every framework and connector mark sits in one fixed square slot as wide and as high as its step, in list rows and page headers alike, so every name in the Frameworks and Connectors lists starts at the same place, and every owned framework and connector shows its owner's square symbol (never a wide wordmark squeezed into the square). A glyph tile fills the slot. An owner's file is fitted inside the slot one token step smaller (`--spacing-4` in `md`, `--spacing-5` in `lg`), centred, without changing its proportions and with nothing behind it, so it is never larger than the Open Compliance logo; a file wider than it is high is drawn as large as the slot's width allows. A framework text tile (`monogram`, for a framework with no pack on this release) stays as high as its step and as wide as its text.
+- **Slot.** Every framework, connector and vendor mark sits in one fixed square slot as wide and as high as its step, in list rows and page headers alike, so every name in the Frameworks and Connectors lists starts at the same place, and every owned framework, connector and vendor shows its owner's square symbol (never a wide wordmark squeezed into the square). A glyph tile fills the slot. An owner's file is fitted inside the slot one token step smaller (`--spacing-4` in `md`, `--spacing-5` in `lg`), centred, without changing its proportions and with nothing behind it, so it is never larger than the Open Compliance logo; a file wider than it is high is drawn as large as the slot's width allows. A framework text tile (`monogram`, for a framework with no pack on this release) stays as high as its step and as wide as its text.
 - **Sizes.** Two steps, an icon's `md` and `lg`: `md` (`--spacing-5`) beside body text in a row, `lg` (`--spacing-6`) beside a record's heading.
 - **States.** A mark has no loading state: tiles are drawn at once, and a file's slot keeps its size until the file arrives. A mark never shows connection or lifecycle state; it is drawn the same for a connector that is not connected or not enabled.
 - **Dark theme.** Tiles are the gray fill (`--color-background-gray`, one step stronger than the muted fill a selected row takes, so a tile stays a tile there) with primary text, in both themes, with the inner radius (`--radius-inner`) so a tile never reads as a status badge. An owner that publishes a light and a dark version has both files in the asset set, each with its `theme`; the appearance shows one, in light, dark and system mode alike. A `file` decision draws only when its files cover both appearances: one file for `any`, or one for `light` and one for `dark`, each once. A file is never recoloured, inverted or filtered to suit a theme.
 - **No changes to a mark.** A file is drawn as its owner made it: no colour change, crop, outline, shadow, rotation or combination with another mark, and never more prominent than the Open Compliance name.
-- **Fallback.** An id with no decision (a custom framework pack, a provider added before its decision) shows the neutral tile with the `oc:markFallback` icon and the name, never a broken image. A decision of `file` whose file is missing, or whose files do not cover both appearances, falls back the same way.
-- **Asset set and manifest.** Files live in `apps/web/src/ui/marks/assets`, taken from the owner's own brand, press, icon or public site pages (keeping only the symbol's own paths where an owner's logo file carries a wordmark beside it, never redrawn or recoloured), and ship with the release. Each mark's file has a `markAssets` entry (frameworks from the same owner, such as ISO standards or EU regulations, may share one file) naming the owner, the page the file was fetched from, the owner's page on how it is shown, one line on what is shown, the day the page was read and the file's own size (an SVG's view box or a PNG's pixels: `width`, `height`), which the image carries so the name beside it does not move when the file arrives; each framework and connector decision records the same. `tests/marks.spec.ts` fails on a file without an entry, an entry without a file, an entry whose size is not its file's, an SVG that holds a script or an outside reference, a shipped framework or connector without a decision, or a decision without its source, and checks that the build serves each file as shipped; `tests/marks-form.spec.ts` fails on a `file` decision whose files miss an appearance or double one.
+- **Fallback.** For frameworks and connectors, an id with no decision (a custom framework pack, a provider added before its decision) shows the neutral tile with the `oc:markFallback` icon and the name, never a broken image. A decision of `file` whose file is missing, or whose files do not cover both appearances, falls back the same way. For a vendor, a missing manifest entry omits `Mark` altogether and shows no placeholder.
+- **Asset set and manifest.** Files live in `apps/web/src/ui/marks/assets`, taken from the owner's own brand, press, icon or public site pages (keeping only the symbol's own paths where an owner's logo file carries a wordmark beside it, never redrawn or recoloured), and ship with the release. Each mark's file has a `markAssets` entry (frameworks from the same owner, such as ISO standards or EU regulations, may share one file) naming the owner, the page the file was fetched from, the owner's page on how it is shown, one line on what is shown, the day the page was read and the file's own size (an SVG's view box or a PNG's pixels: `width`, `height`), which the image carries so the name beside it does not move when the file arrives; each framework, connector and vendor decision records the same. `tests/marks.spec.ts` fails on a file without an entry, an entry without a file, an entry whose size is not its file's, an SVG that holds a script or an outside reference, a shipped framework or connector without a decision, or a decision without its source, and checks that the build serves each file as shipped; `tests/marks-form.spec.ts` fails on a `file` decision whose files miss an appearance or double one.
 
 ## Patterns
 

@@ -50,10 +50,10 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
       disabledReason={valid ? undefined : isScope ? SCOPE_RULE : REFERENCE_RULE} error={error || undefined}>
       {isScope ? (
         <TextArea label="Repositories" description={SCOPE_RULE} value={text} onChange={setText}
-          isDisabled={busy} width="100%" />
+          isDisabled={busy} />
       ) : (
         <TextInput label="Secret reference" description={REFERENCE_RULE} value={text} onChange={setText}
-          isDisabled={busy} width="100%" autoComplete="off" hasSpellCheck={false} />
+          isDisabled={busy} autoComplete="off" hasSpellCheck={false} />
       )}
     </FormDrawer>
   );

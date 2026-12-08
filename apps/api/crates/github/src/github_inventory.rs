@@ -102,6 +102,7 @@ pub fn bootstrap(connection: &Connection, selected: Vec<String>) -> Bootstrap {
         collected: configured.filter(|_| !by_id),
         rotatable: connection.secret_directory().is_some(),
         secret_problem: connection.active().credentials.err(),
+        has_connection: true,
     }
 }
 

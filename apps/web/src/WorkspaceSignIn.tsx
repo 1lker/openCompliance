@@ -1,8 +1,6 @@
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
+import { Heading } from "@astryxdesign/core/Heading";
+import type { ReactNode } from "react";
 import { AccessEndedBanner } from "./access-ended/AccessEndedBanner";
 import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
@@ -10,9 +8,9 @@ import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
+import { SignInFrame } from "./ui/layout";
 import type { ProtectedView } from "./workspace-session/types";
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
-import "./login.css";
 
 const signInHeadings: Record<ProtectedView, string> = {
   overview: "Sign in to Open Compliance",
@@ -44,6 +42,17 @@ const signInHeadings: Record<ProtectedView, string> = {
   entra: "Sign in to view Microsoft Entra ID",
   okta: "Sign in to view the Okta connection",
   rippling: "Sign in to view the Rippling connection",
+  jumpcloud: "Sign in to view the JumpCloud connection",
+  supabase: "Sign in to view the Supabase connection",
+  vercel: "Sign in to view the Vercel connection",
+  cloudflare: "Sign in to view the Cloudflare connection",
+  netlify: "Sign in to view the Netlify connection",
+  heroku: "Sign in to view the Heroku connection",
+  render: "Sign in to view the Render connection",
+  digitalocean: "Sign in to view the DigitalOcean connection",
+  "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",
+  intune: "Sign in to view Microsoft Intune",
+  "jamf-pro": "Sign in to view Jamf Pro",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",
@@ -67,9 +76,6 @@ export default function WorkspaceSignIn({
 }) {
   useDocumentTitle(signInHeadings[view]);
   const accessEnded = useAccessEndedNotice();
-  // A connector sign-in that came back after the session ended says so before the person signs in, and
-  // not again once they have: the reason leaves the address with the sign-in. The page carries one warning
-  // (DESIGN.md 4.5), and ended audit access is the one that matters: connecting again is no next step for it.
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = returnedSessionEnded(view, search);
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
@@ -78,21 +84,13 @@ export default function WorkspaceSignIn({
     onSuccess();
   };
   return (
-    <div className="workspace-sign-in">
-      <header className="workspace-sign-in-header">
-        <Text as="span" weight="semibold">Open Compliance</Text>
-        {appearanceMenu}
-      </header>
-      <main className="workspace-sign-in-main">
-        <VStack className="workspace-sign-in-panel" gap={6}>
-          <Heading level={1}>{signInHeadings[view]}</Heading>
-          {accessEnded
-            ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
-            : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
-          <ExampleRoleChooser requested={requested} />
-          <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested)} />
-        </VStack>
-      </main>
-    </div>
+    <SignInFrame appearanceMenu={appearanceMenu}>
+      <Heading level={1}>{signInHeadings[view]}</Heading>
+      {accessEnded
+        ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
+        : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
+      <ExampleRoleChooser requested={requested} />
+      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested)} />
+    </SignInFrame>
   );
 }

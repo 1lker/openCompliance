@@ -1,16 +1,11 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -36,31 +31,28 @@ type TestRow = {
 
 function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
   return (
-    <Panel>
-      <ConnectionFacts>
-        <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>
-        <MetadataListItem label="MFA enforced">{partText(evidence.enforcement)}</MetadataListItem>
-      </ConnectionFacts>
-    </Panel>
+    <Facts placement="page">
+      <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>
+      <MetadataListItem label="MFA enforced">{partText(evidence.enforcement)}</MetadataListItem>
+    </Facts>
   );
 }
 
 /** The Tests table (DESIGN.md pattern 18) and the accounts and role holders the latest run read. */
 export default function EntraResultRegion({ connection }: { connection: EntraConnection }) {
-  const isNarrow = useIsNarrow();
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
   const rows: TestRow[] = [{ ruleId: connection.test.ruleId, title: connection.test.title, result }];
 
   const resultCell = (row: TestRow) => (
     row.result ? (
-      <VStack gap={0.5}>
+      <TightStack>
         <CheckResultBadge result={row.result.result} />
         <CoverageText
           coverage={coverageKinds[row.result.coverage]}
           detail={row.result.coverageReasons.length > 0 ? reasonText(row.result.coverageReasons) : undefined}
         />
-      </VStack>
+      </TightStack>
     ) : <CheckResultBadge result="not_run" />
   );
 
@@ -74,31 +66,33 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
 
   const checkedCell = (row: TestRow) => (
     row.result ? (
-      <VStack gap={0.5}>
+      <TightStack>
         <DateText value={row.result.checkedAt} withTime />
         <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
-      </VStack>
+      </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
 
-  const columns: TableColumn<TestRow>[] = isNarrow ? [{
+  const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
     header: "Test",
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
       return (
-        <VStack gap={1}>
+        <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
-          <HStack gap={3} vAlign="center" wrap="wrap">
+          <InlineRow>
             {resultCell(row)}
             {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
-          </HStack>
-        </VStack>
+          </InlineRow>
+        </TightStack>
       );
     },
-  }] : [
+  }];
+
+  const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
       header: "Test",
@@ -123,8 +117,14 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
               : "No result yet. Run now, or enable the schedule, to record a result for the tenant."
           : "The latest result for the tenant. An account Microsoft could not read in full is insufficient evidence, not a pass."}
       >
-        <Table aria-label="Microsoft Entra ID tests" data={rows} idKey="ruleId"
-          density="compact" dividers="rows" hasHover verticalAlign="middle" columns={columns} />
+        <RegisterTable
+          kind="log"
+          aria-label="Microsoft Entra ID tests"
+          data={rows}
+          idKey="ruleId"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
       </Region>
 
       {result?.evidence && (

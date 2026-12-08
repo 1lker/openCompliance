@@ -1,11 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
@@ -14,8 +11,9 @@ import {
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { createRequestId } from "../external-findings/helpers";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { workspaceHref } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
+import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
@@ -112,7 +110,7 @@ export function DecisionRemediation({
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const narrow = useIsNarrow();
-  const line = useRef<HTMLElement>(null);
+  const line = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const operator = access.role === "operator";
@@ -121,7 +119,6 @@ export function DecisionRemediation({
   const open = item?.status === "open";
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
-  const indent = children ? 4 : undefined;
 
   // The reload that follows a save replaces the controls, so focus waits for the state it produced.
   useEffect(() => {
@@ -173,44 +170,38 @@ export function DecisionRemediation({
     }
   }, [access, authFailure, sourceKind, sourceId, onSaved, open]);
 
+  const itemBlock = item ? (
+    <TightStack>
+      <InlineRow justify="between" vAlign={narrow ? "start" : "center"}>
+        <InlineRow containerRef={line} tabIndex={-1} vAlign={narrow ? "start" : "center"}>
+          <RemediationStatusText status={item.status} closedByDecision />
+          {item.owner && (
+            <Person person={item.owner} secondary="Owner"
+              operator={open && item.unowned && operator ? false : undefined} inline />
+          )}
+          {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
+            : !item.owner && <Person person={null} />}
+          {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
+        </InlineRow>
+        {manages && open && (
+          <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
+            { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
+            { id: "close", label: "Close item", onClick: () => setDrawer("close") },
+          ]} />
+        )}
+      </InlineRow>
+      {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
+    </TightStack>
+  ) : manages ? (
+    <Actions>
+      <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
+    </Actions>
+  ) : null;
+
   return (
-    <VStack gap={1} role="group" aria-label={label}>
+    <ContentStack role="group" aria-label={label}>
       {children}
-      {item ? (
-        <VStack gap={1} paddingInlineStart={indent}>
-          <HStack gap={3} vAlign={narrow ? "start" : "center"} justify="between">
-            <Stack
-              ref={line}
-              tabIndex={-1}
-              direction={narrow ? "vertical" : "horizontal"}
-              gap={narrow ? 1 : 4}
-              hAlign="start"
-              vAlign={narrow ? "start" : "center"}
-              wrap={narrow ? undefined : "wrap"}
-            >
-              <RemediationStatusText status={item.status} closedByDecision />
-              {item.owner && (
-                <Person person={item.owner} secondary="Owner"
-                  operator={open && item.unowned && operator ? false : undefined} inline />
-              )}
-              {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
-                : !item.owner && <Person person={null} />}
-              {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
-            </Stack>
-            {manages && open && (
-              <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
-                { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
-                { id: "close", label: "Close item", onClick: () => setDrawer("close") },
-              ]} />
-            )}
-          </HStack>
-          {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
-        </VStack>
-      ) : manages && (
-        <HStack paddingInlineStart={indent}>
-          <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
-        </HStack>
-      )}
+      {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
       {manages && drawer === "assign" && (!item || open) && (
         <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
           onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
@@ -224,7 +215,7 @@ export function DecisionRemediation({
             onSaved("Remediation item closed.");
           }} />
       )}
-    </VStack>
+    </ContentStack>
   );
 }
 

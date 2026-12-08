@@ -57,6 +57,31 @@ pub struct Sources {
     /// The interval of the Rippling schedule, when the connector is configured and connected
     /// and an operator turned the schedule on.
     pub rippling_interval_hours: Option<i32>,
+    /// The interval of the JumpCloud schedule, when the connector is configured and connected
+    /// and an operator turned the schedule on.
+    pub jumpcloud_interval_hours: Option<i32>,
+    pub supabase_interval_hours: Option<i32>,
+    pub vercel_interval_hours: Option<i32>,
+    pub cloudflare_interval_hours: Option<i32>,
+    pub netlify_interval_hours: Option<i32>,
+    /// The interval of the Heroku schedule, when the connector is connected and an operator
+    /// turned the schedule on.
+    pub heroku_interval_hours: Option<i32>,
+    /// The interval of the Render schedule, when the connector is connected and an operator
+    /// turned the schedule on.
+    pub render_interval_hours: Option<i32>,
+    /// The interval of the DigitalOcean schedule, when the connector is connected and an
+    /// operator turned the schedule on.
+    pub digitalocean_interval_hours: Option<i32>,
+    /// The interval of the MongoDB Atlas schedule, when the connector is connected and an
+    /// operator turned the schedule on.
+    pub mongodb_atlas_interval_hours: Option<i32>,
+    /// The interval of the Microsoft Intune schedule, when the connector is configured and
+    /// connected and an operator turned the schedule on.
+    pub intune_interval_hours: Option<i32>,
+    /// The interval of the Jamf Pro schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub jamf_pro_interval_hours: Option<i32>,
     /// The interval of the CrowdStrike Falcon schedule, when the connector is configured and
     /// connected and an operator turned the schedule on.
     pub crowdstrike_falcon_interval_hours: Option<i32>,
@@ -527,6 +552,17 @@ fn entry(
         Provider::Entra => sources.entra_interval_hours,
         Provider::Okta => sources.okta_interval_hours,
         Provider::Rippling => sources.rippling_interval_hours,
+        Provider::Jumpcloud => sources.jumpcloud_interval_hours,
+        Provider::Supabase => sources.supabase_interval_hours,
+        Provider::Vercel => sources.vercel_interval_hours,
+        Provider::Cloudflare => sources.cloudflare_interval_hours,
+        Provider::Netlify => sources.netlify_interval_hours,
+        Provider::Heroku => sources.heroku_interval_hours,
+        Provider::Render => sources.render_interval_hours,
+        Provider::Digitalocean => sources.digitalocean_interval_hours,
+        Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
+        Provider::Intune => sources.intune_interval_hours,
+        Provider::JamfPro => sources.jamf_pro_interval_hours,
         Provider::CrowdstrikeFalcon => sources.crowdstrike_falcon_interval_hours,
         Provider::MicrosoftDefenderEndpoint => sources.microsoft_defender_endpoint_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
