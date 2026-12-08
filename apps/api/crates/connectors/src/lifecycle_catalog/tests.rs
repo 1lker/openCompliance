@@ -1409,9 +1409,9 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
 
     // 349-4: Versioned GCP boot-disk license overrides only apply when osInfo.shortName and
     // osInfo.version match that license's release (matching Azure Ubuntu Pro gating).
-    let pro_2004 = vec![
-        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts".to_owned(),
-    ];
+    let pro_2004_uri =
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
+    let pro_2004 = vec![pro_2004_uri.to_owned()];
     let mut stale_lic_curr = BTreeMap::new();
     stale_lic_curr.insert("ubuntu-pro-2004-lts".to_owned(), ReleaseCurrency::Older);
     let upgraded_gcp_curr =
@@ -1853,7 +1853,8 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
                 ref entry_id,
                 end_of_support_date: Some(eos),
                 ..
-            } if entry_id == "azure-vm-windows-11-enterprise-24h2-build" && eos == date(2027, 10, 12)
+            } if entry_id == "azure-vm-windows-11-enterprise-24h2-build"
+                && eos == date(2027, 10, 12)
         ));
         assert_eq!(
             catalog
@@ -2022,7 +2023,8 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
 
     // 349-2: Deallocated openSUSE must match opensuse-leap (never shadowed by suse), and
     // hyphenated <major>-<minor> tokens in SUSE/openSUSE Marketplace offers/SKUs must resolve.
-    let leap_15_6 = catalog.evaluate_azure_vm("", "", "openSUSE-Leap", "15_6", run_date, &empty_dates);
+    let leap_15_6 =
+        catalog.evaluate_azure_vm("", "", "openSUSE-Leap", "15_6", run_date, &empty_dates);
     assert_eq!(leap_15_6.status, SupportStatus::Unsupported);
     assert!(matches!(
         leap_15_6.provenance,
@@ -2117,21 +2119,30 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
     );
 
     // 349-6: Single-digit Oracle Linux SKUs (`ol7`, `ol9`) while keeping `10` ahead of single digits.
-    let ol7 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol7-lvm-gen2", run_date, &empty_dates);
+    let ol7 =
+        catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol7-lvm-gen2", run_date, &empty_dates);
     assert_eq!(ol7.status, SupportStatus::Unsupported);
     assert!(matches!(
         ol7.provenance,
         DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
             if entry_id == "azure-vm-oracle-linux-7"
     ));
-    let ol9 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol9-lvm-gen2", run_date, &empty_dates);
+    let ol9 =
+        catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol9-lvm-gen2", run_date, &empty_dates);
     assert_eq!(ol9.status, SupportStatus::Supported);
     assert!(matches!(
         ol9.provenance,
         DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
             if entry_id == "azure-vm-oracle-linux-9"
     ));
-    let ol10 = catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol10-lvm-gen2", run_date, &empty_dates);
+    let ol10 = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "Oracle-Linux",
+        "ol10-lvm-gen2",
+        run_date,
+        &empty_dates,
+    );
     assert_eq!(ol10.status, SupportStatus::Supported);
     assert!(matches!(
         ol10.provenance,

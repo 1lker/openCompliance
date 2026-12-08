@@ -11221,7 +11221,10 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
     );
     vm_list.push(json!({ "id": unmapped_id, "name": "vm-unmapped-tail", "properties": {} }));
     mock.set(
-        format!("{RESOURCE_MANAGER}{unmapped_id}/instanceView?api-version={}", collect::COMPUTE_API),
+        format!(
+            "{RESOURCE_MANAGER}{unmapped_id}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
         Ok(json!({
             "osName": "CustomCorpOS",
             "osVersion": "9.9",

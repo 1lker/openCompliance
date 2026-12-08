@@ -2771,7 +2771,14 @@ async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     hybrid_ws2022.set(
         collect::devices_url(),
         Ok(json!({ "value": [
-            device_json("d-ws2022", "srv-2022", Some("Windows"), Some("10.0.20348.2849"), Some(true), Some(&recent))
+            device_json(
+                "d-ws2022",
+                "srv-2022",
+                Some("Windows"),
+                Some("10.0.20348.2849"),
+                Some(true),
+                Some(&recent),
+            )
         ] })),
     );
     let ws2022_res = run_e8(&hybrid_ws2022, &base_settings).await;

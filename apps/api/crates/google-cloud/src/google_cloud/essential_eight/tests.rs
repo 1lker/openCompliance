@@ -6399,8 +6399,8 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
         "tampering license release_currency_overrides must fail replay"
     );
 
-    let plat_ovr =
-        EssentialEightSettings::defaults().with_vm_os_release_currency_overrides(&["cos:125=previous"]);
+    let plat_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["cos:125=previous"]);
     let plat_results = run_with_times(&cos125, project(), &plat_ovr, run_time, run_time).await;
     let plat_res = result_of(&plat_results, VM_OS_RELEASE_CURRENCY);
     assert!(passed(&plat_results, VM_OS_RELEASE_CURRENCY));
@@ -6447,7 +6447,8 @@ async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
 
     // 6. 349-4: Versioned boot-disk license overrides do not apply after an in-place upgrade or
     //    on an unrelated/unmapped OS, in both live evaluation and offline replay.
-    let pro_2004_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
+    let pro_2004_license =
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
     let upgraded_vm = make_vm_source("ubuntu", "24.04", Some(pro_2004_license));
     let stale_older_ovr = EssentialEightSettings::defaults()
         .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=older"]);
