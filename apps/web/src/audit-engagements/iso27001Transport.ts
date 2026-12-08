@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
-import { sameAccess } from "../shared/access";
+import { sameMemberScope } from "../shared/access";
 import { readErrorCode } from "../shared/apiError";
 import {
   isNonEmptyString,
@@ -214,7 +214,7 @@ export async function getAuditEngagementIso27001Soa(
   if (!isRecord(payload) || !isMember(payload.access) || !Array.isArray(payload.entries)) {
     throw new Error("Invalid engagement ISO 27001 SoA detail");
   }
-  if (!sameAccess(payload.access, access)) throw new ControlScopeError();
+  if (!sameMemberScope(payload.access, access)) throw new ControlScopeError();
   const version = decodeIso27001SoaHeader(payload.version);
   const entries = payload.entries.map(decodeSoaEntry);
   return { access: payload.access, version, entries };
@@ -267,7 +267,7 @@ export async function getAuditEngagementRiskSnapshot(
   if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid engagement risk assessment snapshot");
   }
-  if (!sameAccess(payload.access, access)) throw new ControlScopeError();
+  if (!sameMemberScope(payload.access, access)) throw new ControlScopeError();
   const snapshot = decodeRiskSnapshot(payload.snapshot);
   if (snapshot.id !== snapshotId) {
     throw new Error("Invalid engagement risk assessment snapshot");
