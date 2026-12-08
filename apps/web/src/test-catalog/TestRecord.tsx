@@ -525,7 +525,7 @@ export default function TestRecord({
     </TabList>
   );
 
-  const settingsHref = changesSettings(access) && settings.length > 0
+  const settingsHref = activeTab !== "settings" && changesSettings(access) && settings.length > 0
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 

@@ -42,7 +42,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JamfProManagedMacs from "./JamfProManagedMacs";
-import JamfProNotice, { type DataFailure } from "./JamfProNotice";
+import JamfProNotice, { PARAMETER_NAMES, type DataFailure } from "./JamfProNotice";
 import { jamfProConnectionKeys, jamfProConnectionQuery, jamfProTestsQuery } from "./queries";
 import {
   ANTIMALWARE_RULE_ID,
@@ -84,6 +84,7 @@ type JamfProTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -106,6 +107,22 @@ function latestScope(entry: TestCatalogEntry | undefined, targetId: string | nul
     : entry.scopes;
   if (matching.length === 0) return undefined;
   return [...matching].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+}
+
+function resolveRunUnsetSettings(
+  coverageReasons: readonly CoverageReason[],
+  scope: TestScopeState | undefined,
+  scopeMatchesRun: boolean,
+  missingParameters: readonly string[],
+): readonly string[] | undefined {
+  if (!coverageReasons.includes("setting_not_set")) return undefined;
+  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
+    return scope.unsetSettings;
+  }
+  if (missingParameters.length > 0) {
+    return missingParameters.map((name) => PARAMETER_NAMES[name] ?? name);
+  }
+  return undefined;
 }
 
 function buildTestRows(
@@ -131,9 +148,12 @@ function buildTestRows(
           ? `${run.antimalware.installed} of ${run.antimalware.inScope} installed`
           : null
       : null;
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (run && assessment && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
-      const scopeMatchesRun = scope !== undefined && timestampMs(scope.checkedAt) === timestampMs(run.finishedAt);
+    if (run && assessment && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && Number.isFinite(runFinishedAt)
+        && timestampMs(scope.checkedAt) === runFinishedAt;
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -142,6 +162,12 @@ function buildTestRows(
         result: assessment.outcome,
         coverage: COVERAGE_KINDS[assessment.coverage],
         coverageReasons: assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          assessment.missingParameters,
+        ),
         checkedAt: run.finishedAt,
         // `JamfProRun.checkId` stores only `jamf-pro.filevault-enabled`'s check ID; other rules link solely from a matching catalog scope.
         checkId: isFilevault ? run.checkId : (scopeMatchesRun ? (scope.checkId ?? null) : null),
@@ -157,6 +183,7 @@ function buildTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -216,7 +243,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>

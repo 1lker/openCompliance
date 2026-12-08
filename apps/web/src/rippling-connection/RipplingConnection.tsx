@@ -96,6 +96,7 @@ type RipplingTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -165,6 +166,22 @@ function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | unde
   return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
+function resolveRunUnsetSettings(
+  coverageReasons: readonly CoverageReason[],
+  scope: TestScopeState | undefined,
+  scopeMatchesRun: boolean,
+  missingParameters: readonly string[],
+): readonly string[] | undefined {
+  if (!coverageReasons.includes("setting_not_set")) return undefined;
+  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
+    return scope.unsetSettings;
+  }
+  if (missingParameters.length > 0) {
+    return missingParameters.map((name) => PARAMETER_NAMES[name] ?? name);
+  }
+  return undefined;
+}
+
 function buildTestRows(
   connection: Connection,
   entries: readonly TestCatalogEntry[] | undefined,
@@ -178,7 +195,11 @@ function buildTestRows(
     const entry = byId.get(ruleId);
     const scope = latestScope(entry);
     const run = ruleId === DEVICE_CHECK_RULE_ID ? connection.latestRun : null;
-    if (run && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
+    if (run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && (scope.checkId === run.checkId
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -187,6 +208,12 @@ function buildTestRows(
         result: run.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
         coverageReasons: run.assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          run.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          run.assessment.missingParameters,
+        ),
         checkedAt: run.finishedAt,
         checkId: run.checkId,
       };
@@ -200,6 +227,7 @@ function buildTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -352,7 +380,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>

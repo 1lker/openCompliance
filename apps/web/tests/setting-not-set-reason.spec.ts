@@ -7,11 +7,15 @@ import type { components } from "../src/generated/schema";
 import { readSettingsTests } from "../src/github-connection/testResults";
 import { decodeGoogleAdminReceipt, GOOGLE_ADMIN_RULE_VERSION } from "../src/google-workspace/transport";
 import { loadJumpcloudConnection } from "../src/jumpcloud-connection/transport";
+import type { RipplingConnection } from "../src/rippling-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 type Entry = components["schemas"]["TestCatalogEntry"];
 type Detail = components["schemas"]["TestRuleDetail"];
+type IntuneConnection = components["schemas"]["IntuneConnection"];
+type JamfProConnection = components["schemas"]["JamfProConnection"];
+type TestCatalog = components["schemas"]["TestCatalog"];
 
 const complianceManager: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -436,6 +440,7 @@ test("test page displays setting_not_set with setting name, keeps earlier unconf
   await settingsLink.click();
   await expect(page).toHaveURL(/tab=settings/);
   await expect(page.getByText(LEAVER_SETTING_LABEL).first()).toBeVisible();
+  await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
 
   // Operator without test_settings:workspace sees the setting name, not the Settings link.
   await mockTestPageSession(page, controlOwner);
@@ -448,4 +453,544 @@ test("test page displays setting_not_set with setting name, keeps earlier unconf
   await page.goto(`/tests?rule=${LEAVER_RULE_ID}`);
   await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
   await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
+});
+
+const MULTI_SCOPE_RULE_ID = "github.visibility";
+const PUBLIC_REPOS_LABEL = "Approved public repositories";
+const MULTI_SCOPE_TARGETS = [
+  { targetId: "repo-1", targetName: "northwind/api", checkId: "gh-vis-api" },
+  { targetId: "repo-2", targetName: "northwind/web", checkId: "gh-vis-web" },
+  { targetId: "repo-3", targetName: "northwind/infra", checkId: "gh-vis-infra" },
+] as const;
+
+const multiScopeEntry: Entry = {
+  ruleId: MULTI_SCOPE_RULE_ID,
+  title: "Public repositories are approved",
+  provider: "github",
+  version: `${MULTI_SCOPE_RULE_ID}@1`,
+  permissions: ["metadata:read"],
+  resourceScope: "Every selected GitHub repository.",
+  cadence: { kind: "on_request" },
+  requirements: [],
+  howToFix: "Approve intentional public repositories or make unexpected public repositories private.",
+  versions: [{
+    version: `${MULTI_SCOPE_RULE_ID}@1`,
+    checks: "Checks repository visibility against the approved public repository list.",
+    passesWhen: "Every public repository is approved.",
+    failsWhen: "A public repository is not approved.",
+    insufficientWhen: "Approved public repositories is not set.",
+  }],
+  connectorHealth: "verified",
+  state: "run",
+  scopes: MULTI_SCOPE_TARGETS.map(({ targetId, targetName, checkId }) => ({
+    targetId,
+    targetName,
+    result: "insufficient_evidence",
+    ruleVersion: `${MULTI_SCOPE_RULE_ID}@1`,
+    versionKnown: true,
+    checkId,
+    checkedAt: "2026-12-05T09:00:00Z",
+    coverage: "partial",
+    coverageReasons: ["setting_not_set"],
+    unsetSettings: [PUBLIC_REPOS_LABEL],
+    runReason: null,
+    lastCompleteRunAt: null,
+  })),
+};
+
+const multiScopeDetail: Detail = {
+  access: complianceManager,
+  entry: multiScopeEntry,
+  runs: MULTI_SCOPE_TARGETS.map(({ targetName, checkId }) => ({
+    checkId,
+    title: multiScopeEntry.title,
+    ruleVersion: multiScopeEntry.version,
+    versionKnown: true,
+    targetName,
+    pullRequest: null,
+    result: "insufficient_evidence",
+    checkedAt: "2026-12-05T09:00:00Z",
+    coverage: "partial",
+    coverageReasons: ["setting_not_set"],
+    unsetSettings: [PUBLIC_REPOS_LABEL],
+  })),
+  controls: [],
+  intendedControls: [],
+  starterControls: [],
+  detachedControls: [],
+  settings: [{
+    key: "approved_public_repositories",
+    label: PUBLIC_REPOS_LABEL,
+    description: "Repositories that may remain public.",
+    kind: "names",
+    control: "names",
+    nameHint: "owner/repo",
+    current: { state: "unset" },
+    default: null,
+    setBy: null,
+    setAt: null,
+  }],
+};
+
+const CONNECTOR_FINISHED_AT = "2026-12-05T09:00:00Z";
+const CONNECTOR_NEWER_CATALOG_AT = "2026-12-05T10:00:00Z";
+const INTUNE_TENANT_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const JAMF_SERVER_HOST = "northwind.jamfcloud.com";
+
+function connectorCatalogEntry(params: {
+  ruleId: string;
+  title: string;
+  provider: Entry["provider"];
+  targetId: string;
+  targetName: string;
+  checkId: string;
+  checkedAt: string;
+  result: "passed" | "failed" | "insufficient_evidence";
+  coverage: "complete" | "partial";
+  coverageReasons: Entry["scopes"][number]["coverageReasons"];
+  unsetSettings?: string[];
+}): Entry {
+  return {
+    ruleId: params.ruleId,
+    title: params.title,
+    provider: params.provider,
+    version: `${params.ruleId}@1`,
+    permissions: [],
+    resourceScope: "Connected workspace target.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Set the required test settings and run again.",
+    versions: [{
+      version: `${params.ruleId}@1`,
+      checks: params.title,
+      passesWhen: "All items in scope pass.",
+      failsWhen: "Any item in scope fails.",
+      insufficientWhen: "Required settings or data are missing.",
+    }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: params.targetId,
+      targetName: params.targetName,
+      result: params.result,
+      ruleVersion: `${params.ruleId}@1`,
+      versionKnown: true,
+      checkId: params.checkId,
+      checkedAt: params.checkedAt,
+      coverage: params.coverage,
+      coverageReasons: params.coverageReasons,
+      ...(params.unsetSettings ? { unsetSettings: params.unsetSettings } : {}),
+      runReason: null,
+      lastCompleteRunAt: params.coverage === "complete" ? params.checkedAt : null,
+    }],
+  };
+}
+
+test("test record shows the Settings link on Runs and Details tabs and omits it on the Settings tab", async ({ page }) => {
+  await mockTestPageSession(page, complianceManager);
+  await page.goto(`/tests?rule=${LEAVER_RULE_ID}`);
+
+  const latestResult = page.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+  const settingsLinks = latestResult.locator('a[href*="tab=settings"]');
+  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
+  await expect(settingsLinks).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/tab=details/);
+  await expect(settingsLinks).toHaveCount(1);
+
+  await settingsLinks.click();
+  await expect(page).toHaveURL(/tab=settings/);
+  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
+  await expect(settingsLinks).toHaveCount(0);
+
+  await page.goto(`/tests?rule=${LEAVER_RULE_ID}&tab=settings`);
+  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
+  await expect(settingsLinks).toHaveCount(0);
+});
+
+test("multi-scope test record renders a single Settings link across all unset scopes", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+    json: { access: complianceManager, entries: [multiScopeEntry], unknown: [] },
+  }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => route.fulfill({
+    json: { access: complianceManager, rules: [], nextAfter: null, total: 0 },
+  }));
+  await page.route(`**/api/test-catalog/${MULTI_SCOPE_RULE_ID}*`, (route) => route.fulfill({
+    json: multiScopeDetail,
+  }));
+
+  await page.goto(`/tests?rule=${MULTI_SCOPE_RULE_ID}`);
+  const latestResult = page.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+  for (const { targetName } of MULTI_SCOPE_TARGETS) {
+    await expect(latestResult).toContainText(targetName);
+  }
+  await expect(latestResult).toContainText(PUBLIC_REPOS_LABEL);
+  await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(1);
+
+  await page.goto(`/tests?peek=test:${MULTI_SCOPE_RULE_ID}`);
+  const peek = page.getByRole("dialog", { name: multiScopeEntry.title });
+  const peekLatest = peek.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+  for (const { targetName } of MULTI_SCOPE_TARGETS) {
+    await expect(peekLatest).toContainText(targetName);
+  }
+  await expect(peekLatest).toContainText(PUBLIC_REPOS_LABEL);
+  await expect(peekLatest.locator('a[href*="tab=settings"]')).toHaveCount(1);
+});
+
+test("Rippling tests table names missing settings on both catalog-backed and run-backed rows", async ({ page }) => {
+  const ripplingConnection: RipplingConnection = {
+    access: complianceManager,
+    configured: true,
+    health: "verified",
+    disconnected: false,
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-06T09:00:00Z",
+    running: false,
+    scopes: [
+      { scope: "workers.read", purpose: "People roster.", granted: true },
+      { scope: "departments.read", purpose: "Departments.", granted: true },
+      { scope: "devices.read", purpose: "Managed devices.", granted: true },
+    ],
+    parameters: { platforms: null, maxDaysSinceMdmSync: 7 },
+    latestRun: {
+      trigger: "manual",
+      startedAt: "2026-12-05T08:59:30Z",
+      finishedAt: CONNECTOR_FINISHED_AT,
+      outcome: "insufficient_evidence",
+      failure: null,
+      checkId: "check-rippling-disk-encryption",
+      assessment: {
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["inScopePlatforms"],
+        inScope: 0,
+        encrypted: 0,
+        notEncrypted: 0,
+        undecided: 0,
+        devices: [],
+      },
+    },
+    roster: { asOf: CONNECTOR_FINISHED_AT, complete: true, people: [] },
+  };
+  const catalog: TestCatalog = {
+    access: complianceManager,
+    entries: [
+      connectorCatalogEntry({
+        ruleId: "rippling.device-disk-encryption",
+        title: "Disk encryption of computers managed through Rippling",
+        provider: "rippling",
+        targetId: "rippling-company",
+        targetName: "Rippling",
+        checkId: "check-rippling-disk-encryption",
+        checkedAt: CONNECTOR_FINISHED_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Platforms in scope"],
+      }),
+      connectorCatalogEntry({
+        ruleId: LEAVER_RULE_ID,
+        title: "Accounts of people who left are suspended",
+        provider: "google_workspace",
+        targetId: "C0123456",
+        targetName: "Google Workspace C0123456",
+        checkId: "check-google-leavers",
+        checkedAt: "2026-12-05T08:00:00Z",
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: [LEAVER_SETTING_LABEL],
+      }),
+    ],
+    unknown: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/rippling", (route) => route.fulfill({ json: ripplingConnection }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
+
+  await page.goto("/rippling");
+  const table = page.getByRole("table", { name: "Rippling tests" });
+  const googleLeaversRow = table.getByRole("row").filter({ hasText: "Accounts of people who left are suspended" });
+  const deviceRow = table.getByRole("row").filter({ hasText: "Disk encryption of computers managed through Rippling" });
+
+  await expect(googleLeaversRow).toContainText(LEAVER_SETTING_LABEL);
+  await expect(deviceRow).toContainText("Platforms in scope");
+});
+
+test("Intune tests table names missing settings on both run-backed and catalog-backed rows", async ({ page }) => {
+  const intuneConnection: IntuneConnection = {
+    access: complianceManager,
+    configured: true,
+    tenantId: INTUNE_TENANT_ID,
+    clientId: "12345678-90ab-cdef-1234-567890abcdef",
+    credentialSource: "client_secret",
+    health: "verified",
+    disconnected: false,
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-06T09:00:00Z",
+    running: false,
+    tests: [
+      {
+        ruleId: "microsoft-intune.disk-encryption",
+        title: "Disk encryption on Intune managed devices",
+        permissions: ["DeviceManagementManagedDevices.Read.All"],
+      },
+      {
+        ruleId: "microsoft-intune.antimalware-policy",
+        title: "Anti-malware compliance policy on Intune Windows devices",
+        permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"],
+      },
+      {
+        ruleId: "microsoft-intune.defender-protection-state",
+        title: "Microsoft Defender protection state on Intune Windows devices",
+        permissions: ["DeviceManagementManagedDevices.Read.All"],
+      },
+    ],
+    permissions: [
+      {
+        permission: "DeviceManagementManagedDevices.Read.All",
+        unlocks: "Managed devices and disk encryption state",
+        licence: "Microsoft Intune",
+        granted: true,
+      },
+      {
+        permission: "DeviceManagementConfiguration.Read.All",
+        unlocks: "Compliance policies and device states",
+        licence: "Microsoft Intune",
+        granted: true,
+      },
+    ],
+    parameters: {
+      diskEncryption: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        includedPlatforms: null,
+        maxDaysSinceLastSync: 7,
+      },
+      antimalwarePolicy: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        maxDaysSinceLastSync: 7,
+        selectedCompliancePolicyIds: null,
+      },
+      defenderProtectionState: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        maxDaysSinceLastSync: 7,
+      },
+    },
+    latestRun: {
+      checkId: "check-intune-disk-encryption",
+      complete: true,
+      startedAt: "2026-12-05T08:59:30Z",
+      finishedAt: CONNECTOR_FINISHED_AT,
+      trigger: "manual",
+      outcome: "insufficient_evidence",
+      failure: null,
+      diskEncryption: {
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScope: 1,
+        encrypted: 1,
+        notEncrypted: 0,
+        undecided: 0,
+        reason: "All devices encrypted.",
+        devices: [],
+      },
+      antimalwarePolicy: {
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["selectedCompliancePolicyIds"],
+        missingPolicyIds: [],
+        inScope: 0,
+        compliant: 0,
+        nonCompliant: 0,
+        undecided: 0,
+        reason: "Selected anti-malware compliance policies is not set.",
+        devices: [],
+      },
+      defenderProtectionState: {
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScope: 1,
+        protected: 1,
+        unprotected: 0,
+        undecided: 0,
+        reason: "All Windows devices protected.",
+        devices: [],
+      },
+    },
+  };
+  const catalog: TestCatalog = {
+    access: complianceManager,
+    entries: [
+      connectorCatalogEntry({
+        ruleId: "microsoft-intune.disk-encryption",
+        title: "Disk encryption on Intune managed devices",
+        provider: "intune",
+        targetId: INTUNE_TENANT_ID,
+        targetName: "Northwind Intune tenant",
+        checkId: "check-intune-disk-encryption-newer",
+        checkedAt: CONNECTOR_NEWER_CATALOG_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Platforms in scope"],
+      }),
+      connectorCatalogEntry({
+        ruleId: "microsoft-intune.antimalware-policy",
+        title: "Anti-malware compliance policy on Intune Windows devices",
+        provider: "intune",
+        targetId: INTUNE_TENANT_ID,
+        targetName: "Northwind Intune tenant",
+        checkId: "check-intune-antimalware",
+        checkedAt: CONNECTOR_FINISHED_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Selected anti-malware compliance policies"],
+      }),
+      connectorCatalogEntry({
+        ruleId: "microsoft-intune.defender-protection-state",
+        title: "Microsoft Defender protection state on Intune Windows devices",
+        provider: "intune",
+        targetId: INTUNE_TENANT_ID,
+        targetName: "Northwind Intune tenant",
+        checkId: "check-intune-defender",
+        checkedAt: CONNECTOR_FINISHED_AT,
+        result: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+      }),
+    ],
+    unknown: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/intune", (route) => route.fulfill({ json: intuneConnection }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
+
+  await page.goto("/intune");
+  const table = page.getByRole("table", { name: "Microsoft Intune tests" });
+  const antimalwareRow = table.getByRole("row").filter({ hasText: "Anti-malware compliance policy on Intune Windows devices" });
+  const diskEncryptionRow = table.getByRole("row").filter({ hasText: "Disk encryption on Intune managed devices" });
+
+  await expect(antimalwareRow).toContainText("Selected anti-malware compliance policies");
+  await expect(diskEncryptionRow).toContainText("Platforms in scope");
+});
+
+test("Jamf Pro tests table names missing settings on both run-backed and catalog-backed rows", async ({ page }) => {
+  const jamfConnection: JamfProConnection = {
+    access: complianceManager,
+    configured: true,
+    serverHost: JAMF_SERVER_HOST,
+    health: "verified",
+    healthReason: null,
+    disconnected: false,
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-06T09:00:00Z",
+    running: false,
+    privileges: [{
+      privilege: "Read Computers",
+      purpose: "Managed Mac inventory and installed applications.",
+      granted: true,
+    }],
+    filevaultParameters: {
+      excludedComputerGroupIds: [],
+      maxDaysSinceInventoryReport: 7,
+    },
+    antimalwareParameters: {
+      approvedApplications: null,
+      excludedComputerGroupIds: [],
+      maxDaysSinceInventoryReport: 7,
+    },
+    latestRun: {
+      checkId: "check-jamf-pro-filevault",
+      startedAt: "2026-12-05T08:59:30Z",
+      finishedAt: CONNECTOR_FINISHED_AT,
+      trigger: "manual",
+      outcome: "insufficient_evidence",
+      failure: null,
+      filevault: {
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScope: 1,
+        encrypted: 1,
+        notEncrypted: 0,
+        undecided: 0,
+        reason: "All managed Macs are encrypted.",
+        computers: [],
+      },
+      antimalware: {
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["approvedAntimalwareApplications"],
+        inScope: 0,
+        installed: 0,
+        missing: 0,
+        undecided: 0,
+        reason: "Approved anti-malware applications is not set.",
+        computers: [],
+      },
+    },
+  };
+  const catalog: TestCatalog = {
+    access: complianceManager,
+    entries: [
+      connectorCatalogEntry({
+        ruleId: "jamf-pro.filevault-enabled",
+        title: "FileVault enabled on managed Macs",
+        provider: "jamf_pro",
+        targetId: JAMF_SERVER_HOST,
+        targetName: JAMF_SERVER_HOST,
+        checkId: "check-jamf-pro-filevault-newer",
+        checkedAt: CONNECTOR_NEWER_CATALOG_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Inventory report age window"],
+      }),
+      connectorCatalogEntry({
+        ruleId: "jamf-pro.antimalware-installed",
+        title: "Approved anti-malware or EDR installed on managed Macs",
+        provider: "jamf_pro",
+        targetId: JAMF_SERVER_HOST,
+        targetName: JAMF_SERVER_HOST,
+        checkId: "check-jamf-pro-antimalware",
+        checkedAt: CONNECTOR_FINISHED_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Approved anti-malware applications"],
+      }),
+    ],
+    unknown: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/jamf-pro", (route) => route.fulfill({ json: jamfConnection }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
+
+  await page.goto("/jamf-pro");
+  const table = page.getByRole("table", { name: "Jamf Pro tests" });
+  const antimalwareRow = table.getByRole("row").filter({ hasText: "Approved anti-malware or EDR installed on managed Macs" });
+  const filevaultRow = table.getByRole("row").filter({ hasText: "FileVault enabled on managed Macs" });
+
+  await expect(antimalwareRow).toContainText("Approved anti-malware applications");
+  await expect(filevaultRow).toContainText("Inventory report age window");
 });

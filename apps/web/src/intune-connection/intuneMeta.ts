@@ -86,6 +86,7 @@ export type IntuneTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   scopeSummary: string | null;
   scopeDetail: string | null;
   checkedAt: string | null;
@@ -162,6 +163,7 @@ type RuleRunSnapshot = {
   outcome: CheckResult;
   coverage: Coverage;
   coverageReasons: CoverageReason[];
+  missingParameters: readonly string[];
   scopeSummary: string | null;
   scopeDetail: string | null;
 };
@@ -184,6 +186,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.encrypted, assessment.inScope, "encrypted"),
       scopeDetail: run.failure ? null : countDetail(assessment.notEncrypted, "not encrypted", assessment.undecided),
     };
@@ -194,6 +197,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.compliant, assessment.inScope, "compliant"),
       scopeDetail: run.failure ? null : countDetail(assessment.nonCompliant, "non-compliant", assessment.undecided),
     };
@@ -204,11 +208,28 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, "protected"),
       scopeDetail: run.failure ? null : countDetail(assessment.unprotected, "unprotected", assessment.undecided),
     };
   }
   return null;
+}
+
+function resolveRunUnsetSettings(
+  coverageReasons: readonly CoverageReason[],
+  scope: TestScopeState | undefined,
+  scopeMatchesRun: boolean,
+  missingParameters: readonly string[],
+): readonly string[] | undefined {
+  if (!coverageReasons.includes("setting_not_set")) return undefined;
+  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
+    return scope.unsetSettings;
+  }
+  if (missingParameters.length > 0) {
+    return missingParameters.map(parameterLabel);
+  }
+  return undefined;
 }
 
 /**
@@ -251,6 +272,12 @@ export function buildIntuneTestRows(
         result: snapshot.outcome,
         coverage: snapshot.coverage,
         coverageReasons: snapshot.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          snapshot.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          snapshot.missingParameters,
+        ),
         scopeSummary: snapshot.scopeSummary,
         scopeDetail: snapshot.scopeDetail,
         checkedAt: run.finishedAt,
@@ -266,6 +293,7 @@ export function buildIntuneTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         scopeSummary: null,
         scopeDetail: null,
         checkedAt: scope.checkedAt,

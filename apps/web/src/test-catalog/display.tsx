@@ -70,14 +70,12 @@ function scopeReason(scope: TestScopeState) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, settingsHref }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
-  settingsHref?: string;
 }) {
   const reason = scopeReason(scope);
-  const showSettingsLink = settingsHref && scope.coverageReasons.includes("setting_not_set");
   return (
     <TightStack>
       <InlineRow>
@@ -85,7 +83,6 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, settingsHref 
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
       {reason && <Text color="secondary">{reason}</Text>}
-      {showSettingsLink && <Link href={settingsHref} hasUnderline>Open test settings</Link>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
   );
@@ -114,6 +111,9 @@ export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; s
     );
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
+  const settingsLink = settingsHref && entry.scopes.some((scope) => scope.coverageReasons.includes("setting_not_set"))
+    ? settingsHref
+    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
@@ -121,9 +121,9 @@ export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; s
           key={scope.targetId}
           scope={scope}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
-          settingsHref={settingsHref}
         />
       ))}
+      {settingsLink && <Link href={settingsLink} hasUnderline>Open test settings</Link>}
     </TightStack>
   );
 }
