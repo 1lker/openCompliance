@@ -18,12 +18,13 @@ use crate::{
     azure, azure_devops, bitbucket, cloudflare,
     connector_contract::Provider,
     connector_inventory::{self, CollectionState},
-    digitalocean_connector,
+    crowdstrike_falcon, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
-    mongodb_atlas_connector, netlify, okta_connector, render_connector, rippling, supabase,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -234,6 +235,60 @@ impl Configured {
                 jamf_pro_rules.insert(rule.id, scopes);
             }
         }
+        // CrowdStrike Falcon reads the deployment's cloud base URL. With none set for this
+        // workspace, or while the latest run for that base URL did not reach a decided outcome
+        // under current settings, no result counts.
+        let mut crowdstrike_scopes = BTreeSet::new();
+        if let Some(config) =
+            crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
+        {
+            let settings =
+                test_settings::resolve(connection, workspace, &crowdstrike_falcon::PARAMETERS)
+                    .await?;
+            if crowdstrike_falcon::latest_run_decided(
+                connection,
+                workspace,
+                config.base_url(),
+                &settings,
+            )
+            .await?
+            {
+                crowdstrike_scopes.insert(config.base_url().to_owned());
+            }
+        }
+        listed.push((
+            Provider::CrowdstrikeFalcon,
+            Listed::Only(crowdstrike_scopes),
+        ));
+        // Microsoft Defender for Endpoint reads the deployment's tenant. With none set for this
+        // workspace, or while the latest run for that tenant did not reach a decided outcome under
+        // current settings, no result counts.
+        let mut defender_scopes = BTreeSet::new();
+        if let Some(config) = microsoft_defender_endpoint::routes::configured_for(
+            &platforms.microsoft_defender_endpoint,
+            workspace,
+        ) {
+            let settings = test_settings::resolve(
+                connection,
+                workspace,
+                &microsoft_defender_endpoint::PARAMETERS,
+            )
+            .await?;
+            if microsoft_defender_endpoint::latest_run_decided(
+                connection,
+                workspace,
+                config.tenant_id(),
+                &settings,
+            )
+            .await?
+            {
+                defender_scopes.insert(config.tenant_id().to_owned());
+            }
+        }
+        listed.push((
+            Provider::MicrosoftDefenderEndpoint,
+            Listed::Only(defender_scopes),
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

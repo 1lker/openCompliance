@@ -68,6 +68,8 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
   if (source?.provider === "mongodb_atlas") return { label: "MongoDB Atlas organization", identifier: false };
   if (source?.provider === "intune") return { label: "Microsoft Intune tenant", identifier: false };
   if (source?.provider === "jamf_pro") return { label: "Jamf Pro server", identifier: false };
+  if (source?.provider === "crowdstrike_falcon") return { label: "CrowdStrike Falcon tenant", identifier: false };
+  if (source?.provider === "microsoft_defender_endpoint") return { label: "Microsoft Defender for Endpoint tenant", identifier: false };
   return { label: "Repository", identifier: true };
 }
 

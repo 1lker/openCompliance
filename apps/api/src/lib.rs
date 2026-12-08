@@ -255,6 +255,20 @@ mod gitlab {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_crowdstrike_falcon::crowdstrike_falcon`, with the CrowdStrike Falcon tests
+/// that drive the router.
+mod crowdstrike_falcon {
+    pub(crate) use open_compliance_crowdstrike_falcon::crowdstrike_falcon::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint`, with the Microsoft
+/// Defender for Endpoint tests that drive the router.
+mod microsoft_defender_endpoint {
+    pub(crate) use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -977,6 +991,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         gitlab::routes::configure_schedule,
         gitlab::routes::decide_project,
         gitlab::routes::record_retrospective_approval,
+        crowdstrike_falcon::routes::read,
+        crowdstrike_falcon::routes::run_now,
+        crowdstrike_falcon::routes::configure_schedule,
+        microsoft_defender_endpoint::routes::read,
+        microsoft_defender_endpoint::routes::run_now,
+        microsoft_defender_endpoint::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1572,6 +1592,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let gitlab_schedule = gitlab
         .clone()
         .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
+    let falcon = crowdstrike_falcon::Config::load(&state.access, state.oidc.is_some())?;
+    let falcon_schedule = falcon
+        .clone()
+        .map(|config| tokio::spawn(crowdstrike_falcon::schedule(state.pool.clone(), config)));
+    let defender = microsoft_defender_endpoint::Config::load(&state.access, state.oidc.is_some())?;
+    let defender_schedule = defender.clone().map(|config| {
+        let pool = state.pool.clone();
+        tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1690,6 +1719,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = gitlab {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = falcon {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = defender {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1796,6 +1831,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = gitlab_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = falcon_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = defender_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2560,6 +2603,45 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::post(
                 Members(ADMINISTER),
                 gitlab::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon",
+            route_guard::get(Members(ADMINISTER), crowdstrike_falcon::routes::read),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon/runs",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                crowdstrike_falcon::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                crowdstrike_falcon::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint",
+            route_guard::get(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::read,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint/runs",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::configure_schedule,
             ),
         )
         .route(
