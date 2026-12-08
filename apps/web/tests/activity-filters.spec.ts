@@ -618,10 +618,14 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
   await expect.poll(() => activityQueries.length).toBeGreaterThanOrEqual(1);
 
+  const sessionsBeforePause = sessionRequests;
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2_000));
+  if (sessionRequests > sessionsBeforePause) {
+    await page.clock.runFor(10);
+  }
   const sessionsAfterLoad = sessionRequests;
   const queriesAfterLoad = activityQueries.length;
 
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.focus();
   await searchInput.pressSequentially("access");
@@ -637,7 +641,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() =>
     activityQueries.slice(queriesAfterLoad).map((url) => url.searchParams.get("q")),
   ).toEqual(["access review"]);
-  await page.clock.resume();
+  await page.clock.runFor(10);
   await expect(searchInput).toHaveValue("access review");
   await expect(table).toContainText("Quarterly access review");
   await expect(table).not.toContainText("Backup policy");
@@ -647,6 +651,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
 
   // Clear search and toggle read mode: filter changes stay settled without re-fetching /api/session.
   await searchInput.fill("");
+  await page.clock.runFor(10);
   await expect(page).not.toHaveURL(/[?&]q=/);
   await expect(searchInput).toHaveValue("");
   await page.getByRole("radio", { name: "All", exact: true }).click();
@@ -654,10 +659,10 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() =>
     activityQueries.some((url) => url.searchParams.get("reads") === "include" && url.searchParams.get("q") === null),
   ).toBe(true);
+  await page.clock.runFor(10);
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Leading and trailing spaces stay in the input while the API query receives trimmed q=access review.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
   const queriesBeforePadded = activityQueries.length;
   await searchInput.focus();
   await searchInput.pressSequentially("  access review  ");
@@ -669,13 +674,14 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() =>
     activityQueries.slice(queriesBeforePadded).map((url) => url.searchParams.get("q")),
   ).toEqual(["access review"]);
-  await page.clock.resume();
+  await page.clock.runFor(10);
   await expect(searchInput).toHaveValue("  access review  ");
   expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
   expect(sessionRequests).toBe(sessionsAfterLoad);
 });
 
 test("drives actor, record type, custom rule slug record picker, date fields, Clear filters, and URL cursor pagination", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-07T12:00:00Z") });
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await page.route("**/api/custom-rules*", (route) => route.fulfill({
@@ -728,6 +734,7 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
   await expect(table).toContainText("Backup restore verified");
   await expect(table).toContainText("Backup policy");
   await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2_000));
   const sessionsAfterLoad = sessionRequests;
 
   // Date fields display visible labels so users can identify From (UTC) and To (UTC) whether empty or filled.
@@ -740,8 +747,9 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
     .getByRole("button", { name: "Go to next page" });
   await nextPageButton.click();
   await expect(page).toHaveURL(/before=199/);
+  await expect.poll(() => seenUrls.some((url) => url.searchParams.get("before") === "199")).toBe(true);
+  await page.clock.runFor(10);
   await expect(table).toContainText("Incident response policy");
-  expect(seenUrls.some((url) => url.searchParams.get("before") === "199")).toBe(true);
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Opening and closing peek on page 2 keeps `before=199` and sends zero extra /api/session calls.
@@ -755,6 +763,7 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
   await expect(page).toHaveURL(/before=199/);
   await expect(page).not.toHaveURL(/peek=/);
   expect(sessionRequests).toBe(sessionsAfterLoad);
+  await page.clock.resume();
 
   // Applying an Actor filter resets `before` in the URL and queries page 1.
   await page.getByRole("button", { name: /Actor|All actors/i }).click();
@@ -1088,6 +1097,7 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
 });
 
 test("supports J/K peek stepping, Browser Back, engagement and non-control peek actions, and unavailable peek state", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-07T12:00:00Z") });
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await page.route("**/api/vendors*", (route) => route.fulfill({
@@ -1143,6 +1153,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(table).toContainText("Vendor viewed");
   await expect(table).toContainText("4 failed attempts in 10 minutes from 198.51.100.4");
   await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2_000));
   const sessionsAfterLoad = sessionRequests;
 
   // Open peek on engagement-scoped vendor read: keeps `before=400`, sends zero extra /api/session calls,
@@ -1233,6 +1244,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(page).toHaveURL(/peek=300/);
   await expect(drillPeek).toBeVisible();
   expect(sessionRequests).toBe(sessionsAfterLoad);
+  await page.clock.resume();
 
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1369,7 +1381,7 @@ test("keeps peek open when clicking an event row before the search debounce time
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toContainText("Backup policy");
 
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2_000));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.fill("pol");
   await page.clock.runFor(100);
