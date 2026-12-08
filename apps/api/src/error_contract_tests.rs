@@ -3855,7 +3855,7 @@ async fn google_cloud_connector_real_router_error_paths() {
     let gcp_config = Arc::new(crate::google_cloud::Config {
         workspace: harness.workspace.clone(),
         scope: crate::google_cloud::Scope::Projects(vec!["northwind-prod-421".to_owned()]),
-        credentials: crate::google_cloud::Credentials::KeyFile(PathBuf::from(
+        credentials: crate::google_cloud::auth::Credentials::KeyFile(PathBuf::from(
             "/nonexistent/open-compliance-gcp.json",
         )),
         parameters: crate::google_cloud::Parameters::default(),
