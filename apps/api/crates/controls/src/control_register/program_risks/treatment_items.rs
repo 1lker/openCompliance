@@ -10,6 +10,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -235,13 +236,38 @@ async fn read_one(
     .ok_or_else(not_found)
 }
 
+#[derive(FromRow)]
+struct RequestTreatmentItemRow {
+    #[sqlx(flatten)]
+    item: RiskTreatmentItem,
+    request_digest: Vec<u8>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateTreatmentItemDigest<'a> {
+    risk_id: i64,
+    title: &'a str,
+    description: Option<&'a str>,
+    owner_member_id: &'a str,
+    due_on: NaiveDate,
+    status: RiskTreatmentItemStatus,
+    control_id: Option<i64>,
+}
+
+fn create_request_digest(input: &CreateTreatmentItemDigest<'_>) -> Result<Vec<u8>, AppError> {
+    let bytes =
+        serde_json::to_vec(input).map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    Ok(Sha256::digest(&bytes).to_vec())
+}
+
 async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<RiskTreatmentItem>, AppError> {
+) -> Result<Option<RequestTreatmentItemRow>, AppError> {
     sqlx::query_as(&format!(
-        "SELECT {FIELDS}
+        "SELECT {FIELDS}, item.request_digest
          FROM program_risk_treatment_items item
          LEFT JOIN program_controls c
            ON (c.workspace_id, c.id) = (item.workspace_id, item.control_id)
@@ -365,19 +391,20 @@ pub async fn create(
     let title = text(&input.title, limits::TITLE_MAX)?;
     let description = optional_text(input.description.as_deref(), limits::TEXT_MAX)?;
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
-    let control_id_str = control_id.map(|cid| cid.to_string());
+    let request_digest = create_request_digest(&CreateTreatmentItemDigest {
+        risk_id,
+        title: &title,
+        description: description.as_deref(),
+        owner_member_id: &input.owner_member_id,
+        due_on: input.due_on,
+        status: input.status,
+        control_id,
+    })?;
 
     require_risk(&mut tx, &member, risk_id, false).await?;
 
     if let Some(existing) = by_request(&mut tx, &member, &input.request_id).await? {
-        if existing.risk_id != risk_id.to_string()
-            || existing.title != title
-            || existing.description != description
-            || existing.owner_member_id != input.owner_member_id
-            || existing.due_on != input.due_on
-            || existing.status != input.status
-            || existing.control_id != control_id_str
-        {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
@@ -385,7 +412,7 @@ pub async fn create(
             StatusCode::OK,
             Json(RiskTreatmentItemResponse {
                 access: member,
-                item: existing,
+                item: existing.item,
             }),
         ));
     }
@@ -402,11 +429,12 @@ pub async fn create(
     let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_risk_treatment_items
             (workspace_id, risk_id, title, description, owner_member_id, due_on, status,
-             control_id, created_by_member_id, updated_by_member_id, completed_at, request_id)
+             control_id, created_by_member_id, updated_by_member_id, completed_at, request_id,
+             request_digest)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9,
                  CASE WHEN $7 = 'completed'::risk_treatment_item_status
                       THEN statement_timestamp() ELSE NULL END,
-                 $10)
+                 $10, $11)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -420,6 +448,7 @@ pub async fn create(
     .bind(control_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(&request_digest)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -432,17 +461,10 @@ pub async fn create(
         let existing = by_request(&mut tx, &member, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-        if existing.risk_id != risk_id.to_string()
-            || existing.title != title
-            || existing.description != description
-            || existing.owner_member_id != input.owner_member_id
-            || existing.due_on != input.due_on
-            || existing.status != input.status
-            || existing.control_id != control_id_str
-        {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
-        (StatusCode::OK, existing)
+        (StatusCode::OK, existing.item)
     };
 
     tx.commit().await.map_err(errors::database_unavailable)?;

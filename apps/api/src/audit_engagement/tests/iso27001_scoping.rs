@@ -1,13 +1,41 @@
 use axum::http::Method;
 use chrono::Days;
+use sha2::{Digest, Sha256};
 
 use super::*;
+use crate::control_register::program_risks::{
+    method::RiskAssessmentMethod,
+    snapshots::{FrozenRiskEntry, RiskAssessmentSnapshot},
+};
 
+const CONTROLS: &str = "/api/controls";
 const ISO_SOA: &str = "/api/iso-27001/soa-versions";
 const ISO_READINESS: &str = "/api/iso-27001/readiness";
 const RISKS: &str = "/api/program/risks";
 const RISK_METHOD: &str = "/api/program/risks/method";
 const RISK_SNAPSHOTS: &str = "/api/program/risks/snapshots";
+
+fn recompute_snapshot_digest(snapshot: &RiskAssessmentSnapshot) -> String {
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DigestInput<'a> {
+        title: &'a str,
+        notes: Option<&'a str>,
+        captured_on: NaiveDate,
+        method: &'a Option<RiskAssessmentMethod>,
+        risks: &'a [FrozenRiskEntry],
+    }
+
+    let payload = DigestInput {
+        title: &snapshot.header.title,
+        notes: snapshot.header.notes.as_deref(),
+        captured_on: snapshot.header.captured_on,
+        method: &snapshot.method,
+        risks: &snapshot.risks,
+    };
+    let bytes = serde_json::to_vec(&payload).unwrap();
+    format!("{:x}", Sha256::digest(&bytes))
+}
 
 async fn req_raw(
     app: &Router,
@@ -69,15 +97,10 @@ async fn req(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -109,7 +132,29 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             .unwrap();
     let next_week = today.checked_add_days(Days::new(7)).unwrap();
 
-    // 1. Approve SoA v1 and v2, plus leave draft v3 unapproved.
+    // 1. Create a workspace control, link it to A.5.1 on SoA v1 before approval, approve v1 and v2,
+    //    plus leave draft v3 unapproved.
+    let (s, c_soa) = req(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "sc-soa-ctrl",
+            "title": "Information Security Policy Governance",
+            "objective": "Maintain approved ISMS policies.",
+            "scope": "ISMS",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{c_soa}");
+    let c_soa_id = c_soa["control"]["id"].as_str().unwrap().to_owned();
+
     let (s, v1_draft) = req(
         &app,
         Method::POST,
@@ -123,6 +168,24 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v1_draft}");
     let v1_id = v1_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (s, v1_linked) = req(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{v1_id}"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.1",
+                "applicable": true,
+                "linkedControlIds": [c_soa_id]
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v1_linked}");
     let (s, v1) = req(
         &app,
         Method::POST,
@@ -130,7 +193,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         &approver,
         Some(json!({
             "workspaceId": workspace, "memberId": "approver", "requestId": "app-v1",
-            "expectedRevision": 1
+            "expectedRevision": 2
         })),
     )
     .await;
@@ -506,7 +569,28 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::OK, "{soa_read}");
     assert_eq!(soa_read["version"]["id"], v1_id);
-    assert_eq!(soa_read["entries"].as_array().unwrap().len(), 93);
+    let soa_read_entries = soa_read["entries"].as_array().unwrap();
+    assert_eq!(soa_read_entries.len(), 93);
+    assert!(
+        soa_read_entries
+            .iter()
+            .all(|e| e["suggestedExclusion"].is_null())
+    );
+    let soa_read_a51 = soa_read_entries
+        .iter()
+        .find(|e| e["annexACode"] == "A.5.1")
+        .unwrap();
+    assert_eq!(soa_read_a51["linkedControls"][0]["controlId"], c_soa_id);
+    assert!(
+        soa_read_a51["linkedControls"][0]
+            .get("evidenceDefined")
+            .is_none()
+    );
+    assert!(
+        soa_read_a51["linkedControls"][0]
+            .get("readinessState")
+            .is_none()
+    );
     assert!(soa_read["version"]["createdBy"].get("active").is_none());
     assert!(soa_read["version"]["updatedBy"].get("active").is_none());
     assert!(soa_read["version"]["approvedBy"].get("active").is_none());
@@ -559,6 +643,13 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             .is_none()
     );
     assert_eq!(snap_read, crate::people::without_status(&snap_read));
+    // Reviewer GET snapshot hashes byte-for-byte to contentDigest without extra stripping (355-7).
+    let reviewer_snap: RiskAssessmentSnapshot =
+        serde_json::from_value(snap_read["snapshot"].clone()).unwrap();
+    assert_eq!(
+        recompute_snapshot_digest(&reviewer_snap),
+        reviewer_snap.header.content_digest
+    );
 
     // 5. Reviewer scoping boundaries: unselected S2, unassigned reviewer, foreign workspace ->
     //    byte-identical 404; operator-only routes -> 403.
@@ -764,8 +855,9 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             && d["disposition"] == "exception_noted"
     }));
 
-    // 7. Signed handoff ZIP contains selected v1 & S1 with reviewer person active stripped.
-    let (s, handoff) = req(
+    // 7. Signed handoff ZIP contains selected v1 & S1 with reviewer person active stripped,
+    //    omitted draft SoA fields, reproducible snapshot digest, and manifest statementOfApplicability included.
+    let (s, zip_bytes, is_zip) = req_raw(
         &app,
         Method::POST,
         &format!("{ENGAGEMENTS}/{e1_id}/export"),
@@ -773,12 +865,37 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         Some(json!({ "workspaceId": workspace, "memberId": "auditor" })),
     )
     .await;
-    assert_eq!(s, StatusCode::OK, "{handoff}");
+    assert_eq!(s, StatusCode::OK);
+    assert!(is_zip);
+    let handoff = crate::handoff_package::test_support::unpack(&zip_bytes);
+    let manifest =
+        serde_json::to_value(crate::handoff_package::test_support::manifest(&zip_bytes)).unwrap();
+    assert!(manifest["sections"].as_array().unwrap().iter().any(|sec| {
+        sec["name"] == "statementOfApplicability" && sec["status"] == "included"
+    }));
     assert_eq!(handoff["iso27001Soa"]["formatVersion"], 1);
     assert_eq!(handoff["iso27001Soa"]["version"]["id"], v1_id);
-    assert_eq!(
-        handoff["iso27001Soa"]["entries"].as_array().unwrap().len(),
-        93
+    let handoff_entries = handoff["iso27001Soa"]["entries"].as_array().unwrap();
+    assert_eq!(handoff_entries.len(), 93);
+    assert!(
+        handoff_entries
+            .iter()
+            .all(|e| e["suggestedExclusion"].is_null())
+    );
+    let handoff_a51 = handoff_entries
+        .iter()
+        .find(|e| e["annexACode"] == "A.5.1")
+        .unwrap();
+    assert_eq!(handoff_a51["linkedControls"][0]["controlId"], c_soa_id);
+    assert!(
+        handoff_a51["linkedControls"][0]
+            .get("evidenceDefined")
+            .is_none()
+    );
+    assert!(
+        handoff_a51["linkedControls"][0]
+            .get("readinessState")
+            .is_none()
     );
     assert!(
         handoff["iso27001Soa"]["version"]["createdBy"]
@@ -838,6 +955,12 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             .is_none()
     );
     assert_eq!(handoff, crate::people::without_status(&handoff));
+    let handoff_snap: RiskAssessmentSnapshot =
+        serde_json::from_value(handoff["riskSnapshots"][0].clone()).unwrap();
+    assert_eq!(
+        recompute_snapshot_digest(&handoff_snap),
+        handoff_snap.header.content_digest
+    );
 
     // 8. Unreviewed engagement E2 supports POST/PUT/in-place replace and bodyless DELETE cleanly.
     //    Also assign auditor to E2 and release E2 so revoking E1 keeps auditor's session active
@@ -914,8 +1037,229 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
 
-    // 9. Release E2, revoke E1, and confirm auditor receives byte-identical 404 on revoked E1.
+    // Cross-workspace operator selection of workspace B's approved SoA & snapshot returns 404
+    // on POST /audit-engagements, PUT /iso-27001-soa, and POST /risk-snapshots (355-8).
+    let foreign_operator = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "foreign-op",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let (s, f_soa_draft) = req(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &foreign_operator,
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign-op",
+            "requestId": "foreign-soa-v1",
+            "title": "Foreign SoA"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{f_soa_draft}");
+    let foreign_soa_id = f_soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (s, f_soa_app) = req(
+        &app,
+        Method::POST,
+        &format!("{ISO_SOA}/{foreign_soa_id}/approve"),
+        &foreign_operator,
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign-op",
+            "requestId": "foreign-soa-app",
+            "expectedRevision": 1,
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{f_soa_app}");
+    let (s, f_snap) = req(
+        &app,
+        Method::POST,
+        RISK_SNAPSHOTS,
+        &foreign_operator,
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign-op",
+            "requestId": "foreign-snap-1",
+            "title": "Foreign Risk Snapshot"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{f_snap}");
+    let foreign_snap_id = f_snap["snapshot"]["id"].as_str().unwrap().to_owned();
+
+    let (s, _) = req(
+        &app,
+        Method::POST,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-foreign-soa",
+            "title": "Cross-Workspace SoA Attempt",
+            "assuranceType": "iso27001_stage1",
+            "asOfOn": today,
+            "accessStartsOn": today,
+            "accessEndsOn": next_week,
+            "selections": [],
+            "iso27001SoaVersionId": foreign_soa_id
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s_f_snap, b_f_snap, _) = req_raw(
+        &app,
+        Method::POST,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-foreign-snap",
+            "title": "Cross-Workspace Snapshot Attempt",
+            "assuranceType": "iso27001_stage1",
+            "asOfOn": today,
+            "accessStartsOn": today,
+            "accessEndsOn": next_week,
+            "selections": [],
+            "riskSnapshotIds": [foreign_snap_id]
+        })),
+    )
+    .await;
+    let (s_m_snap, b_m_snap, _) = req_raw(
+        &app,
+        Method::POST,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-missing-snap",
+            "title": "Missing Snapshot Attempt",
+            "assuranceType": "iso27001_stage1",
+            "asOfOn": today,
+            "accessStartsOn": today,
+            "accessEndsOn": next_week,
+            "selections": [],
+            "riskSnapshotIds": ["9999999"]
+        })),
+    )
+    .await;
+    assert_eq!(s_f_snap, StatusCode::CONFLICT);
+    assert_eq!(s_m_snap, StatusCode::CONFLICT);
+    assert_eq!(b_f_snap, b_m_snap);
+    let parsed_f_snap: Value = serde_json::from_slice(&b_f_snap).unwrap();
+    assert_eq!(parsed_f_snap["error"], "selection_unavailable");
+    let (s, _) = req(
+        &app,
+        Method::PUT,
+        &format!("{ENGAGEMENTS}/{e2_id}/iso-27001-soa"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "soaVersionId": foreign_soa_id
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = req(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{e2_id}/risk-snapshots"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "snapshotId": foreign_snap_id
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // Re-attach v1 to E2 before releasing so follow_up-only lock can be verified on both SoA and S2.
+    let (s, _) = req(
+        &app,
+        Method::PUT,
+        &format!("{ENGAGEMENTS}/{e2_id}/iso-27001-soa"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator", "soaVersionId": v1_id })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+
+    // 9. Release E2, verify follow_up-only feedback locks SoA & snapshot selections with 409,
+    //    revoke E1, and confirm auditor receives byte-identical 404 on revoked E1.
     release(&app, &operator, &e2).await;
+
+    let e2_fb_path = format!("{ENGAGEMENTS}/{e2_id}/feedback");
+    let (s, fu_soa) = req(
+        &app,
+        Method::POST,
+        &e2_fb_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "fu-soa-e2",
+            "action": "follow_up",
+            "selection": { "kind": "iso27001_soa", "soaVersionId": v1_id },
+            "prompt": "Please clarify scope of A.5.1."
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{fu_soa}");
+    let (s, fu_snap) = req(
+        &app,
+        Method::POST,
+        &e2_fb_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "fu-snap-e2",
+            "action": "follow_up",
+            "selection": { "kind": "risk_snapshot", "snapshotId": s2_id },
+            "prompt": "Please confirm treatment dates."
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{fu_snap}");
+
+    let (s, _) = req(
+        &app,
+        Method::PUT,
+        &format!("{ENGAGEMENTS}/{e2_id}/iso-27001-soa"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator", "soaVersionId": v2_id })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, _) = req(
+        &app,
+        Method::DELETE,
+        &format!("{ENGAGEMENTS}/{e2_id}/iso-27001-soa"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, _) = req(
+        &app,
+        Method::DELETE,
+        &format!("{ENGAGEMENTS}/{e2_id}/risk-snapshots/{s2_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
     let (s, revoked) = req(
         &app,
         Method::POST,
@@ -950,15 +1294,10 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagement_selection_cap_allows_soa_replace_at_limit() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),

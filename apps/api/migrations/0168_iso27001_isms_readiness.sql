@@ -55,6 +55,7 @@ CREATE TABLE iso27001_soa_versions (
     seeded_from_adopted boolean NOT NULL DEFAULT false,
     copied_from_version_id bigint,
     request_id text NOT NULL CHECK (length(request_id) BETWEEN 1 AND 64),
+    request_digest bytea NOT NULL CHECK (octet_length(request_digest) = 32),
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, version_number),
     UNIQUE (workspace_id, created_by_member_id, request_id),
@@ -141,6 +142,7 @@ CREATE TABLE program_risk_treatment_items (
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(updated_at)),
     completed_at timestamptz CHECK (completed_at IS NULL OR isfinite(completed_at)),
     request_id text NOT NULL CHECK (length(request_id) BETWEEN 1 AND 64),
+    request_digest bytea NOT NULL CHECK (octet_length(request_digest) = 32),
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, created_by_member_id, request_id),
     CHECK ((status = 'completed') = (completed_at IS NOT NULL)),
@@ -189,6 +191,7 @@ CREATE TABLE isms_objectives (
     updated_by_member_id text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(updated_at)),
     request_id text NOT NULL CHECK (length(request_id) BETWEEN 1 AND 64),
+    request_digest bytea NOT NULL CHECK (octet_length(request_digest) = 32),
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, created_by_member_id, request_id)
 );

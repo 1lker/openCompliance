@@ -3,14 +3,15 @@
 use std::collections::{BTreeSet, HashSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 
@@ -27,6 +28,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    config::DueSoonWindow,
     control_register::{
         ControlQuery, PAGE_SIZE,
         applicability_statements::{ImplementationStatus, RATIONALE_MAX},
@@ -53,6 +55,28 @@ fn normalize_title(raw: Option<&str>) -> Result<String, AppError> {
         Some(value) => text(value, limits::TITLE_MAX),
         None => Ok(DEFAULT_SOA_TITLE.to_owned()),
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateSoaDigest<'a> {
+    action: &'static str,
+    title: &'a str,
+    copy_from_version_id: Option<i64>,
+}
+
+fn create_request_digest(
+    action: &'static str,
+    title: &str,
+    copy_from_version_id: Option<i64>,
+) -> Result<Vec<u8>, AppError> {
+    let bytes = serde_json::to_vec(&CreateSoaDigest {
+        action,
+        title,
+        copy_from_version_id,
+    })
+    .map_err(|_| AppError::internal(ErrorCode::ApplicabilityStatementUnavailable))?;
+    Ok(Sha256::digest(&bytes).to_vec())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -192,9 +216,11 @@ pub async fn list(
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<CreateIso27001SoaDraft>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Iso27001SoaDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let due_soon_days = window.map(|Extension(w)| w.days());
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&input.request_id) {
@@ -206,6 +232,7 @@ pub async fn create(
         .as_deref()
         .map(positive_id)
         .transpose()?;
+    let request_digest = create_request_digest("create", &title, copy_from)?;
 
     lock_workspace(&mut tx, &member.workspace_id).await?;
 
@@ -217,16 +244,14 @@ pub async fn create(
     )
     .await?
     {
-        if existing.seeded_from_adopted
-            || existing.title != title
-            || existing.copied_from_version_id != copy_from
-        {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let version = read_header(&mut tx, &member.workspace_id, existing.id).await?;
         let mut entries = read_entries_raw(&mut tx, &member.workspace_id, existing.id).await?;
         if version.status == Iso27001SoaStatus::Draft {
-            enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries).await?;
+            enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries, due_soon_days)
+                .await?;
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
@@ -264,12 +289,13 @@ pub async fn create(
     };
 
     let version_number = next_version_number(&mut tx, &member.workspace_id).await?;
-    let id: i64 = sqlx::query_scalar(
+    let created: Option<i64> = sqlx::query_scalar(
         "INSERT INTO iso27001_soa_versions
             (workspace_id, version_number, status, title, edition, revision,
              created_by_member_id, updated_by_member_id, seeded_from_adopted,
-             copied_from_version_id, request_id)
-         VALUES ($1, $2, 'draft', $3, '2022', 1, $4, $4, false, $5, $6)
+             copied_from_version_id, request_id, request_digest)
+         VALUES ($1, $2, 'draft', $3, '2022', 1, $4, $4, false, $5, $6, $7)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -278,20 +304,39 @@ pub async fn create(
     .bind(&member.member_id)
     .bind(copy_from)
     .bind(&input.request_id)
-    .fetch_one(&mut *tx)
+    .bind(&request_digest)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
 
-    insert_entries(&mut tx, &member.workspace_id, id, &entries).await?;
-    record_event(&mut tx, &member, "iso27001_soa_draft_created", id).await?;
+    let (status, id) = if let Some(id) = created {
+        insert_entries(&mut tx, &member.workspace_id, id, &entries).await?;
+        record_event(&mut tx, &member, "iso27001_soa_draft_created", id).await?;
+        (StatusCode::CREATED, id)
+    } else {
+        let existing = find_by_create_request(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &input.request_id,
+        )
+        .await?
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        (StatusCode::OK, existing.id)
+    };
 
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
     let mut read_back = read_entries_raw(&mut tx, &member.workspace_id, id).await?;
-    enrich_draft_entries(&mut tx, &member.workspace_id, &mut read_back).await?;
+    if version.status == Iso27001SoaStatus::Draft {
+        enrich_draft_entries(&mut tx, &member.workspace_id, &mut read_back, due_soon_days).await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok((
-        StatusCode::CREATED,
+        status,
         Json(Iso27001SoaDetail {
             access: member,
             version,
@@ -319,15 +364,18 @@ pub async fn create(
 pub async fn seed_from_adopted(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<SeedIso27001SoaFromAdopted>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Iso27001SoaDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let due_soon_days = window.map(|Extension(w)| w.days());
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
     let title = normalize_title(input.title.as_deref())?;
+    let request_digest = create_request_digest("seed", &title, None)?;
 
     lock_workspace(&mut tx, &member.workspace_id).await?;
 
@@ -339,13 +387,14 @@ pub async fn seed_from_adopted(
     )
     .await?
     {
-        if !existing.seeded_from_adopted || existing.title != title {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let version = read_header(&mut tx, &member.workspace_id, existing.id).await?;
         let mut entries = read_entries_raw(&mut tx, &member.workspace_id, existing.id).await?;
         if version.status == Iso27001SoaStatus::Draft {
-            enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries).await?;
+            enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries, due_soon_days)
+                .await?;
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
@@ -364,11 +413,13 @@ pub async fn seed_from_adopted(
 
     let entries = store::build_seeded_entries(&mut tx, &member.workspace_id).await?;
     let version_number = next_version_number(&mut tx, &member.workspace_id).await?;
-    let id: i64 = sqlx::query_scalar(
+    let created: Option<i64> = sqlx::query_scalar(
         "INSERT INTO iso27001_soa_versions
             (workspace_id, version_number, status, title, edition, revision,
-             created_by_member_id, updated_by_member_id, seeded_from_adopted, request_id)
-         VALUES ($1, $2, 'draft', $3, '2022', 1, $4, $4, true, $5)
+             created_by_member_id, updated_by_member_id, seeded_from_adopted, request_id,
+             request_digest)
+         VALUES ($1, $2, 'draft', $3, '2022', 1, $4, $4, true, $5, $6)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -376,20 +427,39 @@ pub async fn seed_from_adopted(
     .bind(&title)
     .bind(&member.member_id)
     .bind(&input.request_id)
-    .fetch_one(&mut *tx)
+    .bind(&request_digest)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
 
-    insert_entries(&mut tx, &member.workspace_id, id, &entries).await?;
-    record_event(&mut tx, &member, "iso27001_soa_draft_created", id).await?;
+    let (status, id) = if let Some(id) = created {
+        insert_entries(&mut tx, &member.workspace_id, id, &entries).await?;
+        record_event(&mut tx, &member, "iso27001_soa_draft_created", id).await?;
+        (StatusCode::CREATED, id)
+    } else {
+        let existing = find_by_create_request(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &input.request_id,
+        )
+        .await?
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        (StatusCode::OK, existing.id)
+    };
 
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
     let mut read_back = read_entries_raw(&mut tx, &member.workspace_id, id).await?;
-    enrich_draft_entries(&mut tx, &member.workspace_id, &mut read_back).await?;
+    if version.status == Iso27001SoaStatus::Draft {
+        enrich_draft_entries(&mut tx, &member.workspace_id, &mut read_back, due_soon_days).await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok((
-        StatusCode::CREATED,
+        status,
         Json(Iso27001SoaDetail {
             access: member,
             version,
@@ -416,13 +486,15 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
 ) -> Result<Json<Iso27001SoaDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let due_soon_days = window.map(|Extension(w)| w.days());
     let id = positive_id(&id)?;
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
     let mut entries = read_entries_raw(&mut tx, &member.workspace_id, id).await?;
     if version.status == Iso27001SoaStatus::Draft {
-        enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries).await?;
+        enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries, due_soon_days).await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Iso27001SoaDetail {
@@ -461,13 +533,18 @@ pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<UpdateIso27001SoaDraft>, JsonRejection>,
 ) -> Result<Json<Iso27001SoaDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let due_soon_days = window.map(|Extension(w)| w.days());
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_actor(&member, &input.workspace_id, &input.member_id)?;
-    if input.expected_revision < 1 || input.entries.len() > defaults::annex_a_controls().len() {
+    if input.expected_revision < 1
+        || input.entries.len() > defaults::annex_a_controls().len()
+        || (input.title.is_none() && input.entries.is_empty())
+    {
         return Err(invalid());
     }
     let title = input
@@ -597,7 +674,7 @@ pub async fn update(
 
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
     let mut entries = read_entries_raw(&mut tx, &member.workspace_id, id).await?;
-    enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries).await?;
+    enrich_draft_entries(&mut tx, &member.workspace_id, &mut entries, due_soon_days).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok(Json(Iso27001SoaDetail {

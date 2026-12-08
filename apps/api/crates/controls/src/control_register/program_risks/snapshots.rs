@@ -341,12 +341,16 @@ fn compute_digest(
     method: &Option<RiskAssessmentMethod>,
     risks: &[FrozenRiskEntry],
 ) -> Result<String, AppError> {
+    let mut canonical_method = method.clone();
+    people::as_seen_by(Role::Reviewer, canonical_method.as_mut());
+    let mut canonical_risks = risks.to_vec();
+    people::as_seen_by(Role::Reviewer, &mut canonical_risks);
     let payload = SnapshotDigestInput {
         title,
         notes,
         captured_on,
-        method,
-        risks,
+        method: &canonical_method,
+        risks: &canonical_risks,
     };
     let bytes = serde_json::to_vec(&payload)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -640,6 +644,7 @@ async fn freeze_workspace_risks(
                    )
                AND (p.legacy_framework = 'iso27001'
                     OR lower(p.framework) IN ('iso-iec-27001', 'iso27001'))
+               AND lower(p.edition) = '2022'
                AND upper(r.identifier) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
              UNION
              SELECT ref.control_id, ref.control_revision, upper(ref.reference_code) AS code
@@ -659,6 +664,9 @@ async fn freeze_workspace_risks(
         .await
         .map_err(errors::database_unavailable)?;
         for row in citations {
+            if !crate::control_register::iso27001_soa::is_valid_annex_a_code(&row.code) {
+                continue;
+            }
             annex_a_by_control_rev
                 .entry((row.control_id, row.control_revision))
                 .or_default()
@@ -770,6 +778,7 @@ pub async fn list(
         (status = 403, description = "Origin, role or session binding refused", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID reused with different title or notes", body = ApiError),
+        (status = 422, description = "Snapshot payload exceeds the 8 MiB export bound", body = ApiError),
         (status = 500, description = "Risk assessment snapshot could not be recorded", body = ApiError)
     )
 )]

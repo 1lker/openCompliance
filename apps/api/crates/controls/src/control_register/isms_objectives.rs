@@ -10,6 +10,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -231,13 +232,38 @@ async fn read_one(
     .ok_or_else(not_found)
 }
 
+#[derive(FromRow)]
+struct RequestObjectiveRow {
+    #[sqlx(flatten)]
+    objective: IsmsObjective,
+    request_digest: Vec<u8>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateObjectiveDigest<'a> {
+    title: &'a str,
+    description: &'a str,
+    measurement_method: &'a str,
+    target_on: NaiveDate,
+    owner_member_id: &'a str,
+    status: IsmsObjectiveStatus,
+    linked_control_ids: &'a [i64],
+}
+
+fn create_request_digest(input: &CreateObjectiveDigest<'_>) -> Result<Vec<u8>, AppError> {
+    let bytes =
+        serde_json::to_vec(input).map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    Ok(Sha256::digest(&bytes).to_vec())
+}
+
 async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<IsmsObjective>, AppError> {
+) -> Result<Option<RequestObjectiveRow>, AppError> {
     sqlx::query_as(&format!(
-        "SELECT {FIELDS} FROM isms_objectives o
+        "SELECT {FIELDS}, o.request_digest FROM isms_objectives o
          WHERE o.workspace_id = $1 AND o.created_by_member_id = $2 AND o.request_id = $3"
     ))
     .bind(&member.workspace_id)
@@ -350,17 +376,18 @@ pub async fn create(
     let description = text(&input.description, limits::TEXT_MAX)?;
     let measurement_method = text(&input.measurement_method, limits::TEXT_MAX)?;
     let control_ids = normalize_control_ids(&input.linked_control_ids)?;
-    let control_id_strings: Vec<String> = control_ids.iter().map(i64::to_string).collect();
+    let request_digest = create_request_digest(&CreateObjectiveDigest {
+        title: &title,
+        description: &description,
+        measurement_method: &measurement_method,
+        target_on: input.target_on,
+        owner_member_id: &input.owner_member_id,
+        status: input.status,
+        linked_control_ids: &control_ids,
+    })?;
 
     if let Some(existing) = by_request(&mut tx, &member, &input.request_id).await? {
-        if existing.title != title
-            || existing.description != description
-            || existing.measurement_method != measurement_method
-            || existing.target_on != input.target_on
-            || existing.owner_member_id != input.owner_member_id
-            || existing.status != input.status
-            || existing.linked_control_ids != control_id_strings
-        {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
@@ -368,7 +395,7 @@ pub async fn create(
             StatusCode::OK,
             Json(IsmsObjectiveResponse {
                 access: member,
-                objective: existing,
+                objective: existing.objective,
             }),
         ));
     }
@@ -386,8 +413,8 @@ pub async fn create(
         "INSERT INTO isms_objectives
             (workspace_id, title, description, measurement_method, target_on,
              owner_member_id, status, linked_control_ids, created_by_member_id,
-             updated_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)
+             updated_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -401,6 +428,7 @@ pub async fn create(
     .bind(&control_ids)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(&request_digest)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -413,17 +441,10 @@ pub async fn create(
         let existing = by_request(&mut tx, &member, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-        if existing.title != title
-            || existing.description != description
-            || existing.measurement_method != measurement_method
-            || existing.target_on != input.target_on
-            || existing.owner_member_id != input.owner_member_id
-            || existing.status != input.status
-            || existing.linked_control_ids != control_id_strings
-        {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
-        (StatusCode::OK, existing)
+        (StatusCode::OK, existing.objective)
     };
 
     tx.commit().await.map_err(errors::database_unavailable)?;

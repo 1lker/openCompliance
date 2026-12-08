@@ -2,40 +2,15 @@
   "formatVersion": 1,
   "entries": [
     {
-      "starterControlId": "program-scope-and-context",
-      "defaultExclusion": false,
-      "rationale": "Applicable to define the ISMS and SOC 2 organizational boundaries, cloud environments, interested parties, and external/internal issues for the SaaS business (ISO 27001 Clause 4; SOC 2 CC3.1). Operator reviews scope whenever new products, regions, or entities launch.",
-      "flipTrigger": "Always applicable when operating an ISMS or SOC 2 program.",
-      "annexACodes": []
-    },
-    {
       "starterControlId": "leadership-oversight",
       "defaultExclusion": false,
-      "rationale": "Applicable to establish top management accountability, security objectives, resource allocation, and periodic management reviews across the SaaS program (ISO 27001 Clauses 5, 9, A.5.4; SOC 2 CC1.2, CC1.3, CC4.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.4"
       ]
     },
     {
-      "starterControlId": "risk-assessment",
-      "defaultExclusion": false,
-      "rationale": "Applicable to identify, evaluate, and treat security, fraud, and privacy risks across cloud infrastructure, SaaS operations, and customer data processing (ISO 27001 Clauses 6, 8; SOC 2 CC3.1-CC3.4, CC5.1, CC9.1; GDPR Arts. 24, 32).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
-    },
-    {
-      "starterControlId": "corrective-action",
-      "defaultExclusion": false,
-      "rationale": "Applicable to track audit findings, control failures, and incident root causes to verified closure and continual improvement (ISO 27001 Clause 10; SOC 2 CC4.2).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
-    },
-    {
       "starterControlId": "internal-audit",
       "defaultExclusion": false,
-      "rationale": "Applicable to conduct impartial internal audits of program conformance and protect live cloud production environments during audit testing (ISO 27001 Clause 9, A.5.35, A.5.36, A.8.34; SOC 2 CC4.1, CC4.2).",
-      "flipTrigger": "Always applicable for ISO/IEC 27001 certification and SOC 2 monitoring.",
       "annexACodes": [
         "A.5.35",
         "A.5.36",
@@ -45,8 +20,6 @@
     {
       "starterControlId": "security-policy",
       "defaultExclusion": false,
-      "rationale": "Applicable because leadership-approved information security policies and topic-specific rules are mandatory ISMS and SOC 2 foundations (ISO 27001 Clause 5, A.5.1; SOC 2 CC2.2, CC5.3; GDPR Art. 24).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.1"
       ]
@@ -54,8 +27,6 @@
     {
       "starterControlId": "roles-and-responsibilities",
       "defaultExclusion": false,
-      "rationale": "Applicable to assign clear ownership and authority for security, privacy, and control operation across employees and contractors (ISO 27001 Clause 5, A.5.2; SOC 2 CC1.3, CC1.5).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.2"
       ]
@@ -63,8 +34,6 @@
     {
       "starterControlId": "separation-of-duties",
       "defaultExclusion": false,
-      "rationale": "Applicable to prevent unilateral production code merges, financial approvals, or privilege escalation; small teams unable to fully split roles document independent post-hoc review or compensating controls (ISO 27001 A.5.3; SOC 2 CC5.1).",
-      "flipTrigger": "Always applicable; tailor compensating monitoring for very small teams.",
       "annexACodes": [
         "A.5.3"
       ]
@@ -72,8 +41,6 @@
     {
       "starterControlId": "code-of-conduct",
       "defaultExclusion": false,
-      "rationale": "Applicable to set expected ethical and security behavior for staff and contractors and maintain a documented disciplinary process for policy violations (ISO 27001 A.6.2, A.6.4; SOC 2 CC1.1, CC1.4).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.6.2",
         "A.6.4"
@@ -82,8 +49,6 @@
     {
       "starterControlId": "background-checks",
       "defaultExclusion": false,
-      "rationale": "Applicable to screen employees and contractors proportionate to role sensitivity and strictly as permitted by local employment and privacy laws prior to granting system access (ISO 27001 A.6.1; SOC 2 CC1.4).",
-      "flipTrigger": "Always applicable; scope of checks adapts to jurisdiction law.",
       "annexACodes": [
         "A.6.1"
       ]
@@ -91,8 +56,6 @@
     {
       "starterControlId": "confidentiality-terms",
       "defaultExclusion": false,
-      "rationale": "Applicable to bind employees and contractors to confidentiality, security, and GDPR Art. 29 personal-data processing instructions continuing after departure (ISO 27001 A.6.2, A.6.6; SOC 2 CC1.1; GDPR Art. 29).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.6.2",
         "A.6.6"
@@ -101,8 +64,6 @@
     {
       "starterControlId": "awareness-training",
       "defaultExclusion": false,
-      "rationale": "Applicable to ensure all employees and contractors complete onboarding and periodic security and privacy awareness training tracked per person (ISO 27001 Clause 7, A.6.3; SOC 2 CC1.4, CC2.2; GDPR Art. 39).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.6.3"
       ]
@@ -110,8 +71,6 @@
     {
       "starterControlId": "leavers-and-movers",
       "defaultExclusion": false,
-      "rationale": "Applicable to remove or adjust IdP, cloud, repository, and SaaS access promptly when personnel depart or change roles and to recover company equipment (ISO 27001 A.5.11, A.5.18, A.6.5; SOC 2 CC6.2, CC6.3).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.11",
         "A.5.18",
@@ -121,8 +80,6 @@
     {
       "starterControlId": "access-control-rules",
       "defaultExclusion": false,
-      "rationale": "Applicable to enforce least-privilege and need-to-know access across cloud accounts, storage buckets, databases, and internal SaaS platforms (ISO 27001 A.5.15, A.8.3; SOC 2 CC6.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.15",
         "A.8.3"
@@ -131,8 +88,6 @@
     {
       "starterControlId": "access-requests",
       "defaultExclusion": false,
-      "rationale": "Applicable to require documented approval before provisioning individual user accounts or elevated permissions across in-scope systems (ISO 27001 A.5.16, A.5.18; SOC 2 CC6.2, CC6.3).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.16",
         "A.5.18"
@@ -141,8 +96,6 @@
     {
       "starterControlId": "access-review",
       "defaultExclusion": false,
-      "rationale": "Applicable to periodically recertify human, privileged, and service-account access across cloud, IdP, source code, and business systems and prove revocations (ISO 27001 A.5.18, A.8.2; SOC 2 CC6.2, CC6.3).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.18",
         "A.8.2"
@@ -151,8 +104,6 @@
     {
       "starterControlId": "privileged-access",
       "defaultExclusion": false,
-      "rationale": "Applicable to restrict cloud root/IAM admin, IdP super-admin, database admin, and privileged utility access to named authorized staff under periodic review (ISO 27001 A.8.2, A.8.18; SOC 2 CC6.1, CC6.3).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.18",
         "A.8.2"
@@ -161,8 +112,6 @@
     {
       "starterControlId": "admin-two-step-verification",
       "defaultExclusion": false,
-      "rationale": "Applicable to enforce multi-factor authentication on all corporate identity provider, cloud root, and workspace administrator accounts, verified continuously via connectors (ISO 27001 A.5.17, A.8.5; SOC 2 CC6.1; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.17",
         "A.8.5"
@@ -171,8 +120,6 @@
     {
       "starterControlId": "authentication-standard",
       "defaultExclusion": false,
-      "rationale": "Applicable to mandate unique credentials, strong password/passphrase standards, MFA/SSO enforcement, and safe API/service-account key lifecycle management (ISO 27001 A.5.17, A.8.5; SOC 2 CC6.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.17",
         "A.8.5"
@@ -181,8 +128,6 @@
     {
       "starterControlId": "source-code-access",
       "defaultExclusion": false,
-      "rationale": "Applicable to restrict read/write/admin permissions on application and infrastructure-as-code repositories and CI/CD pipelines to authorized engineers (ISO 27001 A.8.4; SOC 2 CC6.1).",
-      "flipTrigger": "Always applicable for SaaS organizations developing or maintaining software/IaC.",
       "annexACodes": [
         "A.8.4"
       ]
@@ -190,8 +135,6 @@
     {
       "starterControlId": "change-approval",
       "defaultExclusion": false,
-      "rationale": "Applicable to enforce independent peer approval and branch protection before changes merge to production repositories, supported by automated GitHub checks (ISO 27001 A.8.32; SOC 2 CC5.2, CC8.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.32"
       ]
@@ -199,8 +142,6 @@
     {
       "starterControlId": "secure-development",
       "defaultExclusion": false,
-      "rationale": "Applicable to embed security and privacy-by-design requirements, architecture review, and secure coding standards across the SaaS development lifecycle (ISO 27001 A.8.25-A.8.28; SOC 2 CC8.1; GDPR Art. 25).",
-      "flipTrigger": "Always applicable for software-building SaaS teams.",
       "annexACodes": [
         "A.8.25",
         "A.8.26",
@@ -211,8 +152,6 @@
     {
       "starterControlId": "security-testing",
       "defaultExclusion": false,
-      "rationale": "Applicable to run automated and pre-release security testing and prevent unapproved production personal data from entering test environments (ISO 27001 A.8.29, A.8.33; SOC 2 CC8.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.29",
         "A.8.33"
@@ -221,8 +160,6 @@
     {
       "starterControlId": "environment-separation",
       "defaultExclusion": false,
-      "rationale": "Applicable to segregate development, staging/test, and production cloud accounts, networks, credentials, and datasets (ISO 27001 A.8.31; SOC 2 CC5.2).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.31"
       ]
@@ -230,8 +167,6 @@
     {
       "starterControlId": "outsourced-development",
       "defaultExclusion": true,
-      "rationale": "Excluded by default for cloud-native SaaS teams where 100% of production application and infrastructure code is built in-house by internal staff (ISO 27001 A.8.30; SOC 2 CC9.2). Operator must review: flip to Applicable immediately if any external software agency, dev shop, or third-party contractor writes or delivers production code.",
-      "flipTrigger": "Flip to Applicable if external agencies or third-party contractors develop production software.",
       "annexACodes": [
         "A.8.30"
       ]
@@ -239,8 +174,6 @@
     {
       "starterControlId": "asset-inventory",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain an owned inventory of cloud accounts, data stores, source repositories, SaaS tools, endpoints, and information assets in scope (ISO 27001 A.5.9; SOC 2 CC2.1, CC6.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.9"
       ]
@@ -248,8 +181,6 @@
     {
       "starterControlId": "acceptable-use",
       "defaultExclusion": false,
-      "rationale": "Applicable to govern acceptable use of company cloud tools, laptops, AI services, and data, including clear-screen/lock habits for remote and hybrid workers (ISO 27001 A.5.10, A.7.7; SOC 2 CC2.2). Clear-desk physical office aspects apply only where physical offices exist.",
-      "flipTrigger": "Always applicable (screen-lock applies even in 100% remote teams).",
       "annexACodes": [
         "A.5.10",
         "A.7.7"
@@ -258,17 +189,14 @@
     {
       "starterControlId": "endpoint-management",
       "defaultExclusion": false,
-      "rationale": "Applicable to enroll work laptops and managed mobile devices in MDM with full-disk encryption, OS patching, screen lock, and remote lock/wipe capability (ISO 27001 A.8.1; SOC 2 CC6.7, CC6.8).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
+        "A.7.9",
         "A.8.1"
       ]
     },
     {
       "starterControlId": "remote-working",
       "defaultExclusion": false,
-      "rationale": "Applicable because cloud-native remote/hybrid teams access corporate and production systems from home and travel locations requiring endpoint, VPN/TLS, and off-site handling safeguards (ISO 27001 A.6.7, A.7.9; SOC 2 CC6.6).",
-      "flipTrigger": "Always applicable for remote or hybrid SaaS teams.",
       "annexACodes": [
         "A.6.7",
         "A.7.9"
@@ -277,8 +205,6 @@
     {
       "starterControlId": "malware-protection",
       "defaultExclusion": false,
-      "rationale": "Applicable to protect managed endpoints and applicable cloud workloads against malicious software and ensure staff report suspicious files or behavior (ISO 27001 A.8.7; SOC 2 CC6.8).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.7"
       ]
@@ -286,8 +212,6 @@
     {
       "starterControlId": "vulnerability-management",
       "defaultExclusion": false,
-      "rationale": "Applicable to scan code dependencies, containers, cloud workloads, and endpoints for vulnerabilities and remediate findings on risk-based timelines (ISO 27001 A.8.8; SOC 2 CC6.8, CC7.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.8"
       ]
@@ -295,8 +219,6 @@
     {
       "starterControlId": "configuration-management",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain hardened cloud, SaaS, and email-domain baselines, restrict production software installation, and keep operating procedures documented (ISO 27001 A.5.37, A.8.9, A.8.19; SOC 2 CC5.2, CC6.8, CC7.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.37",
         "A.8.19",
@@ -306,8 +228,6 @@
     {
       "starterControlId": "information-classification",
       "defaultExclusion": false,
-      "rationale": "Applicable to classify and label business, customer, and personal data (including GDPR Art. 9/10 special categories) so handling controls match sensitivity (ISO 27001 A.5.12, A.5.13; SOC 2 CC2.1; GDPR Arts. 9, 10).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.12",
         "A.5.13"
@@ -316,8 +236,6 @@
     {
       "starterControlId": "information-transfer",
       "defaultExclusion": false,
-      "rationale": "Applicable to protect data exchanged via APIs, email (SPF/DKIM/DMARC), file sharing, and customer/vendor integrations under written transfer rules (ISO 27001 A.5.14; SOC 2 CC6.7).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.14"
       ]
@@ -325,8 +243,6 @@
     {
       "starterControlId": "encryption",
       "defaultExclusion": false,
-      "rationale": "Applicable to enforce strong TLS in transit, encryption at rest across cloud databases/buckets/endpoints, and restricted KMS key management (ISO 27001 A.8.24; SOC 2 CC6.1, CC6.7; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.24"
       ]
@@ -334,8 +250,6 @@
     {
       "starterControlId": "deletion-and-disposal",
       "defaultExclusion": false,
-      "rationale": "Applicable to securely delete expired cloud/SaaS records, fulfill GDPR Art. 17 erasure, and sanitize or destroy decommissioned laptops and storage media per NIST SP 800-88 Rev. 2 (ISO 27001 A.7.10, A.7.14, A.8.10; SOC 2 CC6.5; GDPR Art. 17).",
-      "flipTrigger": "Always applicable (applies to cloud data and company laptops even without a data centre).",
       "annexACodes": [
         "A.7.10",
         "A.7.14",
@@ -345,8 +259,6 @@
     {
       "starterControlId": "data-leakage-prevention",
       "defaultExclusion": false,
-      "rationale": "Applicable to mask sensitive values in logs/UI/non-prod, block public cloud storage exposure, and scan repositories and outbound channels for leaked secrets or data (ISO 27001 A.8.11, A.8.12; SOC 2 CC6.7; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.11",
         "A.8.12"
@@ -355,8 +267,6 @@
     {
       "starterControlId": "backups",
       "defaultExclusion": false,
-      "rationale": "Applicable to back up production databases and critical configurations on an operator-defined schedule, protect backup vaults, and run periodic restore tests (ISO 27001 A.8.13; SOC 2 CC7.5; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.13"
       ]
@@ -364,8 +274,6 @@
     {
       "starterControlId": "capacity-and-redundancy",
       "defaultExclusion": false,
-      "rationale": "Applicable to monitor cloud compute/storage capacity and deploy multi-AZ or redundant cloud architectures proportionate to availability commitments (ISO 27001 A.8.6, A.8.14; SOC 2 CC9.1).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.14",
         "A.8.6"
@@ -374,8 +282,6 @@
     {
       "starterControlId": "logging-and-monitoring",
       "defaultExclusion": false,
-      "rationale": "Applicable to collect protected security audit logs with synchronized UTC clocks across cloud, IdP, and production services and triage security alerts (ISO 27001 A.8.15-A.8.17; SOC 2 CC2.1, CC7.2; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.15",
         "A.8.16",
@@ -385,8 +291,6 @@
     {
       "starterControlId": "network-security",
       "defaultExclusion": false,
-      "rationale": "Applicable to segment cloud VPCs/subnets, block public SSH/RDP/database ports, secure network services, and apply DNS/endpoint web filtering where proportionate (ISO 27001 A.8.20-A.8.23; SOC 2 CC6.6). Note: clarify how A.8.23 web filtering is enforced on remote endpoints (e.g., DNS/browser/EDR filtering).",
-      "flipTrigger": "Always applicable; tailor A.8.23 to endpoint/DNS filtering for remote staff.",
       "annexACodes": [
         "A.8.20",
         "A.8.21",
@@ -397,8 +301,6 @@
     {
       "starterControlId": "cloud-services",
       "defaultExclusion": false,
-      "rationale": "Applicable because the SaaS product and corporate operations run on public cloud IaaS/PaaS/SaaS requiring documented acquisition, shared-responsibility configuration, and exit criteria (ISO 27001 A.5.23; SOC 2 CC9.2).",
-      "flipTrigger": "Always applicable for cloud-native SaaS.",
       "annexACodes": [
         "A.5.23"
       ]
@@ -406,8 +308,6 @@
     {
       "starterControlId": "supplier-security",
       "defaultExclusion": false,
-      "rationale": "Applicable to assess third-party SaaS vendors and subprocessors before onboarding, maintain security and GDPR Art. 28 DPA terms, and review critical suppliers periodically (ISO 27001 A.5.19-A.5.22; SOC 2 CC9.2; GDPR Art. 28).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.19",
         "A.5.20",
@@ -418,8 +318,6 @@
     {
       "starterControlId": "incident-response",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain a documented incident response plan, staff reporting channels, and operational triage/containment procedures (ISO 27001 A.5.24-A.5.26, A.6.8; SOC 2 CC7.3, CC7.4).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.24",
         "A.5.25",
@@ -430,8 +328,6 @@
     {
       "starterControlId": "incident-review",
       "defaultExclusion": false,
-      "rationale": "Applicable to preserve forensic/audit evidence with integrity during incidents, conduct post-incident reviews, and track root-cause improvements (ISO 27001 A.5.27, A.5.28; SOC 2 CC4.2, CC7.5).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.27",
         "A.5.28"
@@ -440,8 +336,6 @@
     {
       "starterControlId": "business-continuity",
       "defaultExclusion": false,
-      "rationale": "Applicable to plan and test continuity and ICT disaster recovery for critical SaaS production services while keeping security controls active during disruption (ISO 27001 A.5.29, A.5.30; SOC 2 CC7.5, CC9.1; GDPR Art. 32).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.29",
         "A.5.30"
@@ -450,8 +344,6 @@
     {
       "starterControlId": "legal-requirements",
       "defaultExclusion": false,
-      "rationale": "Applicable to track applicable statutory, regulatory, open-source/IP licence, and customer contractual security obligations with named owners (ISO 27001 A.5.31, A.5.32; SOC 2 CC3.1; GDPR Art. 23).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.31",
         "A.5.32"
@@ -460,8 +352,6 @@
     {
       "starterControlId": "records-protection",
       "defaultExclusion": false,
-      "rationale": "Applicable to protect business, financial, HR, and compliance records against loss, tampering, and premature or excessive retention (ISO 27001 A.5.33; SOC 2 CC6.5; GDPR Art. 5).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.33"
       ]
@@ -469,8 +359,6 @@
     {
       "starterControlId": "external-contacts",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain verified contact details for competent data protection supervisory authorities, national CSIRTs, law enforcement, and specialist security forums (ISO 27001 A.5.5, A.5.6; SOC 2 CC2.3; GDPR Art. 31).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.5",
         "A.5.6"
@@ -479,8 +367,6 @@
     {
       "starterControlId": "threat-intelligence",
       "defaultExclusion": false,
-      "rationale": "Applicable to monitor relevant cloud, vulnerability, and vendor threat advisories (e.g., CISA KEV, cloud security bulletins, GitHub advisories) to inform risk and monitoring (ISO 27001 A.5.7; SOC 2 CC3.2, CC7.2).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.7"
       ]
@@ -488,8 +374,6 @@
     {
       "starterControlId": "security-in-projects",
       "defaultExclusion": false,
-      "rationale": "Applicable to evaluate security and privacy-by-design impacts before launching major product features, architecture migrations, or new integrations (ISO 27001 A.5.8; SOC 2 CC3.4; GDPR Art. 25).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.5.8"
       ]
@@ -497,8 +381,6 @@
     {
       "starterControlId": "physical-access",
       "defaultExclusion": true,
-      "rationale": "Excluded by default for fully remote cloud-native SaaS organizations that operate no owned offices, server rooms, or data centres (ISO 27001 A.7.1-A.7.4, A.7.6; SOC 2 CC6.4). Physical data-centre security is inherited from vetted public cloud providers under the shared responsibility model and verified annually via provider SOC 2/ISO 27001 reports under supplier-security. Operator must review: flip to Applicable if leasing a dedicated office or hosting any on-premises infrastructure.",
-      "flipTrigger": "Flip to Applicable if operating any leased/owned office or on-premises server facility.",
       "annexACodes": [
         "A.7.1",
         "A.7.2",
@@ -510,8 +392,6 @@
     {
       "starterControlId": "equipment-protection",
       "defaultExclusion": true,
-      "rationale": "Excluded by default for fully remote cloud-native SaaS organizations with no on-premises servers, network closets, structured cabling, UPS/generators, or facility environmental controls (ISO 27001 A.7.5, A.7.8, A.7.11-A.7.13; SOC 2 CC6.4). Cloud hardware and utilities are managed by IaaS providers; employee laptops are protected under endpoint-management and remote-working. Operator must review: flip to Applicable if operating office networking racks or on-premises equipment.",
-      "flipTrigger": "Flip to Applicable if operating on-premises servers, network racks, or dedicated facility utilities.",
       "annexACodes": [
         "A.7.11",
         "A.7.12",
@@ -521,17 +401,8 @@
       ]
     },
     {
-      "starterControlId": "customer-communication",
-      "defaultExclusion": false,
-      "rationale": "Applicable to publish external security reporting channels (e.g., security contact), communicate security commitments, and notify customers of material changes or incidents (SOC 2 CC2.3).",
-      "flipTrigger": "Always applicable for SOC 2 Security.",
-      "annexACodes": []
-    },
-    {
       "starterControlId": "processing-records",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain an up-to-date GDPR Art. 30 Record of Processing Activities covering both controller and processor roles, starting from the built-in presets (ISO 27001 A.5.34; GDPR Art. 30).",
-      "flipTrigger": "Always applicable when GDPR is in scope.",
       "annexACodes": [
         "A.5.34"
       ]
@@ -539,8 +410,6 @@
     {
       "starterControlId": "lawful-basis",
       "defaultExclusion": false,
-      "rationale": "Applicable to document the GDPR Art. 6 (and Art. 7-10 where relevant) lawful basis for each controller processing purpose before processing begins (ISO 27001 A.5.34; GDPR Arts. 6-10).",
-      "flipTrigger": "Always applicable when acting as a GDPR controller.",
       "annexACodes": [
         "A.5.34"
       ]
@@ -548,8 +417,6 @@
     {
       "starterControlId": "privacy-notices",
       "defaultExclusion": false,
-      "rationale": "Applicable to provide clear, accessible Art. 12-14 privacy notices to website visitors, customers, end users, applicants, and employees (ISO 27001 A.5.34; SOC 2 CC2.3; GDPR Arts. 12-14).",
-      "flipTrigger": "Always applicable when collecting personal data.",
       "annexACodes": [
         "A.5.34"
       ]
@@ -557,24 +424,20 @@
     {
       "starterControlId": "data-subject-requests",
       "defaultExclusion": false,
-      "rationale": "Applicable to log, verify, and fulfill GDPR Arts. 15-21 individual rights requests within the statutory 1-month Art. 12(3) deadline and forward processor requests to controllers (ISO 27001 A.5.34; GDPR Arts. 11, 12, 15-21).",
-      "flipTrigger": "Always applicable when GDPR is in scope.",
       "annexACodes": [
         "A.5.34"
       ]
     },
     {
       "starterControlId": "automated-decisions",
-      "defaultExclusion": true,
-      "rationale": "Excluded by default for standard B2B SaaS organizations that do not carry out solely automated decision-making or profiling producing legal or similarly significant effects on individuals under GDPR Art. 22. Operator must review: flip to Applicable if product features or HR/fraud workflows make solely automated eligibility, credit, pricing, blocking, or hiring decisions.",
-      "flipTrigger": "Flip to Applicable if conducting solely automated decisions with legal or similarly significant effects (GDPR Art. 22).",
-      "annexACodes": []
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
     },
     {
       "starterControlId": "privacy-by-design",
       "defaultExclusion": false,
-      "rationale": "Applicable to implement data minimization, purpose limitation, storage limitation, and privacy-protective defaults in SaaS product engineering and operations (ISO 27001 A.5.34; GDPR Arts. 5, 25).",
-      "flipTrigger": "Always applicable when GDPR is in scope.",
       "annexACodes": [
         "A.5.34"
       ]
@@ -582,8 +445,6 @@
     {
       "starterControlId": "impact-assessments",
       "defaultExclusion": false,
-      "rationale": "Applicable to screen new or changed high-risk personal-data processing activities for DPIA triggers and consult the supervisory authority under Art. 36 where residual risk remains high (ISO 27001 A.5.34; GDPR Arts. 35, 36).",
-      "flipTrigger": "Always applicable when GDPR is in scope (even if screening concludes no full DPIA is triggered yet).",
       "annexACodes": [
         "A.5.34"
       ]
@@ -591,33 +452,22 @@
     {
       "starterControlId": "processing-arrangements",
       "defaultExclusion": false,
-      "rationale": "Applicable to execute GDPR Art. 28 Data Processing Agreements with subprocessors and customers, document joint-controller roles (Art. 26), and designate an EU/UK Art. 27 representative if established outside the EEA/UK (ISO 27001 A.5.20; SOC 2 CC9.2; GDPR Arts. 26-29).",
-      "flipTrigger": "Always applicable for SaaS organizations using subprocessors or processing customer personal data.",
       "annexACodes": [
-        "A.5.20"
+        "A.5.20",
+        "A.5.34"
       ]
-    },
-    {
-      "starterControlId": "data-protection-officer",
-      "defaultExclusion": true,
-      "rationale": "Excluded by default for small-to-midsize B2B SaaS companies that are not public authorities and whose core activities do not consist of regular, systematic large-scale monitoring or large-scale Art. 9/10 special-category processing under GDPR Art. 37(1), and are not subject to stricter national thresholds (e.g., Germany BDSG s. 38). Document the Art. 37 assessment. Operator must review: flip to Applicable if legally required or if a DPO is voluntarily appointed.",
-      "flipTrigger": "Flip to Applicable if Art. 37(1) criteria, national law (e.g., German BDSG s. 38), or voluntary appointment applies.",
-      "annexACodes": []
     },
     {
       "starterControlId": "breach-notification",
       "defaultExclusion": false,
-      "rationale": "Applicable to detect, assess, log internally (Art. 33(5)), notify supervisory authorities within 72 hours where required (Art. 33(1)), notify controllers as processor (Art. 33(2)), and inform high-risk data subjects (Art. 34) (ISO 27001 A.5.26; SOC 2 CC7.4; GDPR Arts. 33, 34).",
-      "flipTrigger": "Always applicable when personal data is processed.",
       "annexACodes": [
-        "A.5.26"
+        "A.5.26",
+        "A.5.34"
       ]
     },
     {
       "starterControlId": "international-transfers",
       "defaultExclusion": false,
-      "rationale": "Applicable to document transfer mechanisms (adequacy decisions, EU SCCs, Transfer Impact Assessments, or UK IDTA) wherever personal data crosses EEA/UK borders via cloud regions or subprocessors (ISO 27001 A.5.14; GDPR Arts. 44-49).",
-      "flipTrigger": "Applicable for almost all cloud SaaS teams; exclude only if 100% of processing and subprocessors stay strictly within EEA/adequate borders.",
       "annexACodes": [
         "A.5.14"
       ]
@@ -625,62 +475,143 @@
     {
       "starterControlId": "privacy-accountability",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain verifiable governance evidence demonstrating compliance with GDPR Art. 5 principles and Art. 24 controller accountability (ISO 27001 A.5.34; GDPR Arts. 5, 24, 40, 42).",
-      "flipTrigger": "Always applicable when GDPR is in scope.",
       "annexACodes": [
         "A.5.34"
       ]
     },
     {
-      "starterControlId": "risk-management-policy",
-      "defaultExclusion": false,
-      "rationale": "Applicable because a documented risk assessment and treatment methodology is required for both ISO/IEC 27001 (Clauses 6, 8) and SOC 2 Security (CC3.1-CC3.4, CC5.1, CC9.1).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
-    },
-    {
       "starterControlId": "backup-policy",
       "defaultExclusion": false,
-      "rationale": "Applicable to define backup scope, schedule, retention, encryption/immutability, and restore-testing rules for production SaaS data (ISO 27001 A.8.13).",
-      "flipTrigger": "Always applicable.",
       "annexACodes": [
         "A.8.13"
       ]
     },
     {
-      "starterControlId": "change-management-policy",
+      "starterControlId": "secrets-management",
       "defaultExclusion": false,
-      "rationale": "Applicable to define approval, testing, emergency-change, and rollback rules covering both Git code changes and non-code infrastructure/SaaS changes (SOC 2 CC5.2, CC6.8, CC7.1, CC8.1).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
+      "annexACodes": [
+        "A.5.17",
+        "A.8.24"
+      ]
     },
     {
-      "starterControlId": "logging-and-monitoring-policy",
+      "starterControlId": "non-human-identities",
       "defaultExclusion": false,
-      "rationale": "Applicable to establish required security log sources, log protection, operator-defined retention, and alert review responsibilities (SOC 2 CC7.2).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
+      "annexACodes": [
+        "A.5.15",
+        "A.5.16",
+        "A.5.18"
+      ]
     },
     {
-      "starterControlId": "business-continuity-policy",
+      "starterControlId": "oauth-and-shadow-saas-governance",
       "defaultExclusion": false,
-      "rationale": "Applicable to establish continuity governance, BIA ownership, recovery objective setting, and exercise expectations for critical SaaS services (SOC 2 CC7.5, CC9.1).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
+      "annexACodes": [
+        "A.5.23"
+      ]
     },
     {
-      "starterControlId": "supplier-security-policy",
+      "starterControlId": "software-supply-chain-integrity",
       "defaultExclusion": false,
-      "rationale": "Applicable to define vendor tiering, pre-onboarding due diligence, contractual security clauses, and ongoing review expectations for cloud and SaaS suppliers (SOC 2 CC9.2).",
-      "flipTrigger": "Always applicable.",
-      "annexACodes": []
+      "annexACodes": [
+        "A.5.21",
+        "A.8.25",
+        "A.8.28"
+      ]
     },
     {
-      "starterControlId": "data-protection-policy",
+      "starterControlId": "non-code-change-management",
       "defaultExclusion": false,
-      "rationale": "Applicable where proportionate to the organization's personal-data processing activities to document internal data protection governance and accountability (GDPR Art. 24).",
-      "flipTrigger": "Always applicable when GDPR is in scope.",
-      "annexACodes": []
+      "annexACodes": [
+        "A.8.32"
+      ]
+    },
+    {
+      "starterControlId": "tenant-isolation",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26",
+        "A.8.29"
+      ]
+    },
+    {
+      "starterControlId": "api-and-ddos-protection",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26"
+      ]
+    },
+    {
+      "starterControlId": "web-application-and-server-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26"
+      ]
+    },
+    {
+      "starterControlId": "domain-dns-and-certificates",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.24"
+      ]
+    },
+    {
+      "starterControlId": "email-domain-and-mail-security",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.14"
+      ]
+    },
+    {
+      "starterControlId": "ai-governance-and-acceptable-use",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.10"
+      ]
+    },
+    {
+      "starterControlId": "key-person-and-break-glass-continuity",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.29"
+      ]
+    },
+    {
+      "starterControlId": "authority-and-legal-data-requests",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.31",
+        "A.5.5"
+      ]
+    },
+    {
+      "starterControlId": "application-control",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.19"
+      ]
+    },
+    {
+      "starterControlId": "network-access-and-device-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.20"
+      ]
+    },
+    {
+      "starterControlId": "centralised-identity-and-session-controls",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "starterControlId": "os-and-database-server-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.9"
+      ]
     }
   ]
 }

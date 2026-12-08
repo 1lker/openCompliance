@@ -117,8 +117,7 @@ pub(crate) struct VersionLockRow {
     pub(crate) approved_request_id: Option<String>,
     pub(crate) single_operator: bool,
     pub(crate) approval_note: Option<String>,
-    pub(crate) seeded_from_adopted: bool,
-    pub(crate) copied_from_version_id: Option<i64>,
+    pub(crate) request_digest: Vec<u8>,
 }
 
 #[derive(FromRow)]
@@ -270,7 +269,7 @@ pub(crate) async fn find_by_create_request(
     sqlx::query_as(
         "SELECT id, version_number, status, title, edition, revision,
                 updated_by_member_id, approved_by_member_id, approved_request_id,
-                single_operator, approval_note, seeded_from_adopted, copied_from_version_id
+                single_operator, approval_note, request_digest
          FROM iso27001_soa_versions
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
     )
@@ -290,7 +289,7 @@ pub(crate) async fn lock_version(
     sqlx::query_as(
         "SELECT id, version_number, status, title, edition, revision,
                 updated_by_member_id, approved_by_member_id, approved_request_id,
-                single_operator, approval_note, seeded_from_adopted, copied_from_version_id
+                single_operator, approval_note, request_digest
          FROM iso27001_soa_versions
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -388,6 +387,7 @@ pub(crate) async fn enrich_draft_entries(
     connection: &mut PgConnection,
     workspace_id: &str,
     entries: &mut [Iso27001SoaEntry],
+    due_soon_days: Option<u16>,
 ) -> Result<(), AppError> {
     let mut control_ids: BTreeSet<i64> = BTreeSet::new();
     for entry in entries.iter() {
@@ -496,7 +496,7 @@ pub(crate) async fn enrich_draft_entries(
             EvidenceItemStatus::Active,
             item.latest_on,
             today,
-            None,
+            due_soon_days,
         );
         match state {
             EvidenceItemState::Missing | EvidenceItemState::Stale => {
@@ -821,13 +821,13 @@ pub(crate) async fn build_seeded_entries(
             .get(&spec.code)
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        let (justification, suggested_exclusion) = defaults::select_seed_for_code(matched_starters);
+        let suggested_exclusion = defaults::select_suggested_exclusion(matched_starters);
         entries.push(NewSoaEntry {
             annex_a_code: spec.code.clone(),
             annex_a_title: spec.title.clone(),
             position: spec.position,
             applicable: true,
-            justification,
+            justification: None,
             implementation_status: None,
             linked_controls: linked_by_id.into_values().collect(),
             suggested_exclusion,

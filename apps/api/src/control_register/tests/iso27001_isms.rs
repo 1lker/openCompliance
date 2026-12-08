@@ -1,8 +1,19 @@
 use axum::http::Method;
 use chrono::{Days, NaiveDate};
+use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::{capabilities::Preset, control_register::starter_controls::library};
+use crate::{
+    capabilities::Preset,
+    control_register::{
+        program_risks::{
+            method::RiskAssessmentMethod,
+            snapshots::{FrozenRiskEntry, RiskAssessmentSnapshot},
+        },
+        starter_controls::library,
+    },
+    people,
+};
 
 const ISO_SOA: &str = "/api/iso-27001/soa-versions";
 const ISO_READINESS: &str = "/api/iso-27001/readiness";
@@ -15,16 +26,30 @@ const POLICIES: &str = "/api/program/policies";
 const STATEMENTS: &str = "/api/program/applicability-statements";
 
 async fn db_pool() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
+}
+
+fn recompute_snapshot_digest(snapshot: &RiskAssessmentSnapshot) -> String {
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DigestInput<'a> {
+        title: &'a str,
+        notes: Option<&'a str>,
+        captured_on: NaiveDate,
+        method: &'a Option<RiskAssessmentMethod>,
+        risks: &'a [FrozenRiskEntry],
+    }
+
+    let payload = DigestInput {
+        title: &snapshot.header.title,
+        notes: snapshot.header.notes.as_deref(),
+        captured_on: snapshot.header.captured_on,
+        method: &snapshot.method,
+        risks: &snapshot.risks,
+    };
+    let bytes = serde_json::to_vec(&payload).unwrap();
+    format!("{:x}", Sha256::digest(&bytes))
 }
 
 fn test_app(pool: &PgPool) -> Router {
@@ -166,7 +191,7 @@ async fn adopt_all_iso_starters(app: &Router, cookie: &str, workspace: &str, mem
         .filter(|entry| !entry.codes("iso-iec-27001", "2022").is_empty())
         .map(|entry| entry.id.as_str())
         .collect();
-    assert_eq!(entry_ids.len(), 65);
+    assert_eq!(entry_ids.len(), 85);
     let (status, body) = req_json(
         app,
         Method::POST,
@@ -217,7 +242,7 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(overview["soaSummary"]["canSeedFromAdopted"], false);
     assert_eq!(overview["soaSummary"]["adoptedIsoControlCount"], 0);
 
-    // Activate pack and adopt all 65 ISO starter controls.
+    // Activate pack and adopt all 85 ISO starter controls.
     activate_iso_pack(&app, &editor, &workspace, "editor").await;
     adopt_all_iso_starters(&app, &editor, &workspace, "editor").await;
 
@@ -244,9 +269,25 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     let entries = seeded["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 93);
 
-    // Comment 3 invariant: all 93 entries start applicable = true; exactly 11 rows carry
-    // suggestedExclusion from the 3 ISO-mapped default-exclusion controls, with justification = null.
-    assert!(entries.iter().all(|e| e["applicable"] == true));
+    // All 93 seeded entries start applicable = true with justification = null; exactly 11 rows
+    // carry suggestedExclusion ({ starterControlId, starterControlTitle }) from the 3 ISO-mapped
+    // default-exclusion controls, and multi-mapped codes link ALL matching adopted controls.
+    assert!(
+        entries
+            .iter()
+            .all(|e| e["applicable"] == true && e["justification"].is_null())
+    );
+    for multi_code in ["A.5.17", "A.5.26", "A.5.34", "A.8.5"] {
+        let row = entries
+            .iter()
+            .find(|e| e["annexACode"] == multi_code)
+            .unwrap();
+        let linked = row["linkedControls"].as_array().unwrap();
+        assert!(
+            linked.len() >= 2,
+            "expected multiple linked controls for {multi_code}, got {linked:?}"
+        );
+    }
     let mut suggested_codes: Vec<&str> = entries
         .iter()
         .filter(|e| !e["suggestedExclusion"].is_null())
@@ -264,25 +305,69 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
         let row = entries.iter().find(|e| e["annexACode"] == *code).unwrap();
         assert_eq!(row["applicable"], true);
         assert!(row["justification"].is_null());
-        assert!(row["suggestedExclusion"]["rationale"].is_string());
-        assert!(row["suggestedExclusion"]["flipTrigger"].is_string());
+        let suggestion = row["suggestedExclusion"].as_object().unwrap();
+        assert_eq!(suggestion.len(), 2);
+        assert!(suggestion["starterControlId"].is_string());
+        assert!(suggestion["starterControlTitle"].is_string());
+        assert!(suggestion.get("rationale").is_none());
+        assert!(suggestion.get("flipTrigger").is_none());
     }
+    let seeded_a71 = entries.iter().find(|e| e["annexACode"] == "A.7.1").unwrap();
+    assert_eq!(
+        seeded_a71["suggestedExclusion"],
+        json!({
+            "starterControlId": "physical-access",
+            "starterControlTitle": "Physical access to sites"
+        })
+    );
     // Live draft linked controls include live evidenceDefined & readinessState.
     let a51 = entries.iter().find(|e| e["annexACode"] == "A.5.1").unwrap();
     assert!(a51["linkedControls"][0]["evidenceDefined"].is_boolean());
     assert!(a51["linkedControls"][0]["readinessState"].is_string());
 
-    // Idempotent retry returns 200; divergent requestId returns 409 request_id_reused.
+    // Idempotent retry returns 200; divergent or cross-endpoint requestId returns 409 request_id_reused.
     let (status, replay) = req_json(
         &app,
         Method::POST,
         &format!("{ISO_SOA}/seed-from-adopted"),
         &editor,
-        Some(seed_body),
+        Some(seed_body.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["version"]["id"], v1_id);
+
+    let (status, seed_cross_endpoint) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &editor,
+        Some(seed_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{seed_cross_endpoint}");
+    assert_eq!(seed_cross_endpoint["error"], "request_id_reused");
+
+    // No-op draft PUT (no title and empty entries) returns 400 without bumping revision or updatedBy.
+    let (status, noop_put) = req_json(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{v1_id}"),
+        &approver,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "expectedRevision": 1,
+            "entries": []
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{noop_put}");
+    let (status, after_noop) =
+        req_json(&app, Method::GET, &format!("{ISO_SOA}/{v1_id}"), &editor, None).await;
+    assert_eq!(status, StatusCode::OK, "{after_noop}");
+    assert_eq!(after_noop["version"]["revision"], 1);
+    assert_eq!(after_noop["version"]["updatedByMemberId"], "editor");
 
     let (status, dup_draft) = req_json(
         &app,
@@ -361,7 +446,8 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(missing_just["error"], "iso27001_soa_justification_required");
     assert_eq!(missing_just["annexACodes"], json!(["A.7.1"]));
 
-    // Provide justification for A.7.1 and mark A.5.1 implemented.
+    // Provide justification for A.7.1, mark A.5.1 implemented, and edit title to prove
+    // post-edit requestId replay compares against the immutable creation digest.
     let (status, updated) = req_json(
         &app,
         Method::PUT,
@@ -371,6 +457,7 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
             "workspaceId": workspace,
             "memberId": "editor",
             "expectedRevision": 2,
+            "title": "FY2026 ISO 27001 SoA Revised",
             "entries": [
                 {
                     "annexACode": "A.7.1",
@@ -391,6 +478,39 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["version"]["revision"], 3);
     assert_eq!(updated["version"]["missingJustificationCount"], 0);
+
+    // Post-edit seed replay: original payload P1 -> 200; edited P2 or new P3 -> 409 request_id_reused.
+    let (status, seed_post_edit_ok) = req_json(
+        &app,
+        Method::POST,
+        &format!("{ISO_SOA}/seed-from-adopted"),
+        &editor,
+        Some(seed_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{seed_post_edit_ok}");
+    assert_eq!(seed_post_edit_ok["version"]["id"], v1_id);
+    assert_eq!(
+        seed_post_edit_ok["version"]["title"],
+        "FY2026 ISO 27001 SoA Revised"
+    );
+    for bad_title in ["FY2026 ISO 27001 SoA Revised", "Completely Different SoA"] {
+        let (status, reused) = req_json(
+            &app,
+            Method::POST,
+            &format!("{ISO_SOA}/seed-from-adopted"),
+            &editor,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "editor",
+                "requestId": "seed-v1",
+                "title": bad_title
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{reused}");
+        assert_eq!(reused["error"], "request_id_reused");
+    }
 
     // Self-approval without singleOperator: true -> 403 independent_approver_required.
     let (status, self_refused) = req_json(
@@ -470,7 +590,7 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
             .is_none()
     );
 
-    // Idempotent retry on approve returns 200 with identical digest.
+    // Idempotent retry on approve returns 200 with identical digest; divergent note or flag -> 409.
     let (status, approve_retry) = req_json(
         &app,
         Method::POST,
@@ -481,6 +601,35 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     .await;
     assert_eq!(status, StatusCode::OK, "{approve_retry}");
     assert_eq!(approve_retry["version"]["contentDigest"], v1_digest);
+
+    for divergent in [
+        json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "approve-v1",
+            "expectedRevision": 3,
+            "approvalNote": "Divergent approval note."
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "approve-v1",
+            "expectedRevision": 3,
+            "approvalNote": "Approved for Stage 1 readiness.",
+            "singleOperator": true
+        }),
+    ] {
+        let (status, approve_reused) = req_json(
+            &app,
+            Method::POST,
+            &format!("{ISO_SOA}/{v1_id}/approve"),
+            &approver,
+            Some(divergent),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{approve_reused}");
+        assert_eq!(approve_reused["error"], "request_id_reused");
+    }
 
     // Export approved v1 and verify X-Content-Digest header matches.
     let (status, headers, export_bytes) = request_raw(
@@ -507,6 +656,7 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
             "workspaceId": workspace,
             "memberId": "editor",
             "expectedRevision": 4,
+            "title": "Attempt to edit approved v1",
             "entries": []
         })),
     )
@@ -525,19 +675,21 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Create v2 draft copied from v1, exclude A.8.30 with justification, approve with singleOperator.
+    // Create v2 draft copied from v1, edit title & exclude A.8.30, test post-edit replay,
+    // and approve with singleOperator.
+    let create_v2_body = json!({
+        "workspaceId": workspace,
+        "memberId": "editor",
+        "requestId": "create-v2",
+        "title": "FY2026 ISO 27001 SoA v2",
+        "copyFromVersionId": v1_id
+    });
     let (status, v2_draft) = req_json(
         &app,
         Method::POST,
         ISO_SOA,
         &editor,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "editor",
-            "requestId": "create-v2",
-            "title": "FY2026 ISO 27001 SoA v2",
-            "copyFromVersionId": v1_id
-        })),
+        Some(create_v2_body.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{v2_draft}");
@@ -553,6 +705,7 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
             "workspaceId": workspace,
             "memberId": "editor",
             "expectedRevision": 1,
+            "title": "FY2026 ISO 27001 SoA v2 Revised",
             "entries": [{
                 "annexACode": "A.8.30",
                 "applicable": false,
@@ -563,6 +716,55 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+
+    // Post-edit create replay: original P1 -> 200; edited P2, new P3, or seed cross-endpoint -> 409.
+    let (status, create_post_edit_ok) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &editor,
+        Some(create_v2_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{create_post_edit_ok}");
+    assert_eq!(create_post_edit_ok["version"]["id"], v2_id);
+    assert_eq!(
+        create_post_edit_ok["version"]["title"],
+        "FY2026 ISO 27001 SoA v2 Revised"
+    );
+    for bad_title in ["FY2026 ISO 27001 SoA v2 Revised", "Brand New v2 Title"] {
+        let (status, reused) = req_json(
+            &app,
+            Method::POST,
+            ISO_SOA,
+            &editor,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "editor",
+                "requestId": "create-v2",
+                "title": bad_title,
+                "copyFromVersionId": v1_id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{reused}");
+        assert_eq!(reused["error"], "request_id_reused");
+    }
+    let (status, cross_seed) = req_json(
+        &app,
+        Method::POST,
+        &format!("{ISO_SOA}/seed-from-adopted"),
+        &editor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "editor",
+            "requestId": "create-v2",
+            "title": "FY2026 ISO 27001 SoA v2"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{cross_seed}");
+    assert_eq!(cross_seed["error"], "request_id_reused");
 
     let (status, approved_v2) = req_json(
         &app,
@@ -600,6 +802,216 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(versions.len(), 2);
     assert_eq!(versions[0]["versionNumber"], 2);
     assert_eq!(versions[1]["versionNumber"], 1);
+
+    // DueSoonWindow threads into SoA draft enrichment: a control with current manual evidence plus
+    // a required monthly periodic document pinned 15 days ago reads "current" without a window and
+    // "due_soon" with DueSoonWindow(30).
+    let today = db_today(&pool).await;
+    let fifteen_days_ago = today.checked_sub_days(Days::new(15)).unwrap();
+    let (status, due_ctrl) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &editor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "editor",
+            "requestId": "due-soon-ctrl",
+            "title": "Monthly Periodic Review Control",
+            "objective": "Run monthly periodic evidence reviews.",
+            "scope": "ISMS",
+            "ownerMemberId": "editor",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{due_ctrl}");
+    let due_ctrl_id = due_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let due_ctrl_i64: i64 = due_ctrl_id.parse().unwrap();
+    let (status, due_me) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{due_ctrl_id}/manual-evidence"),
+        &editor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "editor",
+            "requestId": "due-soon-me",
+            "expectedRevision": 1,
+            "title": "Current manual evidence",
+            "documentReference": "DUE-2026",
+            "documentDigest": format!("sha256:{}", "e".repeat(64)),
+            "evidenceOn": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{due_me}");
+
+    let doc_digest = "a".repeat(64);
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Monthly Review Record', 'internal', 'editor', 'editor', 'due-doc')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+             file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 128, 'application/pdf', 'review.pdf', 'editor', 'due-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(&doc_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let pin_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_document_pins
+            (workspace_id, control_id, control_revision, document_id, document_version,
+             content_digest, evidence_on, pinned_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 1, $4, $5, 'editor', 'due-doc-pin')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(due_ctrl_i64)
+    .bind(doc_id)
+    .bind(&doc_digest)
+    .bind(fifteen_days_ago)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let item_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_evidence_items
+            (workspace_id, control_id, created_by_member_id, request_id)
+         VALUES ($1, $2, 'editor', 'due-item')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(due_ctrl_i64)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_revisions
+            (workspace_id, item_id, revision, definition, status, revised_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 'active', 'editor', 'due-item-r1')",
+    )
+    .bind(&workspace)
+    .bind(item_id)
+    .bind(json!({
+        "name": "Monthly Review Log",
+        "description": "Monthly evidence review log.",
+        "type": "document",
+        "cadence": "periodic",
+        "interval": "monthly",
+        "providingRole": "Security",
+        "need": "required"
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_documents
+            (workspace_id, item_id, control_id, pin_id, document_id, document_version,
+             content_digest, linked_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, 'editor')",
+    )
+    .bind(&workspace)
+    .bind(item_id)
+    .bind(due_ctrl_i64)
+    .bind(pin_id)
+    .bind(doc_id)
+    .bind(&doc_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, v3_draft) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &editor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "editor",
+            "requestId": "create-v3-due",
+            "title": "DueSoonWindow Draft"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{v3_draft}");
+    let v3_id = v3_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = req_json(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{v3_id}"),
+        &editor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "editor",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.2",
+                "applicable": true,
+                "linkedControlIds": [due_ctrl_id]
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, without_window) = req_json(
+        &app,
+        Method::GET,
+        &format!("{ISO_SOA}/{v3_id}"),
+        &editor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{without_window}");
+    let a52_no_win = without_window["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["annexACode"] == "A.5.2")
+        .unwrap();
+    let ctrl_no_win = a52_no_win["linkedControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["controlId"] == due_ctrl_id)
+        .unwrap();
+    assert_eq!(ctrl_no_win["readinessState"], "current");
+
+    let app_due_soon = test_app(&pool).layer(axum::Extension(crate::config::DueSoonWindow::of(30)));
+    let (status, with_window) = req_json(
+        &app_due_soon,
+        Method::GET,
+        &format!("{ISO_SOA}/{v3_id}"),
+        &editor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{with_window}");
+    let a52_win = with_window["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["annexACode"] == "A.5.2")
+        .unwrap();
+    let ctrl_win = a52_win["linkedControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["controlId"] == due_ctrl_id)
+        .unwrap();
+    assert_eq!(ctrl_win["readinessState"], "due_soon");
 }
 
 #[tokio::test]
@@ -854,22 +1266,92 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     assert_eq!(r1["risk"]["residualImpact"], "medium");
     assert_eq!(r1["risk"]["annexACodes"], json!(["A.5.17", "A.8.5"]));
 
+    // Link ctrl to R1 and attach valid 2022 (A.5.17), legacy 2013 (A.6.1), invalid 2022 (A.6.99),
+    // and custom 2013 pack mapping (A.5.1) -> frozen snapshot keeps ONLY canonical 2022 codes.
+    let ctrl_i64: i64 = ctrl_id.parse().unwrap();
+    for (edition, code) in [("2013", "A.6.1"), ("2022", "A.6.99"), ("2022", "A.5.17")] {
+        sqlx::query(
+            "INSERT INTO control_framework_references
+                (workspace_id, control_id, control_revision, framework, edition, reference_code,
+                 mapped_by_member_id)
+             VALUES ($1, $2, 1, 'iso27001', $3, $4, 'operator')",
+        )
+        .bind(&workspace)
+        .bind(ctrl_i64)
+        .bind(edition)
+        .bind(code)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (status, imported_2013) = req_json(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "import-iso-2013-snap",
+            "format": "csv",
+            "content": "identifier,title,parent\nA.5.1,Legacy 2013 policy,\n",
+            "framework": "iso-iec-27001",
+            "name": "Legacy ISO 27001:2013",
+            "edition": "2013",
+            "sourceNote": "Legacy pack",
+            "licenceNote": "Internal"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported_2013}");
+    let (status, _) = req_json(
+        &app,
+        Method::POST,
+        "/api/framework-packs/custom/iso-iec-27001/2013/mappings",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-2013-snap",
+            "requirementIdentifier": "A.5.1",
+            "controlId": ctrl_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = req_json(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r1_id}/treatment-controls"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRiskRevision": 1,
+            "controlId": ctrl_id,
+            "controlRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
     // Add overdue treatment plan item T1 on R1.
+    let item1_body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "item-1",
+        "title": "Enforce hardware keys for admins",
+        "description": "Require FIDO2 keys on all privileged accounts.",
+        "ownerMemberId": "operator",
+        "dueOn": yesterday,
+        "controlId": ctrl_id
+    });
     let (status, t1) = req_json(
         &app,
         Method::POST,
         &format!("{RISKS}/{r1_id}/treatment-items"),
         &operator,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "item-1",
-            "title": "Enforce hardware keys for admins",
-            "description": "Require FIDO2 keys on all privileged accounts.",
-            "ownerMemberId": "operator",
-            "dueOn": yesterday,
-            "controlId": ctrl_id
-        })),
+        Some(item1_body.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{t1}");
@@ -982,18 +1464,19 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     );
 
     // Freeze dated risk assessment snapshot S1.
+    let snap1_body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "snap-1",
+        "title": "Q4 Pre-Audit Risk Snapshot",
+        "notes": "Frozen before Stage 1 audit."
+    });
     let (status, snap_created) = req_json(
         &app,
         Method::POST,
         RISK_SNAPSHOTS,
         &operator,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "snap-1",
-            "title": "Q4 Pre-Audit Risk Snapshot",
-            "notes": "Frozen before Stage 1 audit."
-        })),
+        Some(snap1_body.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{snap_created}");
@@ -1004,6 +1487,45 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
         .to_owned();
     assert_eq!(snap_created["snapshot"]["riskCount"], 2);
     assert_eq!(snap_created["snapshot"]["hasMethod"], true);
+
+    // Snapshot idempotent replay returns 200; divergent title/notes -> 409 request_id_reused.
+    let (status, snap_replay) = req_json(
+        &app,
+        Method::POST,
+        RISK_SNAPSHOTS,
+        &operator,
+        Some(snap1_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{snap_replay}");
+    assert_eq!(snap_replay["snapshot"]["id"], s1_id);
+    for divergent_snap in [
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "snap-1",
+            "title": "Different Snapshot Title",
+            "notes": "Frozen before Stage 1 audit."
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "snap-1",
+            "title": "Q4 Pre-Audit Risk Snapshot",
+            "notes": "Different snapshot notes."
+        }),
+    ] {
+        let (status, snap_reused) = req_json(
+            &app,
+            Method::POST,
+            RISK_SNAPSHOTS,
+            &operator,
+            Some(divergent_snap),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{snap_reused}");
+        assert_eq!(snap_reused["error"], "request_id_reused");
+    }
 
     // Edit live risk R1, complete T1, and update method AFTER snapshot S1 was frozen.
     let (status, _) = req_json(
@@ -1053,6 +1575,51 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     assert_eq!(status, StatusCode::OK, "{t1_done}");
     assert_eq!(t1_done["item"]["overdue"], false);
 
+    // Post-edit treatment item replay: original P1 -> 200; edited P2 or new P3 -> 409 request_id_reused.
+    let (status, item1_replay) = req_json(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r1_id}/treatment-items"),
+        &operator,
+        Some(item1_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{item1_replay}");
+    assert_eq!(item1_replay["item"]["id"], t1_id);
+    assert_eq!(item1_replay["item"]["status"], "completed");
+    for bad_item in [
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "item-1",
+            "title": "Enforce hardware keys for admins",
+            "ownerMemberId": "operator",
+            "dueOn": yesterday,
+            "status": "completed",
+            "controlId": ctrl_id
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "item-1",
+            "title": "Brand new treatment item",
+            "ownerMemberId": "operator",
+            "dueOn": yesterday,
+            "controlId": ctrl_id
+        }),
+    ] {
+        let (status, item_reused) = req_json(
+            &app,
+            Method::POST,
+            &format!("{RISKS}/{r1_id}/treatment-items"),
+            &operator,
+            Some(bad_item),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{item_reused}");
+        assert_eq!(item_reused["error"], "request_id_reused");
+    }
+
     let (status, _) = req_json(
         &app,
         Method::PUT,
@@ -1100,6 +1667,17 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     assert_eq!(frozen_r1["treatment"]["strategy"], "mitigate");
     assert_eq!(frozen_r1["treatmentItems"][0]["status"], "open");
     assert_eq!(frozen_r1["treatmentItems"][0]["overdueAsOfCapture"], true);
+    // Strict 2022 + canonical 93 Annex A filter: 2013 (A.6.1, A.5.1) and invalid A.6.99 excluded!
+    assert_eq!(
+        frozen_r1["linkedControls"][0]["annexACitations"],
+        json!(["A.5.17"])
+    );
+
+    // Direct SHA-256 recomputation over reviewer-stripped snapshot matches contentDigest.
+    let mut s1_parsed: RiskAssessmentSnapshot =
+        serde_json::from_value(s1_after["snapshot"].clone()).unwrap();
+    people::as_seen_by(Role::Reviewer, std::iter::once(&mut s1_parsed));
+    assert_eq!(recompute_snapshot_digest(&s1_parsed), s1_digest);
 
     // Snapshot export returns matching X-Content-Digest.
     let (status, headers, _) = request_raw(
@@ -1112,6 +1690,86 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["x-content-digest"], s1_digest.as_str());
+
+    // Same-day contentDigest invariance across member deactivation: capture before & after
+    // deactivating a risk owner -> active flips from true to false while contentDigest stays equal!
+    let _deact_owner = sign_in(&pool, &app, &workspace, "deact-owner", Role::Operator).await;
+    let (status, r3) = req_json(
+        &app,
+        Method::POST,
+        RISKS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "risk-deact-owner",
+            "title": "Deactivated owner digest invariance risk",
+            "riskStatement": "Owner leaves workspace between same-day captures.",
+            "ownerMemberId": "deact-owner",
+            "likelihood": "low",
+            "impact": "medium"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r3}");
+    let r3_id = r3["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, snap_before) = req_json(
+        &app,
+        Method::POST,
+        RISK_SNAPSHOTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "snap-deact-before",
+            "title": "Deactivation Invariance Snapshot",
+            "notes": "Captured before deactivation."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap_before}");
+    let before_r3 = snap_before["snapshot"]["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["riskId"] == r3_id)
+        .unwrap();
+    assert_eq!(before_r3["owner"]["active"], true);
+
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&workspace)
+        .bind("deact-owner")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, snap_after) = req_json(
+        &app,
+        Method::POST,
+        RISK_SNAPSHOTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "snap-deact-after",
+            "title": "Deactivation Invariance Snapshot",
+            "notes": "Captured before deactivation."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap_after}");
+    let after_r3 = snap_after["snapshot"]["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["riskId"] == r3_id)
+        .unwrap();
+    assert_eq!(after_r3["owner"]["active"], false);
+    assert_eq!(
+        snap_before["snapshot"]["contentDigest"],
+        snap_after["snapshot"]["contentDigest"]
+    );
 }
 
 #[tokio::test]
@@ -1198,21 +1856,22 @@ async fn iso27001_isms_readiness_connects_clauses_4_to_10() {
     assert_eq!(status, StatusCode::CREATED);
 
     // Clause 6.2: ISMS Objective.
+    let obj_body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "obj-1",
+        "title": "Zero overdue high-severity vulnerabilities",
+        "description": "Remediate all high-severity issues within 30 days.",
+        "measurementMethod": "Monthly vulnerability register SLA audit.",
+        "targetOn": target,
+        "ownerMemberId": "operator"
+    });
     let (status, obj) = req_json(
         &app,
         Method::POST,
         ISO_OBJECTIVES,
         &operator,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "obj-1",
-            "title": "Zero overdue high-severity vulnerabilities",
-            "description": "Remediate all high-severity issues within 30 days.",
-            "measurementMethod": "Monthly vulnerability register SLA audit.",
-            "targetOn": target,
-            "ownerMemberId": "operator"
-        })),
+        Some(obj_body.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{obj}");
@@ -1237,6 +1896,54 @@ async fn iso27001_isms_readiness_connects_clauses_4_to_10() {
     .await;
     assert_eq!(status, StatusCode::OK, "{obj_upd}");
     assert_eq!(obj_upd["objective"]["revision"], 2);
+
+    // Post-edit objective replay: original P1 -> 200; edited P2 (status: "met") or new P3 -> 409.
+    let (status, obj_replay) = req_json(
+        &app,
+        Method::POST,
+        ISO_OBJECTIVES,
+        &operator,
+        Some(obj_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{obj_replay}");
+    assert_eq!(obj_replay["objective"]["id"], obj_id);
+    assert_eq!(obj_replay["objective"]["status"], "met");
+    assert_eq!(obj_replay["objective"]["revision"], 2);
+    for bad_obj in [
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "obj-1",
+            "title": "Zero overdue high-severity vulnerabilities",
+            "description": "Remediate all high-severity issues within 30 days.",
+            "measurementMethod": "Monthly vulnerability register SLA audit.",
+            "targetOn": target,
+            "ownerMemberId": "operator",
+            "status": "met"
+        }),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "obj-1",
+            "title": "Brand new objective title",
+            "description": "Remediate all high-severity issues within 30 days.",
+            "measurementMethod": "Monthly vulnerability register SLA audit.",
+            "targetOn": target,
+            "ownerMemberId": "operator"
+        }),
+    ] {
+        let (status, obj_reused) = req_json(
+            &app,
+            Method::POST,
+            ISO_OBJECTIVES,
+            &operator,
+            Some(bad_obj),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{obj_reused}");
+        assert_eq!(obj_reused["error"], "request_id_reused");
+    }
 
     // Clause 9.2: Internal audit.
     let (status, ia) = req_json(
@@ -1596,6 +2303,513 @@ async fn iso27001_traceability_chain_end_to_end() {
         controls[0]["evidence"]["manualEvidence"][0]["controlId"],
         c1_id
     );
+
+    // Extend traceability assertions to cover all 4 traceGaps, strict 2022 / canonical Annex A
+    // validation (355-4), and every canonical standing / evidenceDefined edge case (355-2).
+    let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
+    let ten_days_ago = today.checked_sub_days(Days::new(10)).unwrap();
+    let sixty_days_ago = today.checked_sub_days(Days::new(60)).unwrap();
+
+    // 1. Mitigate risk with zero linked controls -> no_linked_control.
+    let (status, r_nolink) = req_json(
+        &app,
+        Method::POST,
+        RISKS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "trace-r-nolink",
+            "title": "Unlinked mitigate risk",
+            "riskStatement": "No control linked yet.",
+            "ownerMemberId": "operator",
+            "likelihood": "medium",
+            "impact": "medium",
+            "treatment": { "strategy": "mitigate", "rationale": "Pending control." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r_nolink}");
+    let r_nolink_id = r_nolink["risk"]["id"].as_str().unwrap().to_owned();
+
+    // Helper for creating a control + linked mitigate risk for each traceability edge case.
+    let make_case = |req_tag: &'static str, applicability: &'static str| {
+        let app = app.clone();
+        let workspace = workspace.clone();
+        let operator = operator.clone();
+        async move {
+            let mut ctrl_body = json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": format!("trace-ctrl-{req_tag}"),
+                "title": format!("Trace Control {req_tag}"),
+                "objective": "Traceability standing verification.",
+                "scope": "Production",
+                "ownerMemberId": "operator",
+                "applicability": applicability,
+                "nextReviewOn": "2027-06-01"
+            });
+            if applicability == "excluded" {
+                ctrl_body["applicabilityRationale"] = json!("Excluded for traceability test.");
+            }
+            let (s, ctrl) = req_json(&app, Method::POST, CONTROLS, &operator, Some(ctrl_body)).await;
+            assert_eq!(s, StatusCode::CREATED, "{ctrl}");
+            let cid = ctrl["control"]["id"].as_str().unwrap().to_owned();
+
+            let (s, risk) = req_json(
+                &app,
+                Method::POST,
+                RISKS,
+                &operator,
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "operator",
+                    "requestId": format!("trace-risk-{req_tag}"),
+                    "title": format!("Trace Risk {req_tag}"),
+                    "riskStatement": "Traceability case.",
+                    "ownerMemberId": "operator",
+                    "likelihood": "medium",
+                    "impact": "medium",
+                    "treatment": { "strategy": "mitigate", "rationale": "Mitigate." }
+                })),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CREATED, "{risk}");
+            let rid = risk["risk"]["id"].as_str().unwrap().to_owned();
+
+            let (s, link) = req_json(
+                &app,
+                Method::POST,
+                &format!("{RISKS}/{rid}/treatment-controls"),
+                &operator,
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "operator",
+                    "expectedRiskRevision": 1,
+                    "controlId": cid,
+                    "controlRevision": 1
+                })),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CREATED, "{link}");
+            (rid, cid)
+        }
+    };
+
+    // 2. Legacy 2013 ref, invalid 2022 code A.6.99, and custom 2013 pack mapping -> rejected!
+    let (r_bad_refs, c_bad_refs) = make_case("bad-refs", "applicable").await;
+    let c_bad_refs_i64: i64 = c_bad_refs.parse().unwrap();
+    for (edition, code) in [("2013", "A.6.1"), ("2022", "A.6.99")] {
+        sqlx::query(
+            "INSERT INTO control_framework_references
+                (workspace_id, control_id, control_revision, framework, edition, reference_code,
+                 mapped_by_member_id)
+             VALUES ($1, $2, 1, 'iso27001', $3, $4, 'operator')",
+        )
+        .bind(&workspace)
+        .bind(c_bad_refs_i64)
+        .bind(edition)
+        .bind(code)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (s, imp_2013) = req_json(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "import-trace-2013",
+            "format": "csv",
+            "content": "identifier,title,parent\nA.5.1,Legacy 2013 policy,\n",
+            "framework": "iso-iec-27001",
+            "name": "Legacy ISO 27001:2013",
+            "edition": "2013",
+            "sourceNote": "Legacy pack",
+            "licenceNote": "Internal"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{imp_2013}");
+    let (s, map_2013) = req_json(
+        &app,
+        Method::POST,
+        "/api/framework-packs/custom/iso-iec-27001/2013/mappings",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-trace-2013",
+            "requirementIdentifier": "A.5.1",
+            "controlId": c_bad_refs
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{map_2013}");
+
+    // 3. Stale not_reported custom-rule passed check -> missing_evidence fires.
+    let (r_not_reported, c_not_reported) = make_case("not-reported", "applicable").await;
+    let c_not_reported_i64: i64 = c_not_reported.parse().unwrap();
+    sqlx::query(
+        "INSERT INTO custom_rules
+            (workspace_id, id, title, description, passes_when, fails_when, cadence_hours,
+             created_by_member_id, request_id)
+         VALUES ($1, 'custom.stale-rule', 'Stale rule', 'Checks cadence.', 'Fresh.', 'Stale.',
+                 1, 'operator', 'cr-stale')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tok_pub = format!("{:x}", Sha256::digest(workspace.as_bytes()))[..16].to_owned();
+    let tok_id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens
+            (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,
+             expires_at, request_id)
+         VALUES ($1, $2, $3, 'Trace token', ARRAY['push_custom_results'], 'operator',
+                 statement_timestamp() + interval '1 day', 'tok-stale')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(&tok_pub)
+    .bind([7u8; 32].as_slice())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let nr_digest = format!("sha256:{}", "1".repeat(64));
+    sqlx::query(
+        "INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-not-reported', 'Stale custom check', 'Custom check.', 'org/app',
+                 statement_timestamp() - interval '48 hours', 'passed', 'custom.stale-rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO custom_rule_results
+            (workspace_id, check_id, rule_id, api_token_id, idempotency_key, request_digest,
+             subject, reported_outcome, observed_at, coverage)
+         VALUES ($1, 'chk-not-reported', 'custom.stale-rule', $2, 'nr-key-1', $3,
+                 'org/app', 'passed', statement_timestamp() - interval '48 hours', 'complete')",
+    )
+    .bind(&workspace)
+    .bind(tok_id)
+    .bind([8u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+            (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-not-reported', $2,
+                 jsonb_build_object('title', 'Stale custom check', 'status', 'passed'))",
+    )
+    .bind(&workspace)
+    .bind(&nr_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id, control_id, control_revision, check_id, evidence_revision_digest,
+             check_title, result, checked_at, linked_by_member_id)
+         VALUES ($1, $2, 1, 'chk-not-reported', $3, 'Stale custom check', 'passed',
+                 statement_timestamp() - interval '48 hours', 'operator')",
+    )
+    .bind(&workspace)
+    .bind(c_not_reported_i64)
+    .bind(&nr_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 4. Expired manual evidence (valid_until < today) -> missing_evidence fires.
+    let (r_expired_me, c_expired_me) = make_case("expired-me", "applicable").await;
+    let (s, exp_me) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{c_expired_me}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "me-expired",
+            "expectedRevision": 1,
+            "title": "Expired manual sample",
+            "documentReference": "EXP-2026",
+            "documentDigest": format!("sha256:{}", "2".repeat(64)),
+            "evidenceOn": ten_days_ago,
+            "validUntil": yesterday
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{exp_me}");
+
+    // 5. Stale required evidence item behind current manual evidence & pinned doc -> missing_evidence fires.
+    let (r_stale_item, c_stale_item) = make_case("stale-item", "applicable").await;
+    let c_stale_item_i64: i64 = c_stale_item.parse().unwrap();
+    let (s, _) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{c_stale_item}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "me-masked-stale",
+            "expectedRevision": 1,
+            "title": "Current manual evidence",
+            "documentReference": "CUR-2026",
+            "documentDigest": format!("sha256:{}", "3".repeat(64)),
+            "evidenceOn": today
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let stale_doc_digest = "4".repeat(64);
+    let stale_doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Old Monthly Log', 'internal', 'operator', 'operator', 'trace-stale-doc')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+             file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 64, 'application/pdf', 'old.pdf', 'operator', 'trace-stale-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(stale_doc_id)
+    .bind(&stale_doc_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stale_pin_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_document_pins
+            (workspace_id, control_id, control_revision, document_id, document_version,
+             content_digest, evidence_on, pinned_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 1, $4, $5, 'operator', 'trace-stale-pin')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(c_stale_item_i64)
+    .bind(stale_doc_id)
+    .bind(&stale_doc_digest)
+    .bind(sixty_days_ago)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let stale_item_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_evidence_items
+            (workspace_id, control_id, created_by_member_id, request_id)
+         VALUES ($1, $2, 'operator', 'trace-stale-item')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(c_stale_item_i64)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_revisions
+            (workspace_id, item_id, revision, definition, status, revised_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 'active', 'operator', 'trace-stale-item-r1')",
+    )
+    .bind(&workspace)
+    .bind(stale_item_id)
+    .bind(json!({
+        "name": "Monthly Review",
+        "description": "Monthly evidence review.",
+        "type": "document",
+        "cadence": "periodic",
+        "interval": "monthly",
+        "providingRole": "Security",
+        "need": "required"
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_documents
+            (workspace_id, item_id, control_id, pin_id, document_id, document_version,
+             content_digest, linked_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(stale_item_id)
+    .bind(c_stale_item_i64)
+    .bind(stale_pin_id)
+    .bind(stale_doc_id)
+    .bind(&stale_doc_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 6. Active suggested-only evidence item with NeverProvided freshness -> evidenceDefined=true, missing_evidence!
+    let (r_suggested, c_suggested) = make_case("suggested-only", "applicable").await;
+    let c_suggested_i64: i64 = c_suggested.parse().unwrap();
+    let sug_item_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_evidence_items
+            (workspace_id, control_id, created_by_member_id, request_id)
+         VALUES ($1, $2, 'operator', 'trace-sug-item')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(c_suggested_i64)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_revisions
+            (workspace_id, item_id, revision, definition, status, revised_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 'active', 'operator', 'trace-sug-item-r1')",
+    )
+    .bind(&workspace)
+    .bind(sug_item_id)
+    .bind(json!({
+        "name": "Optional Architecture Note",
+        "description": "Suggested supplementary note.",
+        "type": "document",
+        "cadence": "kept_current",
+        "providingRole": "Engineering",
+        "need": "suggested"
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 7. Unmapped control with ONLY a not_applicable pinned check -> evidenceDefined=false & missing_evidence!
+    let (r_na_check, c_na_check) = make_case("na-check", "applicable").await;
+    let c_na_check_i64: i64 = c_na_check.parse().unwrap();
+    let na_digest = format!("sha256:{}", "5".repeat(64));
+    sqlx::query(
+        "INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-na-only', 'N/A check', 'Not applicable.', 'org/app',
+                 statement_timestamp(), 'not_applicable', 'github.na-check')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+            (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-na-only', $2,
+                 jsonb_build_object('title', 'N/A check', 'status', 'not_applicable'))",
+    )
+    .bind(&workspace)
+    .bind(&na_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id, control_id, control_revision, check_id, evidence_revision_digest,
+             check_title, result, checked_at, linked_by_member_id)
+         VALUES ($1, $2, 1, 'chk-na-only', $3, 'N/A check', 'not_applicable',
+                 statement_timestamp(), 'operator')",
+    )
+    .bind(&workspace)
+    .bind(c_na_check_i64)
+    .bind(&na_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 8. Excluded control with no evidence -> evidenceDefined=true & missing_evidence!
+    let (r_excluded, _c_excluded) = make_case("excluded-ctrl", "excluded").await;
+
+    // 9. Passed restore drill -> evidenceDefined=true & NO missing_evidence!
+    let (r_drill, c_drill) = make_case("restore-drill", "applicable").await;
+    let c_drill_i64: i64 = c_drill.parse().unwrap();
+    let drill_id: i64 = sqlx::query_scalar(
+        "INSERT INTO restore_drills
+            (workspace_id, request_id, performed_by_member_id, performed_at, source_backup_digest,
+             verify_recovery_passed, verify_recovery_report, duration_seconds)
+         VALUES ($1, 'trace-drill-1', 'operator', statement_timestamp(), $2, true,
+                 jsonb_build_object('ok', true), 45)
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind("6".repeat(64))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_restore_drill_links
+            (workspace_id, control_id, control_revision, restore_drill_id, attached_by_member_id)
+         VALUES ($1, $2, 1, $3, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(c_drill_i64)
+    .bind(drill_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, r_all) = req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{r_all}");
+    let all_trace = r_all["traceability"].as_array().unwrap();
+    let find_trace = |rid: &str| -> &Value {
+        all_trace
+            .iter()
+            .find(|row| row["riskId"] == rid)
+            .unwrap_or_else(|| panic!("missing traceability row for risk {rid}"))
+    };
+    fn trace_gaps(row: &Value) -> Vec<&str> {
+        row["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g.as_str().unwrap())
+            .collect()
+    }
+
+    assert_eq!(trace_gaps(find_trace(&r_nolink_id)), vec!["no_linked_control"]);
+
+    let bad_refs_row = find_trace(&r_bad_refs);
+    assert_eq!(bad_refs_row["controls"][0]["annexACodes"], json!([]));
+    let bad_refs_gaps = trace_gaps(bad_refs_row);
+    assert!(bad_refs_gaps.contains(&"missing_annex_a_reference"));
+    assert!(bad_refs_gaps.contains(&"missing_in_force_policy"));
+    assert!(bad_refs_gaps.contains(&"missing_evidence"));
+
+    let nr_row = find_trace(&r_not_reported);
+    assert_eq!(nr_row["controls"][0]["evidenceDefined"], true);
+    assert!(trace_gaps(nr_row).contains(&"missing_evidence"));
+
+    let exp_row = find_trace(&r_expired_me);
+    assert!(trace_gaps(exp_row).contains(&"missing_evidence"));
+
+    let stale_row = find_trace(&r_stale_item);
+    assert!(trace_gaps(stale_row).contains(&"missing_evidence"));
+
+    let sug_row = find_trace(&r_suggested);
+    assert_eq!(sug_row["controls"][0]["evidenceDefined"], true);
+    assert!(trace_gaps(sug_row).contains(&"missing_evidence"));
+
+    let na_row = find_trace(&r_na_check);
+    assert_eq!(na_row["controls"][0]["evidenceDefined"], false);
+    assert!(trace_gaps(na_row).contains(&"missing_evidence"));
+
+    let excl_row = find_trace(&r_excluded);
+    assert_eq!(excl_row["controls"][0]["evidenceDefined"], true);
+    assert!(trace_gaps(excl_row).contains(&"missing_evidence"));
+
+    let drill_row = find_trace(&r_drill);
+    assert_eq!(drill_row["controls"][0]["evidenceDefined"], true);
+    assert!(!trace_gaps(drill_row).contains(&"missing_evidence"));
 }
 
 #[tokio::test]
@@ -1628,7 +2842,7 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
     );
     assert_eq!(isms_readiness["readiness"]["figure"]["percent"], 0);
     assert_eq!(isms_readiness["readiness"]["figure"]["met"], 0);
-    // All 65 adopted ISO starter controls have shipped evidence items -> evidenceNotDefinedCount == 0.
+    // All 85 adopted ISO starter controls have shipped evidence items -> evidenceNotDefinedCount == 0.
     assert_eq!(isms_readiness["readiness"]["evidenceNotDefinedCount"], 0);
 
     // Part B: Custom control mapped to A.5.1 with ZERO evidence items and ZERO checks ->
@@ -1671,6 +2885,137 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
         .0,
         StatusCode::CREATED
     );
+
+    // Add controls for the remaining 2 of 8 IsmsGapKind values:
+    // - annex_a_evidence_missing_or_stale (active required item with no document)
+    // - annex_a_check_failed (pinned failed check)
+    let (status, stale_doc_ctrl) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &op,
+        Some(json!({
+            "workspaceId": ws, "memberId": "operator", "requestId": "zeta-stale-doc",
+            "title": "Zeta Missing Required Document Control", "objective": "Collect required docs.",
+            "scope": "Org", "ownerMemberId": "operator",
+            "applicability": "applicable", "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{stale_doc_ctrl}");
+    let stale_doc_ctrl_id = stale_doc_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let stale_doc_ctrl_i64: i64 = stale_doc_ctrl_id.parse().unwrap();
+    assert_eq!(
+        req_json(
+            &app,
+            Method::POST,
+            &format!("{ISO_PACK}/mappings"),
+            &op,
+            Some(json!({
+                "workspaceId": ws, "memberId": "operator", "requestId": "map-a54-stale",
+                "requirementIdentifier": "A.5.4", "controlId": stale_doc_ctrl_id
+            })),
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let gap_item_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_evidence_items
+            (workspace_id, control_id, created_by_member_id, request_id)
+         VALUES ($1, $2, 'operator', 'gap-req-item')
+         RETURNING id",
+    )
+    .bind(&ws)
+    .bind(stale_doc_ctrl_i64)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_item_revisions
+            (workspace_id, item_id, revision, definition, status, revised_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 'active', 'operator', 'gap-req-item-r1')",
+    )
+    .bind(&ws)
+    .bind(gap_item_id)
+    .bind(json!({
+        "name": "Required Security Sign-off",
+        "description": "Signed annual management confirmation.",
+        "type": "document",
+        "cadence": "kept_current",
+        "providingRole": "Security",
+        "need": "required"
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, failed_chk_ctrl) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &op,
+        Some(json!({
+            "workspaceId": ws, "memberId": "operator", "requestId": "zeta-failed-chk",
+            "title": "Zeta Failed Check Control", "objective": "Pass automated checks.",
+            "scope": "Org", "ownerMemberId": "operator",
+            "applicability": "applicable", "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{failed_chk_ctrl}");
+    let failed_chk_ctrl_id = failed_chk_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let failed_chk_ctrl_i64: i64 = failed_chk_ctrl_id.parse().unwrap();
+    assert_eq!(
+        req_json(
+            &app,
+            Method::POST,
+            &format!("{ISO_PACK}/mappings"),
+            &op,
+            Some(json!({
+                "workspaceId": ws, "memberId": "operator", "requestId": "map-a55-fail",
+                "requirementIdentifier": "A.5.5", "controlId": failed_chk_ctrl_id
+            })),
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let fail_digest = format!("sha256:{}", "9".repeat(64));
+    sqlx::query(
+        "INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-gap-fail', 'Branch protection check', 'Checks branch rules.',
+                 'org/app', statement_timestamp(), 'failed', 'github.branch-protection')",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+            (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-gap-fail', $2,
+                 jsonb_build_object('title', 'Branch protection check', 'status', 'failed'))",
+    )
+    .bind(&ws)
+    .bind(&fail_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id, control_id, control_revision, check_id, evidence_revision_digest,
+             check_title, result, checked_at, linked_by_member_id)
+         VALUES ($1, $2, 1, 'chk-gap-fail', $3, 'Branch protection check', 'failed',
+                 statement_timestamp(), 'operator')",
+    )
+    .bind(&ws)
+    .bind(failed_chk_ctrl_i64)
+    .bind(&fail_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Also add an untreated risk and an accepted unapproved risk + overdue treatment item.
     let (status, untreated) = req_json(
@@ -1745,6 +3090,8 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
         .collect();
     assert!(gap_kinds.contains(&"annex_a_unlinked"));
     assert!(gap_kinds.contains(&"annex_a_evidence_not_defined"));
+    assert!(gap_kinds.contains(&"annex_a_evidence_missing_or_stale"));
+    assert!(gap_kinds.contains(&"annex_a_check_failed"));
     assert!(gap_kinds.contains(&"required_policy_not_in_force"));
     assert!(gap_kinds.contains(&"risk_no_treatment"));
     assert!(gap_kinds.contains(&"risk_accepted_unapproved"));
@@ -1885,6 +3232,150 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
             .unwrap()
             .iter()
             .any(|g| g["kind"] == "annex_a_evidence_not_defined")
+    );
+
+    // Part C (355-3): annex_a_unlinked runs whenever an authoritative SoA exists even before the
+    // shipped ISO pack is activated, and still fires when an applicable SoA row links/maps only to
+    // excluded controls (while preserving NotApplicable semantics when no SoA exists).
+    let ws_no_pack = access::random_token().unwrap();
+    let op_no_pack = sign_in(&pool, &app, &ws_no_pack, "operator", Role::Operator).await;
+    let (status, blank_soa) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &op_no_pack,
+        Some(json!({
+            "workspaceId": ws_no_pack,
+            "memberId": "operator",
+            "requestId": "blank-soa-no-pack"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{blank_soa}");
+    let (status, no_pack_isms) = req_json(&app, Method::GET, ISO_READINESS, &op_no_pack, None).await;
+    assert_eq!(status, StatusCode::OK, "{no_pack_isms}");
+    assert_eq!(no_pack_isms["packActivated"], false);
+    let no_pack_unlinked = no_pack_isms["gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["kind"] == "annex_a_unlinked")
+        .count();
+    assert_eq!(no_pack_unlinked, 93);
+
+    let ws_excl = access::random_token().unwrap();
+    let op_excl = sign_in(&pool, &app, &ws_excl, "operator", Role::Operator).await;
+    activate_iso_pack(&app, &op_excl, &ws_excl, "operator").await;
+    let (status, excl_ctrl) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &op_excl,
+        Some(json!({
+            "workspaceId": ws_excl,
+            "memberId": "operator",
+            "requestId": "excl-only-ctrl",
+            "title": "Excluded Policy Control",
+            "objective": "Out of scope.",
+            "scope": "None",
+            "ownerMemberId": "operator",
+            "applicability": "excluded",
+            "applicabilityRationale": "Not applicable to workspace.",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{excl_ctrl}");
+    let excl_ctrl_id = excl_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        req_json(
+            &app,
+            Method::POST,
+            &format!("{ISO_PACK}/mappings"),
+            &op_excl,
+            Some(json!({
+                "workspaceId": ws_excl,
+                "memberId": "operator",
+                "requestId": "map-excl-a51",
+                "requirementIdentifier": "A.5.1",
+                "controlId": excl_ctrl_id
+            })),
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+
+    // Without an SoA, A.5.1 mapped to an excluded control is NotApplicable -> NOT in annex_a_unlinked.
+    let (status, excl_no_soa) = req_json(&app, Method::GET, ISO_READINESS, &op_excl, None).await;
+    assert_eq!(status, StatusCode::OK, "{excl_no_soa}");
+    assert!(
+        !excl_no_soa["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.1")
+    );
+    assert!(
+        excl_no_soa["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.2")
+    );
+
+    // Once an SoA declares A.5.1 applicable, excluded-only pack mapping STILL triggers annex_a_unlinked.
+    let (status, excl_soa) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &op_excl,
+        Some(json!({
+            "workspaceId": ws_excl,
+            "memberId": "operator",
+            "requestId": "soa-excl-check"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{excl_soa}");
+    let excl_soa_id = excl_soa["version"]["id"].as_str().unwrap().to_owned();
+    let (status, excl_with_soa) = req_json(&app, Method::GET, ISO_READINESS, &op_excl, None).await;
+    assert_eq!(status, StatusCode::OK, "{excl_with_soa}");
+    assert!(
+        excl_with_soa["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.1")
+    );
+
+    // Linking the excluded control explicitly in se.linked_controls STILL triggers annex_a_unlinked.
+    let (status, _) = req_json(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{excl_soa_id}"),
+        &op_excl,
+        Some(json!({
+            "workspaceId": ws_excl,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.1",
+                "applicable": true,
+                "linkedControlIds": [excl_ctrl_id]
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, excl_with_link) = req_json(&app, Method::GET, ISO_READINESS, &op_excl, None).await;
+    assert_eq!(status, StatusCode::OK, "{excl_with_link}");
+    assert!(
+        excl_with_link["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.1")
     );
 }
 
@@ -2031,7 +3522,13 @@ async fn iso27001_security_concurrency_and_isolation() {
         (
             Method::PUT,
             format!("{ISO_SOA}/{soa_id}"),
-            json!({ "workspaceId": workspace, "memberId": "cm", "expectedRevision": 99, "entries": [] }),
+            json!({
+                "workspaceId": workspace,
+                "memberId": "cm",
+                "expectedRevision": 99,
+                "title": "Stale SoA edit",
+                "entries": []
+            }),
         ),
         (
             Method::POST,

@@ -15,6 +15,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_controls::custom_rules::check_not_reported;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -26,11 +27,11 @@ use crate::{
     checks::CheckStatus,
     config::DueSoonWindow,
     control_register::{
-        LATEST_CONTROL_REVISION, TODAY_UTC,
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, item_state,
         },
-        isms_objectives,
+        evidence_schedule, isms_objectives,
         iso27001_soa::{self, Iso27001SoaSummary},
         program_risks::{
             RiskLevel,
@@ -43,9 +44,7 @@ use crate::{
     errors::{database_unavailable, invalid, not_found},
     framework_packs::{
         Origin,
-        readiness::{
-            self as pack_readiness, ComputedReadiness, ReadinessFigure, RequirementReadiness,
-        },
+        readiness::{self as pack_readiness, ReadinessFigure, RequirementReadiness},
     },
     people::{PersonRef, person_json, person_sql},
     valid_id,
@@ -377,7 +376,16 @@ struct ActiveTreatmentControlRow {
     control_title: String,
     #[sqlx(json(nullable))]
     owner: Option<PersonRef>,
+}
+
+#[derive(FromRow)]
+struct ControlStandingRow {
+    id: i64,
+    excluded: bool,
+    freshness_state: String,
     active_item_count: i64,
+    non_na_check_count: i64,
+    failing_or_not_reported_check_count: i64,
 }
 
 #[derive(FromRow)]
@@ -607,8 +615,63 @@ async fn read_unlinked_annex_a(
     connection: &mut PgConnection,
     workspace_id: &str,
     authoritative_soa_id: Option<i64>,
+    pack_activated: bool,
 ) -> Result<Vec<UnlinkedAnnexARow>, AppError> {
-    sqlx::query_as(&format!(
+    if let Some(soa_id) = authoritative_soa_id {
+        return sqlx::query_as(&format!(
+            "SELECT se.annex_a_code AS identifier, se.annex_a_title AS title
+             FROM iso27001_soa_entries se
+             WHERE se.workspace_id = $1
+               AND se.soa_version_id = $2
+               AND se.applicable = true
+               AND NOT EXISTS (
+                   SELECT 1
+                   FROM jsonb_array_elements(se.linked_controls) lc
+                   JOIN program_controls c
+                     ON c.workspace_id = $1
+                    AND c.id = CASE
+                            WHEN (lc->>'controlId') ~ '^[1-9][0-9]*$'
+                            THEN (lc->>'controlId')::bigint
+                        END
+                   {LATEST_CONTROL_REVISION}
+                   WHERE COALESCE(latest.definition->>'applicability', c.applicability::text)
+                       <> 'excluded'
+               )
+               AND NOT EXISTS (
+                   SELECT 1
+                   FROM framework_packs p
+                   JOIN framework_pack_requirements r
+                     ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
+                   JOIN framework_requirement_mappings m
+                     ON (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
+                   JOIN program_controls c
+                     ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
+                   {LATEST_CONTROL_REVISION}
+                   WHERE p.workspace_id = $1
+                     AND p.origin = 'shipped'
+                     AND p.framework = $3
+                     AND p.edition = $4
+                     AND {PACK_ACTIVE}
+                     AND r.identifier = se.annex_a_code
+                     AND COALESCE(latest.definition->>'applicability', c.applicability::text)
+                         <> 'excluded'
+               )
+             ORDER BY se.position ASC"
+        ))
+        .bind(workspace_id)
+        .bind(soa_id)
+        .bind(ISO27001_FRAMEWORK)
+        .bind(ISO27001_EDITION)
+        .fetch_all(connection)
+        .await
+        .map_err(database_unavailable);
+    }
+
+    if !pack_activated {
+        return Ok(Vec::new());
+    }
+
+    let rows: Vec<UnlinkedAnnexARow> = sqlx::query_as(&format!(
         "SELECT r.identifier, r.title
          FROM framework_packs p
          JOIN framework_pack_requirements r
@@ -623,22 +686,18 @@ async fn read_unlinked_annex_a(
                SELECT 1 FROM framework_requirement_mappings m
                WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
            )
-           AND NOT EXISTS (
-               SELECT 1 FROM iso27001_soa_entries se
-               WHERE se.workspace_id = $1
-                 AND se.soa_version_id = $4
-                 AND se.annex_a_code = r.identifier
-                 AND (NOT se.applicable OR jsonb_array_length(se.linked_controls) > 0)
-           )
          ORDER BY r.position ASC"
     ))
     .bind(workspace_id)
     .bind(ISO27001_FRAMEWORK)
     .bind(ISO27001_EDITION)
-    .bind(authoritative_soa_id)
     .fetch_all(connection)
     .await
-    .map_err(database_unavailable)
+    .map_err(database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| iso27001_soa::is_valid_annex_a_code(&row.identifier))
+        .collect())
 }
 
 async fn build_traceability(
@@ -648,7 +707,6 @@ async fn build_traceability(
     due_soon_days: Option<u16>,
     mitigate_risks: &[&LiveRiskStatusRow],
     items_by_risk: &HashMap<i64, Vec<TraceTreatmentItem>>,
-    computed: Option<&ComputedReadiness>,
 ) -> Result<Vec<TraceabilityRow>, AppError> {
     if mitigate_risks.is_empty() {
         return Ok(Vec::new());
@@ -664,16 +722,7 @@ async fn build_traceability(
                 c.id AS control_id,
                 COALESCE(latest.revision, 1) AS control_revision,
                 COALESCE(latest.definition->>'title', c.title) AS control_title,
-                {owner_sql} AS owner,
-                (SELECT count(*)::bigint
-                 FROM control_evidence_items i
-                 CROSS JOIN LATERAL (
-                     SELECT r.status FROM control_evidence_item_revisions r
-                     WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
-                     ORDER BY r.revision DESC LIMIT 1
-                 ) item_latest
-                 WHERE i.workspace_id = c.workspace_id AND i.control_id = c.id
-                   AND item_latest.status = 'active') AS active_item_count
+                {owner_sql} AS owner
          FROM risk_treatment_controls link
          JOIN program_controls c
            ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
@@ -696,6 +745,7 @@ async fn build_traceability(
         .into_iter()
         .collect();
 
+    let mut standing_by_control: HashMap<i64, ControlStandingRow> = HashMap::new();
     let mut annex_a_by_control: HashMap<i64, Vec<TraceAnnexACode>> = HashMap::new();
     let mut policies_by_control: HashMap<i64, Vec<TracePolicyVersion>> = HashMap::new();
     let mut items_by_control: HashMap<i64, Vec<TraceEvidenceItem>> = HashMap::new();
@@ -704,7 +754,75 @@ async fn build_traceability(
     let mut manual_by_control: HashMap<i64, Vec<TraceManualEvidence>> = HashMap::new();
 
     if !control_ids.is_empty() {
-        // 1. Annex A references with edition from pack mappings + legacy control citations.
+        // 0. Canonical control standing matching framework_packs/readiness.rs & evidence_schedule.rs.
+        let freshness = evidence_schedule::freshness_join(
+            "c.workspace_id",
+            "c.id",
+            "snapshot.revision",
+            "snapshot.definition",
+        );
+        let not_reported = check_not_reported(
+            "link.workspace_id",
+            "link.check_id",
+            "statement_timestamp()",
+            None,
+        );
+        let standing_rows: Vec<ControlStandingRow> = sqlx::query_as(&format!(
+            "SELECT c.id,
+                    COALESCE(latest.definition->>'applicability', c.applicability::text)
+                        = 'excluded' AS excluded,
+                    freshness.freshness AS freshness_state,
+                    (SELECT count(*)::bigint
+                     FROM control_evidence_items i
+                     CROSS JOIN LATERAL (
+                         SELECT r.status FROM control_evidence_item_revisions r
+                         WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+                         ORDER BY r.revision DESC LIMIT 1
+                     ) item_latest
+                     WHERE i.workspace_id = c.workspace_id AND i.control_id = c.id
+                       AND item_latest.status = 'active') AS active_item_count,
+                    (SELECT count(*)::bigint
+                     FROM control_evidence_links link
+                     WHERE (link.workspace_id, link.control_id, link.control_revision)
+                         = (c.workspace_id, c.id, snapshot.revision)
+                       AND link.result <> 'not_applicable') AS non_na_check_count,
+                    (SELECT count(*)::bigint
+                     FROM (
+                         SELECT DISTINCT ON (link.check_id)
+                                link.result::text AS result,
+                                {not_reported} AS not_reported
+                         FROM control_evidence_links link
+                         WHERE (link.workspace_id, link.control_id, link.control_revision)
+                             = (c.workspace_id, c.id, snapshot.revision)
+                           AND link.result <> 'not_applicable'
+                         ORDER BY link.check_id,
+                                  CASE link.result WHEN 'failed' THEN 0
+                                                   WHEN 'insufficient_evidence' THEN 1
+                                                   WHEN 'passed' THEN 2 ELSE 3 END,
+                                  link.checked_at DESC, link.id DESC
+                     ) pinned
+                     WHERE pinned.result IN ('failed', 'insufficient_evidence')
+                        OR (pinned.result = 'passed' AND pinned.not_reported))
+                        AS failing_or_not_reported_check_count
+             FROM program_controls c
+             {LATEST_CONTROL_REVISION}
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(latest.revision, 1) AS revision,
+                        COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+             ) snapshot
+             {freshness}
+             WHERE c.workspace_id = $1 AND c.id = ANY($2)"
+        ))
+        .bind(workspace_id)
+        .bind(&control_ids)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
+        for row in standing_rows {
+            standing_by_control.insert(row.id, row);
+        }
+
+        // 1. Annex A references with edition = '2022' from pack mappings + legacy control citations.
         let ref_rows: Vec<AnnexARefRow> = sqlx::query_as(&format!(
             "SELECT m.control_id, lower(p.edition) AS edition, upper(r.identifier) AS code,
                     'pack'::text AS source
@@ -718,6 +836,7 @@ async fn build_traceability(
                AND {PACK_ACTIVE}
                AND (p.legacy_framework = 'iso27001'
                     OR lower(p.framework) IN ('iso-iec-27001', 'iso27001'))
+               AND lower(p.edition) = '2022'
                AND upper(r.identifier) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
              UNION ALL
              SELECT ref.control_id, lower(ref.edition) AS edition, upper(ref.reference_code) AS code,
@@ -730,6 +849,7 @@ async fn build_traceability(
                AND ref.control_id = ANY($2)
                AND ref.control_revision = COALESCE(latest.revision, 1)
                AND ref.framework = 'iso27001'
+               AND lower(ref.edition) = '2022'
                AND upper(ref.reference_code) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'"
         ))
         .bind(workspace_id)
@@ -741,6 +861,9 @@ async fn build_traceability(
         let mut dedup_refs: HashMap<i64, BTreeMap<(String, String), TraceAnnexASource>> =
             HashMap::new();
         for row in ref_rows {
+            if !iso27001_soa::is_valid_annex_a_code(&row.code) {
+                continue;
+            }
             let source = if row.source == "pack" {
                 TraceAnnexASource::Pack
             } else {
@@ -965,6 +1088,7 @@ async fn build_traceability(
     }
 
     let mut controls_by_risk: HashMap<i64, Vec<TraceControlNode>> = HashMap::new();
+    let mut has_current_evidence_by_control: HashMap<i64, bool> = HashMap::new();
     for link in active_links {
         let required_items = items_by_control
             .get(&link.control_id)
@@ -982,24 +1106,28 @@ async fn build_traceability(
             .get(&link.control_id)
             .cloned()
             .unwrap_or_default();
-        let evidence_defined = if let Some(comp) = computed {
-            if comp
-                .evidence_not_defined_controls
-                .contains(&link.control_id)
-            {
-                false
-            } else {
-                link.active_item_count > 0
-                    || !checks.is_empty()
-                    || !documents.is_empty()
-                    || !manual_evidence.is_empty()
-            }
-        } else {
-            link.active_item_count > 0
-                || !checks.is_empty()
-                || !documents.is_empty()
-                || !manual_evidence.is_empty()
-        };
+        let has_missing_or_stale_required_item = required_items.iter().any(|item| {
+            matches!(
+                item.state,
+                EvidenceItemState::Missing | EvidenceItemState::Stale
+            )
+        });
+        let (evidence_defined, has_current_evidence) =
+            match standing_by_control.get(&link.control_id) {
+                Some(state) => {
+                    let defined = state.excluded
+                        || state.active_item_count > 0
+                        || state.non_na_check_count > 0
+                        || state.freshness_state != "never_provided";
+                    let current = !state.excluded
+                        && matches!(state.freshness_state.as_str(), "current" | "due_soon")
+                        && !has_missing_or_stale_required_item
+                        && state.failing_or_not_reported_check_count == 0;
+                    (defined, current)
+                }
+                None => (false, false),
+            };
+        has_current_evidence_by_control.insert(link.control_id, has_current_evidence);
         controls_by_risk
             .entry(link.risk_id)
             .or_default()
@@ -1040,18 +1168,11 @@ async fn build_traceability(
                 trace_gaps.push("missing_in_force_policy".to_owned());
             }
             let has_evidence = controls.iter().any(|c| {
-                c.evidence
-                    .checks
-                    .iter()
-                    .any(|check| check.result == CheckStatus::Passed)
-                    || !c.evidence.documents.is_empty()
-                    || !c.evidence.manual_evidence.is_empty()
-                    || c.evidence.required_items.iter().any(|item| {
-                        matches!(
-                            item.state,
-                            EvidenceItemState::Current | EvidenceItemState::DueSoon
-                        )
-                    })
+                c.control_id
+                    .parse::<i64>()
+                    .ok()
+                    .and_then(|cid| has_current_evidence_by_control.get(&cid).copied())
+                    .unwrap_or(false)
             });
             if !has_evidence {
                 trace_gaps.push("missing_evidence".to_owned());
@@ -1664,7 +1785,6 @@ pub async fn read(
         due_soon.map(DueSoonWindow::days),
         &mitigate_risks,
         &items_by_risk,
-        computed.as_ref(),
     )
     .await?;
 
@@ -1676,25 +1796,31 @@ pub async fn read(
         .or(soa_summary.active_draft.as_ref())
         .and_then(|soa| soa.id.parse::<i64>().ok());
 
-    if let Some(comp) = &computed {
-        // 1. Applicable Annex A controls with no linked control.
-        let unlinked_annex_a =
-            read_unlinked_annex_a(&mut tx, &member.workspace_id, authoritative_soa_id).await?;
-        for row in unlinked_annex_a {
-            gaps.push(IsmsGap {
-                id: format!("annex_a_unlinked:{}", row.identifier),
-                kind: IsmsGapKind::AnnexAUnlinked,
-                severity: IsmsGapSeverity::High,
-                reference_code: Some(row.identifier.clone()),
-                title: format!("{} — {}", row.identifier, row.title),
-                detail: "Applicable Annex A requirement has no mapped workspace control."
-                    .to_owned(),
-                target_kind: "soa_entry".to_owned(),
-                target_id: row.identifier,
-                secondary_id: None,
-            });
-        }
+    // 1. Applicable Annex A controls with no applicable linked control (runs whenever an
+    //    authoritative SoA exists, even before the shipped ISO pack is activated, or when the pack
+    //    is active).
+    let unlinked_annex_a = read_unlinked_annex_a(
+        &mut tx,
+        &member.workspace_id,
+        authoritative_soa_id,
+        pack_activated,
+    )
+    .await?;
+    for row in unlinked_annex_a {
+        gaps.push(IsmsGap {
+            id: format!("annex_a_unlinked:{}", row.identifier),
+            kind: IsmsGapKind::AnnexAUnlinked,
+            severity: IsmsGapSeverity::High,
+            reference_code: Some(row.identifier.clone()),
+            title: format!("{} — {}", row.identifier, row.title),
+            detail: "Applicable Annex A requirement has no mapped workspace control.".to_owned(),
+            target_kind: "soa_entry".to_owned(),
+            target_id: row.identifier,
+            secondary_id: None,
+        });
+    }
 
+    if let Some(comp) = &computed {
         // 2. Controls with evidence not defined vs missing/stale evidence.
         let mut doc_gap_controls: HashSet<&str> = HashSet::new();
         for doc_gap in &comp.document_gaps {

@@ -957,6 +957,7 @@ fn writers() -> [Writer; 120] {
                     "workspaceId": workspace,
                     "memberId": member,
                     "expectedRevision": 1,
+                    "title": "Updated SoA title",
                     "entries": [],
                 })
             },

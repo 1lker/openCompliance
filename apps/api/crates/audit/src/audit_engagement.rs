@@ -330,9 +330,11 @@ pub struct AuditEngagement {
     active_reviewers: i64,
     /// Reviewers the operator removed.
     removed_reviewers: i64,
-    /// Selected checks and reports that take a reviewer disposition.
+    /// Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+    /// assessment snapshots that take a reviewer disposition.
     review_items: i64,
-    /// Selected checks and reports with no disposition yet.
+    /// Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+    /// assessment snapshots with no disposition yet.
     items_to_review: i64,
     /// Who invited the current member, when the current member is on the audit team.
     #[schema(required = true)]
@@ -486,9 +488,10 @@ pub struct AuditEngagementDetail {
     review_summary: ReviewSummary,
 }
 
-/// The selected checks and external reports by the latest disposition the audit team recorded on
-/// each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
-/// yet). Other kinds carry no disposition, so they are not counted.
+/// The selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+/// assessment snapshots by the latest disposition the audit team recorded on each: `accepted`,
+/// `flagged` (follow-up requested or exception noted) or `waitingForReview` (none yet). Other
+/// kinds carry no disposition, so they are not counted.
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
