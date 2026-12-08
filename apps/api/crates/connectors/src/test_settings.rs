@@ -1,6 +1,7 @@
 //! Operator settings of a test: the parameters its rule judges with, set on the test's own page.
 //!
-//! A parameter is typed: a number of days, a list of names, a range or a label. Its state is
+//! A parameter is typed: a number of days, a non-negative count, a list of names, a range or a
+//! label. Its state is
 //! unset, none (a list the operator confirmed empty, which is a set value), set by the operator,
 //! or a default that a published source states for that exact parameter. A default is never
 //! presented as the operator's own policy, and an organisation-specific list never has one.
@@ -23,6 +24,9 @@ pub const BODY_LIMIT: usize = open_compliance_core::limits::BODY_LIMIT_16K;
 /// Largest day count a [`TestParameterValue::Days`] setting accepts.
 pub const MAX_DAYS: u16 = u16::MAX;
 
+/// Largest count a [`TestParameterValue::Count`] setting accepts.
+pub const MAX_COUNT: u32 = u32::MAX;
+
 /// Parameter key used by lifecycle-catalog-backed rules for per-workspace end-of-support overrides.
 pub const SUPPORT_DATE_OVERRIDES_KEY: &str = "support_date_overrides";
 
@@ -36,6 +40,8 @@ pub const RELEASE_CURRENCY_OVERRIDES_KEY: &str = "release_currency_overrides";
 pub enum Kind {
     /// A whole number of days.
     Days,
+    /// A non-negative whole count.
+    Count,
     /// A list of names, such as accounts or repositories.
     Names,
     /// A range of whole numbers, both ends included.
@@ -50,6 +56,7 @@ pub enum Kind {
 #[schema(as = TestParameterControl)]
 pub enum Control {
     Days,
+    Count,
     Hours,
     Boolean,
     Choice,
@@ -60,7 +67,7 @@ pub enum Control {
     Label,
 }
 
-/// Inclusive provider-documented numeric bounds for a `days`, `hours`, or `range` parameter.
+/// Inclusive provider-documented numeric bounds for a `days`, `count`, `hours`, or `range` parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestParameterBounds)]
@@ -87,6 +94,14 @@ impl ParameterInput {
                 bounds: Some(Bounds {
                     min: 0,
                     max: Some(u32::from(MAX_DAYS)),
+                }),
+                options: &[],
+            },
+            Kind::Count => Self {
+                control: Control::Count,
+                bounds: Some(Bounds {
+                    min: 0,
+                    max: Some(MAX_COUNT),
                 }),
                 options: &[],
             },
@@ -125,6 +140,7 @@ pub struct RuleParameterInput {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TestParameterValue {
     Days { days: u16 },
+    Count { count: u32 },
     Names { names: Vec<String> },
     Range { min: u16, max: u16 },
     Label { label: String },
@@ -139,6 +155,7 @@ impl Value {
     pub fn kind(&self) -> Kind {
         match self {
             Self::Days { .. } => Kind::Days,
+            Self::Count { .. } => Kind::Count,
             Self::Names { .. } => Kind::Names,
             Self::Range { .. } => Kind::Range,
             Self::Label { .. } => Kind::Label,
@@ -170,6 +187,7 @@ impl Value {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fixed {
     Days(u16),
+    Count(u32),
     Range(u16, u16),
 }
 
@@ -177,6 +195,7 @@ impl Fixed {
     fn value(self) -> Value {
         match self {
             Self::Days(days) => Value::Days { days },
+            Self::Count(count) => Value::Count { count },
             Self::Range(min, max) => Value::Range { min, max },
         }
     }
@@ -254,6 +273,7 @@ impl Parameter {
         }
         match value {
             Value::Days { days } => (self.valid_name)(&days.to_string()),
+            Value::Count { count } => (self.valid_name)(&count.to_string()),
             Value::Names { names } => self.accepts_names(names),
             Value::Range { min, max } => min <= max && vendor_range_accepts(self.key, *min, *max),
             Value::Label { label } => {
@@ -636,6 +656,14 @@ impl Settings {
         }
     }
 
+    /// The non-negative count `key` holds, or `None` while it is unset.
+    pub fn count(&self, key: &str) -> Option<u32> {
+        match self.get(key)?.state.value()? {
+            Value::Count { count } => Some(count),
+            _ => None,
+        }
+    }
+
     /// The names `key` holds (empty for "none"), or `None` while it is unset.
     pub fn names(&self, key: &str) -> Option<Vec<String>> {
         match self.get(key)?.state.value()? {
@@ -666,6 +694,7 @@ pub fn value_text(value: &Value) -> String {
     match value {
         Value::Days { days: 1 } => "1 day".to_owned(),
         Value::Days { days } => format!("{days} days"),
+        Value::Count { count } => count.to_string(),
         Value::Names { names } if names.is_empty() => "none".to_owned(),
         Value::Names { names } => names.join(", "),
         Value::Range { min, max } => format!("{min} to {max}"),

@@ -37,6 +37,11 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("azure_devops", "Azure DevOps"),
     ("bitbucket", "Bitbucket Cloud"),
     ("gitlab", "GitLab"),
+    ("crowdstrike_falcon", "CrowdStrike Falcon"),
+    (
+        "microsoft_defender_endpoint",
+        "Microsoft Defender for Endpoint",
+    ),
 ];
 
 fn items() -> String {

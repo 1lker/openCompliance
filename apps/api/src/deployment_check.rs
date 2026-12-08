@@ -162,6 +162,36 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn crowdstrike_falcon(
+        result: io::Result<Option<Arc<crate::crowdstrike_falcon::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::crowdstrike_falcon::secret_readable(Path::new(&config.client_secret_file())).await
+        {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn microsoft_defender_endpoint(
+        result: io::Result<Option<Arc<crate::microsoft_defender_endpoint::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::microsoft_defender_endpoint::credential_check(&config)
+            .await
+            .is_ok()
+        {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -217,6 +247,8 @@ pub(crate) struct Report {
     azure_devops: OptionalConfiguration,
     bitbucket: OptionalConfiguration,
     gitlab: OptionalConfiguration,
+    crowdstrike_falcon: OptionalConfiguration,
+    microsoft_defender_endpoint: OptionalConfiguration,
 }
 
 impl Report {
@@ -252,6 +284,8 @@ impl Report {
             && self.azure_devops.valid()
             && self.bitbucket.valid()
             && self.gitlab.valid()
+            && self.crowdstrike_falcon.valid()
+            && self.microsoft_defender_endpoint.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -374,83 +408,87 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, intune, jamf_pro) =
-        match runtime_access_configuration() {
-            Ok(runtime) if runtime.seed_example => (
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-                OptionalConfiguration::Disabled,
-            ),
-            Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-                Ok(mode) => {
-                    let oidc = matches!(mode, AuthenticationMode::Oidc);
-                    tokio::join!(
-                        OptionalConfiguration::entra(crate::entra::Config::load(
-                            &runtime.policy,
-                            oidc
-                        )),
-                        OptionalConfiguration::okta(crate::okta_connector::Config::load(
-                            &runtime.policy,
-                            oidc,
-                        )),
-                        OptionalConfiguration::rippling(crate::rippling::Config::load(
-                            &runtime.policy,
-                            oidc,
-                        )),
-                        OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
-                            &runtime.policy,
-                            oidc,
-                        )),
-                        OptionalConfiguration::token_connector(
-                            crate::supabase::Config::load(&runtime.policy, oidc),
-                            |config| config.token_file(),
-                            |raw| crate::supabase::client::Token::new(raw).is_some(),
-                        ),
-                        OptionalConfiguration::token_connector(
-                            crate::vercel::Config::load(&runtime.policy, oidc),
-                            |config| config.token_file(),
-                            |raw| crate::vercel::client::Token::new(raw).is_some(),
-                        ),
-                        OptionalConfiguration::token_connector(
-                            crate::cloudflare::Config::load(&runtime.policy, oidc),
-                            |config| config.token_file(),
-                            |raw| crate::cloudflare::client::Token::new(raw).is_some(),
-                        ),
-                        OptionalConfiguration::token_connector(
-                            crate::netlify::Config::load(&runtime.policy, oidc),
-                            |config| config.token_file(),
-                            |raw| crate::netlify::client::Token::new(raw).is_some(),
-                        ),
-                        OptionalConfiguration::intune(crate::intune::Config::load(
-                            &runtime.policy,
-                            oidc,
-                        )),
-                        OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
-                            &runtime.policy,
-                            oidc,
-                        )),
-                    )
-                }
-                Err(_) => (
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                    OptionalConfiguration::NotChecked,
-                ),
-            },
+    let (
+        entra,
+        okta,
+        rippling,
+        jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        intune,
+        jamf_pro,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
+    ) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                tokio::join!(
+                    OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::okta(crate::okta_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::rippling(crate::rippling::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::token_connector(
+                        crate::supabase::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::supabase::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::vercel::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::vercel::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::cloudflare::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::cloudflare::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::netlify::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::netlify::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::intune(crate::intune::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::crowdstrike_falcon(
+                        crate::crowdstrike_falcon::Config::load(&runtime.policy, oidc),
+                    ),
+                    OptionalConfiguration::microsoft_defender_endpoint(
+                        crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
+                    ),
+                )
+            }
             Err(_) => (
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
@@ -462,8 +500,25 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
-        };
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
     let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
             OptionalConfiguration::Disabled,
@@ -584,6 +639,8 @@ pub(crate) async fn inspect() -> Report {
         azure_devops,
         bitbucket,
         gitlab,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
     }
 }
 
@@ -731,6 +788,8 @@ mod tests {
             azure_devops: OptionalConfiguration::Disabled,
             bitbucket: OptionalConfiguration::Disabled,
             gitlab: OptionalConfiguration::Disabled,
+            crowdstrike_falcon: OptionalConfiguration::Disabled,
+            microsoft_defender_endpoint: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1152,6 +1211,192 @@ mod tests {
         }
         assert_eq!(
             OptionalConfiguration::jamf_pro(load_jamf()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn crowdstrike_falcon_and_defender_offline_checks_validate_settings_and_credential_files()
+    {
+        let policy =
+            crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+        let tenant = "11111111-1111-1111-1111-111111111111";
+        let client = "22222222-2222-2222-2222-222222222222";
+        let directory = tempfile::tempdir().unwrap();
+        let falcon_secret = directory.path().join("falcon-secret");
+        let defender_secret = directory.path().join("defender-secret");
+        let defender_cert = directory.path().join("defender-cert.pem");
+
+        let mut ready = base_report();
+        ready.crowdstrike_falcon = OptionalConfiguration::Configured;
+        ready.microsoft_defender_endpoint = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let ready_json = serde_json::to_value(&ready).unwrap();
+        assert_eq!(ready_json["crowdstrikeFalcon"], "configured");
+        assert_eq!(ready_json["microsoftDefenderEndpoint"], "configured");
+
+        let mut invalid_falcon = base_report();
+        invalid_falcon.crowdstrike_falcon = OptionalConfiguration::Invalid;
+        assert!(!invalid_falcon.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_falcon).unwrap()["crowdstrikeFalcon"],
+            "invalid"
+        );
+
+        let mut invalid_defender = base_report();
+        invalid_defender.microsoft_defender_endpoint = OptionalConfiguration::Invalid;
+        assert!(!invalid_defender.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_defender).unwrap()["microsoftDefenderEndpoint"],
+            "invalid"
+        );
+
+        // CrowdStrike Falcon: disabled, invalid settings, missing/empty/control-char/valid secret.
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(
+                crate::crowdstrike_falcon::Config::from_settings(&policy, true, lookup(&[]))
+            )
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(
+                crate::crowdstrike_falcon::Config::from_settings(
+                    &policy,
+                    true,
+                    lookup(&[
+                        ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                        (
+                            "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                            "https://evil.example",
+                        ),
+                    ]),
+                )
+            )
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let falcon_entries = [
+            ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                "https://api.crowdstrike.com",
+            ),
+            ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID", "falcon-id"),
+            (
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                falcon_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_falcon = || {
+            crate::crowdstrike_falcon::Config::from_settings(&policy, true, lookup(&falcon_entries))
+        };
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(load_falcon()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&falcon_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(load_falcon()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&falcon_secret, "bad\nsecret").unwrap();
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(load_falcon()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&falcon_secret, "falcon-offline-secret\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::crowdstrike_falcon(load_falcon()).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Microsoft Defender for Endpoint: disabled, invalid, missing/empty/valid secret,
+        // missing/invalid/EC/valid RSA certificate.
+        assert_eq!(
+            OptionalConfiguration::microsoft_defender_endpoint(
+                crate::microsoft_defender_endpoint::Config::from_settings(
+                    &policy,
+                    true,
+                    lookup(&[]),
+                )
+            )
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        let load_defender = |entries: &[(&str, &str)]| {
+            crate::microsoft_defender_endpoint::Config::from_settings(
+                &policy,
+                true,
+                lookup(entries),
+            )
+        };
+        let defender_secret_entries = [
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                "northwind",
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                tenant,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                client,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                defender_secret.to_str().unwrap(),
+            ),
+        ];
+        assert_eq!(
+            OptionalConfiguration::microsoft_defender_endpoint(load_defender(
+                &defender_secret_entries
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&defender_secret, "defender-offline-secret\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::microsoft_defender_endpoint(load_defender(
+                &defender_secret_entries
+            ))
+            .await,
+            OptionalConfiguration::Configured
+        );
+
+        let defender_cert_entries = [
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                "northwind",
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                tenant,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                client,
+            ),
+            (
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+                defender_cert.to_str().unwrap(),
+            ),
+        ];
+        std::fs::write(&defender_cert, ec_certificate_pem()).unwrap();
+        assert_eq!(
+            OptionalConfiguration::microsoft_defender_endpoint(load_defender(
+                &defender_cert_entries
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&defender_cert, rsa_certificate_pem()).unwrap();
+        assert_eq!(
+            OptionalConfiguration::microsoft_defender_endpoint(load_defender(
+                &defender_cert_entries
+            ))
+            .await,
             OptionalConfiguration::Configured
         );
     }

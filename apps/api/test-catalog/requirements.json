@@ -6304,6 +6304,38 @@
       ]
     },
     {
+      "rule": "crowdstrike-falcon-sensor-coverage",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-sensor-coverage"
+      },
+      "review": "Evidences that every managed computer on the workspace's device roster matches a CrowdStrike Falcon endpoint sensor reporting within the operator's last-seen window. Because sensor presence and last_seen recency do not verify active prevention policies, scanning flags, or signature currency, it maps to endpoint malware software deployment and central reporting (CC6.8, A.8.1, A.8.7, 3.1.5.1) and omits signature-currency and active-engine clauses.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "digitalocean-app-platform-secrets-encrypted",
       "source": {
         "file": "tests-digitalocean.json",
@@ -13231,6 +13263,38 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-sensor-coverage",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-sensor-coverage"
+      },
+      "review": "Evidences that every managed computer on the workspace's device roster matches an onboarded Microsoft Defender for Endpoint machine reporting within the configured last-seen window. Because sensor onboarding and lastSeen recency do not verify active real-time scanning, tamper protection, or antivirus signature currency, it maps to endpoint malware software deployment and central reporting (CC6.8, A.8.1, A.8.7, 3.1.5.1) and omits signature-currency and active-engine clauses.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
           ]
         }
       ]

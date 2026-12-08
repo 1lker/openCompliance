@@ -3720,7 +3720,9 @@
       "connectorTests": [
         "microsoft-intune.antimalware-policy@1",
         "microsoft-intune.defender-protection-state@1",
-        "jamf-pro.antimalware-installed@1"
+        "jamf-pro.antimalware-installed@1",
+        "crowdstrike-falcon-sensor-coverage@1",
+        "microsoft-defender-endpoint-sensor-coverage@1"
       ],
       "mappings": [
         {

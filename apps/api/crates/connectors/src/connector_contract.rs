@@ -51,6 +51,8 @@ pub enum Provider {
     AzureDevops,
     Bitbucket,
     Gitlab,
+    CrowdstrikeFalcon,
+    MicrosoftDefenderEndpoint,
 }
 
 impl Provider {
@@ -80,6 +82,8 @@ impl Provider {
             Self::AzureDevops => "azure_devops",
             Self::Bitbucket => "bitbucket",
             Self::Gitlab => "gitlab",
+            Self::CrowdstrikeFalcon => "crowdstrike_falcon",
+            Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
         }
     }
 
