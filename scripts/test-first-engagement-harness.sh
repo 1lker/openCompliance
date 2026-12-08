@@ -122,8 +122,10 @@ elif api_mode == "zombie_leader":
 
     def finish_after_leader_exit():
         term_seen.wait()
-        if stop_delay > 0:
-            time.sleep(stop_delay)
+        deadline = time.monotonic() + stop_delay
+        drop_seen = os.path.join(state_dir, "psql.drop_seen")
+        while time.monotonic() < deadline and not os.path.exists(drop_seen):
+            time.sleep(0.05)
         httpd.server_close()
         os._exit(0)
 
@@ -203,6 +205,7 @@ case "\$sql_text" in
                 esac
             fi
         fi
+        printf '1\n' > "\$state_dir/psql.drop_seen"
         ;;
 esac
 SH
@@ -525,7 +528,7 @@ echo "ok: API stopped and reaped before plain DROP DATABASE & exit code preserve
 
 # 6b. Zombie-leader API must be waited on and reaped before DROP DATABASE (339-5, 339-16)
 c=$(make_case_dir reap_zombie_leader)
-write_stubs "$c" 0.5 0 0 0 zombie_leader
+write_stubs "$c" 4.0 0 0 0 zombie_leader
 run_harness "$c" "postgres://u:p@127.0.0.1:5432/postgres"
 [ ! -e "$c/drop_order_error" ] || fail "DROP DATABASE ran while API remained unreaped/zombie: $(cat "$c/drop_order_error")"
 [ -f "$c/api.stopped" ] || fail "zombie-leader API should have recorded stop marker before leader exit"
