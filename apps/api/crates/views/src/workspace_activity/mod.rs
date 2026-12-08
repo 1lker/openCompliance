@@ -1,0 +1,722 @@
+use axum::{
+    Json,
+    extract::{Query, State, rejection::QueryRejection},
+    http::{HeaderMap, HeaderName, HeaderValue, header},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::{
+    ApiError, AppError, AppState,
+    access::{self, Member, Role},
+    errors,
+    evidence_store::MAX_OBJECT_BYTES,
+    people::{PersonRef, person_json},
+    validation::positive_id,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, Postgres, QueryBuilder};
+use utoipa::ToSchema;
+
+use crate::check_review;
+
+pub mod export;
+pub mod filters;
+pub mod labels;
+
+pub use filters::{
+    ActivityExportFormat, ActivityExportQuery, ActivityQuery, ActivityReadFilter,
+    ActivityRecordType, ParsedActivityFilters, RawActivityFilterParams,
+};
+pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
+
+const PAGE_SIZE: usize = 30;
+const EXPORT_BATCH_SIZE: i64 = 1000;
+
+type Attachment = ([(HeaderName, HeaderValue); 5], Vec<u8>);
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityEvent {
+    pub(crate) id: String,
+    pub(crate) recorded_at: DateTime<Utc>,
+    pub(crate) kind: String,
+    /// Recorded member. For access issuance and revocation this is the affected member.
+    pub(crate) member_id: String,
+    #[schema(required = true)]
+    pub(crate) check_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) external_finding_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) audit_engagement_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) audit_item_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) control_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) control_revision: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) applicability_statement_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) policy_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) policy_revision: Option<i32>,
+    /// Operator who made a membership change from the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) actor_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) previous_role: Option<Role>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) role: Option<Role>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) document_version: Option<i32>,
+    /// Member whose session an example role switch ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) previous_member_id: Option<String>,
+    /// The recorded member by display name.
+    #[sqlx(json)]
+    pub(crate) member: PersonRef,
+    /// The operator who made a membership change, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub(crate) actor: Option<PersonRef>,
+    /// The member whose session an example role switch ended, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub(crate) previous_member: Option<PersonRef>,
+    /// Stored report file a report file download read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) report_file_id: Option<String>,
+    /// Title of the audit engagement the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) audit_engagement_title: Option<String>,
+    /// The reviewer an audit team invitation or removal is about, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub(crate) reviewer: Option<PersonRef>,
+    /// Reason recorded with an extension of audit team access, a reopening, or a change to what an
+    /// engagement assures during fieldwork.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access_change_reason: Option<String>,
+    /// New last UTC date of audit team access, for an extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access_ends_on: Option<NaiveDate>,
+    /// Name of the vendor an audit reviewer's vendor read is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) vendor_name: Option<String>,
+    /// The Google administrator a roster decision is about: the primary email, else the user ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) google_administrator: Option<String>,
+    /// The roster decision: added, removed, excluded or returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) google_roster_decision: Option<String>,
+    /// The reason the operator gave for the roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) google_roster_reason: Option<String>,
+    /// Title of the check the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) check_title: Option<String>,
+    /// Title of the external finding the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) external_finding_title: Option<String>,
+    /// Title of the control the event is about, in the revision the event names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) control_title: Option<String>,
+    /// Title of the policy the event is about, in the revision the event names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) policy_title: Option<String>,
+    /// Title of the evidence document or Trust Center publication the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) document_title: Option<String>,
+    /// Title of the applicability statement the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) statement_title: Option<String>,
+    /// Current `owner/name` of the GitHub repository a repository decision is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) github_repository_name: Option<String>,
+    /// Name of the API token the event is about. A token's use is recorded under the member who
+    /// created it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) api_token_name: Option<String>,
+    /// Why a request with the API token was refused: expired, revoked or out_of_scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) api_token_refusal: Option<String>,
+    /// The test whose setting changed, by its rule ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) test_rule_id: Option<String>,
+    /// The test's title, from the catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(skip)]
+    pub(crate) test_title: Option<String>,
+    /// The setting that changed, by its key, and its label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) test_setting: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(skip)]
+    pub(crate) test_setting_label: Option<String>,
+    /// The setting's state before and after the change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) test_setting_before: Option<crate::test_settings::State>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) test_setting_after: Option<crate::test_settings::State>,
+    /// Identifier of the custom rule the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) custom_rule_id: Option<String>,
+    /// Title of the custom rule the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) custom_rule_title: Option<String>,
+    /// The due date an evidence request had before a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) previous_due_on: Option<NaiveDate>,
+    /// The due date an evidence request was given by a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) due_on: Option<NaiveDate>,
+    /// The reason recorded with a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) due_change_reason: Option<String>,
+    /// What the evidence request a due date change is about asks for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) evidence_request_prompt: Option<String>,
+    /// For a check exception decision that names its exception (`auditItemId`): who proposed the
+    /// exception and the rule that allowed the decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) exception_decision: Option<ActivityExceptionDecision>,
+    /// The risk a risk acceptance event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) risk_id: Option<String>,
+    /// The title of the risk revision the acceptance is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) risk_title: Option<String>,
+    /// The acceptance a risk acceptance event proposed or decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) risk_acceptance: Option<ActivityRiskAcceptance>,
+    /// The restore drill recorded by a `restore_drill_recorded` event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) restore_drill: Option<ActivityRestoreDrill>,
+    /// Summarized sign-in throttling details for `sign_in_throttled` (never contains codes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) sign_in_throttle: Option<ActivitySignInThrottle>,
+    /// Incident ID and title when the event concerns an incident.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) incident_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) incident_title: Option<String>,
+    /// Vulnerability ID and title when the event concerns a vulnerability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) vulnerability_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) vulnerability_title: Option<String>,
+    /// Requester reference of a data subject request event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) dsr_ref: Option<String>,
+    /// Title of an internal audit, management review, or nonconformity event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) internal_audit_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) management_review_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) nonconformity_title: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivitySignInThrottle {
+    pub(crate) scope: String,
+    pub(crate) attempts: i32,
+    pub(crate) window_seconds: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) source: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityRiskAcceptance {
+    pub(crate) proposed_by: PersonRef,
+    pub(crate) reason_code:
+        crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+    pub(crate) review_on: NaiveDate,
+    /// An approval by the proposer or the risk owner without an independent approver; false on a
+    /// proposal and a rejection.
+    pub(crate) single_operator: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityRestoreDrill {
+    pub(crate) id: String,
+    pub(crate) performed_at: DateTime<Utc>,
+    pub(crate) source_backup_digest: String,
+    pub(crate) verify_recovery_passed: bool,
+    pub(crate) duration_seconds: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) notes: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityExceptionDecision {
+    /// The member who proposed the exception, by display name.
+    pub(crate) proposed_by: PersonRef,
+    /// The role the decider held when deciding.
+    pub(crate) decided_as: Role,
+    /// The proposer or owner approved it without an independent approver.
+    pub(crate) single_operator: bool,
+}
+
+impl ActivityEvent {
+    fn retain_target_ids(&mut self) {
+        for target in [
+            &mut self.check_id,
+            &mut self.external_finding_id,
+            &mut self.audit_engagement_id,
+            &mut self.audit_item_id,
+        ] {
+            *target = target.take().filter(|id| {
+                check_review::valid_revision(id)
+                    || (!id.is_empty()
+                        && !matches!(id.as_str(), "." | "..")
+                        && id.len() <= 256
+                        && id
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)))
+            });
+        }
+        if self.audit_engagement_id.is_none() {
+            self.audit_engagement_title = None;
+        }
+        if self.check_id.is_none() {
+            self.check_title = None;
+        }
+        if self.external_finding_id.is_none() {
+            self.external_finding_title = None;
+        }
+    }
+
+    /// Names the test and the setting a test setting event is about, from the catalog.
+    fn name_test_setting(&mut self) {
+        let Some(rule_id) = self.test_rule_id.as_deref() else {
+            return;
+        };
+        self.test_title = crate::test_catalog::SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == rule_id)
+            .map(|entry| entry.rule.title.to_owned());
+        self.test_setting_label = crate::test_catalog::parameters(rule_id).and_then(|rule| {
+            rule.parameters
+                .iter()
+                .find(|parameter| Some(parameter.key) == self.test_setting.as_deref())
+                .map(|parameter| parameter.label.to_owned())
+        });
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityPage {
+    access: Member,
+    events: Vec<ActivityEvent>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+fn select_prefix() -> String {
+    format!(
+        "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.member_id, a.check_id,
+                {member}, {actor}, {previous_member}, {reviewer},
+                a.external_finding_id, a.audit_engagement_id, a.audit_item_id,
+                a.control_id::text AS control_id, a.control_revision,
+                a.applicability_statement_id::text AS applicability_statement_id,
+                a.policy_id::text AS policy_id, a.policy_revision,
+                a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
+                a.document_id::text AS document_id, a.document_version,
+                a.report_file_id::text AS report_file_id,
+                engagement.title AS audit_engagement_title,
+                COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
+                CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
+                resolved.vendor_name,
+                COALESCE(google_account.primary_email, roster_decision.user_id)
+                    AS google_administrator,
+                roster_decision.decision AS google_roster_decision,
+                roster_decision.reason AS google_roster_reason,
+                check_record.title AS check_title,
+                finding.title AS external_finding_title,
+                CASE WHEN a.control_revision = 1 THEN control.title
+                     ELSE COALESCE(control_revision.title, control.title) END AS control_title,
+                policy_revision.title AS policy_title,
+                COALESCE(tc_doc.public_title, document.title) AS document_title,
+                statement.title AS statement_title,
+                resolved.github_repository_name,
+                api_token.name AS api_token_name, a.api_token_refusal,
+                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
+                a.custom_rule_id, custom_rule.title AS custom_rule_title,
+                due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
+                due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
+                {exception_decision},
+                a.risk_id::text AS risk_id,
+                resolved.risk_title,
+                {risk_acceptance},
+                {restore_drill},
+                {sign_in_throttle},
+                a.incident_id::text AS incident_id,
+                incident.title AS incident_title,
+                a.vulnerability_id::text AS vulnerability_id,
+                vulnerability.title AS vulnerability_title,
+                resolved.dsr_ref,
+                resolved.internal_audit_title,
+                resolved.management_review_title,
+                resolved.nonconformity_title
+         FROM access_events a
+         LEFT JOIN checks check_record
+           ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
+         LEFT JOIN external_findings finding
+           ON (finding.workspace_id, finding.id) = (a.workspace_id, a.external_finding_id)
+         LEFT JOIN program_controls control
+           ON (control.workspace_id, control.id) = (a.workspace_id, a.control_id)
+         LEFT JOIN LATERAL (
+              SELECT revision.definition->>'title' AS title FROM program_control_revisions revision
+              WHERE a.control_id IS NOT NULL
+                AND (revision.workspace_id, revision.control_id) = (a.workspace_id, a.control_id)
+                AND (a.control_revision IS NULL OR revision.revision = a.control_revision)
+              ORDER BY revision.revision DESC LIMIT 1
+         ) control_revision ON true
+         LEFT JOIN LATERAL (
+              SELECT revision.title FROM program_policy_revisions revision
+              WHERE a.policy_id IS NOT NULL
+                AND (revision.workspace_id, revision.policy_id) = (a.workspace_id, a.policy_id)
+                AND (a.policy_revision IS NULL OR revision.revision = a.policy_revision)
+              ORDER BY revision.revision DESC LIMIT 1
+         ) policy_revision ON true
+         LEFT JOIN evidence_documents document
+           ON (document.workspace_id, document.id) = (a.workspace_id, a.document_id)
+         LEFT JOIN trust_center_documents tc_doc
+           ON (tc_doc.workspace_id, tc_doc.id) = (a.workspace_id, a.trust_center_document_id)
+         LEFT JOIN program_applicability_statements statement
+           ON (statement.workspace_id, statement.id) = (a.workspace_id, a.applicability_statement_id)
+         LEFT JOIN audit_engagements engagement
+           ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
+         LEFT JOIN audit_engagement_access_changes change
+           ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
+          AND (change.workspace_id, change.engagement_id, change.id::text)
+            = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         LEFT JOIN audit_engagement_assurance_changes assurance_change
+           ON a.kind = 'audit_engagement_assurance_set'
+          AND (assurance_change.workspace_id, assurance_change.engagement_id, assurance_change.id::text)
+            = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         LEFT JOIN google_roster_decisions roster_decision
+           ON a.kind = 'google_roster_changed'
+          AND (roster_decision.workspace_id, roster_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN google_admin_accounts google_account
+           ON (google_account.workspace_id, google_account.user_id)
+            = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN api_tokens api_token
+           ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
+         LEFT JOIN custom_rules custom_rule
+           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+         LEFT JOIN control_evidence_request_due_changes due_change
+           ON a.kind = 'control_evidence_request_due_date_changed'
+          AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
+            = (a.workspace_id, a.control_id, a.audit_item_id)
+         LEFT JOIN control_evidence_requests due_request
+           ON (due_request.workspace_id, due_request.control_id, due_request.id)
+            = (due_change.workspace_id, due_change.control_id, due_change.evidence_request_id)
+         LEFT JOIN check_exception_decisions exception_decision
+           ON a.kind IN ('check_exception_approved', 'check_exception_rejected')
+          AND (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id::text)
+            = (a.workspace_id, a.check_id, a.audit_item_id)
+         LEFT JOIN check_exception_proposals exception_proposal
+           ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
+            = (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id)
+         LEFT JOIN program_risk_acceptances risk_acceptance
+           ON (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+            = (a.workspace_id, a.risk_id, a.risk_acceptance_id)
+         LEFT JOIN program_risk_acceptance_decisions risk_decision
+           ON a.kind = 'risk_acceptance_approved'
+          AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
+            = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+         LEFT JOIN restore_drills restore_drill
+           ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
+         LEFT JOIN incidents incident
+           ON (incident.workspace_id, incident.id) = (a.workspace_id, a.incident_id)
+         LEFT JOIN vulnerabilities vulnerability
+           ON (vulnerability.workspace_id, vulnerability.id) = (a.workspace_id, a.vulnerability_id)
+         LEFT JOIN LATERAL (
+              SELECT
+                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT revision.name FROM vendor_revisions revision
+                           WHERE (revision.workspace_id, revision.vendor_id)
+                               = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY revision.revision DESC LIMIT 1)
+                END AS vendor_name,
+                CASE WHEN a.github_repository_id IS NOT NULL
+                     THEN (SELECT repo.full_name FROM github_repositories repo
+                           WHERE (repo.workspace_id, repo.repository_id)
+                               = (a.workspace_id, a.github_repository_id)
+                           ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
+                           LIMIT 1)
+                END AS github_repository_name,
+                CASE WHEN risk_acceptance.risk_id IS NOT NULL
+                     THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                           WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+                               = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
+                END AS risk_title,
+                CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT d.requester_ref FROM data_subject_requests d
+                           WHERE (d.workspace_id, d.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS dsr_ref,
+                CASE WHEN a.kind IN ('internal_audit_created', 'internal_audit_revised',
+                                     'internal_audit_finding_recorded', 'audit_internal_audit_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM internal_audit_revisions rev
+                           WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS internal_audit_title,
+                CASE WHEN a.kind IN ('management_review_created', 'management_review_revised',
+                                     'management_review_completed', 'audit_management_review_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM management_review_revisions rev
+                           WHERE (rev.workspace_id, rev.review_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS management_review_title,
+                CASE WHEN a.kind IN ('nonconformity_created', 'nonconformity_revised',
+                                     'nonconformity_effectiveness_reviewed', 'audit_nonconformity_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM nonconformity_revisions rev
+                           WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS nonconformity_title
+              OFFSET 0
+         ) resolved ON true
+         WHERE a.workspace_id = ",
+        member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
+        actor = format_args!(
+            "{} AS actor",
+            person_json("a.workspace_id", "a.actor_member_id")
+        ),
+        previous_member = format_args!(
+            "{} AS previous_member",
+            person_json("a.workspace_id", "a.previous_member_id")
+        ),
+        exception_decision = format_args!(
+            "CASE WHEN exception_proposal.id IS NOT NULL THEN jsonb_build_object(
+                  'proposedBy', {}, 'decidedAs', exception_decision.decided_as,
+                  'singleOperator', exception_decision.single_operator) END AS exception_decision",
+            person_json("a.workspace_id", "exception_proposal.proposed_by_member_id")
+        ),
+        risk_acceptance = format_args!(
+            "CASE WHEN risk_acceptance.id IS NOT NULL THEN jsonb_build_object(
+                  'proposedBy', {}, 'reasonCode', risk_acceptance.reason_code,
+                  'reviewOn', risk_acceptance.review_on,
+                  'singleOperator', COALESCE(risk_decision.single_operator, false)) END AS risk_acceptance",
+            person_json("a.workspace_id", "risk_acceptance.proposed_by_member_id")
+        ),
+        restore_drill = "CASE WHEN restore_drill.id IS NOT NULL THEN jsonb_build_object(
+                  'id', restore_drill.id::text,
+                  'performedAt', restore_drill.performed_at,
+                  'sourceBackupDigest', 'sha256:' || restore_drill.source_backup_digest,
+                  'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
+                  'durationSeconds', restore_drill.duration_seconds,
+                  'notes', restore_drill.notes) END AS restore_drill",
+        sign_in_throttle = "CASE WHEN a.kind = 'sign_in_throttled' AND a.sign_in_throttle_scope IS NOT NULL THEN jsonb_build_object(
+                  'scope', a.sign_in_throttle_scope,
+                  'attempts', a.sign_in_throttle_attempts,
+                  'windowSeconds', a.sign_in_throttle_window_seconds,
+                  'source', a.sign_in_throttle_source) END AS sign_in_throttle",
+        reviewer = format_args!(
+            "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
+                  THEN {} END AS reviewer",
+            person_json("a.workspace_id", "a.audit_item_id")
+        ),
+    )
+}
+
+async fn fetch_activity_batch(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    workspace_id: &str,
+    filters: &ParsedActivityFilters,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Vec<ActivityEvent>, AppError> {
+    let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(select_prefix());
+    qb.push_bind(workspace_id);
+    if let Some(id) = before {
+        qb.push(" AND a.id < ");
+        qb.push_bind(id);
+    }
+    filters.push_where(&mut qb);
+    qb.push(" ORDER BY a.id DESC LIMIT ");
+    qb.push_bind(limit);
+
+    let mut events = qb
+        .build_query_as::<ActivityEvent>()
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    for event in &mut events {
+        event.retain_target_ids();
+        event.name_test_setting();
+    }
+    Ok(events)
+}
+
+#[utoipa::path(
+    get, path = "/api/workspace/activity", operation_id = "listWorkspaceActivity",
+    params(ActivityQuery),
+    responses(
+        (status = 200, description = "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.", body = ActivityPage),
+        (status = 400, description = "Invalid filter or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role or capability not allowed", body = ApiError),
+        (status = 404, description = "Activity unavailable in this scope", body = ApiError),
+        (status = 500, description = "Activity could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ActivityQuery>, QueryRejection>,
+) -> Result<Json<ActivityPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        actor: query.actor.as_deref(),
+        record_type: query.record_type.as_deref(),
+        record_id: query.record_id.as_deref(),
+        kind: query.kind.as_deref(),
+        from: query.from.as_deref(),
+        to: query.to.as_deref(),
+        reads: query.reads,
+        q: query.q.as_deref(),
+    })?;
+
+    let mut events = fetch_activity_batch(
+        &mut tx,
+        &member.workspace_id,
+        &filters,
+        before,
+        (PAGE_SIZE + 1) as i64,
+    )
+    .await?;
+    let next_before = if events.len() > PAGE_SIZE {
+        events.truncate(PAGE_SIZE);
+        events.last().map(|event| event.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(ActivityPage {
+        access: member,
+        events,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/workspace/activity/export", operation_id = "exportWorkspaceActivity",
+    params(ActivityExportQuery),
+    responses(
+        (status = 200, description = "Filtered workspace activity attachment in CSV or JSON format, newest IDs first", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid format or filter", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role or capability not allowed", body = ApiError),
+        (status = 404, description = "Activity unavailable in this scope", body = ApiError),
+        (status = 422, description = "Export exceeds the maximum object size", body = ApiError),
+        (status = 500, description = "Activity export could not be generated", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ActivityExportQuery>, QueryRejection>,
+) -> Result<Attachment, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        actor: query.actor.as_deref(),
+        record_type: query.record_type.as_deref(),
+        record_id: query.record_id.as_deref(),
+        kind: query.kind.as_deref(),
+        from: query.from.as_deref(),
+        to: query.to.as_deref(),
+        reads: query.reads,
+        q: query.q.as_deref(),
+    })?;
+
+    let mut encoder = export::ActivityExportEncoder::new(
+        &member.workspace_id,
+        query.format,
+        &filters,
+        MAX_OBJECT_BYTES,
+    )?;
+    let mut cursor: Option<i64> = None;
+    loop {
+        let batch = fetch_activity_batch(
+            &mut tx,
+            &member.workspace_id,
+            &filters,
+            cursor,
+            EXPORT_BATCH_SIZE,
+        )
+        .await?;
+        let batch_len = batch.len();
+        if batch_len == 0 {
+            break;
+        }
+        cursor = batch.last().and_then(|event| event.id.parse::<i64>().ok());
+        encoder.push_batch(&batch)?;
+        if (batch_len as i64) < EXPORT_BATCH_SIZE {
+            break;
+        }
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let rendered = encoder.finish()?;
+    let disposition =
+        HeaderValue::from_str(&format!("attachment; filename=\"{}\"", rendered.filename))
+            .map_err(|_| errors::invalid())?;
+    let digest_value =
+        HeaderValue::from_str(&rendered.content_digest).map_err(|_| errors::invalid())?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(query.format.content_type()),
+            ),
+            (header::CONTENT_DISPOSITION, disposition),
+            (HeaderName::from_static("x-content-digest"), digest_value),
+            (
+                HeaderName::from_static("x-activity-notice"),
+                HeaderValue::from_static(export::AUDITOR_NOTICE),
+            ),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+        ],
+        rendered.bytes,
+    ))
+}
