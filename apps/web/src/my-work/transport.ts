@@ -1,6 +1,9 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { controlRecordHref } from "../controls/links";
+import { reviewFilterHref } from "../controls/reviewFilter";
 import { buildFindingsSearch } from "../external-findings/helpers";
+import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
 import {
   governanceHref,
@@ -17,7 +20,6 @@ import { ApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
-import { reviewFilterHref } from "../controls/reviewFilter";
 
 type Schemas = components["schemas"];
 export type MyWork = Schemas["MyWork"];
@@ -28,6 +30,7 @@ export type WorkGroup = Schemas["WorkGroup"];
 export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
 export type MyWorkPage = Schemas["MyWorkPage"];
+type ConnectorProvider = Schemas["ConnectorProvider"];
 
 const myWorkPath = "/api/my-work";
 const workActions: readonly WorkAction[] = [
@@ -48,6 +51,10 @@ const workActions: readonly WorkAction[] = [
   "open_management_review",
   "open_internal_audit",
   "open_corrective_action",
+  "respond",
+  "collect_evidence",
+  "publish_policy",
+  "complete_setup",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -87,10 +94,14 @@ const workKinds: readonly WorkKind[] = [
   "management_review",
   "internal_audit",
   "corrective_action",
+  "review_follow_up",
+  "setup_evidence",
+  "setup_policy",
+  "setup_step",
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
-const connectionViews = {
+const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
   github: "github",
   google_workspace: "google-workspace",
   google_cloud: "google-cloud",
@@ -117,7 +128,7 @@ const connectionViews = {
   gitlab: "gitlab",
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
-} as const satisfies Record<string, keyof typeof views | "github">;
+};
 
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
@@ -265,6 +276,39 @@ function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptio
   return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
 }
 
+/** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */
+function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
+  switch (item.id) {
+    case "frameworks_active":
+      return workspaceHref("frameworks");
+    case "scope_recorded":
+      return workspaceHref("program-scope");
+    case "applicability_recorded":
+      return workspaceHref("applicability-statements");
+    case "requirements_mapped": {
+      if (item.parentId === "starter") return workspaceHref("controls", { starter: "frameworks" });
+      const pack = parsePackKey(item.parentId);
+      return pack ? workspaceHref("frameworks", { pack: packKey(pack) }) : workspaceHref("frameworks");
+    }
+    case "reviews_scheduled":
+    case "evidence_collected":
+      return workspaceHref("controls");
+    case "policies_in_force":
+    case "policies_acknowledged":
+      return workspaceHref("policies");
+    case "connectors_working":
+      return workspaceHref("connectors");
+    case "vendors_tiered":
+      return workspaceHref("vendors");
+    case "risks_assessed":
+      return workspaceHref("risk-register");
+    case "auditor_invited":
+      return workspaceHref("engagements");
+    default:
+      return views.overview.href;
+  }
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem): string {
   switch (item.kind) {
@@ -306,7 +350,9 @@ export function workItemHref(item: WorkItem): string {
     case "risk_acceptance_review":
       return views["risk-register"].href;
     case "connector_attention": {
-      const view = connectionViews[item.id as keyof typeof connectionViews];
+      const view = Object.hasOwn(connectionViews, item.id)
+        ? connectionViews[item.id as ConnectorProvider]
+        : undefined;
       return view ? workspaceHref(view) : views.connectors.href;
     }
     case "management_review":
@@ -319,5 +365,13 @@ export function workItemHref(item: WorkItem): string {
         : internalAuditHref(item.id);
     case "corrective_action":
       return nonconformityHref(item.id);
+    case "review_follow_up":
+      return item.checkId ? workspaceHref("evidence", { check: item.checkId, followUp: item.id }) : views.evidence.href;
+    case "setup_evidence":
+      return item.parentId ? controlRecordHref(item.parentId, { tab: "evidence" }) : views.controls.href;
+    case "setup_policy":
+      return views.policies.href;
+    case "setup_step":
+      return setupStepHref(item);
   }
 }

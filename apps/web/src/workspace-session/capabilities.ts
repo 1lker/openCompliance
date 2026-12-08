@@ -170,6 +170,10 @@ export const sectionRequirements = {
     route: "POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision",
     requires: "program_management:workspace",
   },
+  reassignControlOwners: {
+    route: "POST /api/controls/reassign-owner",
+    requires: "program_management:workspace",
+  },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;

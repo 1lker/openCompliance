@@ -4,20 +4,41 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import {
+  proportional,
+  TableSelectionToolbar,
+  useTableSelection,
+  useTableSelectionState,
+  type TableColumn,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { setupChecklistKeys } from "../home/setupChecklist";
+import { myWorkKeys } from "../my-work/queries";
 import { MemberPerson } from "../people/useMemberPeople";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { FilterBar, InlineFacts, InlineRow, ItemLines, Page, RegisterTable } from "../ui/layout";
+import {
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  Page,
+  RegisterTable,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+} from "../ui/layout";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
 import ControlPeek from "./ControlPeek";
@@ -41,11 +62,36 @@ import {
 } from "./registerRoute";
 import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
-import type { Control } from "./transport";
+import type { BulkControlOwnerOutcome, Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
+
+const EMPTY_CONTROLS: Control[] = [];
+
+type BulkTarget = { id: string; title: string };
+type SkippedNotice = { updatedCount: number; skipped: BulkTarget[] };
+
+/** Matches existing 5-item inline preview cap (`ProwlerFrameworkSuggestionsRegion.tsx:63`, `TestPeek.tsx:36`). */
+const NAMED_SKIPPED_LIMIT = 5;
+
+function skippedNoticeTitle({ updatedCount, skipped }: SkippedNotice): string {
+  const count = skipped.length;
+  if (updatedCount === 0) {
+    return count === 1
+      ? "1 control already has that owner"
+      : `All ${count} selected controls already have that owner`;
+  }
+  return `${count} ${count === 1 ? "control" : "controls"} left unchanged`;
+}
+
+function skippedNoticeDescription(skipped: readonly BulkTarget[]): string {
+  const shown = skipped.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
+  const remaining = skipped.length - shown.length;
+  const list = remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");
+  return `Already had that owner: ${list}.`;
+}
 
 function ownerSummary(control: Control): string {
   if (control.owner) return personName(control.owner);
@@ -111,16 +157,49 @@ export default function ControlRegister({
     handleHistoryError,
     staleSince,
     relisting,
+    refreshAfterBulk,
     retryRelist,
     retry,
   } = useControlRegister(access, onAccessChange, listFilters);
 
+  const narrow = useIsNarrow();
+  const queryClient = useQueryClient();
+  const canBulkReassign = reachesSection(access, "reassignControlOwners");
   const [form, setForm] = useState<"new" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
+  const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const toast = useActionToast();
   const seenCreateRequest = useRef(createRequest);
-  const pendingFocus = useRef<"new" | undefined>(undefined);
+  const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
+  const controlsTableRef = useRef<HTMLTableElement>(null);
   const editing = form === "new" ? undefined : form;
+
+  const selectionScopeKey = JSON.stringify([
+    access.workspaceId,
+    access.memberId,
+    access.role,
+    canBulkReassign,
+    route.q,
+    route.owner ?? null,
+    route.review ?? null,
+    route.applicability ?? null,
+    route.evidence ?? null,
+    route.sort ?? null,
+    route.page,
+  ]);
+  const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
+  if (shownSelectionScope !== selectionScopeKey) {
+    setShownSelectionScope(selectionScopeKey);
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(null);
+  }
+  useEffect(() => {
+    if (pendingFocus.current === "table") pendingFocus.current = undefined;
+  }, [selectionScopeKey]);
 
   const peekRoute = verifiedRoute?.peek;
   const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
@@ -161,6 +240,7 @@ export default function ControlRegister({
     if (createRequest === seenCreateRequest.current) return;
     seenCreateRequest.current = createRequest;
     setRequestingEvidence(undefined);
+    setBulkTargets(null);
     setForm("new");
   }, [createRequest]);
 
@@ -173,8 +253,86 @@ export default function ControlRegister({
     }
   }, [form]);
 
-  const controls = state.kind === "ready" ? state.controls : [];
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== "table" || bulkTargets !== null) return;
+    const table = controlsTableRef.current;
+    if (table) {
+      pendingFocus.current = undefined;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkTargets]);
+
+  const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
   const owners = state.kind === "ready" ? state.owners : [];
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    setSelectedKeys((previous) => {
+      if (previous.size === 0) return previous;
+      const visible = new Set(controls.map((control) => control.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const key of previous) {
+        if (visible.has(key)) next.add(key);
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [state.kind, controls]);
+
+  const { selectionConfig, selectionState } = useTableSelectionState({
+    data: controls,
+    idKey: "id",
+    selectedKeys,
+    setSelectedKeys,
+  });
+  const selection = useTableSelection({
+    ...selectionConfig,
+    getRowLabel: (control) => control.title,
+    hasRowHighlight: false,
+  });
+  const tablePlugins = useMemo(
+    () => (canBulkReassign ? { selection } : undefined),
+    [canBulkReassign, selection],
+  );
+
+  function openBulkReassign() {
+    const chosen = controls
+      .filter((control) => selectedKeys.has(control.id))
+      .map(({ id, title }) => ({ id, title }));
+    if (chosen.length === 0) return;
+    setBulkTargets(chosen);
+  }
+
+  function handleBulkReassignSuccess(outcome: BulkControlOwnerOutcome) {
+    const titleById = new Map<string, string>();
+    for (const control of controls) titleById.set(control.id, control.title);
+    for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
+    const skipped = outcome.skipped.map((item) => ({
+      id: item.id,
+      title: titleById.get(item.id) ?? "A control",
+    }));
+    pendingFocus.current = "table";
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(
+      skipped.length > 0
+        ? { updatedCount: outcome.updated.length, skipped }
+        : null,
+    );
+    if (outcome.updated.length > 0) {
+      toast.done(
+        outcome.updated.length === 1
+          ? "1 control reassigned."
+          : `${outcome.updated.length} controls reassigned.`,
+      );
+    }
+    refreshAfterBulk([
+      ...outcome.updated.map((item) => item.id),
+      ...outcome.skipped.map((item) => item.id),
+    ]);
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
   const ownerOptions = useMemo(() => {
     const list = owners.map((person) => ({ value: person.id, label: personName(person) }));
     if (route.owner && !list.some((option) => option.value === route.owner)) {
@@ -243,7 +401,7 @@ export default function ControlRegister({
     {
       key: "title",
       header: "Control",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (control) => (
         <ItemLines
           lead={titleLink(control)}
@@ -309,7 +467,7 @@ export default function ControlRegister({
     ? "Loading controls"
     : controlsCountText(controls.length, route.page, state.hasMore, route.sort);
 
-  const toolbar = showToolbar ? (
+  const filterBar = showToolbar ? (
     <FilterBar label="Filter controls" count={countLabel}>
       <TextInput
         label="Search controls"
@@ -376,7 +534,32 @@ export default function ControlRegister({
     </FilterBar>
   ) : undefined;
 
-  const notice = staleSince ? (
+  const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk control actions">
+      <TableSelectionToolbar
+        selection={selectionState}
+        label="Selected controls"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={(
+          <Button
+            label="Reassign owner"
+            variant="secondary"
+            onClick={openBulkReassign}
+          />
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const toolbar = filterBar || (!narrow && selectionToolbar) ? (
+    <SelectionToolbarSlot
+      filterBar={filterBar}
+      selectionToolbar={!narrow ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const staleBanner = staleSince ? (
     <Banner
       status="warning"
       role="status"
@@ -386,8 +569,36 @@ export default function ControlRegister({
     />
   ) : undefined;
 
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice)}
+      description={skippedNoticeDescription(skippedNotice.skipped)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
+
+  const notice = staleBanner && skippedBanner ? (
+    <ContentStack>
+      {staleBanner}
+      {skippedBanner}
+    </ContentStack>
+  ) : (staleBanner ?? skippedBanner);
+
   const overlays = (
     <>
+      {bulkTargetIds && (
+        <BulkReassignOwnerDialog
+          isOpen
+          access={access}
+          selectedIds={bulkTargetIds}
+          onClose={() => setBulkTargets(null)}
+          onSuccess={handleBulkReassignSuccess}
+          onAccessChange={onAccessChange}
+        />
+      )}
       {form && (
         <ControlDefinitionForm
           key={editing ? `${editing.id}:${editing.revision}` : "new"}
@@ -449,26 +660,31 @@ export default function ControlRegister({
   return (
     <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
       {controls.length > 0 ? (
-        <RegisterTable
-          kind="records"
-          aria-label="Control definitions"
-          aria-busy={filtering}
-          data={controls}
-          idKey="id"
-          columns={columns}
-          narrowColumns={narrowColumns}
-          pagination={(route.page > 1 || state.hasMore) ? (
-            <Pagination
-              variant="none"
-              label="Controls pages"
-              page={route.page}
-              hasMore={state.hasMore}
-              isDisabled={filtering}
-              onChange={() => undefined}
-              getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
-            />
-          ) : undefined}
-        />
+        <ContentStack>
+          <RegisterTable
+            kind="records"
+            tableRef={controlsTableRef}
+            aria-label="Control definitions"
+            aria-busy={filtering}
+            data={controls}
+            idKey="id"
+            columns={columns}
+            narrowColumns={narrowColumns}
+            plugins={tablePlugins}
+            pagination={(route.page > 1 || state.hasMore) ? (
+              <Pagination
+                variant="none"
+                label="Controls pages"
+                page={route.page}
+                hasMore={state.hasMore}
+                isDisabled={filtering}
+                onChange={() => undefined}
+                getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
+              />
+            ) : undefined}
+          />
+          {narrow && selectionToolbar}
+        </ContentStack>
       ) : route.page > 1 ? (
         <EmptyState
           title="No controls on this page"

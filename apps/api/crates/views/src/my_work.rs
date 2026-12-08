@@ -18,11 +18,16 @@ use crate::{
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
+    connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
     control_register::{PAGE_SIZE, date_state},
     errors, github_inventory,
     route_guard::Admits,
+    test_catalog_routes::{
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig,
+    },
 };
-use sources::{SOURCES, exception_decisions};
+use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
 
 pub mod sources;
 
@@ -53,10 +58,14 @@ pub enum WorkKind {
     ManagementReview,
     InternalAudit,
     CorrectiveAction,
+    ReviewFollowUp,
+    SetupEvidence,
+    SetupPolicy,
+    SetupStep,
 }
 
 impl WorkKind {
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 25] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -78,6 +87,10 @@ impl WorkKind {
         Self::ManagementReview,
         Self::InternalAudit,
         Self::CorrectiveAction,
+        Self::ReviewFollowUp,
+        Self::SetupEvidence,
+        Self::SetupPolicy,
+        Self::SetupStep,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -103,6 +116,10 @@ impl WorkKind {
             Self::ManagementReview => "management_review",
             Self::InternalAudit => "internal_audit",
             Self::CorrectiveAction => "corrective_action",
+            Self::ReviewFollowUp => "review_follow_up",
+            Self::SetupEvidence => "setup_evidence",
+            Self::SetupPolicy => "setup_policy",
+            Self::SetupStep => "setup_step",
         }
     }
 
@@ -133,6 +150,10 @@ pub(crate) enum WorkAction {
     OpenManagementReview,
     OpenInternalAudit,
     OpenCorrectiveAction,
+    Respond,
+    CollectEvidence,
+    PublishPolicy,
+    CompleteSetup,
 }
 
 impl WorkAction {
@@ -155,6 +176,10 @@ impl WorkAction {
             Self::OpenManagementReview => "open_management_review",
             Self::OpenInternalAudit => "open_internal_audit",
             Self::OpenCorrectiveAction => "open_corrective_action",
+            Self::Respond => "respond",
+            Self::CollectEvidence => "collect_evidence",
+            Self::PublishPolicy => "publish_policy",
+            Self::CompleteSetup => "complete_setup",
         }
     }
 }
@@ -173,7 +198,10 @@ pub struct Source {
     pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
     /// `$9` holds the pending exception proposals the queue reads that can no longer be decided;
-    /// `$10` holds GitHub organization rule IDs and `$11` the current GitHub installation ID.
+    /// `$10` holds GitHub organization rule IDs and `$11` the current GitHub installation ID;
+    /// `$12` holds superseded review follow-up IDs; `$13..$15` and `$19` hold precomputed open
+    /// setup step columns (`id`, `title`, `detail`, `parent_id`); `$16..$18` hold active shipped
+    /// frameworks' required policy entries (`entry_id`, `policy_title`, `unconditional`).
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
@@ -427,7 +455,10 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
     NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
     NULL::timestamptz AS connector_disconnected_at
-    WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL";
+    WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL
+      AND $12::bigint[] IS NULL AND $13::text[] IS NULL AND $14::text[] IS NULL
+      AND $15::text[] IS NULL AND $16::text[] IS NULL AND $17::text[] IS NULL
+      AND $18::boolean[] IS NULL AND $19::text[] IS NULL";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
@@ -534,8 +565,16 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
+/// Precomputed filter and setup rows bound into [`queue_sql`] as `$9` and `$12..$19`.
+#[derive(Default)]
+struct QueueInputs {
+    undecidable: Vec<i64>,
+    superseded_follow_ups: Vec<i64>,
+    setup: setup::Inputs,
+}
+
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
-/// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
+/// from the position it gives. `inputs` supplies the precomputed exclusions and setup items.
 /// `github_installation` scopes GitHub organization checks to the workspace's current GitHub App
 /// installation; `None` excludes all GitHub organization work.
 async fn read_queue(
@@ -544,7 +583,7 @@ async fn read_queue(
     due_soon_days: Option<u16>,
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
-    undecidable: &[i64],
+    inputs: &QueueInputs,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
@@ -559,9 +598,17 @@ async fn read_queue(
         .bind(cursor.and_then(|cursor| cursor.sort_on))
         .bind(cursor.map(|cursor| cursor.kind.as_str()))
         .bind(cursor.map(|cursor| cursor.id.as_str()))
-        .bind(undecidable)
+        .bind(&inputs.undecidable)
         .bind(&organization_rules)
         .bind(github_installation)
+        .bind(&inputs.superseded_follow_ups)
+        .bind(&inputs.setup.step_ids)
+        .bind(&inputs.setup.step_titles)
+        .bind(&inputs.setup.step_details)
+        .bind(&inputs.setup.policy_entries)
+        .bind(&inputs.setup.policy_titles)
+        .bind(&inputs.setup.policy_unconditional)
+        .bind(&inputs.setup.step_parent_ids)
         .fetch_one(connection)
         .await
 }
@@ -608,13 +655,14 @@ pub async fn due_work(
     due_soon_days: Option<u16>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<DueWork, sqlx::Error> {
+    let inputs = QueueInputs::default();
     let snapshot = read_queue(
         connection,
         member,
         due_soon_days,
         Rows::PerRecord,
         None,
-        &[],
+        &inputs,
         github_installation,
     )
     .await?;
@@ -655,6 +703,34 @@ async fn undecidable_exceptions(
     undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
+async fn prepare_inputs(
+    state: &AppState,
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    window: Option<DueSoonWindow>,
+    github_installation: Option<NonZeroU64>,
+    configs: Configs,
+    only_group: Option<WorkState>,
+) -> Result<QueueInputs, AppError> {
+    let undecidable = undecidable_exceptions(state, tx, member, github_installation).await?;
+    let superseded_follow_ups =
+        if only_group.is_none_or(|state| matches!(state, WorkState::Waiting)) {
+            review_follow_ups::superseded_ids(state, tx, member, github_installation).await?
+        } else {
+            Vec::new()
+        };
+    let setup = if only_group.is_none_or(|state| matches!(state, WorkState::NoDate)) {
+        setup::load(state, tx, member, window, configs).await?
+    } else {
+        setup::Inputs::default()
+    };
+    Ok(QueueInputs {
+        undecidable,
+        superseded_follow_ups,
+        setup,
+    })
+}
+
 #[utoipa::path(
     get, path = "/api/my-work", operation_id = "listMyWork",
     responses(
@@ -665,24 +741,54 @@ async fn undecidable_exceptions(
         (status = 500, description = "My work could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
+    google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
+    aws: AwsConfig,
+    okta: OktaConfig,
+    google_workspace: GoogleWorkspaceConfig,
+    entra: EntraConfig,
+    rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     query: Result<Query<QueueQuery>, QueryRejection>,
 ) -> Result<Json<MyWork>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     query.map_err(|_| errors::invalid())?;
-    let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
+    let window = window.map(|Extension(window)| window);
+    let due_soon_days = window.map(DueSoonWindow::days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
-    let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
+    let inputs = prepare_inputs(
+        &state,
+        &mut tx,
+        &member,
+        window,
+        github_installation,
+        Configs {
+            google_cloud,
+            azure,
+            aws,
+            okta,
+            google_workspace,
+            entra,
+            rippling,
+            jumpcloud,
+            platforms,
+        },
+        None,
+    )
+    .await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
         due_soon_days,
         Rows::Grouped,
         None,
-        &undecidable,
+        &inputs,
         github_installation,
     )
     .await
@@ -718,10 +824,20 @@ pub async fn list(
         (status = 500, description = "My work could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn list_group(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
+    google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
+    aws: AwsConfig,
+    okta: OktaConfig,
+    google_workspace: GoogleWorkspaceConfig,
+    entra: EntraConfig,
+    rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     group: Result<Path<WorkState>, PathRejection>,
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<MyWorkPage>, AppError> {
@@ -733,16 +849,36 @@ pub async fn list_group(
         .as_deref()
         .map(|cursor| Cursor::parse(cursor).ok_or_else(errors::invalid))
         .transpose()?;
-    let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
+    let window = window.map(|Extension(window)| window);
+    let due_soon_days = window.map(DueSoonWindow::days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
-    let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
+    let inputs = prepare_inputs(
+        &state,
+        &mut tx,
+        &member,
+        window,
+        github_installation,
+        Configs {
+            google_cloud,
+            azure,
+            aws,
+            okta,
+            google_workspace,
+            entra,
+            rippling,
+            jumpcloud,
+            platforms,
+        },
+        Some(group),
+    )
+    .await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
         due_soon_days,
         Rows::Grouped,
         Some((group, cursor.as_ref())),
-        &undecidable,
+        &inputs,
         github_installation,
     )
     .await

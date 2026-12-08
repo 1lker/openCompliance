@@ -1,11 +1,13 @@
 import type { CheckCursor, CheckSummary } from "../api";
 import { isTimestamp } from "../shared/decoders";
 
-/** The Evidence position kept in the URL: the page cursor and the opened check. */
-export type EvidenceRoute = { cursor: CheckCursor | null; checkId: string | null };
+/** The Evidence position kept in the URL: the page cursor, the opened check, and an optional follow-up deep-link. */
+export type EvidenceRoute = { cursor: CheckCursor | null; checkId: string | null; followUpId: string | null };
 
 const CURSOR_TIME = "afterCheckedAt";
 const CURSOR_ID = "afterId";
+const FOLLOW_UP_PARAM = "followUp";
+const FOLLOW_UP_ID = /^[1-9][0-9]*$/;
 
 export function parseEvidenceRoute(search: string): EvidenceRoute {
   const params = new URLSearchParams(search);
@@ -14,7 +16,9 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   const cursor = isTimestamp(checkedAt) && id !== null && id !== ""
     ? { checkedAt, id }
     : null;
-  return { cursor, checkId: params.get("check") };
+  const rawFollowUp = params.get(FOLLOW_UP_PARAM);
+  const followUpId = rawFollowUp !== null && FOLLOW_UP_ID.test(rawFollowUp) ? rawFollowUp : null;
+  return { cursor, checkId: params.get("check"), followUpId };
 }
 
 /** Names the page `cursor` starts, so two reads of one page can be told from reads of two pages. */
@@ -40,9 +44,10 @@ export function evidencePageSearch(cursor: CheckCursor | null): string {
   return `?${params}`;
 }
 
-/** The current Evidence URL with `check` opened; the page cursor stays. */
+/** The current Evidence URL with `check` opened; the page cursor stays and any prior follow-up target clears. */
 export function openCheckSearch(search: string, check: Pick<CheckSummary, "id">): string {
   const params = new URLSearchParams(search);
   params.set("check", check.id);
+  params.delete(FOLLOW_UP_PARAM);
   return `?${params}`;
 }
