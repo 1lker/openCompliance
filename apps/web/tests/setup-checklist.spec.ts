@@ -296,7 +296,8 @@ test("reviewers, testers, participants, contributors and members without program
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The role's own screen has loaded and read what it reads before the checklist is looked for.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page), access.presets?.join() ?? access.role).toHaveCount(0);
     expect(reads, access.presets?.join() ?? access.role).toEqual([]);
     page.off("request", listener);
@@ -586,9 +587,12 @@ test("a checklist this server does not offer, or an answer that is not a checkli
     };
     page.on("request", listener);
     await routeHome(page, operator, answer);
+    const checklistRead = page.waitForResponse("**/api/workspace/setup-checklist");
     await page.goto("/");
+    await checklistRead;
     await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
     await expect(region(page)).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: /setup checklist/i })).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: /setup checklist/i })).toHaveCount(0);
@@ -690,7 +694,8 @@ test("the demo workspace never reads the checklist", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(region(page)).toHaveCount(0);
   expect(reads).toEqual([]);
 });

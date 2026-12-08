@@ -1267,7 +1267,6 @@ test("reports malformed rows by line and imports nothing", async ({ page }) => {
   await expect(drawer.getByText("Line 3")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
   expect(imports).toEqual([]);
-  await page.screenshot({ path: test.info().outputPath("import-problems.png"), fullPage: true });
 });
 
 test("a refused pack file names each problem's requirement and field, and imports nothing", async ({ page }) => {

@@ -15,7 +15,18 @@ const storageKey = "open-compliance.appearance";
 
 const fingerprint = `sha256:4be1a07f6d9c2e51b83a0f4c7d29e6b1a5c38d70f4e92b6a1c05d83e7f2ac09a`;
 
+let galleryServed: boolean | undefined;
+
+async function requireGallery(page: Page) {
+  if (galleryServed === undefined) {
+    const response = await page.request.get(GALLERY_PATH).catch(() => null);
+    galleryServed = response !== null && response.ok() && (await response.text()).includes("/src/ui/gallery/");
+  }
+  test.skip(!galleryServed, "The UI gallery is served by the Vite dev server only.");
+}
+
 async function openGallery(page: Page, mode: "light" | "dark" = "light") {
+  await requireGallery(page);
   await page.addInitScript(
     ({ key, appearance }) => {
       window.localStorage.setItem(key, JSON.stringify(appearance));
@@ -33,11 +44,7 @@ async function openGallery(page: Page, mode: "light" | "dark" = "light") {
     { key: storageKey, appearance: { mode, accent: "monochrome" } },
   );
   await page.goto(GALLERY_PATH);
-  const served = await page
-    .locator("main.gallery")
-    .waitFor({ timeout: GALLERY_READY_MS })
-    .then(() => true, () => false);
-  test.skip(!served, "The UI gallery is served by the Vite dev server only.");
+  await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
 }
 
 async function copiedValues(page: Page) {
@@ -260,8 +267,7 @@ test.describe("statuses", () => {
 
   test("a value the client does not know draws a plain mark instead of breaking the screen", async ({ page }) => {
     // Where the gallery page is served, a family that throws on the value must fail this test, not skip it.
-    const html = await (await page.request.get(GALLERY_PATH)).text();
-    test.skip(!html.includes("/src/ui/gallery/"), "The UI gallery is served by the Vite dev server only.");
+    await requireGallery(page);
     await page.goto(GALLERY_PATH);
     await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
     const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time", "setup-stage"].map((family) => `unknown-${family}`);

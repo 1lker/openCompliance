@@ -55,6 +55,11 @@ const run = {
   reason: null, checkIds: [evidenceId],
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+});
+
 test("manages the schedule and pages one UTC run history page at a time", { tag: "@matrix" }, async ({ page }) => {
   let configured = true;
   let schedule: { enabled: boolean; intervalHours: number; nextRunAt: string | null } | null = null;
@@ -532,8 +537,6 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   let sessionGets = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/overview", (route) => {
     overviewGets += 1;

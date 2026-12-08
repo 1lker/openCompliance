@@ -617,7 +617,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     releaseStaleSession();
     await staleCompleted;
     expect((await staleSessionResponse).status()).toBe(401);
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
@@ -977,7 +977,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     // 3) Release held broader GET /api/check-summaries #1 (200 returning [revokedBundledCheck, retainedCheck]) while #2 is STILL held!
     const broadChecks1 = heldChecksQueue.shift()!;
     await broadChecks1.release();
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
@@ -1410,7 +1410,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     // Release broader GET /api/overview #1 (200) while fresh #2 is still held -> gate stays closed, revoked check never renders!
     await heldOverviews.shift()!.release();
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
     await expect(page.getByText("Revoked overview check")).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);

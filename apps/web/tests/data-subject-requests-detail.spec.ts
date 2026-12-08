@@ -253,6 +253,7 @@ test(
   "operator logs a new access request, verifies identity, pauses and resumes the clock, updates workflow, and records an on-time response",
   { tag: "@narrow" },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await routeBaseSession(page, privacyOperator);
     let current = makeDetail(makeSummary());
     let created = false;
@@ -407,7 +408,7 @@ test(
       },
     });
 
-    await page.goto("/data-subject-requests?request=201");
+    await page.goto("/data-subject-requests?request=201", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-001/ })).toBeVisible();
     await expect(
       page
@@ -784,6 +785,7 @@ test(
 test(
   "create form drawer guards unsaved edits on close and detail page handles missing records and retryable load errors",
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await routeBaseSession(page, privacyOperator);
     const record = makeDetail(makeSummary({ id: "206", requesterRef: "DSR-2026-006" }));
     await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
@@ -817,7 +819,7 @@ test(
       malformedFetched = true;
       return route.fulfill({ status: 400, json: { error: "invalid_id" } });
     });
-    await page.goto("/data-subject-requests?request=not-an-id");
+    await page.goto("/data-subject-requests?request=not-an-id", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { level: 1, name: "Request not found" })).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Back to data subject requests", exact: true }),
@@ -831,7 +833,7 @@ test(
       if (attempts === 1) return route.fulfill({ status: 500, json: { error: "internal" } });
       return route.fulfill({ json: detailEnvelope(privacyOperator, record, true, true) });
     });
-    await page.goto("/data-subject-requests?request=206");
+    await page.goto("/data-subject-requests?request=206", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-006/ })).toBeVisible();

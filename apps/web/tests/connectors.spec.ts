@@ -892,8 +892,9 @@ test("every connector in the contract has a row, and the rail links to none of t
 });
 
 test("a link straight to each connector page still opens it", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page, operator);
-  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await routeOwnReads(page);
   const pages: [path: string, title: string][] = [
     ["/github", "GitHub connection"],
@@ -922,7 +923,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
   ];
   for (const [path, title] of pages) {
-    await page.goto(path);
+    await page.goto(path, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(path);
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
@@ -976,6 +977,7 @@ test("every connector page a row links to needs the capability that Connectors n
 });
 
 test("an Administrator, who holds only workspace administration, reads every connector and opens the page each row links to", { tag: "@narrow" }, async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page, administrator);
   await routeOwnReads(page, {
     googleCloud: { ...googleCloudOn, access: administrator },
@@ -998,9 +1000,9 @@ test("an Administrator, who holds only workspace administration, reads every con
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
   expect(hrefs).toHaveLength(contractProviders.length);
-  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
-    await page.goto(href);
+    await page.goto(href, { waitUntil: "domcontentloaded" });
     await expect(page, href).toHaveURL(href);
     await expect(page.getByRole("heading", { level: 1 }), href).toBeVisible();
     await expect(page.getByRole("heading", { name: "View unavailable" }), href).toHaveCount(0);
@@ -1201,6 +1203,7 @@ test("a connector that cannot be read says so, the page names it, and Retry read
 });
 
 test("a connector read the workspace scope refuses reads as not available and is not asked again", async ({ page }) => {
+  await page.clock.install();
   await openInventory(page, [github]);
   let reads = 0;
   // An answer for another workspace is refused by the scope check, which is not a response the app retries.
@@ -1213,11 +1216,13 @@ test("a connector read the workspace scope refuses reads as not available and is
   await expect(statusOf(page, "Google Cloud")).toHaveCount(0);
   // No second read follows: a refused read is not retried on the backoff the app gives a read that failed.
   const settled = reads;
-  await page.waitForTimeout(2500);
+  await page.clock.fastForward(2_500);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(reads).toBe(settled);
 });
 
 test("a connector read the server refuses goes through the access path, once", async ({ page }) => {
+  await page.clock.install();
   await openInventory(page, [github]);
   let reads = 0;
   await page.route(slackPath, (route) => {
@@ -1228,7 +1233,8 @@ test("a connector read the server refuses goes through the access path, once", a
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
   const settled = reads;
-  await page.waitForTimeout(2500);
+  await page.clock.fastForward(2_500);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(reads).toBe(settled);
 });
 

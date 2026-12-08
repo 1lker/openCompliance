@@ -30,10 +30,15 @@ const assigned = "uk-cyber-essentials";
 /** The six packs this change ships; six others shipped earlier. */
 const newPacks = ["eu-nis2", "eu-dora", "eu-ai-act", "eu-cra", "uk-gdpr", "uk-cyber-essentials"];
 
+let cachedShippedFiles: ShippedFile[] | undefined;
+
 /** The shipped pack files themselves, so a new pack shows up here with no edit. */
 function shippedFiles(): ShippedFile[] {
-  return readdirSync(packsDir).filter((file) => file.endsWith(".json"))
-    .map((file) => JSON.parse(readFileSync(join(packsDir, file), "utf8")) as ShippedFile);
+  if (!cachedShippedFiles) {
+    cachedShippedFiles = readdirSync(packsDir).filter((file) => file.endsWith(".json"))
+      .map((file) => JSON.parse(readFileSync(join(packsDir, file), "utf8")) as ShippedFile);
+  }
+  return cachedShippedFiles;
 }
 
 /** The requirements under an item at any depth. */
@@ -79,18 +84,26 @@ async function mockSession(page: Page) {
 
 async function mockShipped(page: Page, files: ShippedFile[], writes: { framework: string; body: unknown }[]) {
   const active = new Set<string>();
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: files.map((file) => summary(file, active.has(file.framework))), nextBefore: null },
-  }));
-  for (const file of files) {
-    const path = `**/api/framework-packs/shipped/${file.framework}/${file.edition}`;
-    await page.route(`${path}/activation`, (route) => {
+  const byPath = new Map(files.map((file) => [`/api/framework-packs/shipped/${file.framework}/${file.edition}`, file]));
+  await page.route(/\/api\/framework-packs(?:\/|\?|$)/, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/framework-packs") {
+      return route.fulfill({
+        json: { access: operator, packs: files.map((file) => summary(file, active.has(file.framework))), nextBefore: null },
+      });
+    }
+    const suffix = pathname.endsWith("/activation") ? "/activation" : pathname.endsWith("/requirements") ? "/requirements" : null;
+    const file = suffix ? byPath.get(pathname.slice(0, -suffix.length)) : undefined;
+    if (file && suffix === "/activation") {
       writes.push({ framework: file.framework, body: route.request().postDataJSON() });
       active.add(file.framework);
       return route.fulfill({ json: { access: operator, pack: summary(file, true) } });
-    });
-    await page.route(`${path}/requirements`, (route) => route.fulfill({ json: freshGaps(file) }));
-  }
+    }
+    if (file && suffix === "/requirements") {
+      return route.fulfill({ json: freshGaps(file) });
+    }
+    return route.fallback();
+  });
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -126,18 +139,16 @@ test("searching the register finds the United Kingdom frameworks by name and lea
   }
 });
 
-test("activates each new pack and opens its requirement tree with a no-control count that includes parents marked as requirements", async ({ page }) => {
-  test.setTimeout(120_000);
-  const files = shippedFiles();
-  const writes: { framework: string; body: unknown }[] = [];
-  await mockSession(page);
-  await mockConnectorCoverage(page);
-  await mockShipped(page, files, writes);
-
-  for (const framework of newPacks) {
+for (const framework of newPacks) {
+  test(`activates ${framework} and opens its requirement tree with a no-control count that includes parents marked as requirements`, async ({ page }) => {
+    const files = shippedFiles();
     const file = files.find((item) => item.framework === framework)!;
     const mappable = file.requirements.filter((item) => !isSection(file, item));
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
+    const writes: { framework: string; body: unknown }[] = [];
+    await mockSession(page);
+    await mockConnectorCoverage(page);
+    await mockShipped(page, files, writes);
 
     await page.goto("/?view=frameworks");
     await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
@@ -172,6 +183,6 @@ test("activates each new pack and opens its requirement tree with a no-control c
     await expect(notes.getByText(file.licenceNote, { exact: true })).toBeVisible();
     await expect(notes.getByText(file.sourceNote, { exact: true })).toBeVisible();
     await expect(notes.getByText(file.sourceEdition ?? file.edition, { exact: true })).toBeVisible();
-  }
-  expect(writes.map((write) => write.framework)).toEqual(newPacks);
-});
+    expect(writes.map((write) => write.framework)).toEqual([framework]);
+  });
+}

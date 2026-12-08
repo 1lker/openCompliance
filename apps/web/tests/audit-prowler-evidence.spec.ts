@@ -746,6 +746,10 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   const slowControl12Ready = new Promise<void>((resolve) => {
     releaseSlowControl12 = resolve;
   });
+  let markSlowControl12Settled!: () => void;
+  const slowControl12Settled = new Promise<void>((resolve) => {
+    markSlowControl12Settled = resolve;
+  });
 
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({
@@ -761,14 +765,18 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   );
   await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, async (route) => {
     await slowControl12Ready;
-    await route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: [prowlerInPeriodCurrentRev],
-        nextBefore: null,
-      },
-    });
+    try {
+      await route.fulfill({
+        json: {
+          access: operator,
+          configuredAccountId: "111122223333",
+          evidence: [prowlerInPeriodCurrentRev],
+          nextBefore: null,
+        },
+      }).catch(() => undefined);
+    } finally {
+      markSlowControl12Settled();
+    }
   });
   await page.route(/\/api\/controls\/13\/prowler-evidence(?:\?|$)/, (route) =>
     route.fulfill({
@@ -817,7 +825,8 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
   await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
   releaseSlowControl12();
-  await page.waitForTimeout(100);
+  await slowControl12Settled;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control13.title}` })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toHaveCount(0);
 

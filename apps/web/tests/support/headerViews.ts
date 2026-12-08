@@ -7,9 +7,9 @@ import type { Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../../src/api";
 import type { components, paths } from "../../src/generated/schema";
 import { GOOGLE_ADMIN_RULE_VERSION } from "../../src/google-workspace/transport";
-import { routeChecks } from "./checkRoutes";
+import { checkSummaryPage, routeChecks } from "./checkRoutes";
 import { coverage } from "./connectorCoverage";
-import { disconnected, routeInventory } from "./connectorInventory";
+import { disconnected } from "./connectorInventory";
 import { googleLatestReply, googleStatusReply } from "./google-contract";
 
 type Probe = components["schemas"]["Probe"];
@@ -891,51 +891,51 @@ export type WorkspaceOptions = {
   documentStorage?: boolean;
 };
 
-/**
- * Answers every request the operator's views make. Returns the requests nothing answered: each got a 503, so a view
- * that shows a skeleton or an error banner is a spec that has not mocked what the view reads.
- */
-export async function mockOperatorWorkspace(page: Page, { documentStorage = true }: WorkspaceOptions = {}) {
-  const unanswered: string[] = [];
-  await page.route("**/api/**", (route) => {
-    const url = new URL(route.request().url());
-    unanswered.push(`${route.request().method()} ${url.pathname}`);
-    return route.fulfill({ status: 503, json: { error: "unavailable" } });
-  });
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+type MockReply = { status?: number; json: unknown };
+
+const workspaceReplyCache = new Map<boolean, Map<string, MockReply>>();
+
+function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply> {
+  const cached = workspaceReplyCache.get(documentStorage);
+  if (cached) return cached;
+
+  const replies = new Map<string, MockReply>();
+  const ok = (pathname: string, json: unknown) => replies.set(pathname, { json });
+  const connPath = (pattern: string) => pattern.replace(/^\*\*/, "");
+
+  ok("/api/authentication", { oidc: false });
+  ok("/api/session", operator);
   // A workspace that is not an example has no roster.
-  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: overview }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+  replies.set("/api/example/roster", { status: 404, json: { error: "not_found" } });
+  ok("/api/overview", overview);
+  ok("/api/my-work", {
     access: operator, asOf: "2026-12-03T09:00:00Z", dueSoonDays: 7,
     asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
     groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
-  } }));
-  const pages: [RegExp, Record<string, unknown>][] = [
-    [/\/api\/controls(?:\?|$)/, { controls: [], nextBefore: null }],
-    [/\/api\/program\/risks(?:\?|$)/, { risks: [], nextBefore: null }],
-    [/\/api\/program\/scope(?:\?|$)/, { entries: [], nextBefore: null }],
-    [/\/api\/program\/applicability-statements(?:\?|$)/, { statements: [], nextBefore: null }],
-    [/\/api\/program\/policies(?:\?|$)/, { policies: [], nextBefore: null }],
-    [/\/api\/program\/policies\/required(?:\?|$)/, { required: [], notAdopted: [], nextAfter: null }],
-    [/\/api\/program\/policies\/templates(?:\?|$)/, { sourceNote: "", licenceNote: "", templates: [] }],
-    [/\/api\/starter-controls(?:\?|$)/, { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
-    [/\/api\/external-findings(?:\?|$)/, { findings: [], nextAfter: null }],
-    [/\/api\/audit-engagements(?:\?|$)/, { engagements: [], nextAfter: null }],
-    [/\/api\/members(?:\?|$)/, { signInMethod: "accessCode", members: [], nextAfter: null }],
-    [/\/api\/api-tokens(?:\?|$)/, {
+  });
+  const pages: [string, Record<string, unknown>][] = [
+    ["/api/controls", { controls: [], nextBefore: null }],
+    ["/api/program/risks", { risks: [], nextBefore: null }],
+    ["/api/program/scope", { entries: [], nextBefore: null }],
+    ["/api/program/applicability-statements", { statements: [], nextBefore: null }],
+    ["/api/program/policies", { policies: [], nextBefore: null }],
+    ["/api/program/policies/required", { required: [], notAdopted: [], nextAfter: null }],
+    ["/api/program/policies/templates", { sourceNote: "", licenceNote: "", templates: [] }],
+    ["/api/starter-controls", { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
+    ["/api/external-findings", { findings: [], nextAfter: null }],
+    ["/api/audit-engagements", { engagements: [], nextAfter: null }],
+    ["/api/members", { signInMethod: "accessCode", members: [], nextAfter: null }],
+    ["/api/api-tokens", {
       tokens: [], nextAfter: null, requestsPerMinute: 60,
       expiry: { defaultExpiresOn: "2027-01-02", earliestExpiresOn: "2026-12-04", latestExpiresOn: "2027-12-04" },
     }],
-    [/\/api\/framework-packs(?:\?|$)/, { packs: [] }],
-    [/\/api\/workspace\/activity(?:\?|$)/, { events: [activityEvent], nextBefore: null }],
-    [/\/api\/test-catalog(?:\?|$)/, { entries: [], unknown: [] }],
-    [/\/api\/test-catalog\/custom-rules(?:\?|$)/, { rules: [], nextAfter: null, total: 0 }],
-    [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
-    [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
-    [/\/api\/governance\/cadence(?:\?|$)/, {
+    ["/api/framework-packs", { packs: [] }],
+    ["/api/workspace/activity", { events: [activityEvent], nextBefore: null }],
+    ["/api/test-catalog", { entries: [], unknown: [] }],
+    ["/api/test-catalog/custom-rules", { rules: [], nextAfter: null, total: 0 }],
+    ["/api/handoff-signing-keys", { configured: true, keys: [], nextAfter: null }],
+    ["/api/vendors", { tiering, vendors: [], total: 0, nextBefore: null }],
+    ["/api/governance/cadence", {
       cadence: {
         internalAudit: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
         managementReview: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
@@ -946,14 +946,14 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
         updatedBy: null,
       },
     }],
-    [/\/api\/internal-audits(?:\?|$)/, { audits: [], total: 0, nextBefore: null }],
-    [/\/api\/management-reviews(?:\?|$)/, { reviews: [], total: 0, nextBefore: null }],
-    [/\/api\/nonconformities(?:\?|$)/, { nonconformities: [], total: 0, nextBefore: null }],
-    [/\/api\/changes(?:\?|$)/, {
+    ["/api/internal-audits", { audits: [], total: 0, nextBefore: null }],
+    ["/api/management-reviews", { reviews: [], total: 0, nextBefore: null }],
+    ["/api/nonconformities", { nonconformities: [], total: 0, nextBefore: null }],
+    ["/api/changes", {
       changes: [], total: 0, nextAfter: null,
       settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
     }],
-    [/\/api\/incidents(?:\?|$)/, {
+    ["/api/incidents", {
       asOf: "2026-12-03T09:00:00Z", total: 0, nextBefore: null,
       summary: {
         totalIncidents: 0, openIncidents: 0, criticalOrHighOpen: 0, openBreaches: 0,
@@ -962,12 +962,12 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       settings: { breachDueSoonHours: null, severityTiers: [], art33Checklist: [], art34Checklist: [] },
       incidents: [],
     }],
-    [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
-    [/\/api\/migrations(?:\?|$)/, {
+    ["/api/documents", { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
+    ["/api/migrations", {
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
       allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
     }],
-    [/\/api\/trust-center(?:\?|$)/, {
+    ["/api/trust-center", {
       documentStorageAvailable: documentStorage,
       settings: {
         slug: operator.workspaceId, title: "Trust Center", summary: null, subprocessorsEnabled: false,
@@ -975,8 +975,8 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       },
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
-    [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
-    [/\/api\/processing-activities(?:\?|$)/, {
+    ["/api/notifications", { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    ["/api/processing-activities", {
       summary: {
         totalActive: 0, controllerCount: 0, processorCount: 0, withoutLegalBasis: 0, withoutRetention: 0,
         overdueReview: 0, dueSoonReview: 0, neverReviewed: 0, dpiaRequiredPending: 0, dpiaCompleted: 0,
@@ -985,7 +985,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       activities: [],
       nextBefore: null,
     }],
-    [/\/api\/data-subject-requests(?:\?|$)/, {
+    ["/api/data-subject-requests", {
       canReadRequesterDetails: true,
       canManage: true,
       settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
@@ -994,7 +994,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       total: 0,
       nextBefore: null,
     }],
-    [/\/api\/vulnerabilities\/policy(?:\?|$)/, {
+    ["/api/vulnerabilities/policy", {
       policy: {
         criticalDays: 30,
         highDays: 30,
@@ -1009,12 +1009,12 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
         updatedBy: null,
       },
     }],
-    [/\/api\/vulnerabilities(?:\?|$)/, {
+    ["/api/vulnerabilities", {
       vulnerabilities: [],
       nextBefore: null,
       summary: { total: 0, open: 0, inProgress: 0, openPastDue: 0, fixedOnTime: 0, fixedLate: 0, accepted: 0, falsePositive: 0 },
     }],
-    [/\/api\/prowler-imports\/settings(?:\?|$)/, {
+    ["/api/prowler-imports/settings", {
       settings: {
         expectedAccountId: null,
         accountSource: "unconfigured",
@@ -1049,67 +1049,94 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
         },
       ],
     }],
-    [/\/api\/prowler-imports\/catalog(?:\?|$)/, {
+    ["/api/prowler-imports/catalog", {
       version: "5.54.0",
       supportedVersionRange: "5.51.0..=5.54.0",
       supportedReleases: [],
       checks: [],
       services: [],
     }],
-    [/\/api\/prowler-imports(?:\?|$)/, {
+    ["/api/prowler-imports", {
       imports: [],
       nextAfter: null,
     }],
   ];
-  for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
-  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {
+  for (const [path, body] of pages) ok(path, { access: operator, ...body });
+  ok("/api/workspace/setup-check", {
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
-  } }));
-  await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => route.fulfill({ json: coverage() }));
-  await page.route(/\/api\/workspace\/setup-checklist(?:\?|$)/, (route) => route.fulfill({ json: freshChecklist }));
+  });
+  ok("/api/connector-coverage", coverage());
+  ok("/api/workspace/setup-checklist", freshChecklist);
   // Home reads the operator's queue and the GitHub connection beside the overview.
-  await page.route(/\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/, (route) => route.fulfill({ json: {
+  ok("/api/workspace/readiness/evidence-requests", {
     access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
-  } }));
-  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ json: {
+  });
+  ok("/api/connectors/github/coverage", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
     scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,
     freshness: "unknown",
-  } }));
-  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => route.fulfill({ json: {
+  });
+  ok("/api/connectors/github/schedule", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, requiresScopeRefresh: false,
     schedule: null, runs: [], nextBefore: null,
-  } }));
-  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => route.fulfill({ json: {
+  });
+  ok("/api/remediations/github", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
-  } }));
-  await routeInventory(page, operator, () => [disconnected("github")]);
-  await page.route(connections.github.path, (route) => route.fulfill({ json: connections.github.notSetUp }));
-  await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.notSetUp }));
-  await page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.notSetUp }));
-  await page.route(connections.azure.path, (route) => route.fulfill({ json: { ...connections.azure.connected, configured: false, health: "not_configured", subscriptions: [], tenantId: null, clientId: null, credentialSource: null, schedule: null, lastRun: null, nextRunAt: null, results: [] } }));
-  await page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.notSetUp }));
-  await page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.notSetUp }));
-  await page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.notSetUp }));
-  await page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notSetUp }));
-  await page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.notSetUp }));
-  await page.route(connections.vercel.path, (route) => route.fulfill({ json: connections.vercel.notSetUp }));
-  await page.route(connections.cloudflare.path, (route) => route.fulfill({ json: connections.cloudflare.notSetUp }));
-  await page.route(connections.netlify.path, (route) => route.fulfill({ json: connections.netlify.notSetUp }));
-  await page.route(connections.heroku.path, (route) => route.fulfill({ json: connections.heroku.notSetUp }));
-  await page.route(connections.render.path, (route) => route.fulfill({ json: connections.render.notSetUp }));
-  await page.route(connections.digitalocean.path, (route) => route.fulfill({ json: connections.digitalocean.notSetUp }));
-  await page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.notSetUp }));
-  await page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.notSetUp }));
-  await page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.notSetUp }));
-  await page.route(connections.azureDevOps.path, (route) => route.fulfill({ json: connections.azureDevOps.notSetUp }));
-  await page.route(connections.bitbucket.path, (route) => route.fulfill({ json: connections.bitbucket.notSetUp }));
-  await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.notSetUp }));
-  await page.route(connections.crowdstrikeFalcon.path, (route) => route.fulfill({ json: connections.crowdstrikeFalcon.notSetUp }));
-  await page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.notSetUp }));
-  await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
-  await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
-  await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));
-  await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.notConnected.latest }));
+  });
+  ok("/api/connectors/inventory", { access: operator, connectors: [disconnected("github")] });
+  ok(connPath(connections.github.path), connections.github.notSetUp);
+  ok(connPath(connections.aws.path), connections.aws.notSetUp);
+  ok(connPath(connections.googleCloud.path), connections.googleCloud.notSetUp);
+  ok(connPath(connections.azure.path), { ...connections.azure.connected, configured: false, health: "not_configured", subscriptions: [], tenantId: null, clientId: null, credentialSource: null, schedule: null, lastRun: null, nextRunAt: null, results: [] });
+  ok(connPath(connections.entra.path), connections.entra.notSetUp);
+  ok(connPath(connections.okta.path), connections.okta.notSetUp);
+  ok(connPath(connections.rippling.path), connections.rippling.notSetUp);
+  ok(connPath(connections.jumpcloud.path), connections.jumpcloud.notSetUp);
+  ok(connPath(connections.supabase.path), connections.supabase.notSetUp);
+  ok(connPath(connections.vercel.path), connections.vercel.notSetUp);
+  ok(connPath(connections.cloudflare.path), connections.cloudflare.notSetUp);
+  ok(connPath(connections.netlify.path), connections.netlify.notSetUp);
+  ok(connPath(connections.heroku.path), connections.heroku.notSetUp);
+  ok(connPath(connections.render.path), connections.render.notSetUp);
+  ok(connPath(connections.digitalocean.path), connections.digitalocean.notSetUp);
+  ok(connPath(connections.mongodbAtlas.path), connections.mongodbAtlas.notSetUp);
+  ok(connPath(connections.intune.path), connections.intune.notSetUp);
+  ok(connPath(connections.jamfPro.path), connections.jamfPro.notSetUp);
+  ok(connPath(connections.azureDevOps.path), connections.azureDevOps.notSetUp);
+  ok(connPath(connections.bitbucket.path), connections.bitbucket.notSetUp);
+  ok(connPath(connections.gitlab.path), connections.gitlab.notSetUp);
+  ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
+  ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
+  ok(connPath(connections.slack.path), connections.slack.notConnected);
+  ok("/api/email-domains", emailDomains.empty);
+  ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);
+  ok("/api/connectors/google-workspace/latest", googleWorkspace.notConnected.latest);
+
+  workspaceReplyCache.set(documentStorage, replies);
+  return replies;
+}
+
+/**
+ * Answers every request the operator's views make via a single route dispatcher (so callers' later `page.route`
+ * overrides win via LIFO without registering ~70 routes per test). Returns any unanswered requests, each answered 503.
+ */
+export async function mockOperatorWorkspace(page: Page, { documentStorage = true }: WorkspaceOptions = {}) {
+  const unanswered: string[] = [];
+  const replies = buildWorkspaceReplies(documentStorage);
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    const exact = replies.get(url.pathname);
+    if (exact) {
+      return route.fulfill(exact.status === undefined ? { json: exact.json } : { status: exact.status, json: exact.json });
+    }
+    if (url.pathname === "/api/check-summaries") {
+      return route.fulfill({ json: checkSummaryPage({ access: operator, checks: [] }, route.request().url()) });
+    }
+    if (/^\/api\/checks\/[^/?]+$/.test(url.pathname)) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    unanswered.push(`${route.request().method()} ${url.pathname}`);
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
   return { unanswered };
 }

@@ -201,7 +201,7 @@ test.describe("Slack connection", () => {
     await expect(page).toHaveURL(/\/slack$/);
     // The toast stays after the URL is cleaned.
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-    await page.waitForTimeout(500);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await expect(pageHeader(page).getByRole("button", { name: "Connect Slack" })).toBeVisible();
   });

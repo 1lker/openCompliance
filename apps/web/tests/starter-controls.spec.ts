@@ -103,10 +103,6 @@ function adoption(entryIds: string[]): Adoption {
   };
 }
 
-async function shot(page: Page, name: string) {
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: false });
-}
-
 const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 
 test("adopts the previewed starter set for the active frameworks with one owner", { tag: "@narrow" }, async ({ page }) => {
@@ -123,7 +119,6 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
   // Wait past WorkspacePending's skeleton so FrameworksScreen (and useStarterFlow) is mounted before clicking.
   await expect(page.getByRole("table")).toBeVisible();
-  await shot(page, "frameworks");
   const opener = header.getByRole("button", { name: "Add starter controls" });
   await opener.click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
@@ -135,7 +130,6 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001", exact: true })).toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).not.toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).toBeEnabled();
-  await shot(page, "step-frameworks");
   await drawer.getByRole("button", { name: "Continue" }).click();
 
   await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
@@ -146,11 +140,9 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(option("Physical access to sites")).toContainText("Record");
   await drawer.getByRole("checkbox", { name: "Security roles and responsibilities" }).uncheck();
   await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
-  await shot(page, "step-controls");
   await drawer.getByRole("button", { name: "Continue" }).click();
 
   await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 Security and ISO\/IEC 27001\./)).toBeVisible();
-  await shot(page, "step-owner");
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Create 4 controls" }).click();
@@ -159,7 +151,6 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(drawer.getByText("Priya Shah")).toBeVisible();
   await expect(drawer.getByText("20 of 33 have a control")).toBeVisible();
   await expect(drawer.getByText("20 of 100 have a control")).toBeVisible();
-  await shot(page, "step-review");
   await drawer.getByRole("button", { name: "Open controls" }).click();
   await expect(drawer).toBeHidden();
   await expect(page).toHaveURL(/\/controls$/);
@@ -212,6 +203,7 @@ test("names the owner as an unknown member, never by ID, when no member list nam
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -233,6 +225,7 @@ test("keeps the same request ID when creation is retried after a failure", async
     return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -255,6 +248,7 @@ test("imports a control list and lists row problems when it is malformed", async
     ] },
   }));
   await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("radio", { name: "Import a list" }).click();
@@ -263,13 +257,11 @@ test("imports a control list and lists row problems when it is malformed", async
     name: "controls.csv", mimeType: "text/csv",
     buffer: Buffer.from("title,objective,scope,review_interval,requirements\nBackups,Back up data,Production,quarterly,CC7.5\n"),
   });
-  await shot(page, "step-import");
   await drawer.getByRole("button", { name: "Import controls" }).click();
   const problems = drawer.getByRole("list", { name: "Problems" });
   await expect(problems.getByText("Line 3 · fortnightly")).toBeVisible();
   await expect(problems.getByText("Line 4 · CC99.1")).toBeVisible();
   await expect(drawer.getByRole("alert")).toContainText("Nothing was imported");
-  await shot(page, "step-import-problems");
 });
 
 test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", { tag: "@narrow" }, async ({ page }) => {
@@ -287,6 +279,7 @@ test("offers the mappings of a framework activated after adoption as a new revis
     return route.fulfill({ status: 201, json: { access: operator, controlId, revision: Number(body.expectedRevision) + 1, libraryVersion: 1 } });
   });
   await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer.getByText("2 controls already in this workspace can also be mapped to ISO/IEC 27001.")).toBeVisible();
@@ -326,6 +319,7 @@ test("reloads the starter set and starts a new request when the selection is out
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();

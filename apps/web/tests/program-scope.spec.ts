@@ -410,7 +410,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(section).toHaveCount(0);
 });
 
-test("retires an entry from its detail with a required reason and lists open requests before confirming", { tag: "@narrow" }, async ({ page }, info) => {
+test("retires an entry from its detail with a required reason and lists open requests before confirming", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const retiredOn = "2026-12-31";
   let current: Entry = { ...environment, inScopeFrom: "2026-01-01" };
@@ -451,7 +451,6 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(peek.locator("code")).toHaveCount(0);
   await expect(peek).toContainText("Entered by Unknown member on 1 Jan 2026");
   await expect(peek).not.toContainText("prior-operator");
-  await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
   await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
   await page.getByRole("menuitem", { name: /Retire entry/ }).click();
@@ -464,7 +463,6 @@ test("retires an entry from its detail with a required reason and lists open req
   await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
   await expect(dialog.getByText("31 Dec 2026", { exact: true })).toBeVisible();
-  await page.screenshot({ path: `test-results/ian-105/program-scope-retire-${info.project.name}.png`, fullPage: true });
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
   expect(retirements).toEqual([{

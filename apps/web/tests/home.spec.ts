@@ -360,7 +360,8 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
   });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads).not.toContain("/api/framework-packs");
 });
 
@@ -573,7 +574,9 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(1);
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // Only the framework counts are withdrawn: no refresh warning over the rest of the page, no failure banner.
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
@@ -595,7 +598,7 @@ test("reads the session once when the framework counts answer is not a list of p
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBeGreaterThan(0);
   // A loop that discards the session would read it, and the counts, again within a moment.
-  await page.waitForTimeout(500);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
   expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
   await expect(coverage.getByLabel("Check results")).toBeVisible();
@@ -607,10 +610,13 @@ test("takes the framework counts away when a pack's readiness is not a readiness
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: { access: operator, packs: [{ ...soc2, readiness: { percent: 50 } }] },
   }));
+  const packsRead = page.waitForResponse("**/api/framework-packs");
   await page.goto("/");
+  await packsRead;
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // The figure is not half drawn: the counts are withdrawn and the rest of Home stays.
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
   await expect(coverage.getByText("undefined")).toHaveCount(0);

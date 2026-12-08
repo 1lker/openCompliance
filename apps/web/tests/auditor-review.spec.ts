@@ -1070,6 +1070,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
 });
 
 test("gates protected evidence behind WorkspacePending on review GET/POST 404 and prevents same-scope 404 loops", { tag: "@narrow" }, async ({ page }) => {
+  await page.clock.install();
   const bundledCheck42: Check = {
     ...evidenceV1,
     bundleAvailable: true,
@@ -1238,7 +1239,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   expect(reviewGetCalls).toBe(reviewsBeforeScopeRecheck); // No new review request after scope confirmation.
   const settledChecks = checksGetCalls;
   const settledReviews = reviewGetCalls;
-  await page.waitForTimeout(150);
+  await page.clock.fastForward(150);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(checksGetCalls).toBe(settledChecks);
   expect(reviewGetCalls).toBe(settledReviews);
 
@@ -1247,7 +1249,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
   expect(reviewGetCalls).toBe(settledReviews + 1);
   expect(checksGetCalls).toBe(settledChecks + 1);
-  await page.waitForTimeout(150);
+  await page.clock.fastForward(150);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(reviewGetCalls).toBe(settledReviews + 1);
   expect(checksGetCalls).toBe(settledChecks + 1);
 
@@ -1264,7 +1267,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expect(reviewRegion.getByText("Could not load historical evidence snapshot", { exact: true })).toBeVisible();
   expect(checksGetCalls).toBe(checksBeforeSnapshot404 + 1);
   expect(snapshotGetCalls).toBe(snapshotsBefore404 + 1);
-  await page.waitForTimeout(150);
+  await page.clock.fastForward(150);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(checksGetCalls).toBe(checksBeforeSnapshot404 + 1);
   expect(snapshotGetCalls).toBe(snapshotsBefore404 + 1);
 
@@ -1294,7 +1298,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await expect(downloadBundle).toBeVisible();
     expect(checksGetCalls).toBe(checksBeforePost404 + 1);
     expect(reviewGetCalls).toBe(reviewBeforePost404); // Zero automatic GET /review re-fires!
-    await page.waitForTimeout(150);
+    await page.clock.fastForward(150);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(checksGetCalls).toBe(checksBeforePost404 + 1);
     expect(reviewGetCalls).toBe(reviewBeforePost404);
   } finally {
@@ -1548,7 +1553,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     expect(snapshotRaceChecksCall).toBe(checksBeforeSnapshot + 2);
     expect(snapshotRaceReviewCall).toBeGreaterThan(reviewsBeforeSnapshot);
     expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
-    await page.waitForTimeout(150);
+    await page.clock.fastForward(150);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(snapshotRaceChecksCall).toBe(checksBeforeSnapshot + 2);
     expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
   } finally {

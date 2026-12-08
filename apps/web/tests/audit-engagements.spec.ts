@@ -806,6 +806,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 });
 
 test("displays pinned evidence 404 error without infinite refetch loop when engagement detail remains 200", async ({ page }) => {
+  await page.clock.install();
   let detailCalls = 0;
   let evidenceCalls = 0;
   const engagement = {
@@ -849,7 +850,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
   // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
   // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(1);
   expect(detailCalls).toBeLessThanOrEqual(3);
   const settledDetailCalls = detailCalls;
@@ -858,7 +860,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect.poll(() => evidenceCalls).toBe(2);
   await expect.poll(() => detailCalls).toBe(settledDetailCalls + 1);
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(2);
   expect(detailCalls).toBe(settledDetailCalls + 1);
 });

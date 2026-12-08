@@ -298,43 +298,70 @@ test("a retirement that fails is reported inside the confirmation, which stays o
 
 test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", async ({ page }) => {
   const writes: Write[] = [];
-  await mockEvidenceItems(page, writes, { historyDelay: 1500 });
+  let historyReads = 0;
+  let releaseHistory!: () => void;
+  const holdSecondHistory = new Promise<void>((resolve) => { releaseHistory = resolve; });
+  await mockEvidenceItems(page, writes);
+  await page.route("**/api/controls/12/evidence-items/*/revisions*", async (route) => {
+    if (route.request().method() === "GET") {
+      historyReads += 1;
+      if (historyReads === 2) await holdSecondHistory;
+    }
+    await route.fallback();
+  });
   const section = await openControl(page);
   const item = evidenceItems[4];
   const menu = (name: string) => section.getByRole("button", { name: `More actions for ${name}` });
   const history = page.getByRole("dialog", { name: "Item history" });
 
-  await menu(item.name).click();
-  await page.getByRole("menuitem", { name: "View history" }).click();
-  await expect(history.getByRole("listitem")).toHaveCount(2);
-  await history.getByRole("button", { name: "Close" }).click();
-  await expect(history).toHaveCount(0);
+  try {
+    await menu(item.name).click();
+    await page.getByRole("menuitem", { name: "View history" }).click();
+    await expect(history.getByRole("listitem")).toHaveCount(2);
+    await history.getByRole("button", { name: "Close" }).click();
+    await expect(history).toHaveCount(0);
 
-  await menu(item.name).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit evidence item" });
-  await drawer.getByRole("textbox", { name: "Name" }).fill("Review of direct production database accounts");
-  await drawer.getByRole("button", { name: "Save item" }).click();
-  await expect(drawer).toHaveCount(0);
+    await menu(item.name).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const drawer = page.getByRole("dialog", { name: "Edit evidence item" });
+    await drawer.getByRole("textbox", { name: "Name" }).fill("Review of direct production database accounts");
+    await drawer.getByRole("button", { name: "Save item" }).click();
+    await expect(drawer).toHaveCount(0);
 
-  await menu("Review of direct production database accounts").click();
-  await page.getByRole("menuitem", { name: "View history" }).click();
-  await expect(history.getByRole("listitem")).toHaveCount(0);
-  await expect(history.getByRole("listitem")).toHaveCount(3);
+    await menu("Review of direct production database accounts").click();
+    await page.getByRole("menuitem", { name: "View history" }).click();
+    await expect(history).toBeVisible();
+    await expect(history.getByRole("listitem")).toHaveCount(0);
+    releaseHistory();
+    await expect(history.getByRole("listitem")).toHaveCount(3);
+  } finally {
+    releaseHistory();
+  }
 });
 
 test("other actions wait while an item is being marked applicable", async ({ page }) => {
   const writes: Write[] = [];
-  await mockEvidenceItems(page, writes, { writeDelay: 1000 });
+  let releaseWrite!: () => void;
+  const holdWrite = new Promise<void>((resolve) => { releaseWrite = resolve; });
+  await mockEvidenceItems(page, writes);
+  await page.route("**/api/controls/12/evidence-items/*/*", async (route) => {
+    if (route.request().method() === "POST") await holdWrite;
+    await route.fallback();
+  });
   const section = await openControl(page);
   const item = evidenceItems[4];
-  await section.getByRole("button", { name: `More actions for ${item.name}` }).click();
-  await page.getByRole("menuitem", { name: "Mark applicable" }).click();
-  await expect(section.getByRole("button", { name: "Add item" })).toBeDisabled();
-  await expect(section.getByRole("button", { name: "Review items" })).toBeDisabled();
-  await expect(section.getByRole("button", { name: `More actions for ${item.name}` })).toBeDisabled();
-  await expect.poll(() => writes.length).toBe(1);
-  await expect(section.getByRole("button", { name: "Add item" })).toBeEnabled();
+  try {
+    await section.getByRole("button", { name: `More actions for ${item.name}` }).click();
+    await page.getByRole("menuitem", { name: "Mark applicable" }).click();
+    await expect(section.getByRole("button", { name: "Add item" })).toBeDisabled();
+    await expect(section.getByRole("button", { name: "Review items" })).toBeDisabled();
+    await expect(section.getByRole("button", { name: `More actions for ${item.name}` })).toBeDisabled();
+    releaseWrite();
+    await expect.poll(() => writes.length).toBe(1);
+    await expect(section.getByRole("button", { name: "Add item" })).toBeEnabled();
+  } finally {
+    releaseWrite();
+  }
 });
 
 test("applying a library update says it updated the items, with the interval the library sets", async ({ page }) => {

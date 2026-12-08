@@ -136,11 +136,8 @@ async function openAndCloseAbout(page: Page, opener: Locator, closeWith: "Escape
 }
 
 test.describe("About", () => {
-  test.beforeEach(async ({ page }) => {
-    await openNotificationsAsOperator(page);
-  });
-
   test("credits Astryx with its link and license from the account area, and returns focus on close", { tag: "@matrix" }, async ({ page }) => {
+    await openNotificationsAsOperator(page);
     const area = await openAccountArea(page);
     const opener = area.getByRole("button", { name: "Operator", exact: true });
     await opener.focus();
@@ -167,12 +164,14 @@ test.describe("About", () => {
   });
 
   test("opens from the rail, each license under its own heading, and closes with its one Close button", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+    await openNotificationsAsOperator(page);
     const area = await openAccountArea(page);
     await openAndCloseAbout(page, area.getByRole("button", { name: "Operator", exact: true }), "Close");
   });
 
   test("opens from the collapsed rail's icon", { tag: "@webkit" }, async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only in the desktop layout");
+    await openNotificationsAsOperator(page);
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();

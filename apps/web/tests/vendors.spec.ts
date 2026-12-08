@@ -199,7 +199,7 @@ test("testers and participants never request vendors", async ({ page }) => {
       return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
     await page.goto("/?view=vendors");
-    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("table")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
     expect(requested).toBe(false);

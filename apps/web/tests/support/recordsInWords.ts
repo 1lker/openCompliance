@@ -22,7 +22,8 @@ export function recordsInWordsViolations(text: string, where: string): string[] 
 
 /** The rendered text of the page, once nothing is loading. */
 export async function violationsOnPage(page: Page, where: string): Promise<string[]> {
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^(?:Loading (?!the starter set)|Running the setup check)/ })).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
   return recordsInWordsViolations(await page.locator("body").innerText(), where);
 }

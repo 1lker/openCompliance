@@ -604,7 +604,7 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     await expect(recheck).toBeVisible();
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 
-    await page.waitForTimeout(300);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { setTimeout(() => resolve(), 50); }))));
     expect(sessionReads).toBe(1);
     expect(memberReads).toBe(1);
     await expect(unavailable).toBeVisible();

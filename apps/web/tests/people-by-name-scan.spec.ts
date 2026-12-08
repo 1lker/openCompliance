@@ -21,8 +21,9 @@ const roleKeys = {
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^(?:Loading (?!the starter set)|Running the setup check)/ })).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
 }
 
 /** Every line of rendered text that names a member by ID, with the place it was found. */

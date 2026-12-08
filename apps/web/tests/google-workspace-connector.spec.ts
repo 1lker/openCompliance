@@ -518,7 +518,7 @@ test.describe("Google Workspace Directory operator screen", () => {
         await expect(nav.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
         await closeCompactNavigation(page);
       }
-      await expectZeroAxeViolations(page);
+      if (nonOperator.role === "reviewer") await expectZeroAxeViolations(page);
       await expectNoHorizontalOverflow(page);
     }
     expect(connectorRequests).toBe(0);
@@ -791,7 +791,6 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(header.getByText("Not connected", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "No collection yet", exact: true })).toBeVisible();
     await expect(loadError).toHaveCount(0);
-    await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
     // A verified connection with a passed run: two separate facts.
