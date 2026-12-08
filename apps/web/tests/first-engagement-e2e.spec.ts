@@ -473,7 +473,7 @@ test(
       await page.getByRole("button", { name: "Add domain", exact: true }).click();
       const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
       await expect(domainDrawer).toBeVisible();
-      await domainDrawer.getByLabel("Domain").fill("example.invalid");
+      await domainDrawer.getByRole("textbox", { name: /^Domain/ }).fill("example.invalid");
       await domainDrawer.getByRole("checkbox", { name: "This domain never sends mail", exact: true }).check();
       await domainDrawer.getByRole("button", { name: "Add domain", exact: true }).click();
       await expect(domainDrawer).toBeHidden();
@@ -502,11 +502,11 @@ test(
       await page.getByRole("button", { name: "Add vendor", exact: true }).click();
       const vendorDrawer = page.getByRole("dialog", { name: "Add vendor", exact: true });
       await expect(vendorDrawer).toBeVisible();
-      await vendorDrawer.getByLabel("Name").fill(vendorName);
-      await vendorDrawer.getByLabel("Service provided").fill("Managed hosting infrastructure");
+      await vendorDrawer.getByRole("textbox", { name: /^Name/ }).fill(vendorName);
+      await vendorDrawer.getByRole("textbox", { name: /^Service provided/ }).fill("Managed hosting infrastructure");
       await selectOption(page, vendorDrawer, /^Data shared/, /^No company data$/i);
       await selectOption(page, vendorDrawer, /^Processing role/, /^Not a processor$/i);
-      await vendorDrawer.getByLabel("Country").fill("Ireland");
+      await vendorDrawer.getByRole("textbox", { name: /^Country/ }).fill("Ireland");
       await vendorDrawer.getByRole("button", { name: "Add vendor", exact: true }).click();
       await expect(vendorDrawer).toBeHidden();
 
@@ -537,13 +537,13 @@ test(
       await page.getByRole("button", { name: "Add risk", exact: true }).click();
       const riskDrawer = page.getByRole("dialog", { name: "Add risk", exact: true });
       await expect(riskDrawer).toBeVisible();
-      await riskDrawer.getByLabel("Title").fill(riskTitle);
-      await riskDrawer.getByLabel("Risk statement").fill("Unreviewed release disrupts production service.");
+      await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
+      await riskDrawer.getByRole("textbox", { name: /^Risk statement/ }).fill("Unreviewed release disrupts production service.");
       await selectOption(page, riskDrawer, /^Risk owner/);
       await selectOption(page, riskDrawer, /^Likelihood/, /^Medium$/i);
       await selectOption(page, riskDrawer, /^Impact/, /^High$/i);
       await selectOption(page, riskDrawer, /^Treatment strategy/, /^Mitigate$/i);
-      await riskDrawer.getByLabel("Treatment rationale").fill("Automated pre-release approval checks.");
+      await riskDrawer.getByRole("textbox", { name: /^Treatment rationale/ }).fill("Automated pre-release approval checks.");
       await riskDrawer.getByRole("button", { name: "Save risk", exact: true }).click();
       await expect(riskDrawer).toBeHidden();
 
@@ -564,7 +564,7 @@ test(
       await page.getByRole("button", { name: "New engagement", exact: true }).click();
       const engagementDrawer = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
       await expect(engagementDrawer).toBeVisible();
-      await engagementDrawer.getByLabel("Engagement title").fill(engagementTitle);
+      await engagementDrawer.getByRole("textbox", { name: /^Engagement title/ }).fill(engagementTitle);
       await selectOption(page, engagementDrawer, /^Audit type/, /^SOC 2 Type 2/);
       await fillDate(engagementDrawer, "Audit period start", periodStartUtc);
       await fillDate(engagementDrawer, "Audit period end", periodEndUtc);
