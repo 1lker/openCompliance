@@ -12,7 +12,7 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, ItemLines, MachineText, Page } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Page, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ProwlerExpectedScopeRegion } from "./ProwlerExpectedScopeRegion";
@@ -67,55 +67,49 @@ function ScanRecordFacts({
   return (
     <Facts placement="page" aria-label="Prowler scan key facts">
       <MetadataListItem label="AWS account">
-        <ItemLines
-          lead={<MachineText>{scan.accountId}</MachineText>}
-          supporting={accountSourceLabel(scan.accountSource)}
-        />
+        <TightStack>
+          <MachineText>{scan.accountId}</MachineText>
+          <Text type="supporting" color="secondary">{accountSourceLabel(scan.accountSource)}</Text>
+        </TightStack>
       </MetadataListItem>
       <MetadataListItem label="Prowler version">
-        <ItemLines
-          lead={`Prowler ${scan.scannerVersion}`}
-          supporting={`OCSF ${scan.ocsfSchemaVersion}`}
-        />
+        <TightStack>
+          <Text>Prowler {scan.scannerVersion}</Text>
+          <Text type="supporting" color="secondary">OCSF {scan.ocsfSchemaVersion}</Text>
+        </TightStack>
       </MetadataListItem>
       <MetadataListItem label="Observed window">
         {scan.observedFrom === scan.observedAt ? (
           <DateText value={scan.observedAt} withTime />
         ) : (
-          <ItemLines
-            lead={<DateText value={scan.observedFrom} withTime />}
-            supporting={(
-              <>
-                to <DateText value={scan.observedAt} withTime />
-              </>
-            )}
-          />
+          <TightStack>
+            <Text><DateText value={scan.observedFrom} withTime /></Text>
+            <Text type="supporting" color="secondary">
+              to <DateText value={scan.observedAt} withTime />
+            </Text>
+          </TightStack>
         )}
       </MetadataListItem>
       <MetadataListItem label="Findings">
-        <ItemLines
-          lead={(
-            <Text weight="semibold" hasTabularNumbers>
-              {scan.findingCount.toLocaleString("en")} {scan.findingCount === 1 ? "finding" : "findings"}
-            </Text>
-          )}
-          supporting={findingsCountBreakdown(scan)}
-        />
+        <TightStack>
+          <Text hasTabularNumbers>
+            {scan.findingCount.toLocaleString("en")} {scan.findingCount === 1 ? "finding" : "findings"}
+          </Text>
+          <Text type="supporting" color="secondary">{findingsCountBreakdown(scan)}</Text>
+        </TightStack>
       </MetadataListItem>
       {scopeAssessments.length > 0 && (
         <MetadataListItem label="Expected scope">
-          <ItemLines
-            lead={(
-              <Text weight="semibold" hasTabularNumbers>
-                {assessedCount} of {scopeAssessments.length} assessed
-              </Text>
-            )}
-            supporting={
-              notAssessedCount > 0
+          <TightStack>
+            <Text hasTabularNumbers>
+              {assessedCount} of {scopeAssessments.length} assessed
+            </Text>
+            <Text type="supporting" color="secondary">
+              {notAssessedCount > 0
                 ? `${notAssessedCount} not assessed`
-                : "All expected items assessed"
-            }
-          />
+                : "All expected items assessed"}
+            </Text>
+          </TightStack>
         </MetadataListItem>
       )}
     </Facts>

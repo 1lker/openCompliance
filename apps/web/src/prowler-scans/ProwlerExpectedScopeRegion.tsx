@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useState } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -130,7 +130,7 @@ export function ProwlerExpectedScopeRegion({
       {
         key: "item",
         header: "Scope item",
-        width: proportional(3),
+        width: proportional(2.4, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
             lead={(
@@ -149,7 +149,7 @@ export function ProwlerExpectedScopeRegion({
       {
         key: "coverage",
         header: "Coverage",
-        width: proportional(1.3),
+        width: proportional(1.3, { minWidth: 0 }),
         renderCell: (row) =>
           row.assessmentState === "not_assessed"
             ? <CoverageText coverage="not_assessed" />
@@ -158,13 +158,13 @@ export function ProwlerExpectedScopeRegion({
       {
         key: "verdict",
         header: "Verdict",
-        width: proportional(1.5),
+        width: proportional(1.4, { minWidth: 0 }),
         renderCell: (row) => renderScopeVerdict(row),
       },
       {
         key: "findings",
         header: "Findings",
-        width: proportional(1.4),
+        width: proportional(1.1, { minWidth: 0 }),
         renderCell: (row) =>
           row.assessmentState === "not_assessed" ? (
             <Text color="secondary" hasTabularNumbers>0 findings</Text>
@@ -183,7 +183,7 @@ export function ProwlerExpectedScopeRegion({
         key: "action",
         header: "",
         align: "end",
-        width: proportional(1.1),
+        width: pixel(140),
         renderCell: (row) =>
           row.assessmentState === "assessed" ? (
             <Button

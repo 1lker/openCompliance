@@ -235,6 +235,16 @@ export function EngagementDetailSheet({
     return map;
   }, [engagementNonconformities.items]);
 
+  const prowlerChecks = useMemo(() => {
+    if (!detail) return [];
+    const canRead = access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt);
+    if (!canRead) return [];
+    return detail.selections.filter(
+      (selection): selection is Extract<PinnedSelection, { kind: "check" }> =>
+        selection.kind === "check" && selection.checkId.startsWith("prowler-"),
+    );
+  }, [access.role, detail]);
+
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
     if (requestedItem && requestedItem !== "invalid") {
@@ -337,12 +347,6 @@ export function EngagementDetailSheet({
   }
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
-  const prowlerChecks = canReadPinned
-    ? selections.filter(
-      (selection): selection is Extract<PinnedSelection, { kind: "check" }> =>
-        selection.kind === "check" && selection.checkId.startsWith("prowler-"),
-    )
-    : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
   const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
   const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || selections.length > 0

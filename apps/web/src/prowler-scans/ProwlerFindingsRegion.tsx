@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, prowlerScanRecordHref } from "../routes/paths";
@@ -225,7 +225,7 @@ export function ProwlerFindingsRegion({
       {
         key: "finding",
         header: "Finding",
-        width: proportional(3.2),
+        width: proportional(3, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
             lead={(
@@ -263,7 +263,7 @@ export function ProwlerFindingsRegion({
       {
         key: "verdict",
         header: "Verdict",
-        width: proportional(1.8),
+        width: proportional(1.9, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
             lead={renderEffectiveVerdict(row.effectiveVerdict)}
@@ -274,7 +274,7 @@ export function ProwlerFindingsRegion({
       {
         key: "observed",
         header: "Observed",
-        width: proportional(1.3),
+        width: proportional(1.5, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
             lead={<DateText value={row.observedAt} withTime />}
@@ -305,7 +305,7 @@ export function ProwlerFindingsRegion({
         key: "verification",
         header: "",
         align: "end",
-        width: proportional(0.9),
+        width: pixel(88),
         renderCell: (row) => (
           <Button
             label="Verify"

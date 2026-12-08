@@ -10,7 +10,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, MachineText, Region } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -190,7 +190,7 @@ export function ProwlerSourceRegion({
           />
         )}
 
-        <Facts placement="peek" aria-label="Stored Prowler source report details">
+        <Facts placement="page" aria-label="Stored Prowler source report details">
           <MetadataListItem label="File name">
             <MachineText>
               <BreakAtSeparators value={scan.fileName} />
@@ -203,16 +203,10 @@ export function ProwlerSourceRegion({
             <Identifier value={scan.sourceDigest} label="stored report SHA-256 digest" />
           </MetadataListItem>
           <MetadataListItem label="Imported">
-            <InlineRow>
-              <DateText value={scan.importedAt} withTime />
-              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+            <TightStack>
+              <Text><DateText value={scan.importedAt} withTime /></Text>
               {renderPerson(scan.importedByMemberId)}
-            </InlineRow>
-          </MetadataListItem>
-          <MetadataListItem label="Access audit">
-            <Text color="secondary">
-              Each download is recorded in Workspace Activity as a source download access event.
-            </Text>
+            </TightStack>
           </MetadataListItem>
           {lastDownload && (
             <MetadataListItem label="Last download">

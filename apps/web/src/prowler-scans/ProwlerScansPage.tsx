@@ -309,7 +309,9 @@ export function ProwlerScansPage({
               : <Text color="secondary">Not configured</Text>}
           </MetadataListItem>
           <MetadataListItem label="Account source">
-            {accountSourceLabel(settings.accountSource)}
+            {settings.accountSource === "unconfigured"
+              ? <Text color="secondary">{accountSourceLabel(settings.accountSource)}</Text>
+              : accountSourceLabel(settings.accountSource)}
           </MetadataListItem>
           <MetadataListItem label="Expected scope">
             {formatScopeSummary(settings)}

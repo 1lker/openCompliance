@@ -64,10 +64,10 @@ const ROW_CHECK_LIMIT = 5;
 const COLUMN_WIDTHS = {
   requirement: proportional(2.0, { minWidth: 0 }),
   checks: proportional(2.5, { minWidth: 0 }),
-  status: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(148),
+  status: proportional(1.8, { minWidth: 0 }),
+  actions: pixel(184),
   narrowRequirement: proportional(1, { minWidth: 0 }),
-  narrowActions: pixel(48),
+  narrowActions: pixel(52),
 } as const;
 
 function SuggestionStatusText({ status }: { status: ProwlerSuggestionStatus }) {
@@ -460,7 +460,7 @@ export function ProwlerFrameworkSuggestionsRegion({
     ...(canDecide
       ? [{
         key: "actions",
-        header: "Actions",
+        header: "",
         width: COLUMN_WIDTHS.narrowActions,
         align: "end" as const,
         renderCell: narrowActionCell,

@@ -122,16 +122,13 @@ function ConfirmSuggestionDialog({
       ) : undefined}
     >
       <Text color="secondary">
-        Confirming maps the selected control to this requirement in the active framework pack. This decision stays recorded in scan history and cannot be changed later.
+        Maps the selected control to this requirement in the active framework pack. This decision cannot be undone.
       </Text>
       <Facts placement="peek">
-        <MetadataListItem label="Framework">
-          <Mark kind="framework" id={suggestion.suggestedPackFramework} inline>
-            <Text>{frameworkName} ({suggestion.suggestedPackEdition})</Text>
-          </Mark>
-        </MetadataListItem>
         <MetadataListItem label="Requirement">
-          <Text weight="semibold">{suggestion.suggestedRequirementIdentifier}</Text>
+          <Mark kind="framework" id={suggestion.suggestedPackFramework} inline>
+            <Text>{frameworkName} · {suggestion.suggestedRequirementIdentifier} ({suggestion.suggestedPackEdition})</Text>
+          </Mark>
         </MetadataListItem>
         <MetadataListItem label="Prowler checks">
           <ChecksPreview checkIds={suggestion.prowlerCheckIds} />
