@@ -20,6 +20,14 @@ fn row(kind: &str, id: impl ToString, count: i64) -> (String, String, i64) {
     (kind.to_owned(), id.to_string(), count)
 }
 
+/// The rows of `group` that are not setup steps.
+fn non_setup_rows(body: &Value, group: &str) -> Vec<(String, String, i64)> {
+    rows(body, group)
+        .into_iter()
+        .filter(|(kind, _, _)| kind != "setup_step")
+        .collect()
+}
+
 /// The rows of `group` that are not exception decisions, and the IDs of the exceptions the member
 /// is asked to decide: an internal approver is asked about every pending proposal they neither
 /// made nor own.
@@ -116,14 +124,13 @@ async fn a_failing_check_is_every_operators_work_until_someone_follows_it() {
         ]
     );
     let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
-    assert_eq!(
-        body["groups"]["noDate"]["items"][0]["kind"],
-        "remediation_task"
-    );
-    assert_eq!(
-        body["groups"]["noDate"]["items"][0]["title"],
-        "Dependency review required"
-    );
+    let remediation_item = body["groups"]["noDate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "remediation_task")
+        .unwrap_or_else(|| panic!("{body}"));
+    assert_eq!(remediation_item["title"], "Dependency review required");
 
     // An exception waiting for its decision follows a failure as well. One that was never decided
     // and is past its expiry follows nothing, so its failure is everyone's work again.
@@ -349,11 +356,17 @@ async fn operators_are_asked_for_approvals_owners_and_connections_that_need_atte
     assert_eq!(waiting[1]["primaryAction"], "open_connection");
     assert_eq!(waiting[1]["title"], "GitHub");
     assert_eq!(waiting[1]["waitingSince"], "2026-12-02");
-    assert_eq!(rows(&body, "noDate"), [row("control_owner", unowned, 1)]);
     assert_eq!(
-        body["groups"]["noDate"]["items"][0]["primaryAction"],
-        "assign_owner"
+        non_setup_rows(&body, "noDate"),
+        [row("control_owner", unowned, 1)]
     );
+    let control_owner_item = body["groups"]["noDate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "control_owner")
+        .unwrap();
+    assert_eq!(control_owner_item["primaryAction"], "assign_owner");
 
     let (_, body) = call(&app, MY_WORK, Some(&sofia), None).await;
     assert_eq!(rows(&body, "waiting"), []);
@@ -673,8 +686,12 @@ async fn work_whose_owner_left_or_lost_access_is_every_operators() {
     .await;
 
     let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
-    let kinds =
-        |body: &Value| -> Vec<String> { flat(body).into_iter().map(|(_, kind, _)| kind).collect() };
+    let kinds = |body: &Value| -> Vec<String> {
+        flat_without_setup(body)
+            .into_iter()
+            .map(|(_, kind, _)| kind)
+            .collect()
+    };
     assert_eq!(kinds(&body), ["control_review"]);
     let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(kinds(&body), ["expired_exception", "remediation_task"]);
@@ -693,7 +710,7 @@ async fn work_whose_owner_left_or_lost_access_is_every_operators() {
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("overdue", "expired_exception", "Log retention"),
             entry("upcoming", "evidence_request", "Access review"),
@@ -772,8 +789,12 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
         ahead(today, 20),
     )
     .await;
-    let kinds =
-        |body: &Value| -> Vec<String> { flat(body).into_iter().map(|(_, kind, _)| kind).collect() };
+    let kinds = |body: &Value| -> Vec<String> {
+        flat_without_setup(body)
+            .into_iter()
+            .map(|(_, kind, _)| kind)
+            .collect()
+    };
     let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(kinds(&body), ["expired_exception", "remediation_task"]);
     let (_, body) = call(&app, MY_WORK, Some(&cara), None).await;
@@ -786,7 +807,7 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("overdue", "expired_exception", "Log retention"),
             entry("upcoming", "evidence_request", "Access review"),
@@ -797,18 +818,22 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
     let orphaned = &body["groups"]["upcoming"]["items"][0];
     assert_eq!(orphaned["id"], json!(request.to_string()));
     assert_eq!(orphaned["primaryAction"], "assign_owner");
-    assert_eq!(
-        body["groups"]["noDate"]["items"][0]["primaryAction"],
-        "assign_owner"
-    );
-    // Two sources ask Priya for evidence requests and remediation tasks; each kind is named once.
+    let orphaned_remediation = body["groups"]["noDate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "remediation_task")
+        .unwrap();
+    assert_eq!(orphaned_remediation["primaryAction"], "assign_owner");
+    // Two sources ask Priya for evidence requests, remediation tasks, and setup steps; each kind
+    // is named once.
     let asked: Vec<&str> = body["asked"]
         .as_array()
         .unwrap()
         .iter()
         .map(|kind| kind.as_str().unwrap())
         .collect();
-    for kind in ["evidence_request", "remediation_task"] {
+    for kind in ["evidence_request", "remediation_task", "setup_step"] {
         assert_eq!(
             asked.iter().filter(|asked| **asked == kind).count(),
             1,
@@ -817,15 +842,19 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
     }
 
     // Members who may not reassign the work are not asked for it, nor are its former owners.
-    for (name, member) in [
-        ("marcus-lee", &marcus),
-        ("cara-diaz", &cara),
-        ("omar-haddad", &omar),
-        ("dan-okafor", &dan),
+    // Administrators still see only their own connector setup step; non-admin presets see nothing.
+    for (name, member, has_connector_setup) in [
+        ("marcus-lee", &marcus, true),
+        ("cara-diaz", &cara, true),
+        ("omar-haddad", &omar, false),
+        ("dan-okafor", &dan, false),
     ] {
         let (status, body) = call(&app, MY_WORK, Some(member), None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(flat(&body), [], "{name}");
+        assert_eq!(flat_without_setup(&body), [], "{name}");
+        if !has_connector_setup {
+            assert_eq!(flat(&body), [], "{name}");
+        }
     }
 }
 

@@ -13,6 +13,7 @@ import type { ReviewFilter, ReviewState } from "./reviewFilter";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
+type ReassignOwnerEndpoint = paths["/api/controls/reassign-owner"];
 export type ControlApplicability = "applicable" | "excluded";
 export type ControlSort = "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
 export type ControlFreshness = { state: FreshnessState; date: string | null };
@@ -60,11 +61,18 @@ export type ControlDefinition = components["schemas"]["ControlDefinition"];
 export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
+type BulkReassignControlOwner = ReassignOwnerEndpoint["post"]["requestBody"]["content"]["application/json"];
+export type ControlOwnerSkipReason = components["schemas"]["ControlOwnerSkipReason"];
+export type ReassignedControl = components["schemas"]["ReassignedControl"];
+export type SkippedControlOwner = components["schemas"]["SkippedControlOwner"];
+export type BulkControlOwnerOutcome = components["schemas"]["BulkControlOwnerOutcome"];
+export type BulkControlOwnerResult = { status: 200 | 201 } & BulkControlOwnerOutcome;
 export type ControlHistoryPage = Omit<
   RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"],
   "revisions"
 > & { revisions: ControlRevision[] };
 const controlsPath = "/api/controls";
+const reassignOwnerPath = `${controlsPath}/reassign-owner`;
 const REVIEW_STATES: ReadonlySet<string> = new Set<ReviewState>(["overdue", "due_soon", "upcoming"]);
 const FRESHNESS_STATES: ReadonlySet<string> = new Set<FreshnessState>(["current", "due_soon", "stale", "never_provided"]);
 const EVIDENCE_INTERVALS: ReadonlySet<string> = new Set<EvidenceInterval>(["monthly", "quarterly", "half_yearly", "yearly"]);
@@ -318,4 +326,73 @@ export async function reviseControl(
   if (payload.control.id !== controlId || payload.control.revisedByMemberId !== access.memberId
     || payload.control.revision !== expectedRevision + 1) throw new ControlScopeError();
   return { status, control: payload.control };
+}
+
+function isReassignedControl(value: unknown): value is ReassignedControl {
+  return isRecord(value)
+    && isId(value.id)
+    && typeof value.revision === "number"
+    && Number.isSafeInteger(value.revision)
+    && value.revision > 0;
+}
+
+function isSkippedControlOwner(value: unknown): value is SkippedControlOwner {
+  return isRecord(value)
+    && isId(value.id)
+    && value.reason === "unchanged";
+}
+
+function decodeBulkControlOwnerOutcome(
+  payload: Record<string, unknown>,
+  access: WorkspaceAccess,
+  sentControlIds: readonly string[],
+): BulkControlOwnerOutcome {
+  const { updated, skipped } = payload;
+  if (!Array.isArray(updated) || !Array.isArray(skipped)) {
+    throw new Error("Invalid bulk control owner reassignment response");
+  }
+  const known = new Set(sentControlIds);
+  const seen = new Set<string>();
+  const decodedUpdated: ReassignedControl[] = [];
+  for (const item of updated) {
+    if (!isReassignedControl(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new Error("Invalid bulk control owner reassignment response");
+    }
+    seen.add(item.id);
+    decodedUpdated.push({ id: item.id, revision: item.revision });
+  }
+  const decodedSkipped: SkippedControlOwner[] = [];
+  for (const item of skipped) {
+    if (!isSkippedControlOwner(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new Error("Invalid bulk control owner reassignment response");
+    }
+    seen.add(item.id);
+    decodedSkipped.push({ id: item.id, reason: item.reason });
+  }
+  return { access, updated: decodedUpdated, skipped: decodedSkipped };
+}
+
+export async function reassignControlOwners(
+  access: WorkspaceAccess,
+  controlIds: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<BulkControlOwnerResult> {
+  const body: BulkReassignControlOwner = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    controlIds: [...controlIds],
+    ownerMemberId,
+  };
+  const { payload, status } = await requestControlResponse(reassignOwnerPath, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (status !== 200 && status !== 201) throw new Error("Invalid bulk control owner reassignment response");
+  const outcome = decodeBulkControlOwnerOutcome(payload, access, controlIds);
+  return { status, ...outcome };
 }
