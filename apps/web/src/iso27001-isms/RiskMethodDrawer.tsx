@@ -169,7 +169,7 @@ export default function RiskMethodDrawer({
     }
   }
 
-  function fieldError(value: string, label: string, max = TEXT_MAX) {
+  function fieldError(value: string, label: string, max: number = TEXT_MAX) {
     if (submitted && !value.trim()) return { type: "error" as const, message: `${label} is required.` };
     if (value.trim().length > max) return { type: "error" as const, message: `Keep within ${max} characters.` };
     return undefined;
