@@ -872,10 +872,11 @@ async fn activity_filters_by_reads_actor_record_kind_date_range_and_search() {
     assert_eq!(ctl_a_events.len(), 2);
     assert_eq!(ctl_a_events[0]["kind"], "control_revised");
     assert_eq!(ctl_a_events[1]["kind"], "control_created");
+    let control_a_id = control_a.to_string();
     assert!(
         ctl_a_events
             .iter()
-            .all(|e| e["controlId"] == control_a.to_string())
+            .all(|e| e["controlId"].as_str() == Some(control_a_id.as_str()))
     );
 
     // Filter by actor matches actor_member_id when present (member_added by priya about omar).

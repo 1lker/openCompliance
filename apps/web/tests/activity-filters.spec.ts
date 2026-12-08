@@ -139,11 +139,12 @@ test("filters activity by control, read mode, actor, event type and date range, 
 
   // Switch back to Changes and filter by one control via URL reproduction.
   await page.goto("/activity?recordType=control&recordId=12");
-  await expect(page.getByRole("link", { name: "Quarterly access review, revision 3" })).toHaveAttribute(
+  const controlTable = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(controlTable.getByRole("link", { name: "Quarterly access review, revision 3" })).toHaveAttribute(
     "href",
     "/controls/12",
   );
-  await expect(page.getByText("Production change approval")).toHaveCount(0);
+  await expect(controlTable).not.toContainText("Production change approval");
   expect(seenUrls.some((u) => u.searchParams.get("recordType") === "control" && u.searchParams.get("recordId") === "12")).toBe(true);
 
   // Opening an event's Action link opens the side peek with its details and quick filter actions.
@@ -234,17 +235,18 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
   await expect(rows.nth(5)).toContainText("No longer exists");
 
   // Open the interactive Event type picker (at wide viewports where it is directly visible)
-  // and verify Sign-in throttled can be selected from the filter control itself.
+  // and verify Sign-in attempts throttled can be selected from the filter control itself.
   const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
   if (await eventTypeTrigger.isVisible()) {
     await eventTypeTrigger.click();
     const searchBox = page.getByPlaceholder("Search event types");
     await expect(searchBox).toBeVisible();
-    await searchBox.fill("Sign-in throttled");
-    await page.getByRole("option", { name: "Sign-in throttled", exact: true }).click();
+    await searchBox.fill("Sign-in attempts throttled");
+    await page.getByRole("option", { name: "Sign-in attempts throttled", exact: true }).click();
     await expect(page).toHaveURL(/kind=sign_in_throttled/);
+    await page.keyboard.press("Escape");
     await expect(rows).toHaveCount(1);
-    await expect(rows.nth(0)).toContainText("Sign-in throttled");
+    await expect(rows.nth(0)).toContainText("Sign-in attempts throttled");
   }
 
   // Selecting both IAN-463 event kinds via URL filter works and shows only those two rows.
