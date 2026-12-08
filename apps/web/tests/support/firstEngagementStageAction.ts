@@ -19,4 +19,6 @@ export async function clickStageAction(page: Page, stageTitle: string, expectedU
   ).toHaveAttribute("href", expectedUrl);
   await links.first().click();
   await expect(page).toHaveURL(expectedUrl);
+  // Wait for lazy route chunks and initial page skeletons to settle before opening header actions.
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
