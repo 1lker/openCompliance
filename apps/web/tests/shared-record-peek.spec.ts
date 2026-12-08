@@ -2210,9 +2210,20 @@ test.describe("IAN-450 shared record peek contract", () => {
       await expect.poll(() =>
         firstRow.evaluate((row) => {
           const active = document.activeElement;
-          return active instanceof HTMLElement && row.contains(active) && active.matches("a, button");
+          if (active instanceof HTMLElement && row.contains(active) && active.matches("a, button")) {
+            return "row-opener";
+          }
+          if (!(active instanceof Element)) return `none:${String(active)}`;
+          return JSON.stringify({
+            tag: active.tagName,
+            role: active.getAttribute("role"),
+            ariaLabel: active.getAttribute("aria-label"),
+            tabindex: active.getAttribute("tabindex"),
+            text: (active.textContent ?? "").trim().slice(0, 40),
+            inRow: row.contains(active),
+          });
         }),
-      ).toBe(true);
+      ).toBe("row-opener");
     },
   );
 
