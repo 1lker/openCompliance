@@ -36,7 +36,7 @@ use super::{
     store::{self, LeaseClaim, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppError, AppState, ErrorCode, access,
+    AppState, ErrorCode, access,
     connector_contract::{
         Provider,
         health::{self, HealthChange},
@@ -818,10 +818,7 @@ pub async fn run_for_workspace(
         {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|failure| {
-                    let error = AppError::from(failure);
-                    RunError::Refused(error.status(), error.code())
-                })?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
         }
         let claim = match store::claim_manual(&mut tx, workspace_id).await? {
             ManualClaim::Claimed(claim) => claim,
@@ -931,10 +928,7 @@ async fn execute_claimed_run(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|failure| {
-                    let error = AppError::from(failure);
-                    RunError::Refused(error.status(), error.code())
-                })?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
             (Trigger::Manual, Some(member.member_id.as_str()))
         }
     };
