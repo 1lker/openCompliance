@@ -500,6 +500,125 @@ fn an_operator_value_conforms_only_in_the_one_form_a_change_stores_it_and_under_
     assert!(!Settings::new(settings).conforms(&parameters));
 }
 
+const COUNT: Parameter = Parameter {
+    key: "count",
+    label: "Computers without serial allowed",
+    description: "Maximum non-negative count allowed.",
+    kind: Kind::Count,
+    default: None,
+    valid_name: any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+#[test]
+fn count_kind_accepts_zero_and_positive_rejects_negative_and_replays() {
+    assert!(COUNT.accepts(&Value::Count { count: 0 }));
+    assert!(COUNT.accepts(&Value::Count { count: 42 }));
+    assert!(!COUNT.accepts(&Value::Days { days: 0 }));
+    assert!(!COUNT.accepts(&Value::Range { min: 0, max: 1 }));
+    assert!(!COUNT.accepts(&Value::Names { names: vec![] }));
+    assert!(!COUNT.accepts(&Value::Label { label: "0".into() }));
+
+    // Negative and fractional counts are rejected at deserialization.
+    assert!(serde_json::from_value::<Value>(json!({"kind": "count", "count": -1})).is_err());
+    assert!(serde_json::from_value::<Value>(json!({"kind": "count", "count": 1.5})).is_err());
+    assert!(
+        serde_json::from_value::<Change>(json!({
+            "state": "operator",
+            "value": {"kind": "count", "count": -1}
+        }))
+        .is_err()
+    );
+    assert_eq!(
+        serde_json::from_value::<Value>(json!({"kind": "count", "count": 0})).unwrap(),
+        Value::Count { count: 0 }
+    );
+    assert_eq!(
+        serde_json::from_value::<Value>(json!({"kind": "count", "count": 5})).unwrap(),
+        Value::Count { count: 5 }
+    );
+
+    let defaults = Settings::defaults(&[COUNT]);
+    assert!(defaults.conforms(&[COUNT]));
+    assert_eq!(defaults.get("count").unwrap().state, State::Unset);
+    assert_eq!(defaults.count("count"), None);
+    assert_eq!(setting_text(defaults.get("count").unwrap()), "not set");
+
+    let zero = defaults.clone().with("count", Value::Count { count: 0 });
+    assert!(zero.conforms(&[COUNT]));
+    assert_eq!(zero.count("count"), Some(0));
+    assert_eq!(
+        setting_text(zero.get("count").unwrap()),
+        "0, set by operator"
+    );
+    assert_eq!(
+        serde_json::to_value(zero.get("count").unwrap()).unwrap(),
+        json!({
+            "key": "count",
+            "label": "Computers without serial allowed",
+            "state": "operator",
+            "value": {"kind": "count", "count": 0}
+        })
+    );
+
+    let positive = defaults.clone().with("count", Value::Count { count: 3 });
+    assert!(positive.conforms(&[COUNT]));
+    assert_eq!(positive.count("count"), Some(3));
+    assert_eq!(
+        setting_text(positive.get("count").unwrap()),
+        "3, set by operator"
+    );
+
+    // State::None and wrong value kinds never conform for Kind::Count.
+    for invalid_state in [
+        State::None,
+        State::Operator {
+            value: Value::Range { min: 0, max: 3 },
+        },
+        State::Default {
+            value: Value::Count { count: 0 },
+            source: "None".into(),
+            version: "v1".into(),
+        },
+    ] {
+        let mut bad = zero.clone().into_vec();
+        bad[0].state = invalid_state;
+        assert!(!Settings::new(bad).conforms(&[COUNT]));
+    }
+
+    // Offline replay judges with the recorded count setting.
+    fn count_judge(judged: &Judged<'_>) -> Option<Outcome> {
+        let observed = u32::try_from(judged.judged.get("observed")?.as_u64()?).ok()?;
+        Some(match judged.settings.count("count") {
+            None => Outcome::InsufficientEvidence,
+            Some(limit) if observed > limit => Outcome::Failed,
+            Some(_) => Outcome::Passed,
+        })
+    }
+    let judges = [Judge {
+        rule_id: RULE.id,
+        rule_version: RULE.version,
+        judge: count_judge,
+    }];
+    let over = result(Outcome::Failed, zero, Some(json!({"observed": 1})));
+    assert_eq!(
+        bundle(&over)
+            .replay_judged([RULE], &judges)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+    let within = result(Outcome::Passed, positive, Some(json!({"observed": 1})));
+    assert_eq!(
+        bundle(&within)
+            .replay_judged([RULE], &judges)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+}
+
 #[test]
 fn vendor_documented_range_bounds_reject_out_of_range_values() {
     let ado_min = Parameter {

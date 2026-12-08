@@ -596,3 +596,39 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "Bitbucket Cloud connector workspace" })).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
+
+test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const edrProbes: Probe[] = [
+    ...working,
+    { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
+    { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "microsoft_defender_endpoint_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
+    },
+    { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const falcon = connectors.getByRole("listitem").filter({ hasText: "CrowdStrike Falcon connection" });
+  await expect(falcon.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(falcon.locator("[data-mark]")).toHaveCount(1);
+
+  const falconWorkspace = connectors.getByRole("listitem").filter({ hasText: "CrowdStrike Falcon connector workspace" });
+  await expect(falconWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(falconWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const defender = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connection" });
+  await expect(defender.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(defender.locator("[data-mark]")).toHaveCount(1);
+  await expect(defender.locator("code", { hasText: "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" })).toHaveCount(1);
+
+  const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
+  await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
+});

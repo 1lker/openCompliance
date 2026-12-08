@@ -20,6 +20,8 @@ const probeIds = new Set<string>([
   "mongodb_atlas_connection", "mongodb_atlas_workspace",
   "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
+  "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace",
+  "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

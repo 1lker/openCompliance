@@ -22,13 +22,14 @@ use crate::{
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    digitalocean_connector,
+    crowdstrike_falcon, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, microsoft_defender_endpoint,
+    mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, render_connector, rippling,
     slack_connector::rules as slack,
@@ -570,6 +571,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[1],
     gitlab::CATALOG[2],
     gitlab::CATALOG[3],
+    crowdstrike_falcon::CATALOG,
+    microsoft_defender_endpoint::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -604,6 +607,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(intune::rules::RULES)
     .chain(jamf_pro::rules::RULES)
+    .chain([
+        crate::crowdstrike_falcon::RULE,
+        crate::microsoft_defender_endpoint::RULE,
+    ])
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
@@ -629,6 +636,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain([
             google_directory::LEAVERS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
+            crate::crowdstrike_falcon::PARAMETERS,
+            crate::microsoft_defender_endpoint::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -681,6 +690,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             crate::rippling::rules::JUDGE,
+            crate::crowdstrike_falcon::JUDGE,
+            crate::microsoft_defender_endpoint::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

@@ -410,11 +410,28 @@ mod tests {
         assert_eq!(
             rules_with("aicpa-soc2-security", "CC6.8"),
             rule_set(&[
+                "crowdstrike-falcon-sensor-coverage",
                 "jamf-pro.antimalware-installed",
+                "microsoft-defender-endpoint-sensor-coverage",
                 "microsoft-intune.antimalware-policy",
                 "microsoft-intune.defender-protection-state",
             ])
         );
+        for rule in [
+            "crowdstrike-falcon-sensor-coverage",
+            "microsoft-defender-endpoint-sensor-coverage",
+        ] {
+            assert_eq!(
+                direct_codes(rule),
+                codes(&[
+                    ("aicpa-soc2-security", "CC6.8"),
+                    ("iso-iec-27001", "A.8.1"),
+                    ("iso-iec-27001", "A.8.7"),
+                    ("tr-big-rehberi", "3.1.5.1"),
+                ]),
+                "{rule}"
+            );
+        }
         // A check that evidences no requirement of a shipped pack supports none. Where Defender
         // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
