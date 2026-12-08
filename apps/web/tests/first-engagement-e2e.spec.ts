@@ -4,9 +4,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import type { components } from "../src/generated/schema";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
-type SetupStage = components["schemas"]["SetupChecklistStage"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
-type StageKey = SetupStage["key"];
 type StepKey = SetupStep["key"];
 type Role = "operator" | "reviewer" | "participant";
 
@@ -75,12 +73,6 @@ function stepOf(checklist: SetupChecklist, key: StepKey): SetupStep {
     if (found) return found;
   }
   throw new Error(`Missing step ${key} in setup checklist response`);
-}
-
-function stageOf(checklist: SetupChecklist, key: StageKey): SetupStage {
-  const found = checklist.stages.find((entry) => entry.key === key);
-  if (!found) throw new Error(`Missing stage ${key} in setup checklist response`);
-  return found;
 }
 
 function checklistRegion(page: Page): Locator {
