@@ -26,7 +26,9 @@
 # remain. See https://www.postgresql.org/docs/16/sql-dropdatabase.html and
 # apps/api/crates/core/src/scratch_database.rs, which drops the same way.
 #
-# Set PSQL to a different client command when psql is not on the PATH.
+# Set PSQL when psql is not on the PATH: either to the client's path, which may
+# contain spaces (for example C:/Program Files/PostgreSQL/16/bin/psql.exe), or
+# to a command with arguments, such as docker exec -i <container> psql.
 set -eu
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -46,11 +48,22 @@ psql_command=${PSQL:-psql}
 cd "$(dirname "$0")/.."
 server_url=${admin_url%/*}
 
+run_psql() {
+    if [ -f "$psql_command" ]; then
+        # A path to the client, kept whole even when it contains spaces.
+        "$psql_command" "$@"
+    else
+        # A command name, or a command with arguments split into words.
+        $psql_command "$@"
+    fi
+}
 sql() {
-    $psql_command -X -q -v ON_ERROR_STOP=1 "$admin_url" -c "$1" >/dev/null
+    run_psql -X -q -v ON_ERROR_STOP=1 "$admin_url" -c "$1" >/dev/null
 }
 database_exists() {
-    test "$($psql_command -X -At "$admin_url" -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1
+    # Native Windows psql ends its output lines with \r\n, and $(...) removes
+    # only the \n, so drop the \r before comparing.
+    test "$(run_psql -X -At "$admin_url" -c "SELECT 1 FROM pg_database WHERE datname = '$1'" | tr -d '\r')" = 1
 }
 recreate() {
     sql "DROP DATABASE IF EXISTS $1"
