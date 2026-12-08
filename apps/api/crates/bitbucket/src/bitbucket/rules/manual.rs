@@ -418,15 +418,20 @@ pub(crate) fn evaluate_manual_rule(
         Some(branch) => format!("{}@{branch}", target.name),
         None => target.name.clone(),
     };
-    let undecided = setting_missing.then(|| Observation {
-        key: "setting-missing".to_owned(),
-        label: "Setting not set".to_owned(),
-        detail: format!(
-            "{} is not set on this test's page. Set it to decide whether uploaded Bitbucket manual evidence is current.",
-            MANUAL_EVIDENCE_PERIOD_DAYS.label
-        ),
-        source: SOURCE_SETTINGS.to_owned(),
-        observed_at: finished_at,
+    let undecided = setting_missing.then(|| {
+        (
+            vec![MANUAL_EVIDENCE_PERIOD_DAYS.key],
+            Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "{} is not set on this test's page. Set it to decide whether uploaded Bitbucket manual evidence is current.",
+                    MANUAL_EVIDENCE_PERIOD_DAYS.label
+                ),
+                source: SOURCE_SETTINGS.to_owned(),
+                observed_at: finished_at,
+            },
+        )
     });
     build_bounded_result(
         workspace,

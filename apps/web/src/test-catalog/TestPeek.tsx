@@ -30,6 +30,7 @@ import {
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
+import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } from "./transport";
 
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
@@ -68,7 +69,7 @@ function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
           <InlineRow>
             <CheckResultBadge result={run.result} />
             {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-              <Text type="supporting" color="secondary">{reasonText(run.coverageReasons)}</Text>
+              <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings)}</Text>
             )}
           </InlineRow>
         </TightStack>
@@ -155,6 +156,10 @@ export default function TestPeek({
     { tab: "versions", label: "Versions", count: String(entry.versions.length) },
   ];
 
+  const settingsHref = changesSettings(access) && loaded && loaded.settings.length > 0
+    ? testRecordHref(entry.ruleId, "settings", filters)
+    : undefined;
+
   return (
     <PeekPanel
       title={entry.title}
@@ -176,7 +181,7 @@ export default function TestPeek({
             </MetadataListItem>
           ) : (
             <MetadataListItem label="Latest result">
-              <EntryState entry={entry} />
+              <EntryState entry={entry} settingsHref={settingsHref} />
             </MetadataListItem>
           )}
           <MetadataListItem label="Last complete run">

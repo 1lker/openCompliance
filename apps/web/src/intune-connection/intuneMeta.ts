@@ -1,3 +1,4 @@
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -86,6 +87,7 @@ export type IntuneTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   scopeSummary: string | null;
   scopeDetail: string | null;
   checkedAt: string | null;
@@ -162,6 +164,7 @@ type RuleRunSnapshot = {
   outcome: CheckResult;
   coverage: Coverage;
   coverageReasons: CoverageReason[];
+  missingParameters: readonly string[];
   scopeSummary: string | null;
   scopeDetail: string | null;
 };
@@ -184,6 +187,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.encrypted, assessment.inScope, "encrypted"),
       scopeDetail: run.failure ? null : countDetail(assessment.notEncrypted, "not encrypted", assessment.undecided),
     };
@@ -194,6 +198,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.compliant, assessment.inScope, "compliant"),
       scopeDetail: run.failure ? null : countDetail(assessment.nonCompliant, "non-compliant", assessment.undecided),
     };
@@ -204,6 +209,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
       scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, "protected"),
       scopeDetail: run.failure ? null : countDetail(assessment.unprotected, "unprotected", assessment.undecided),
     };
@@ -251,6 +257,13 @@ export function buildIntuneTestRows(
         result: snapshot.outcome,
         coverage: snapshot.coverage,
         coverageReasons: snapshot.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          snapshot.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          snapshot.missingParameters,
+          parameterLabel,
+        ),
         scopeSummary: snapshot.scopeSummary,
         scopeDetail: snapshot.scopeDetail,
         checkedAt: run.finishedAt,
@@ -266,6 +279,7 @@ export function buildIntuneTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         scopeSummary: null,
         scopeDetail: null,
         checkedAt: scope.checkedAt,

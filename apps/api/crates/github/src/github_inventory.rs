@@ -527,7 +527,8 @@ pub fn settings_run_health(
         CoverageReason::MissingPermission
         | CoverageReason::SourceUnavailable
         | CoverageReason::OutOfLicence
-        | CoverageReason::UnconfirmedRoster => {
+        | CoverageReason::UnconfirmedRoster
+        | CoverageReason::SettingNotSet => {
             if reached {
                 HealthState::Degraded
             } else {

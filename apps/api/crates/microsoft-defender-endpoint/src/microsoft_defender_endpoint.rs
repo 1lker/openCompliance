@@ -28,7 +28,7 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CoverageState,
+        CheckResult,
         health::{self, HealthChange},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
@@ -447,6 +447,12 @@ pub struct Claim {
     fence: i64,
 }
 
+/// Whether a run finished without a connection or provider gap. A check left undecided only by
+/// an unset test setting does not mark the run incomplete.
+pub(crate) fn run_complete(collected: &Collected, check_result: &CheckResult) -> bool {
+    collected.failure.is_none() && check_result.collection().coverage.complete_for_connection()
+}
+
 /// Persists a collected Defender run inside the caller's transaction: connector-contract check
 /// record, connection health transition, full receipt row, and manual-run Activity event.
 /// Refuses to record if the connector was disconnected while the run executed.
@@ -471,7 +477,7 @@ pub async fn store_run(
     );
     let check_id = store::record(connection, &config.workspace, &check_result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = check_result.collection().coverage.state() == CoverageState::Complete;
+    let complete = run_complete(&collected, &check_result);
     let run_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO microsoft_defender_endpoint_runs (
              workspace_id, tenant_id, trigger, requested_by_member_id, started_at,

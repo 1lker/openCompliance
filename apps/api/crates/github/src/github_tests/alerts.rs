@@ -589,18 +589,17 @@ pub fn result(
         groups,
     };
     let decided = outcome(&inputs, settings, finished_at);
-    let waiting: Vec<String> = inputs
-        .groups
-        .iter()
-        .zip(rule.groups)
-        .filter(|(inputs, group)| inputs.open > 0 && settings.days(group.parameter.key).is_none())
-        .map(|(inputs, group)| {
-            format!(
+    let mut blocking_keys: Vec<&'static str> = Vec::new();
+    let mut waiting: Vec<String> = Vec::new();
+    for (inputs, group) in inputs.groups.iter().zip(rule.groups) {
+        if inputs.open > 0 && settings.days(group.parameter.key).is_none() {
+            blocking_keys.push(group.parameter.key);
+            waiting.push(format!(
                 "{} is not set, and {} {} are open.",
                 group.parameter.label, inputs.open, group.noun
-            )
-        })
-        .collect();
+            ));
+        }
+    }
     let judged = serde_json::to_value(&inputs).unwrap_or_default();
     // The result with the first `kept` named alerts, counting the rest in one fact.
     let keeping = |kept: usize| {
@@ -623,16 +622,19 @@ pub fn result(
             finished_at,
         );
         if decided == Outcome::InsufficientEvidence && !waiting.is_empty() {
-            result = result.undecided(vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: format!(
-                    "The verdict depends on it: {} Set it on this test's page.",
-                    waiting.join(" ")
-                ),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: finished_at,
-            }]);
+            result = result.undecided_for(
+                blocking_keys.iter().copied(),
+                vec![Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "The verdict depends on it: {} Set it on this test's page.",
+                        waiting.join(" ")
+                    ),
+                    source: "Open Compliance test settings".to_owned(),
+                    observed_at: finished_at,
+                }],
+            );
         }
         result
             .with_judged(judged.clone())
