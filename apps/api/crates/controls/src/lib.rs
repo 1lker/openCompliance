@@ -27,15 +27,19 @@ use open_compliance_core::{
     installation_identity, limits, oidc_provider, page_cursor, people, route_guard, valid_id,
     validation,
 };
+use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};
 use open_compliance_github_client::github_approval;
 use open_compliance_google_cloud::google_cloud;
+use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::rippling;
 use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
+use open_compliance_render::render_connector;
 use open_compliance_slack::slack_connector;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;

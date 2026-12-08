@@ -13,9 +13,12 @@ use sqlx::PgConnection;
 use crate::{
     azure, cloudflare,
     connector_contract::Provider,
+    connector_inventory::{self, CollectionState},
+    digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, jumpcloud_connector, netlify, okta_connector, rippling, supabase,
+    google_routes, heroku_connector, jumpcloud_connector, mongodb_atlas_connector, netlify,
+    okta_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
@@ -195,6 +198,84 @@ impl Configured {
         if let Some(team) = slack_team(connection, workspace).await? {
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team]))));
         }
+        let heroku_scopes =
+            if heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Heroku,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "heroku_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Heroku, Listed::Only(heroku_scopes)));
+        let render_scopes =
+            if render_connector::routes::configured_for(&platforms.render, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Render,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "render_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Render, Listed::Only(render_scopes)));
+        let digitalocean_scopes =
+            if digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+                .is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Digitalocean,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "digitalocean_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
+        let mongodb_atlas_scopes =
+            if mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+                .is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::MongodbAtlas,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "mongodb_atlas_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::MongodbAtlas, Listed::Only(mongodb_atlas_scopes)));
         if let Some(Extension(config)) = google
             && config.workspace() == workspace
         {
@@ -324,6 +405,30 @@ async fn slack_team(
     workspace: &str,
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar("SELECT read_team_id FROM slack_connections WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_optional(connection)
+        .await
+}
+
+/// The target ID of a workspace-connected platform connector (`heroku`, `render`, `digitalocean`,
+/// or `mongodb_atlas`), or `None` when not connected.
+async fn connected_target(
+    connection: &mut PgConnection,
+    table: &'static str,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let sql = match table {
+        "heroku_connections" => "SELECT target_id FROM heroku_connections WHERE workspace_id = $1",
+        "render_connections" => "SELECT target_id FROM render_connections WHERE workspace_id = $1",
+        "digitalocean_connections" => {
+            "SELECT target_id FROM digitalocean_connections WHERE workspace_id = $1"
+        }
+        "mongodb_atlas_connections" => {
+            "SELECT target_id FROM mongodb_atlas_connections WHERE workspace_id = $1"
+        }
+        _ => return Ok(None),
+    };
+    sqlx::query_scalar(sql)
         .bind(workspace)
         .fetch_optional(connection)
         .await

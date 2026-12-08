@@ -477,3 +477,48 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
     await expect(row.locator("[data-mark]")).toHaveCount(1);
   }
 });
+
+test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const platformProbes: Probe[] = [
+    ...working,
+    { id: "heroku_connection", status: "ok", code: "heroku_configured" },
+    { id: "heroku_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "render_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_RENDER_TOKEN_FILE before restarting.",
+    },
+    { id: "render_workspace", status: "ok", code: "workspace_exists" },
+    { id: "digitalocean_connection", status: "warning", code: "scope_incomplete" },
+    { id: "digitalocean_workspace", status: "ok", code: "workspace_exists" },
+    { id: "mongodb_atlas_connection", status: "skipped", code: "not_configured" },
+    { id: "mongodb_atlas_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const heroku = connectors.getByRole("listitem").filter({ hasText: "Heroku connection" });
+  await expect(heroku.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(heroku.locator("[data-mark]")).toHaveCount(1);
+
+  const render = connectors.getByRole("listitem").filter({ hasText: "Render connection" });
+  await expect(render.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(render.locator("[data-mark]")).toHaveCount(1);
+  await expect(render.locator("code", { hasText: "OPEN_COMPLIANCE_RENDER_TOKEN_FILE" })).toHaveCount(1);
+
+  const digitalocean = connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connection" });
+  await expect(digitalocean.locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(digitalocean.locator("[data-mark]")).toHaveCount(1);
+
+  const atlas = connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connection" });
+  await expect(atlas.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(atlas.locator("[data-mark]")).toHaveCount(1);
+
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Heroku connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Render connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connector workspace" })).toBeVisible();
+});

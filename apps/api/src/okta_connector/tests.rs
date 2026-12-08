@@ -222,6 +222,7 @@ async fn inventory_next_run(pool: &PgPool, config: &Config, workspace: &str) -> 
         collected: None,
         rotatable: false,
         secret_problem: None,
+        has_connection: true,
     };
     connector_inventory::describe(&mut connection, workspace, &bootstrap)
         .await

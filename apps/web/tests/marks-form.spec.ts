@@ -96,6 +96,7 @@ test("every connector has the glyph for what it reads, only email_domain stays a
     github: "code", google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", jumpcloud: "directory",
     google_cloud: "cloud", azure: "cloud", aws: "cloud",
     supabase: "cloud", vercel: "cloud", cloudflare: "cloud", netlify: "cloud",
+    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud",
     slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual([...connectorProviders].sort());
