@@ -12,6 +12,7 @@ pub mod test_support;
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use url::{Host, Url};
@@ -470,6 +471,13 @@ pub async fn store_run(
     .bind(&check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
+    .await?;
+    device_roster::record(
+        connection,
+        &config.workspace,
+        Provider::JamfPro,
+        &rules::device_roster(&receipt.inputs),
+    )
     .await?;
     if let Some(member) = member {
         access::event(

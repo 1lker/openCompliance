@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use open_compliance_connectors::device_roster;
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use serde_json::json;
 
@@ -1432,4 +1433,159 @@ async fn a_device_listing_whose_next_link_returns_to_a_page_already_read_stops()
     assert_eq!(receipt.inputs.devices.len(), 2);
     assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(fake.hits("/devices/?limit=100"), 1);
+}
+
+#[test]
+fn device_roster_emits_managed_active_devices_sorted_by_id_and_skips_unmanaged_and_inactive() {
+    let mut mac = computer("dev-z");
+    mac.serial_number = Some("  SN-Z  ".to_owned());
+    mac.lifecycle_state = Some(" active ".to_owned());
+
+    let mut win_old = computer("dev-a");
+    win_old.platform = Some("MACOS".to_owned());
+    win_old.serial_number = Some("OLD-SERIAL".to_owned());
+
+    let mut win_new = computer("dev-a");
+    win_new.platform = Some("WINDOWS".to_owned());
+    win_new.serial_number = Some("   ".to_owned());
+
+    let mut phone = computer("dev-m");
+    phone.platform = Some("IOS".to_owned());
+
+    let mut unknown_platform = computer("dev-u");
+    unknown_platform.platform = None;
+
+    let mut unmanaged = computer("dev-unmanaged");
+    unmanaged.is_managed = Some(false);
+    unmanaged.lifecycle_state = None;
+
+    let mut retired = computer("dev-retired");
+    retired.is_managed = None;
+    retired.lifecycle_state = Some("DECOMMISSIONED".to_owned());
+
+    let inputs = read(
+        vec![
+            mac,
+            win_old,
+            phone,
+            unmanaged,
+            retired,
+            unknown_platform,
+            win_new,
+        ],
+        parameters(),
+    );
+    let roster = rules::device_roster(&inputs);
+    assert!(roster.complete);
+    assert_eq!(roster.as_of, inputs.observed_at);
+
+    let ids: Vec<&str> = roster
+        .devices
+        .iter()
+        .map(|device| device.id.as_str())
+        .collect();
+    assert_eq!(ids, ["dev-a", "dev-m", "dev-u", "dev-z"]);
+
+    assert_eq!(
+        roster.devices[0],
+        device_roster::Device {
+            id: "dev-a".to_owned(),
+            serial_number: None,
+            hostname: None,
+            entra_device_id: None,
+            platform: device_roster::Platform::Windows,
+            source_platform: Some("WINDOWS".to_owned()),
+        }
+    );
+    assert_eq!(roster.devices[1].platform, device_roster::Platform::Ios);
+    assert_eq!(roster.devices[2].platform, device_roster::Platform::Other);
+    assert_eq!(roster.devices[2].source_platform, None);
+    assert_eq!(
+        roster.devices[3],
+        device_roster::Device {
+            id: "dev-z".to_owned(),
+            serial_number: Some("SN-Z".to_owned()),
+            hostname: None,
+            entra_device_id: None,
+            platform: device_roster::Platform::Macos,
+            source_platform: Some("MACOS".to_owned()),
+        }
+    );
+
+    let computer_ids: Vec<&str> = roster
+        .computers()
+        .unwrap()
+        .into_iter()
+        .map(|device| device.id.as_str())
+        .collect();
+    assert_eq!(computer_ids, ["dev-a", "dev-z"]);
+}
+
+#[test]
+fn device_roster_is_incomplete_when_device_listing_errored_or_required_fields_are_unknown() {
+    let mut errored = read(vec![computer("dev-1")], parameters());
+    errored.devices_error = Some(SourceError::PaginationGap);
+    let roster = rules::device_roster(&errored);
+    assert!(!roster.complete);
+    assert!(roster.devices.is_empty());
+    assert_eq!(roster.computers(), None);
+
+    type DeviceMutation = fn(&mut Device);
+    let cases: [(&str, DeviceMutation); 4] = [
+        ("unknown-management", |device| device.is_managed = None),
+        ("missing-lifecycle", |device| device.lifecycle_state = None),
+        ("blank-lifecycle", |device| {
+            device.lifecycle_state = Some("   ".to_owned());
+        }),
+        ("both-unknown", |device| {
+            device.is_managed = None;
+            device.lifecycle_state = None;
+        }),
+    ];
+    for (name, mutate) in cases {
+        let mut ambiguous = computer("dev-2");
+        mutate(&mut ambiguous);
+        let inputs = read(vec![computer("dev-1"), ambiguous], parameters());
+        let roster = rules::device_roster(&inputs);
+        assert!(!roster.complete, "{name}");
+        assert!(roster.devices.is_empty(), "{name}");
+        assert_eq!(roster.computers(), None, "{name}");
+    }
+}
+
+#[test]
+fn device_roster_stays_complete_when_only_workers_or_departments_failed() {
+    let mut inputs = read(vec![computer("dev-1")], parameters());
+    inputs.workers_error = Some(SourceError::PaginationGap);
+    inputs.departments_error = Some(SourceError::ScopeDenied);
+    assert!(!rules::roster(&inputs).complete);
+
+    let roster = rules::device_roster(&inputs);
+    assert!(roster.complete);
+    assert_eq!(roster.devices.len(), 1);
+    assert_eq!(roster.devices[0].id, "dev-1");
+}
+
+#[tokio::test]
+async fn fake_rippling_collection_produces_complete_device_roster_without_unmanaged_devices() {
+    let fake = FakeRippling::start().await;
+    let receipt = collect(&fake, parameters()).await.receipt;
+    let roster = rules::device_roster(&receipt.inputs);
+    assert!(roster.complete);
+    let ids: Vec<&str> = roster
+        .devices
+        .iter()
+        .map(|device| device.id.as_str())
+        .collect();
+    assert_eq!(ids, [ENCRYPTED, NULL_STATE, PHONE, STALE_SYNC, UNENCRYPTED]);
+    let computer_ids: Vec<&str> = roster
+        .computers()
+        .unwrap()
+        .into_iter()
+        .map(|device| device.id.as_str())
+        .collect();
+    assert_eq!(
+        computer_ids,
+        [ENCRYPTED, NULL_STATE, STALE_SYNC, UNENCRYPTED]
+    );
 }

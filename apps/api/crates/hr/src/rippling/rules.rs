@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -642,6 +643,52 @@ pub fn roster(inputs: &Inputs) -> Roster {
         as_of: inputs.observed_at,
         complete,
         people,
+    }
+}
+
+/// The device roster the run read: every managed, active device Rippling IT listed, complete only
+/// when the device listing read in full and stated management and lifecycle for every device not
+/// already excluded as unmanaged or inactive. A roster read in part lists no devices; the receipt
+/// keeps what was read.
+pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
+    let incomplete = || device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: false,
+        devices: Vec::new(),
+    };
+    if inputs.devices_error.is_some() {
+        return incomplete();
+    }
+    let mut devices = Vec::new();
+    for device in latest_by_id(&inputs.devices, |device| &device.id) {
+        if device.is_managed == Some(false) {
+            continue;
+        }
+        let lifecycle = given(&device.lifecycle_state);
+        if lifecycle.is_some_and(|state| !state.eq_ignore_ascii_case(ACTIVE_DEVICE)) {
+            continue;
+        }
+        if device.is_managed.is_none() || lifecycle.is_none() {
+            return incomplete();
+        }
+        let platform = match device.platform.as_deref() {
+            Some(value) => device_roster::Platform::parse(value),
+            None => device_roster::Platform::Other,
+        };
+        devices.push(device_roster::Device {
+            id: device.id.clone(),
+            serial_number: given(&device.serial_number).map(str::to_owned),
+            hostname: None,
+            entra_device_id: None,
+            platform,
+            source_platform: device.platform.clone(),
+        });
+    }
+    devices.sort_by(|a, b| a.id.cmp(&b.id));
+    device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: true,
+        devices,
     }
 }
 

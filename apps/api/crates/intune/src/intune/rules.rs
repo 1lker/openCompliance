@@ -17,6 +17,7 @@ pub mod disk_encryption;
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Duration, Utc};
+use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -41,11 +42,12 @@ pub use self::{
 use super::{
     collect::{Snapshot, SourceError},
     constants::{
-        CONFIGURATION_READ, INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS,
+        CONFIGURATION_READ, GraphOs, INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS,
         INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS, INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS, INTUNE_LICENCE,
         MANAGED_DEVICES_APP_LIMIT_PER_20S, MANAGED_DEVICES_READ,
         MANAGED_DEVICES_TENANT_LIMIT_PER_20S, OTHER_INTUNE_APP_LIMIT_PER_20S,
-        OTHER_INTUNE_TENANT_LIMIT_PER_20S, THROTTLING_WINDOW_SECONDS, valid_intune_id,
+        OTHER_INTUNE_TENANT_LIMIT_PER_20S, OwnerType, Platform as IntunePlatform,
+        THROTTLING_WINDOW_SECONDS, classify_graph_os, is_config_manager_agent, valid_intune_id,
         valid_owner_type, valid_platform_setting,
     },
 };
@@ -643,4 +645,73 @@ pub(crate) fn fit_check_result(
         }
     }
     build(fitting)
+}
+
+const NIL_GUID: &str = "00000000-0000-0000-0000-000000000000";
+
+/// The shared device roster one Intune run read: every standalone Intune-managed non-personal
+/// device from `GET /v1.0/deviceManagement/managedDevices`, complete only when the device listing
+/// read in full and every non-ConfigMgr device stated a recognized `managedDeviceOwnerType`.
+///
+/// Hybrid Configuration Manager (SCCM) devices, personal (BYOD) devices, and recognized
+/// non-computer Intune device types (such as Windows Phone, HoloLens, tvOS, watchOS, and visionOS)
+/// are left out of the corporate roster; ChromeOS, iOS, iPadOS, and Android stay tagged with their
+/// non-computer platform so EDR checks ignore them, while blank or unrecognized operating systems
+/// keep [`device_roster::Platform::Other`] so EDR checks fail closed instead of skipping them.
+/// A roster read in part lists no devices; the receipt keeps what was read.
+pub fn device_roster(inputs: &Snapshot) -> device_roster::Roster {
+    let incomplete = || device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: false,
+        devices: Vec::new(),
+    };
+    if inputs.managed_devices_error.is_some() {
+        return incomplete();
+    }
+    let mut devices = Vec::new();
+    for device in &inputs.managed_devices {
+        if is_config_manager_agent(device.management_agent.as_deref()) {
+            continue;
+        }
+        let owner = device
+            .managed_device_owner_type
+            .as_deref()
+            .and_then(OwnerType::parse);
+        match owner {
+            Some(OwnerType::Personal) => continue,
+            Some(OwnerType::Company | OwnerType::Unknown) => {}
+            None => return incomplete(),
+        }
+        let platform = match classify_graph_os(device.operating_system.as_deref()) {
+            GraphOs::Platform(IntunePlatform::Windows) => device_roster::Platform::Windows,
+            GraphOs::Platform(IntunePlatform::Macos) => device_roster::Platform::Macos,
+            GraphOs::Platform(IntunePlatform::Linux) => device_roster::Platform::Linux,
+            GraphOs::Platform(IntunePlatform::Ios) => device_roster::Platform::Ios,
+            GraphOs::Platform(IntunePlatform::Ipados) => device_roster::Platform::Ipados,
+            GraphOs::Platform(IntunePlatform::Android) => device_roster::Platform::Android,
+            GraphOs::OtherRecognized("chromeos") => device_roster::Platform::Chromeos,
+            GraphOs::OtherRecognized(_) => continue,
+            GraphOs::Unknown => device_roster::Platform::Other,
+        };
+        let entra_device_id = device
+            .azure_ad_device_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty() && !id.eq_ignore_ascii_case(NIL_GUID))
+            .map(str::to_owned);
+        devices.push(device_roster::Device {
+            id: device.id.clone(),
+            serial_number: device.serial_number.clone(),
+            hostname: device.device_name.clone(),
+            entra_device_id,
+            platform,
+            source_platform: device.operating_system.clone(),
+        });
+    }
+    devices.sort_by(|a, b| a.id.cmp(&b.id));
+    device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: true,
+        devices,
+    }
 }

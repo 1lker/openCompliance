@@ -90,6 +90,12 @@ pub struct Sources {
     pub bitbucket_interval_hours: Option<i32>,
     /// The interval of the GitLab schedule, when connected with schedule enabled.
     pub gitlab_interval_hours: Option<i32>,
+    /// The interval of the CrowdStrike Falcon schedule, when the connector is configured and
+    /// connected and an operator turned the schedule on.
+    pub crowdstrike_falcon_interval_hours: Option<i32>,
+    /// The interval of the Microsoft Defender for Endpoint schedule, when the connector is
+    /// configured and connected and an operator turned the schedule on.
+    pub microsoft_defender_endpoint_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -582,6 +588,8 @@ fn entry(
         Provider::AzureDevops => sources.azure_devops_interval_hours,
         Provider::Bitbucket => sources.bitbucket_interval_hours,
         Provider::Gitlab => sources.gitlab_interval_hours,
+        Provider::CrowdstrikeFalcon => sources.crowdstrike_falcon_interval_hours,
+        Provider::MicrosoftDefenderEndpoint => sources.microsoft_defender_endpoint_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

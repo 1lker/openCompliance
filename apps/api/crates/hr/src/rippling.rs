@@ -14,6 +14,7 @@ pub mod test_support;
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
@@ -309,7 +310,7 @@ pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool 
 }
 
 /// Stores a run in the caller's transaction: its checks through the connector contract, health,
-/// the receipt, the people roster the people tests of other connectors read and, for an
+/// the receipt, the people and device rosters the tests of other connectors read and, for an
 /// operator's run, its Activity event. Refused when the connector was disconnected while the run
 /// read.
 pub async fn store_run(
@@ -373,6 +374,13 @@ pub async fn store_run(
         &config.workspace,
         Provider::Rippling,
         &rules::roster(&receipt.inputs),
+    )
+    .await?;
+    device_roster::record(
+        connection,
+        &config.workspace,
+        Provider::Rippling,
+        &rules::device_roster(&receipt.inputs),
     )
     .await?;
     if let Some(member) = member {
