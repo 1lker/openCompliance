@@ -242,7 +242,13 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         all_citations,
         vec![&json!({"id":pinned,"framework":"iso27001","edition":"2022","referenceCode":"A.5.1"})]
     );
-    let (_, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
+    let (_, activity) = call(
+        &app,
+        "/api/workspace/activity?reads=include",
+        &operator,
+        None,
+    )
+    .await;
     let reads: Vec<_> = activity["events"]
         .as_array()
         .unwrap()
