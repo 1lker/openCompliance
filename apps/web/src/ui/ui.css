@@ -482,6 +482,45 @@ a:has(.oc-break-at-separators) {
   .oc-filter-bar input {
     min-block-size: var(--spacing-11);
   }
+
+  /*
+   * Breadcrumb links keep their text's own box so separators carry even space on both sides and wrapped trails
+   * leave no vertical gap between lines, while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
+   */
+  nav > ol {
+    isolation: isolate;
+    row-gap: 0 !important;
+  }
+
+  nav > ol > li {
+    pointer-events: none;
+  }
+
+  nav > ol > li > :is(a[href], button) {
+    pointer-events: auto;
+  }
+
+  nav > ol > li > a[href] {
+    position: relative;
+    min-block-size: 0;
+    min-inline-size: 0;
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > [aria-hidden="true"] {
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > a[href]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: max(100%, var(--spacing-11));
+    block-size: max(100%, var(--spacing-11));
+    transform: translate(-50%, -50%);
+    z-index: -1;
+  }
 }
 
 /*
