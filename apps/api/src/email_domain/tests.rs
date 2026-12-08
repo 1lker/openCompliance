@@ -1057,13 +1057,7 @@ async fn held_fixture(inner: Recorded) -> (Fixture, Arc<Gated>) {
 }
 
 async fn fixture_with(resolver: Arc<dyn DnsResolver>) -> Fixture {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),
@@ -1176,8 +1170,8 @@ async fn finished(test: &Fixture) -> Value {
             None,
         )
     };
-    for _ in 0..100 {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    for _ in 0..1000 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
         let (_, state) = read().await;
         if state["running"] == json!(false) && state["lastRun"] != Value::Null {
             return read().await.1;
@@ -1704,13 +1698,7 @@ async fn turning_the_schedule_off_clears_its_due_time_and_keeps_the_domains() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn the_public_demo_has_no_email_domains() {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let state = AppState {
         pool,
         evidence_store: None,
@@ -1765,13 +1753,7 @@ struct GatedFixture {
 }
 
 async fn gated_fixture(inner: Recorded) -> GatedFixture {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let gate = Arc::new(Gated {
         inner,
@@ -1833,8 +1815,8 @@ impl GatedFixture {
         self.gate
             .open
             .add_permits(tokio::sync::Semaphore::MAX_PERMITS);
-        for _ in 0..100 {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        for _ in 0..1000 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
             if self.count(RUNS).await >= runs {
                 break;
             }

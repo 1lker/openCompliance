@@ -163,7 +163,7 @@ function testRow(page: Page, ruleId: string) {
     .filter({ has: page.locator(`a[href="/tests?rule=${ruleId}"]`) });
 }
 
-test("shows MongoDB Atlas connection state, facts, test results, and read-only access roles", { tag: "@matrix" }, async ({ page }) => {
+test("shows MongoDB Atlas connection state, facts, test results, and read-only access roles", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -217,7 +217,7 @@ test("legacy ?view=mongodb-atlas route navigates to the MongoDB Atlas screen", a
   await expect(page.getByRole("heading", { name: "MongoDB Atlas", level: 1 })).toBeVisible();
 });
 
-test("connects MongoDB Atlas without sending raw secrets or unknown fields, validating client ID and org ID", { tag: "@matrix" }, async ({ page }) => {
+test("connects MongoDB Atlas without sending raw secrets or unknown fields, validating client ID and org ID", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection({
     defaultOrgId: null,
@@ -433,7 +433,7 @@ test("409 collection_paused explains paused collection across runs, verify, and 
   await expect(drawer).not.toContainText("collection_paused");
 });
 
-test("schedule enables, edits, and disables with exact ScheduleRequest payloads and handles 409", { tag: "@matrix" }, async ({ page }) => {
+test("schedule enables, edits, and disables with exact ScheduleRequest payloads and handles 409", async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
   let current = connection({ schedule: null, nextRunAt: null });
@@ -501,7 +501,7 @@ test("schedule enables, edits, and disables with exact ScheduleRequest payloads 
   await expectAccessible(page);
 });
 
-test("Disconnect confirms before posting /disconnect, stops runs, and preserves earlier test results", { tag: "@matrix" }, async ({ page }) => {
+test("Disconnect confirms before posting /disconnect, stops runs, and preserves earlier test results", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnectCalls = 0;
@@ -600,7 +600,7 @@ test("a refresh failure keeps loaded results on screen with a warning and Retry"
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
-test("an operator whose server has no MongoDB Atlas config sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
+test("an operator whose server has no MongoDB Atlas config sees Not set up and no actions", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({

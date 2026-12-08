@@ -200,7 +200,7 @@ function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Netlify tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("shows team facts, token privilege warning, all ten tests with links, and role permissions", { tag: "@matrix" }, async ({ page }) => {
+test("shows team facts, token privilege warning, all ten tests with links, and role permissions", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -245,7 +245,7 @@ test("shows team facts, token privilege warning, all ten tests with links, and r
   await expectAccessible(page);
 });
 
-test("missing role permissions are named in the notice and access list while keeping the token warning visible", { tag: "@matrix" }, async ({ page }) => {
+test("missing role permissions are named in the notice and access list while keeping the token warning visible", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({}, ["Team Owner role (env vars read)"]),
@@ -340,7 +340,7 @@ test("401 on Run again sends the operator back to sign-in", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
-test("schedule can be enabled, edited, and disabled with exact payloads, and surfaces 409 errors in the dialog", { tag: "@matrix" }, async ({ page }) => {
+test("schedule can be enabled, edited, and disabled with exact payloads, and surfaces 409 errors in the dialog", async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
   let current = connection({ schedule: null, nextRunAt: null });
@@ -473,7 +473,7 @@ test("a refresh failure keeps loaded results visible and Retry reloads", async (
   expect(reads).toBeGreaterThan(before);
 });
 
-test("an unconfigured Netlify connector shows Not set up with no actions", { tag: "@matrix" }, async ({ page }) => {
+test("an unconfigured Netlify connector shows Not set up with no actions", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({
@@ -520,7 +520,7 @@ for (const [label, member, url] of [
   ["control owner", controlOwner, "/netlify"],
   ["compliance manager", complianceManager, "/netlify"],
 ] as const) {
-  test(`non-operator (${label}) cannot access the Netlify connection and triggers no API read`, { tag: "@matrix" }, async ({ page }) => {
+  test(`non-operator (${label}) cannot access the Netlify connection and triggers no API read`, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {
@@ -534,7 +534,7 @@ for (const [label, member, url] of [
   });
 }
 
-test("Connectors lists Netlify, links to /netlify, and shows its token file reference", { tag: "@matrix" }, async ({ page }) => {
+test("Connectors lists Netlify, links to /netlify, and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem("connected")] },

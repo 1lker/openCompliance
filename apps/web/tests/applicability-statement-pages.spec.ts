@@ -59,7 +59,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-test("register rows link to the peek on desktop and straight to the statement page below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("register rows link to the peek on desktop and straight to the statement page below 640 px", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await page.route(statementsPath, (route) =>
     route.fulfill({ json: { access: operator, statements: [statement48, statement47], nextBefore: null } }));
@@ -152,7 +152,7 @@ test("opens a dedicated statement page from the peek with Export statement in th
   await expect(page.getByRole("dialog", { name: statement48.title })).toBeVisible();
 });
 
-test("opens Export statement options in a dialog, keeps the dialog on failure with Retry, and downloads verified bytes", { tag: "@matrix" }, async ({ page }) => {
+test("opens Export statement options in a dialog, keeps the dialog on failure with Retry, and downloads verified bytes", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const { createdBy: _author, ...exportedStatement } = statement48;
   const expectedName = `applicability-statement-${statement48.id}.json`;
@@ -553,7 +553,7 @@ test("opening a statement record route directly requests only the statement deta
   expect(listReads).toBeGreaterThanOrEqual(1);
 });
 
-test("keeps pinned control scope visible alongside rationale in narrow statement rows below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("keeps pinned control scope visible alongside rationale in narrow statement rows below 640 px", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await mockSession(page);
   const entryWithoutRationale: Entry = {

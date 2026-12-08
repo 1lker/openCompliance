@@ -1,7 +1,7 @@
 //! End-to-end router tests for the Render connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeRender`. No test calls Render.
 
-use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc, time::Duration as StdDuration};
+use std::{path::PathBuf, sync::Arc, time::Duration as StdDuration};
 
 use axum::{
     Extension, Router,
@@ -9,12 +9,11 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use futures_util::FutureExt;
 use open_compliance_connectors::hr_roster::{self, Person, Roster, Status as HrStatus};
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::PgPool;
 use tower::ServiceExt;
-use url::Url;
 
 use super::{
     Config,
@@ -26,7 +25,7 @@ use super::{
     },
 };
 use crate::{
-    access::{self, Role},
+    access::Role,
     connector_contract::{Provider, portable},
     installation_identity::{self, ConfirmableInstallationMode},
     test_catalog::tests::{app, database, get, sign_in},
@@ -921,80 +920,23 @@ async fn wait_until_blocked_on(pool: &PgPool, holder_pid: i32) -> bool {
     false
 }
 
-/// Disposable isolated database for tests mutating the singleton `installation_identity` row
-/// so parallel DB tests on the shared `_main` database are never paused.
-struct IsolatedDb {
-    pool: PgPool,
-    admin_url: String,
-    db_name: String,
-}
-
-impl IsolatedDb {
-    async fn create() -> Self {
-        let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let mut parsed = Url::parse(&base_url).unwrap();
-        parsed.set_path("/postgres");
-        let admin_url = parsed.to_string();
-
-        let suffix = &access::random_token().unwrap()[..16];
-        let db_name = format!("oc_render_pause_{suffix}");
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-            .execute(&admin_pool)
-            .await
-            .unwrap();
-        admin_pool.close().await;
-
-        let mut db_parsed = Url::parse(&base_url).unwrap();
-        db_parsed.set_path(&format!("/{db_name}"));
-        let pool = PgPoolOptions::new()
-            .max_connections(10)
-            .connect(db_parsed.as_str())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-
-        Self {
-            pool,
-            admin_url,
-            db_name,
-        }
-    }
-
-    async fn cleanup(self) {
-        self.pool.close().await;
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
-            let _ = sqlx::query(
-                "SELECT pg_terminate_backend(pid)
-                 FROM pg_stat_activity
-                 WHERE datname = $1 AND pid <> pg_backend_pid()",
-            )
-            .bind(&self.db_name)
-            .execute(&admin_pool)
-            .await;
-            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
-                .execute(&admin_pool)
-                .await;
-            admin_pool.close().await;
-        }
-    }
-}
-
+/// Runs `body` against a disposable isolated database for tests mutating the singleton
+/// `installation_identity` row so parallel DB tests on the shared `_main` database are never
+/// paused.
 async fn with_isolated_db<F, Fut>(body: F)
 where
     F: FnOnce(PgPool) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    let db = IsolatedDb::create().await;
-    let pool = db.pool.clone();
-    let result = AssertUnwindSafe(body(pool)).catch_unwind().await;
-    db.cleanup().await;
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&base_url, "oc_render_pause", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        body(pool).await;
+    })
+    .await;
 }
 
 #[tokio::test]

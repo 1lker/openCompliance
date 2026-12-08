@@ -140,7 +140,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await expect(overdue).toContainText("No overdue evidence requests assigned to you.");
 });
 
-test("paginates using the exact composite cursor and shows inactive assignees only in their actual scope", { tag: "@matrix" }, async ({ page }) => {
+test("paginates using the exact composite cursor and shows inactive assignees only in their actual scope", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const last = { ...third, id: "9007199254740998", prompt: "Confirm final overdue approval" };
   const seen: Array<{ scope: string | null; due: string | null; id: string | null; control: string | null }> = [];

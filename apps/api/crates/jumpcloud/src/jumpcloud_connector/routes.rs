@@ -60,11 +60,11 @@ const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         USERS_SCOPE,
-        "Lists system users with activated, suspended, mfa, totp_enabled and mfaEnrollment states.",
+        "Lists active and suspended users with MFA enrollment and per-user User Portal MFA requirements (Conditional Access Policies are not read).",
     ),
     (
         DIRECTORY_INSIGHTS_SCOPE,
-        "Probes Directory Insights events over the 90-day retention window (administrator roles only; Command Runner roles receive HTTP 403).",
+        "Probes Directory Insights events over the 90-day retention window. Requires a qualifying JumpCloud package plan with Directory Insights enabled (HTTP 402 otherwise) and a non-Command Runner administrator role (HTTP 403 otherwise).",
     ),
 ];
 

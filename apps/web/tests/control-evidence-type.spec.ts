@@ -86,7 +86,7 @@ async function mockRegister(page: Page, requests: (string | null)[] = []) {
   });
 }
 
-test("shows the evidence type of every control and, for an automated one, its test and connection", { tag: "@matrix" }, async ({ page }) => {
+test("shows the evidence type of every control and, for an automated one, its test and connection", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route("**/api/controls/*/revisions*", (route) => {
@@ -147,7 +147,7 @@ test("shows the evidence type of every control and, for an automated one, its te
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("filters the register by evidence type in the URL and keeps the filter on reload", { tag: "@matrix" }, async ({ page }) => {
+test("filters the register by evidence type in the URL and keeps the filter on reload", async ({ page }) => {
   await mockSession(page);
   const requests: (string | null)[] = [];
   await mockRegister(page, requests);
@@ -185,7 +185,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
   expect(requests.at(-1)).toBeNull();
 });
 
-test("explains a filter that matches nothing and clears it", { tag: "@matrix" }, async ({ page }) => {
+test("explains a filter that matches nothing and clears it", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route(controlsPath, (route) => {
@@ -203,7 +203,7 @@ test("explains a filter that matches nothing and clears it", { tag: "@matrix" },
   await expect(page.getByRole("link", { name: twoStep.title })).toBeVisible();
 });
 
-test("keeps a filtered register to the controls that match after a revision or a new control", { tag: "@matrix" }, async ({ page }) => {
+test("keeps a filtered register to the controls that match after a revision or a new control", async ({ page }) => {
   await mockSession(page);
   const acceptableUse: Control = { ...base, id: "8", title: "Acceptable use policy", evidenceCadence: "policy" };
   const policies = [policy, acceptableUse];
@@ -286,7 +286,7 @@ async function mockRevisions(page: Page, submissions: components["schemas"]["Rev
   });
 }
 
-test("asks one evidence question whose follow-up fields belong to the chosen type", { tag: "@matrix" }, async ({ page }) => {
+test("asks one evidence question whose follow-up fields belong to the chosen type", async ({ page }) => {
   await mockSession(page);
   const submissions: components["schemas"]["ReviseControl"][] = [];
   await mockRevisions(page, submissions);
@@ -559,16 +559,25 @@ async function routeTwoOverdueControls(page: Page) {
     controls: new Map<string, Control>([[quarterly.id, quarterly], [annual.id, annual]]),
     listReads: 0,
     listAnswer: (_read: number): number | Promise<number> => 200,
+    onListSettled: (_read: number): void => undefined,
   };
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
   await page.route(controlsPath, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     server.listReads += 1;
-    const status = await server.listAnswer(server.listReads);
-    if (status !== 200) return route.fulfill({ status, json: { error: "unavailable" } });
-    const review = new URL(route.request().url()).searchParams.get("review");
-    const controls = review === "overdue" ? [...server.controls.values()].filter((control) => control.nextReviewOn < "2026-12-01") : all;
-    return route.fulfill({ json: { access: operator, controls, nextBefore: null } });
+    const read = server.listReads;
+    const status = await server.listAnswer(read);
+    try {
+      if (status !== 200) {
+        await route.fulfill({ status, json: { error: "unavailable" } }).catch(() => undefined);
+        return;
+      }
+      const review = new URL(route.request().url()).searchParams.get("review");
+      const controls = review === "overdue" ? [...server.controls.values()].filter((control) => control.nextReviewOn < "2026-12-01") : all;
+      await route.fulfill({ json: { access: operator, controls, nextBefore: null } }).catch(() => undefined);
+    } finally {
+      server.onListSettled(read);
+    }
   });
   await page.route("**/api/controls/*/revisions*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/")[3]!;
@@ -621,8 +630,11 @@ test("keeps a control whose review is complete out of the list when a later read
 test("ignores a slower read of the list that fails after a newer one has succeeded", async ({ page }) => {
   const { server, table, form, edit } = await routeTwoOverdueControls(page);
   let release: (status: number) => void = () => undefined;
+  let markStaleSettled!: () => void;
+  const staleSettled = new Promise<void>((resolve) => { markStaleSettled = resolve; });
   // The read after the first save is held; the read after the second save is answered at once.
   server.listAnswer = (read) => (read === 2 ? new Promise<number>((resolve) => { release = resolve; }) : 200);
+  server.onListSettled = (read) => { if (read === 2) markStaleSettled(); };
   await edit(recurring);
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
@@ -635,7 +647,8 @@ test("ignores a slower read of the list that fails after a newer one has succeed
 
   // The first read gives up after the second has shown the list: the list is still current.
   release(500);
-  await page.waitForTimeout(500);
+  await staleSettled;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
   await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 });

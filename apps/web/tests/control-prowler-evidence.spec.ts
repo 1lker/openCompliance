@@ -277,7 +277,7 @@ async function selectValidFile(form: Locator, name: string, content: string | Bu
   await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
 }
 
-test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", { tag: "@matrix" }, async ({ page }) => {
+test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: AttachProwler[] = [];
   let attached: ProwlerEvidence | undefined;
@@ -912,7 +912,7 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
   await expect(section.getByRole("button", { name: "Reload control revision" })).toBeFocused();
 });
 
-test("reads full-scan control findings from PR #330 endpoint, supports superseded toggle, paging retry, offline verification peek, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("reads full-scan control findings from PR #330 endpoint, supports superseded toggle, paging retry, offline verification peek, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const findingsRequests: string[] = [];
   const verificationRequests: string[] = [];

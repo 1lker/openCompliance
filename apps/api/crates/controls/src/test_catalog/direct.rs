@@ -1672,7 +1672,28 @@ mod tests {
     #[test]
     fn an_unknown_pack_requirement_section_or_rule_stops_the_start() {
         assert!(parse(SHIPPED_FILE, SHIPPED).is_ok());
-        let unknown_code = refused(&file_with(|file| {
+        let shipped: Value = serde_json::from_str(SHIPPED_FILE).unwrap();
+        let single_rule = |rule: Option<&str>| {
+            let entry = match rule {
+                Some(name) => shipped["rules"][position(&shipped, name)].clone(),
+                None => shipped["rules"][0].clone(),
+            };
+            json!({
+                "formatVersion": shipped["formatVersion"],
+                "version": shipped["version"],
+                "note": shipped["note"],
+                "rules": [entry],
+            })
+        };
+        let slice_with = |base: &Value, edit: fn(&mut Value)| {
+            let mut file = base.clone();
+            edit(&mut file);
+            file.to_string()
+        };
+        let base = single_rule(None);
+        let access_analyzer = single_rule(Some("aws-access-analyzer-enabled"));
+
+        let unknown_code = refused(&slice_with(&base, |file| {
             file["rules"][0]["mappings"][0]["requirements"]
                 .as_array_mut()
                 .unwrap()
@@ -1681,25 +1702,25 @@ mod tests {
         assert!(unknown_code.contains("CC99.9"), "{unknown_code}");
         // A section groups requirements: a test cannot support one.
         assert!(
-            refused(&file_with(|file| {
+            refused(&slice_with(&base, |file| {
                 file["rules"][0]["mappings"][0]["requirements"][0] = "A.5".into();
             }))
             .contains("A.5")
         );
-        let unknown_pack = refused(&file_with(|file| {
+        let unknown_pack = refused(&slice_with(&base, |file| {
             file["rules"][0]["mappings"][0]["edition"] = "1999".into();
         }));
         assert!(unknown_pack.contains("/1999"), "{unknown_pack}");
-        let unknown_rule = refused(&file_with(|file| {
+        let unknown_rule = refused(&slice_with(&base, |file| {
             file["rules"][0]["rule"] = "planned.rule".into();
         }));
         assert!(unknown_rule.contains("planned.rule"), "{unknown_rule}");
-        let twice = refused(&file_with(|file| {
+        let twice = refused(&slice_with(&base, |file| {
             let first = file["rules"][0].clone();
             file["rules"].as_array_mut().unwrap().push(first);
         }));
         assert!(twice.contains("twice"), "{twice}");
-        let repeated = refused(&file_with(|file| {
+        let repeated = refused(&slice_with(&base, |file| {
             let code = file["rules"][0]["mappings"][0]["requirements"][0].clone();
             file["rules"][0]["mappings"][0]["requirements"]
                 .as_array_mut()
@@ -1708,9 +1729,8 @@ mod tests {
         }));
         assert!(repeated.contains("twice"), "{repeated}");
         // The same pack listed twice for one test, even with other codes.
-        let repeated_pack = refused(&file_with(|file| {
-            let at = position(file, "aws-access-analyzer-enabled");
-            file["rules"][at]["mappings"].as_array_mut().unwrap().push(
+        let repeated_pack = refused(&slice_with(&access_analyzer, |file| {
+            file["rules"][0]["mappings"].as_array_mut().unwrap().push(
                 json!({"framework": "iso-iec-27001", "edition": "2022", "requirements": ["A.8.2"]}),
             );
         }));
@@ -1718,43 +1738,43 @@ mod tests {
             repeated_pack.contains("repeated or empty"),
             "{repeated_pack}"
         );
-        let empty = refused(&file_with(|file| {
+        let empty = refused(&slice_with(&base, |file| {
             file["rules"][0]["mappings"][0]["requirements"] = json!([]);
         }));
         assert!(empty.contains("repeated or empty"), "{empty}");
         for (field, value) in [("file", ""), ("test", ""), ("file", "  "), ("test", " \t")] {
-            let missing = refused(&file_with(|file| {
-                file["rules"][0]["source"][field] = value.into();
-            }));
+            let mut file = base.clone();
+            file["rules"][0]["source"][field] = value.into();
+            let missing = refused(&file.to_string());
             assert!(
                 missing.contains("research source"),
                 "{field} {value:?}: {missing}"
             );
         }
         for review in ["", "   "] {
-            let unreviewed = refused(&file_with(|file| {
-                file["rules"][0]["review"] = review.into();
-            }));
+            let mut file = base.clone();
+            file["rules"][0]["review"] = review.into();
+            let unreviewed = refused(&file.to_string());
             assert!(
                 unreviewed.contains("review note"),
                 "{review:?}: {unreviewed}"
             );
         }
         assert!(
-            refused(&file_with(|file| {
+            refused(&slice_with(&base, |file| {
                 file["rules"][0].as_object_mut().unwrap().remove("review");
             }))
             .contains("malformed")
         );
-        let format = refused(&file_with(|file| file["formatVersion"] = 2.into()));
+        let format = refused(&slice_with(&base, |file| file["formatVersion"] = 2.into()));
         assert!(format.contains("unsupported format version"), "{format}");
-        let version = refused(&file_with(|file| file["version"] = 0.into()));
+        let version = refused(&slice_with(&base, |file| file["version"] = 0.into()));
         assert!(version.contains("version must be positive"), "{version}");
         assert!(parse("{}", SHIPPED).is_err());
         assert!(
             crate::test_catalog::ensure_direct_valid(
                 SHIPPED,
-                &file_with(|file| {
+                &slice_with(&base, |file| {
                     file["rules"][0]["mappings"][0]["edition"] = "1999".into();
                 })
             )
@@ -2094,6 +2114,68 @@ mod tests {
                 .filter(|(framework, _)| us_packs.contains(&framework.as_str()))
                 .collect();
             assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+        }
+    }
+
+    #[test]
+    fn ian_526_essential_eight_cross_cutting_candidates_stay_unmapped_with_documented_review_notes()
+    {
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        let review_of = |rule_id: &str| -> &str {
+            file.rules
+                .iter()
+                .find(|entry| entry.rule == rule_id)
+                .unwrap_or_else(|| panic!("missing rule {rule_id} in requirements.json"))
+                .review
+                .as_str()
+        };
+
+        for rule in ["aws-guardduty-enabled", "azure-defender-plans-enabled"] {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            let mapped = codes_in(rule, "au-essential-eight");
+            assert!(
+                mapped.is_empty(),
+                "{rule} must have no au-essential-eight mappings: {mapped:?}"
+            );
+            let review = review_of(rule);
+            for code in ["ISM-1906", "ISM-1907"] {
+                assert!(
+                    review.contains(code),
+                    "{rule} review note must cite {code}: {review}"
+                );
+            }
+        }
+
+        let expected_vuln_e8: BTreeSet<String> = ["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        for rule in [
+            "azure-defender-vulnerability-scanning-coverage",
+            "google-cloud.vulnerability-scanning-cadence",
+        ] {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            let mapped = codes_in(rule, "au-essential-eight");
+            assert_eq!(mapped, expected_vuln_e8, "{rule}");
+            for rejected in ["ISM-1807", "ISM-1808"] {
+                assert!(
+                    !mapped.contains(rejected),
+                    "{rule} must not map {rejected}: {mapped:?}"
+                );
+            }
+            let review = review_of(rule);
+            for code in ["ISM-1807", "ISM-1808"] {
+                assert!(
+                    review.contains(code),
+                    "{rule} review note must cite {code}: {review}"
+                );
+            }
         }
     }
 }

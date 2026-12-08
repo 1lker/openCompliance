@@ -101,7 +101,7 @@ async function fillForm(page: Page, reference = metadata.documentReference) {
   return form;
 }
 
-test("records only document metadata in a FormDrawer with a stable retry and retains older manual evidence", { tag: "@matrix" }, async ({ page }) => {
+test("records only document metadata in a FormDrawer with a stable retry and retains older manual evidence", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const historical = {
     ...recorded({ ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: "older", expectedRevision: 1 }),

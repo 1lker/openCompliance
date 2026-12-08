@@ -1,8 +1,8 @@
 //! Vercel connector: a Team-scoped Access Token of a read-only Viewer service account reads
 //! team settings, team members, Audit Log Drains, projects, active WAF configurations, custom
-//! domains, TLS certificates and environment variable metadata (`decrypt=false`, never storing
-//! secret values). Every run records all ten Vercel security checks through the shared connector
-//! contract and keeps a receipt that replays offline.
+//! domains, TLS certificates and environment variable metadata (metadata-only decoding, never
+//! storing secret values). Every run records all ten Vercel security checks through the shared
+//! connector contract and keeps a receipt that replays offline.
 
 pub mod client;
 pub mod routes;
@@ -189,7 +189,8 @@ pub enum Trigger {
 pub enum Failure {
     /// The token file could not be read or holds no usable token.
     TokenUnreadable,
-    /// Vercel refused the token with HTTP 401 before any resource could be read.
+    /// Vercel refused the token (HTTP 401 or HTTP 403 `invalidToken` / `missingToken`) before any
+    /// resource could be read.
     TokenRefused,
 }
 
@@ -211,13 +212,15 @@ pub struct Collected {
     pub health: HealthChange,
 }
 
-/// Health after a run: a token refused before anything was read is revoked; a non-plan-gated read
-/// error or HTTP-200 permission omission (`team.limited == Some(true)`, Enterprise team omitting
-/// `saml`, or `hiddenProductionEnvCount > 0`) degrades health while plan-gated Enterprise features
-/// on Hobby/Pro do not.
+/// Health after a run: a token refused before anything was read or on any endpoint mid-run is
+/// revoked; a non-plan-gated read error or HTTP-200 permission omission
+/// (`team.limited == Some(true)`, Enterprise team omitting `saml`, or
+/// `hiddenProductionEnvCount > 0`) degrades health while plan-gated Enterprise features on
+/// Hobby/Pro do not.
 /// References:
 /// - https://openapi.vercel.sh/ (`GET /v2/teams/{teamId}` `limited: true`, `GET /v10/projects/{idOrName}/env` `hiddenProductionEnvCount`)
 /// - https://vercel.com/api/v5/user/all-permissions (`samlConfig` omitted for Viewer roles)
+/// - https://vercel.com/docs/accounts/access-tokens (HTTP 403 `invalidToken` / `missingToken`)
 fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if failure.is_some() {
         return HealthChange {
@@ -234,7 +237,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             && team.saml.is_none();
         (limited || enterprise_missing_saml).then_some(SourceError::PermissionDenied)
     });
-    let first_error = [
+    let errors = [
         inputs.team_error,
         team_permission_omission,
         inputs.members_error,
@@ -256,8 +259,20 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
         entry.error.or_else(|| {
             (entry.hidden_production_env_count > 0).then_some(SourceError::PermissionDenied)
         })
-    }))
-    .find(|error| *error != SourceError::PlanGated);
+    }));
+
+    let mut first_error = None;
+    for error in errors {
+        if error == SourceError::Authentication {
+            return HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            };
+        }
+        if error != SourceError::PlanGated && first_error.is_none() {
+            first_error = Some(error);
+        }
+    }
 
     match first_error {
         Some(error) => HealthChange {
