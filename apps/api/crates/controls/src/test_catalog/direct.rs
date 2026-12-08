@@ -1802,7 +1802,8 @@ mod tests {
                 "azure-monitor-dcr-windows-event-logging",
                 &["ISM-1660", "ISM-1623", "ISM-1889"],
             ),
-            ("azure-vm-os-version-and-eol", &["ISM-1407", "ISM-1501"]),
+            ("azure-vm-os-version-and-eol", &["ISM-1501"]),
+            ("azure-vm-os-release-currency", &["ISM-1407"]),
             ("azure-backup-coverage-and-jobs", &["ISM-1511"]),
             ("azure-backup-restore-jobs", &["ISM-1515"]),
             ("azure-backup-vault-immutability-lock", &["ISM-1708"]),
@@ -1816,7 +1817,11 @@ mod tests {
             ),
             (
                 "microsoft-entra-id-device-os-version-inventory",
-                &["ISM-1407", "ISM-1501"],
+                &["ISM-1501"],
+            ),
+            (
+                "microsoft-entra-id-device-os-release-currency",
+                &["ISM-1407"],
             ),
             ("microsoft-entra-id-m365-backup-policies", &["ISM-1511"]),
             (
@@ -1827,9 +1832,10 @@ mod tests {
                 "google-workspace.chrome-browser-policies",
                 &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],
             ),
+            ("google-workspace.chromeos-mobile-os-eol", &["ISM-1501"]),
             (
-                "google-workspace.chromeos-mobile-os-eol",
-                &["ISM-1407", "ISM-1501"],
+                "google-workspace.chromeos-mobile-os-release-currency",
+                &["ISM-1407"],
             ),
             (
                 "google-workspace.chrome-browser-version-extensions",
@@ -1910,7 +1916,8 @@ mod tests {
                 &["ISM-1621", "ISM-1654", "ISM-1655"],
             ),
             ("aws-ssm-app-control-compliance", &["ISM-1490", "ISM-1656"]),
-            ("aws-ssm-os-version-and-eol", &["ISM-1407", "ISM-1501"]),
+            ("aws-ssm-os-version-and-eol", &["ISM-1501"]),
+            ("aws-ssm-os-release-currency", &["ISM-1407"]),
             ("aws-backup-plan-coverage-and-jobs", &["ISM-1511"]),
             ("aws-backup-restore-testing", &["ISM-1515"]),
             ("aws-backup-vault-lock-immutability", &["ISM-1708"]),
@@ -1944,10 +1951,8 @@ mod tests {
                 "google-cloud.osconfig-windows-inventory",
                 &["ISM-1654", "ISM-1655"],
             ),
-            (
-                "google-cloud.vm-os-version-and-eol",
-                &["ISM-1407", "ISM-1501"],
-            ),
+            ("google-cloud.vm-os-version-and-eol", &["ISM-1501"]),
+            ("google-cloud.vm-os-release-currency", &["ISM-1407"]),
             (
                 "google-cloud.backupdr-plan-coverage-and-jobs",
                 &["ISM-1511"],

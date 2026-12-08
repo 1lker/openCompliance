@@ -2573,22 +2573,27 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     let non_cc71 = [
         "google-workspace.chromeos-mobile-os-eol",
         "google-workspace.chrome-browser-version-extensions",
+        "google-workspace.chromeos-mobile-os-release-currency",
         "google-cloud.vm-os-vulnerability-remediation-sla",
         "google-cloud.vulnerability-scanning-cadence",
         "google-cloud.scc-vulnerability-sla",
         "google-cloud.vm-os-version-and-eol",
+        "google-cloud.vm-os-release-currency",
         "google-cloud.unsupported-online-service-runtimes",
         "azure-defender-vulnerability-sla",
         "azure-defender-vulnerability-scanning-coverage",
         "azure-vm-os-version-and-eol",
+        "azure-vm-os-release-currency",
         "azure-unsupported-online-service-runtimes",
         "github.code-scanning-enabled",
         "github.secret-alerts-resolved",
         "aws-inspector-vulnerability-sla",
         "aws-inspector-scanning-coverage",
         "aws-ssm-os-version-and-eol",
+        "aws-ssm-os-release-currency",
         "aws-unsupported-online-service-runtimes",
         "microsoft-entra-id-device-os-version-inventory",
+        "microsoft-entra-id-device-os-release-currency",
         "ado-advsec-scanning-enabled",
         "ado-advsec-secret-alerts-resolved",
     ];
@@ -2601,7 +2606,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         .find(|test| test["ruleId"] == "github.code-scanning-enabled")
         .unwrap();
     assert_eq!(view["tests"][0]["provider"], "google_workspace");
-    assert_eq!(view["tests"][2]["provider"], "google_cloud");
+    assert_eq!(view["tests"][3]["provider"], "google_cloud");
     assert_eq!(code_scanning_row["provider"], "github");
     assert_eq!(
         code_scanning_row["controls"][0]["title"],

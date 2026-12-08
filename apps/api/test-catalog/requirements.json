@@ -3677,18 +3677,34 @@
       ]
     },
     {
-      "rule": "aws-ssm-os-version-and-eol",
+      "rule": "aws-ssm-os-release-currency",
       "source": {
         "file": "tests-aws.json",
         "test": "aws-ssm-os-version-and-eol"
       },
-      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog. For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ssm-os-version-and-eol",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-os-version-and-eol"
+      },
+      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -5085,7 +5101,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_unsupported_online_service_runtimes"
       },
-      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions match the operator's supported online service runtimes and that no Defender end-of-support assessment is unhealthy. For the EU and UK packs, verifying that active App Service runtimes and AKS clusters run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions are vendor-supported according to the shipped lifecycle catalog and any per-workspace support-date overrides and that no Defender end-of-support assessment is unhealthy. For the EU and UK packs, verifying that active App Service runtimes and AKS clusters run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -5111,18 +5127,34 @@
       ]
     },
     {
-      "rule": "azure-vm-os-version-and-eol",
+      "rule": "azure-vm-os-release-currency",
       "source": {
         "file": "tests-essential-eight.json",
         "test": "azure_vm_os_version_and_eol"
       },
-      "review": "Evidences that every Azure VM runs a vendor-supported operating system within the operator's configured latest or previous (N or N-1) OS release list. For the EU and UK packs, verifying that active Azure VMs run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that every Azure VM runs the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-vm-os-version-and-eol",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_vm_os_version_and_eol"
+      },
+      "review": "Evidences that every Azure VM runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active Azure VMs run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -10973,18 +11005,34 @@
       ]
     },
     {
-      "rule": "google-cloud.vm-os-version-and-eol",
+      "rule": "google-cloud.vm-os-release-currency",
       "source": {
         "file": "tests-google-cloud.json",
         "test": "gcp-vm-os-version-and-eol"
       },
-      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog. For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.vm-os-version-and-eol",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-vm-os-version-and-eol"
+      },
+      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -11297,13 +11345,12 @@
         "file": "tests-essential-eight.json",
         "test": "gws_chromeos_and_mobile_os_version_eol"
       },
-      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run a supported N or N-1 operating system release. For the EU and UK packs, verifying that active managed ChromeOS and mobile devices remain within vendor support and run supported N or N-1 OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active managed ChromeOS and mobile devices remain within vendor support directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
             "ISM-1501"
           ]
         },
@@ -11319,6 +11366,23 @@
           "edition": "v3.3",
           "requirements": [
             "CE-3.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.chromeos-mobile-os-release-currency",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "gws_chromeos_and_mobile_os_version_eol"
+      },
+      "review": "Evidences that active Google Workspace-managed ChromeOS and mobile devices run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates and hardware autoUpdateExpiration (ISM-1501).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407"
           ]
         }
       ]
@@ -13316,18 +13380,34 @@
       ]
     },
     {
-      "rule": "microsoft-entra-id-device-os-version-inventory",
+      "rule": "microsoft-entra-id-device-os-release-currency",
       "source": {
         "file": "tests-essential-eight.json",
         "test": "entra_device_os_version_inventory"
       },
-      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system within the latest or previous (N or N-1) vendor release. For the EU and UK packs, verifying that active enabled Entra directory devices run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-device-os-version-inventory",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_device_os_version_inventory"
+      },
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active enabled Entra directory devices run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
