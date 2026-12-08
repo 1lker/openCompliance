@@ -5,7 +5,9 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
 import { chooseAuditType, routeContinuity } from "./support/engagementAssurance";
-import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
+import {
+  checkCandidate, chooseEvidenceTypes, reportCandidate, routeEvidenceCandidates, showTrayItems, trayCount,
+} from "./support/engagementPicker";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -144,6 +146,30 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await routeChecks(page, (route) => route.fulfill({
     json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
   }));
+  await routeEvidenceCandidates(page, operatorAccess, [
+    checkCandidate(sampleCheck),
+    checkCandidate(outsideCheck),
+    reportCandidate({
+      findingId: sampleFinding.id,
+      reportId: inPeriodReport.id,
+      findingTitle: sampleFinding.title,
+      revisionNumber: inPeriodReport.revisionNumber,
+      assessedOn: inPeriodReport.assessedOn,
+      outcome: inPeriodReport.outcome,
+      documentReference: inPeriodReport.documentReference,
+      recordedAt: inPeriodReport.recordedAt,
+    }),
+    reportCandidate({
+      findingId: sampleFinding.id,
+      reportId: outOfPeriodReport.id,
+      findingTitle: sampleFinding.title,
+      revisionNumber: outOfPeriodReport.revisionNumber,
+      assessedOn: outOfPeriodReport.assessedOn,
+      outcome: outOfPeriodReport.outcome,
+      documentReference: outOfPeriodReport.documentReference,
+      recordedAt: outOfPeriodReport.recordedAt,
+    }),
+  ]);
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
       workspaceId: "alpha",
@@ -313,19 +339,22 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
-  await chooseEvidenceSource(page, "External reports");
-  await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
-  await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
-  await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await chooseEvidenceTypes(page, ["External report"], drawer);
+  const reportRow = drawer.getByRole("table", { name: "Evidence records", exact: true })
+    .getByRole("row")
+    .filter({ hasText: "pentest-jan-2026.pdf" });
+  await expect(reportRow).toContainText("Finding confirmed");
+  await expect(reportRow).toContainText("Assessed 14 Jan 2026 · in period");
+  await reportRow.getByRole("checkbox").check();
   await showTrayItems(page);
   await expect(page.getByLabel("Selected items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
-  await chooseEvidenceSource(page, "Manual input");
-  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
   await drawer.getByLabel("Check ID").fill("check-manual");
   await drawer.getByLabel("Evidence revision digest").fill(digestB);
-  await page.getByRole("button", { name: "Add exact selection" }).click();
+  await drawer.getByRole("button", { name: "Add exact selection" }).click();
   await expect(trayCount(page)).toHaveText("3 of 50 selected");
   await showTrayItems(page);
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();

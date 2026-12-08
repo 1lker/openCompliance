@@ -3,11 +3,31 @@ import type { components } from "../src/generated/schema";
 import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
-import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
-import { chooseEvidenceSource, fillEngagement, openEngagementDrawer, operator, prepareCheckPicker, showTrayItems, trayCount } from "./support/engagementPicker";
+import { MOCK_PAGE_SIZE } from "./support/checkRoutes";
+import {
+  checkCandidate,
+  chooseEvidenceTypes,
+  documentVersionCandidate,
+  fillEngagement,
+  internalAuditCandidate,
+  managementReviewCandidate,
+  manualEvidenceCandidate,
+  nonconformityCandidate,
+  openEngagementDrawer,
+  operator,
+  policyCandidate,
+  prepareCheckPicker,
+  prowlerEvidenceCandidate,
+  prowlerFindingCandidate,
+  reportCandidate,
+  routeEvidenceCandidates,
+  showTrayItems,
+  statementCandidate,
+  trayCount,
+} from "./support/engagementPicker";
 import { person } from "./support/people";
 
-// The engagement's record picker (DESIGN.md pattern 9): search, a result filter, a checkbox per row, a
+// The engagement's record picker (DESIGN.md pattern 9): search, type & result filters, a checkbox per row, a
 // select-all for the rows shown, a tray of chosen items and the count against the documented limit.
 
 const SEEDED_CHECKS = 1_000;
@@ -47,18 +67,33 @@ const documentPin = {
   pinnedByName: "Priya Shah", pinnedAt: "2026-11-16T09:00:00Z", latestVersion: 1, newerVersionExists: false,
 } satisfies components["schemas"]["DocumentPin"];
 
+const seededCandidates = [
+  ...seeded.map(checkCandidate),
+  documentVersionCandidate({
+    controlId: control.id,
+    controlTitle: control.title,
+    controlRevision: control.revision,
+    pinId: documentPin.id,
+    documentId: documentPin.documentId,
+    documentTitle: documentPin.documentTitle,
+    version: documentPin.version,
+    fileName: documentPin.fileName,
+    evidenceOn: documentPin.evidenceOn,
+    pinnedAt: documentPin.pinnedAt,
+    newerVersionExists: documentPin.newerVersionExists,
+  }),
+];
+
 /**
- * Routes 1,000 checks and their revisions and opens the engagement drawer with its fields filled. A revision
- * read waits for `held` when one is given. `openedAt` is the time just before the press that opened the drawer.
+ * Routes 1,000 checks plus a pinned document candidate and opens the engagement drawer with its fields filled.
+ * A revision read waits for `held` when one is given. `openedAt` is the time just before the press that opened the drawer.
  */
 async function openPicker(page: Page, { held, fill = true }: { held?: Promise<void>; fill?: boolean } = {}) {
   const reads: URL[] = [];
   const revisionReads: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/check-summaries") reads.push(url);
+  await routeEvidenceCandidates(page, operator, seededCandidates, {
+    onRequest: (url) => reads.push(url),
   });
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: seeded } }));
   await page.route(/\/api\/checks\/[^/]+\/review$/, async (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!);
     revisionReads.push(id);
@@ -69,10 +104,6 @@ async function openPicker(page: Page, { held, fill = true }: { held?: Promise<vo
       dispositionHistory: [], followUps: [], evidence: seeded.find((check) => check.id === id),
     } }).catch(() => undefined);
   });
-  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
-    json: { access: operator, pins: [documentPin], nextBefore: null },
-  }));
   // The period the helper enters runs from 1 Nov 2026; the early check is dated in October.
   await prepareCheckPicker(page, seeded.map((check) => check.id), { [early.id]: "2026-10-20" }, {
     [documentPin.id]: { date: documentPin.evidenceOn, kind: "evidence_dated" },
@@ -83,7 +114,7 @@ async function openPicker(page: Page, { held, fill = true }: { held?: Promise<vo
   return { drawer, reads, revisionReads, openedAt };
 }
 
-const table = (drawer: Locator) => drawer.getByRole("table");
+const table = (drawer: Locator) => drawer.getByRole("table", { name: "Evidence records", exact: true });
 const rows = (drawer: Locator) => table(drawer).getByRole("checkbox");
 const tray = (drawer: Locator) => drawer.getByLabel("Selected items", { exact: true });
 const tokens = (drawer: Locator) => tray(drawer).getByRole("listitem");
@@ -96,7 +127,7 @@ test("finds one of 1,000 checks by its title or its identifier within the shared
   // Opening the picker reads one page; it never loads every check.
   expect(reads).toHaveLength(1);
 
-  const search = drawer.getByRole("searchbox", { name: "Search checks" });
+  const search = drawer.getByRole("searchbox", { name: "Search evidence" });
   await search.fill(seeded[776]!.id.slice(0, 20));
   const searchedAt = Date.now();
   await search.press("Enter");
@@ -167,7 +198,7 @@ test("creates an engagement with twenty checks chosen by search and filter", { t
   await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0002");
   for (let n = 0; n < 10; n += 1) await rows(drawer).nth(n).check();
 
-  const search = drawer.getByRole("searchbox", { name: "Search checks" });
+  const search = drawer.getByRole("searchbox", { name: "Search evidence" });
   await search.fill("change approval 01");
   await search.press("Enter");
   await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0102");
@@ -227,14 +258,14 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await selectAll.check();
   await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE} of ${LIMIT} selected`);
 
-  await drawer.getByRole("button", { name: "Load more checks" }).click();
+  await drawer.getByRole("button", { name: "Load more evidence records" }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await selectAll.check();
   await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
 
-  await drawer.getByRole("button", { name: "Load more checks" }).click();
+  await drawer.getByRole("button", { name: "Load more evidence records" }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
   const beyond = drawer.getByRole("checkbox", { name: "Change approval 0051", exact: true });
   await expect(beyond).toBeDisabled();
@@ -243,9 +274,9 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await tray(drawer).getByRole("button", { name: /Change approval 0050/ }).click();
   await expect(beyond).toBeEnabled();
 
-  await page.route("**/api/check-summaries*", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
-  await drawer.getByRole("button", { name: "Load more checks" }).click();
-  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load additional checks." })).toBeVisible();
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await drawer.getByRole("button", { name: "Load more evidence records" }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load additional evidence records." })).toBeVisible();
   await expect(tokens(drawer)).toHaveCount(LIMIT - 1);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
 });
@@ -257,10 +288,10 @@ test("the picker and the tray pass the accessibility scan as named regions", { t
   await drawer.getByRole("checkbox", { name: early.title, exact: true }).check();
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(2);
-  await expect(drawer.getByRole("region", { name: "Choose checks", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: "Choose evidence records", exact: true })).toBeVisible();
   await expect(drawer.getByRole("region", { name: "Selected items", exact: true })).toBeVisible();
   const results = await scanAccessibility(page, (axe) => axe
-    .include('dialog section[aria-label="Choose checks"]')
+    .include('dialog section[aria-label="Choose evidence records"]')
     .include('dialog section[aria-label="Selected items"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"]));
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
@@ -269,17 +300,17 @@ test("the picker and the tray pass the accessibility scan as named regions", { t
 test("pinned documents count against the limit with the checks", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  const documents = drawer.getByRole("region", { name: "Documents", exact: true });
-  await documents.getByRole("button", { name: "Browse documents" }).click();
-  await documents.getByRole("combobox", { name: "Control" }).click();
-  await page.getByRole("option", { name: control.title }).click();
-  await documents.getByRole("listitem").filter({ hasText: documentPin.documentTitle })
-    .getByRole("button", { name: "Select" }).click();
+
+  await chooseEvidenceTypes(page, ["Document version"], drawer);
+  await expect(rows(drawer)).toHaveCount(1);
+  await drawer.getByRole("checkbox", { name: documentPin.documentTitle, exact: true }).check();
   await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
 
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   await drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ }).check();
   await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE + 1} of ${LIMIT} selected`);
-  await drawer.getByRole("button", { name: "Load more checks" }).click();
+  await drawer.getByRole("button", { name: "Load more evidence records" }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   for (let n = MOCK_PAGE_SIZE + 1; n < LIMIT; n += 1) {
     await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
@@ -291,27 +322,27 @@ test("pinned documents count against the limit with the checks", { tag: "@matrix
 test("Retry after a failed Load more reads that page again and keeps the rows already loaded", { tag: "@matrix" }, async ({ page }) => {
   const { drawer, reads } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  const more = drawer.getByRole("button", { name: "Load more checks" });
+  const more = drawer.getByRole("button", { name: "Load more evidence records" });
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
   const cursor = seeded[MOCK_PAGE_SIZE * 3 - 1]!.id;
   let failing = true;
-  await page.route("**/api/check-summaries*", (route) => {
-    if (failing && new URL(route.request().url()).searchParams.get("afterId") === cursor) {
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    if (failing && new URL(route.request().url()).searchParams.get("afterKey") === cursor) {
       failing = false;
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
     }
     return route.fallback();
   });
   await more.click();
-  const failure = drawer.getByRole("alert").filter({ hasText: "Could not load additional checks." });
+  const failure = drawer.getByRole("alert").filter({ hasText: "Could not load additional evidence records." });
   await expect(failure).toBeVisible();
   await drawer.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 4);
-  expect(reads.at(-1)?.searchParams.get("afterId")).toBe(cursor);
-  expect(reads.filter((read) => !read.searchParams.has("afterId"))).toHaveLength(1);
+  expect(reads.at(-1)?.searchParams.get("afterKey")).toBe(cursor);
+  expect(reads.filter((read) => !read.searchParams.has("afterKey"))).toHaveLength(1);
 
   // While the engagement is being created, the picker reads nothing more.
   await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
@@ -330,7 +361,7 @@ test("a tick still waiting for its revision holds its place against the limit an
   const { drawer, revisionReads } = await openPicker(page, { held });
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const selectAll = drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ });
-  const more = drawer.getByRole("button", { name: "Load more checks" });
+  const more = drawer.getByRole("button", { name: "Load more evidence records" });
   await selectAll.check();
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
@@ -357,7 +388,7 @@ test("select-all clears the rows shown when they do not all fit, instead of stan
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const selectAll = drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ });
-  const more = drawer.getByRole("button", { name: "Load more checks" });
+  const more = drawer.getByRole("button", { name: "Load more evidence records" });
   await selectAll.check();
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
@@ -409,7 +440,7 @@ test("the tray sits in the drawer footer above the button and never takes room f
 
   // The form scrolls and the footer does not: the tray stays where it is, whatever part of the form is shown.
   const restingBox = await tray(drawer).boundingBox();
-  await drawer.getByRole("heading", { name: "Pin evidence selections" }).scrollIntoViewIfNeeded();
+  await drawer.getByRole("heading", { name: "Evidence", exact: true }).scrollIntoViewIfNeeded();
   await expect(tray(drawer)).toBeInViewport();
   await drawer.getByLabel("Engagement title").scrollIntoViewIfNeeded();
   await expect(tray(drawer)).toBeInViewport();
@@ -464,13 +495,336 @@ test("candidate checks show their human title and subject without truncated raw 
 
 test("the evidence source is one choice at a time, so every name reads in full at any width", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
-  const source = drawer.getByRole("combobox", { name: /^Evidence source/ });
-  await expect(source).toBeVisible();
-  for (const name of ["Checks", "External reports", "Manual evidence", "Manual input"]) {
-    await chooseEvidenceSource(page, name, drawer);
-    await expect(source).toContainText(name);
-    const cut = await source.evaluate((element) => [element, ...element.querySelectorAll("*")]
+  const typeFilter = drawer.getByRole("combobox", { name: "Type", exact: true });
+  await expect(typeFilter).toBeVisible();
+  for (const name of ["Check", "External report", "Manual evidence", "Document version", "Policy"]) {
+    await chooseEvidenceTypes(page, [name], drawer);
+    await expect(typeFilter).toContainText(name);
+    const cut = await typeFilter.evaluate((element) => [element, ...element.querySelectorAll("*")]
       .some((node) => node.scrollWidth > node.clientWidth));
     expect(cut).toBe(false);
   }
+});
+
+test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", { tag: "@matrix" }, async ({ page }) => {
+  const prowlerScanCheckId = "prowler-scan-finding-check-01";
+  const pageOneCheck = checkCandidate({
+    id: "check-unified-01",
+    title: "Branch protection check",
+    repository: "northwind/core-api",
+    checkedAt: "2026-12-01T12:00:00Z",
+    status: "passed",
+  });
+  const extraChecks = Array.from({ length: 26 }, (_, index) => checkCandidate({
+    id: `check-filler-${String(index + 1).padStart(2, "0")}`,
+    title: `Automated filler check ${String(index + 1).padStart(2, "0")}`,
+    repository: "northwind/core-api",
+    checkedAt: new Date(Date.UTC(2026, 10, 28) - index * 3_600_000).toISOString(),
+    status: "passed",
+  }));
+  const reportItem = reportCandidate({
+    findingId: "finding-01",
+    reportId: "report-01",
+    findingTitle: "Annual penetration test report",
+    revisionNumber: 2,
+    assessedOn: "2026-11-18",
+    outcome: "resolved",
+    fileName: "pentest-2026.pdf",
+    recordedAt: "2026-11-19T09:00:00Z",
+  });
+  const manualItem = manualEvidenceCandidate({
+    controlId: "12",
+    controlTitle: control.title,
+    controlRevision: 2,
+    manualEvidenceId: "81",
+    title: "Q4 backup restore signoff",
+    evidenceOn: "2026-11-14",
+    documentReference: "https://vault.example/restore-q4",
+    recordedAt: "2026-11-15T10:00:00Z",
+  });
+  const docPrimary = documentVersionCandidate({
+    controlId: "12",
+    controlTitle: control.title,
+    controlRevision: 2,
+    pinId: "41",
+    documentId: "70",
+    documentTitle: "Access review register",
+    version: 1,
+    fileName: "access-review-q4.pdf",
+    evidenceOn: "2026-11-15",
+    pinnedAt: "2026-11-16T09:00:00Z",
+  });
+  const docSiblingDuplicate = documentVersionCandidate({
+    controlId: "13",
+    controlTitle: "Privileged access review",
+    controlRevision: 1,
+    pinId: "42",
+    documentId: "70",
+    documentTitle: "Access review register",
+    version: 1,
+    fileName: "access-review-q4.pdf",
+    evidenceOn: "2026-11-15",
+    pinnedAt: "2026-11-16T08:00:00Z",
+  });
+  const prowlerFindingItem = prowlerFindingCandidate({
+    checkId: prowlerScanCheckId,
+    scanId: "19",
+    findingId: "pf-1",
+    title: "S3 bucket public access blocked",
+    prowlerCheckId: "s3_bucket_public_access",
+    region: "us-east-1",
+    service: "s3",
+    resourceId: "arn:aws:s3:::northwind-prod",
+    status: "passed",
+    observedAt: "2026-11-22T10:00:00Z",
+  });
+  const prowlerLegacyItem = prowlerEvidenceCandidate({
+    controlId: "12",
+    controlTitle: control.title,
+    controlRevision: 2,
+    prowlerEvidenceId: "91",
+    prowlerCheckId: "iam_root_mfa_enabled",
+    resourceId: "arn:aws:iam::123456789012:root",
+    reportedVerdict: "pass",
+    reportedCoverage: "complete",
+    freshnessAtImport: "recent",
+    observedAt: "2026-11-21T10:00:00Z",
+  });
+  const policyItem = policyCandidate({
+    id: "7",
+    title: "Change management policy",
+    latestPublishedRevision: 2,
+    effectiveFrom: "2026-11-01",
+    lastPublishedAt: "2026-11-02T09:00:00Z",
+  });
+  const statementPrimary = statementCandidate({
+    id: "31",
+    title: "2026 ISO 27001 Statement of Applicability",
+    entryCount: 42,
+    createdAt: "2026-11-20T09:00:00Z",
+  });
+  const statementSecond = statementCandidate({
+    id: "30",
+    title: "2025 ISO 27001 Statement of Applicability",
+    entryCount: 38,
+    createdAt: "2026-11-10T09:00:00Z",
+  });
+  const auditItem = internalAuditCandidate({
+    id: "51",
+    title: "Q4 internal security audit",
+    status: "completed",
+    plannedDate: "2026-11-05",
+    auditDate: "2026-11-12",
+    revisedAt: "2026-11-13T09:00:00Z",
+  });
+  const reviewItem = managementReviewCandidate({
+    id: "61",
+    title: "Q4 leadership security review",
+    status: "completed",
+    reviewDate: "2026-11-18",
+    revisedAt: "2026-11-18T11:00:00Z",
+  });
+  const ncItem = nonconformityCandidate({
+    id: "71",
+    title: "Rotate stale CI deployment key",
+    status: "open",
+    severity: "high",
+    discoveredOn: "2026-11-10",
+    dueOn: "2026-12-15",
+    revisedAt: "2026-11-11T11:00:00Z",
+  });
+
+  const allCandidates = [
+    pageOneCheck,
+    ...extraChecks,
+    reportItem,
+    manualItem,
+    docPrimary,
+    docSiblingDuplicate,
+    prowlerFindingItem,
+    prowlerLegacyItem,
+    policyItem,
+    statementPrimary,
+    statementSecond,
+    auditItem,
+    reviewItem,
+    ncItem,
+  ];
+  const candidateReads: URL[] = [];
+  const createdPayloads: Array<Record<string, unknown>> = [];
+
+  await routeEvidenceCandidates(page, operator, allCandidates, {
+    onRequest: (url) => candidateReads.push(url),
+  });
+  await page.route(/\/api\/checks\/[^/]+\/review$/, (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!);
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        role: operator.role,
+        checkId: id,
+        evidenceRevisionDigest: digest,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: {
+          id,
+          title: id === prowlerScanCheckId ? prowlerFindingItem.title : pageOneCheck.title,
+          repository: "northwind/core-api",
+          checkedAt: "2026-12-01T12:00:00Z",
+          status: "passed",
+          description: "Automated check.",
+          rule: "Rule.",
+          observations: [],
+        },
+      },
+    });
+  });
+
+  await prepareCheckPicker(
+    page,
+    [pageOneCheck.key, prowlerScanCheckId, ...extraChecks.map((item) => item.key)],
+    { [pageOneCheck.key]: "2026-12-01", [prowlerScanCheckId]: "2026-11-22" },
+    {
+      "report-01": { date: "2026-10-15", kind: "assessed" },
+      "81": { date: "2026-11-14", kind: "evidence_dated" },
+      "41": { date: "2026-11-15", kind: "evidence_dated" },
+      "42": { date: "2026-11-15", kind: "evidence_dated" },
+      "91": { date: "2026-11-21", kind: "observed" },
+      "7": { date: "2026-11-01", kind: "in_force" },
+    },
+  );
+  await page.route("**/api/audit-engagements", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createdPayloads.push(body);
+    return route.fulfill({
+      status: 201,
+      json: {
+        ...releasedTeam,
+        id: "eng-unified",
+        workspaceId: operator.workspaceId,
+        title: body.title,
+        accessStartsOn: body.accessStartsOn,
+        accessEndsOn: body.accessEndsOn,
+        periodFrom: body.periodFrom,
+        periodUntil: body.periodUntil,
+        createdByMemberId: operator.memberId,
+        createdAt: "2026-12-03T09:00:00Z",
+        periodState: "in_progress",
+        revokedAt: null,
+        revokedByMemberId: null,
+      },
+    });
+  });
+
+  await openEngagementDrawer(page);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
+
+  // Default RecordPicker columns stay Record / Result / Date (or Record on narrow).
+  await expect(rows(drawer).first()).toBeVisible();
+  const headers = (await table(drawer).getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  const isNarrow = page.viewportSize()!.width < 640;
+  expect(headers).toEqual(isNarrow ? ["Record"] : ["Record", "Result", "Date"]);
+
+  // Legacy per-kind pickers and Load older buttons are gone.
+  await expect(drawer.getByRole("combobox", { name: /^Evidence source/ })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Browse documents" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose Prowler results" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Choose statement" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: /Load older/ })).toHaveCount(0);
+
+  // 1. Check (plus paging past page 1)
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  await expect(drawer.getByRole("combobox", { name: "Result", exact: true })).toBeVisible();
+  await drawer.getByRole("checkbox", { name: pageOneCheck.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(rows(drawer)).toHaveCount(27);
+
+  // 2. External report (outside-period warning surfaces in tray)
+  await chooseEvidenceTypes(page, ["External report"], drawer);
+  await expect(drawer.getByRole("combobox", { name: "Result", exact: true })).toHaveCount(0);
+  await drawer.getByRole("checkbox", { name: reportItem.title, exact: true }).check();
+
+  // 3. Manual evidence
+  await chooseEvidenceTypes(page, ["Manual evidence"], drawer);
+  await drawer.getByRole("checkbox", { name: manualItem.title, exact: true }).check();
+
+  // 4. Document version (sibling pin to same document+version disables automatically)
+  await chooseEvidenceTypes(page, ["Document version"], drawer);
+  const docRows = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox") });
+  await expect(docRows).toHaveCount(2);
+  await docRows.nth(0).getByRole("checkbox").check();
+  await expect(docRows.nth(1).getByRole("checkbox")).toBeDisabled();
+
+  // 5. Prowler result (both #330 scan finding and legacy control Prowler result)
+  await chooseEvidenceTypes(page, ["Prowler result"], drawer);
+  await expect(drawer.getByRole("combobox", { name: "Result", exact: true })).toBeVisible();
+  await drawer.getByRole("checkbox", { name: prowlerFindingItem.title, exact: true }).check();
+  await drawer.getByRole("checkbox", { name: prowlerLegacyItem.title, exact: true }).check();
+
+  // 6. Policy
+  await chooseEvidenceTypes(page, ["Policy"], drawer);
+  await drawer.getByRole("checkbox", { name: policyItem.title, exact: true }).check();
+
+  // 7. Applicability statement (single-slot enforcement disables second statement)
+  await chooseEvidenceTypes(page, ["Applicability statement"], drawer);
+  await drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true }).check();
+  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).toBeDisabled();
+
+  // 8. Internal audit
+  await chooseEvidenceTypes(page, ["Internal audit"], drawer);
+  await drawer.getByRole("checkbox", { name: auditItem.title, exact: true }).check();
+
+  // 9. Management review
+  await chooseEvidenceTypes(page, ["Management review"], drawer);
+  await drawer.getByRole("checkbox", { name: reviewItem.title, exact: true }).check();
+
+  // 10. Corrective action
+  await chooseEvidenceTypes(page, ["Corrective action"], drawer);
+  await drawer.getByRole("checkbox", { name: ncItem.title, exact: true }).check();
+
+  // All 11 chosen records persist across filter switches in the shared SelectionTray.
+  await expect(trayCount(drawer)).toHaveText(`11 of ${LIMIT} selected`);
+  await showTrayItems(drawer);
+  const trayRegion = tray(drawer);
+  await expect(trayRegion).toContainText(pageOneCheck.title);
+  await expect(trayRegion).toContainText(reportItem.title);
+  await expect(trayRegion).toContainText("outside period");
+  await expect(trayRegion).toContainText(manualItem.title);
+  await expect(trayRegion).toContainText(docPrimary.title);
+  await expect(trayRegion).toContainText(prowlerFindingItem.title);
+  await expect(trayRegion).toContainText(prowlerLegacyItem.title);
+  await expect(trayRegion).toContainText(policyItem.title);
+  await expect(trayRegion).toContainText(statementPrimary.title);
+  await expect(trayRegion).toContainText(auditItem.title);
+  await expect(trayRegion).toContainText(reviewItem.title);
+  await expect(trayRegion).toContainText(ncItem.title);
+
+  // Server requests carried each requested kind filter.
+  for (const kind of ["check", "report", "manual_evidence", "document_version", "prowler", "policy", "applicability_statement", "internal_audit", "management_review", "nonconformity"]) {
+    expect(candidateReads.some((url) => url.searchParams.get("kind") === kind)).toBe(true);
+  }
+
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(createdPayloads).toHaveLength(1);
+  expect(createdPayloads[0]).toMatchObject({
+    selections: expect.arrayContaining([
+      { kind: "check", checkId: pageOneCheck.key, evidenceRevisionDigest: digest },
+      { kind: "check", checkId: prowlerScanCheckId, evidenceRevisionDigest: digest },
+      { kind: "report", findingId: "finding-01", reportId: "report-01" },
+    ]),
+    manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "81" }],
+    prowlerEvidenceSelections: [{ controlId: "12", controlRevision: 2, prowlerEvidenceId: "91" }],
+    documentVersionSelections: [{ controlId: "12", pinId: "41" }],
+    policyIds: ["7"],
+    applicabilityStatementId: "31",
+    internalAuditIds: ["51"],
+    managementReviewIds: ["61"],
+    nonconformityIds: ["71"],
+  });
 });

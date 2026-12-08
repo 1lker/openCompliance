@@ -2,15 +2,55 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { memberRow } from "./auditTeamMocks";
 import { chooseAuditType } from "./engagementAssurance";
+export {
+  checkCandidate,
+  documentVersionCandidate,
+  evidenceCandidatesPage,
+  filterScopeEntries,
+  internalAuditCandidate,
+  managementReviewCandidate,
+  manualEvidenceCandidate,
+  nonconformityCandidate,
+  policyCandidate,
+  prowlerEvidenceCandidate,
+  prowlerFindingCandidate,
+  reportCandidate,
+  riskCandidate,
+  routeEvidenceCandidates,
+  statementCandidate,
+} from "./evidenceCandidates";
 
 export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" as const };
 
 type Governing = { date: string; kind: string };
 
 /**
+ * Sets the `Type` multi-selector inside the unified evidence picker to exactly `labels` (pass `[]` to clear).
+ */
+export async function chooseEvidenceTypes(page: Page, labels: readonly string[], scope: Page | Locator = page) {
+  const wanted = new Set(labels);
+  const trigger = scope.getByRole("combobox", { name: "Type", exact: true });
+  await trigger.click();
+  const options = page.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const count = await options.count();
+  for (let index = 0; index < count; index += 1) {
+    const option = options.nth(index);
+    const name = (await option.textContent())?.trim() ?? "";
+    const selected = (await option.getAttribute("aria-selected")) === "true";
+    const shouldBeSelected = wanted.has(name);
+    if (selected !== shouldBeSelected) {
+      await option.click();
+    }
+  }
+  await page.keyboard.press("Escape");
+}
+
+/**
  * Routes a workspace that has no engagements, one possible reviewer and no external findings, and opens the
- * engagements view. The caller routes the checks before calling. Every check is dated 1 Dec 2026, inside the
- * period `openCheckPicker` enters, unless `dates` gives it another day; `others` dates further records by ID.
+ * engagements view. The caller routes evidence candidates (and any checks) before calling. Every check is
+ * dated 1 Dec 2026, inside the period `openCheckPicker` enters, unless `dates` gives it another day;
+ * `others` dates further records by ID.
  */
 export async function prepareCheckPicker(
   page: Page,
@@ -52,10 +92,10 @@ export async function fillEngagement(page: Page) {
   await page.getByLabel("Audit period end").fill("2026-12-31");
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
-  await expect(page.getByRole("heading", { name: /Pin evidence selections/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
 }
 
-/** Opens the engagement form on its check picker, as `prepareCheckPicker` routes it, with its fields filled. */
+/** Opens the engagement form on its evidence picker, as `prepareCheckPicker` routes it, with its fields filled. */
 export async function openCheckPicker(
   page: Page,
   checkIds: readonly string[],
@@ -65,15 +105,6 @@ export async function openCheckPicker(
   await prepareCheckPicker(page, checkIds, dates, others);
   await openEngagementDrawer(page);
   await fillEngagement(page);
-}
-
-/**
- * Chooses the evidence source of the engagement's picker. The sources are one choice at a time, so a narrow drawer
- * shows each name in full. `scope` is the drawer; the list opens on the page.
- */
-export async function chooseEvidenceSource(page: Page, source: string, scope: Page | Locator = page) {
-  await scope.getByRole("combobox", { name: /^Evidence source/ }).click();
-  await page.getByRole("option", { name: source, exact: true }).click();
 }
 
 /**

@@ -9,14 +9,22 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
+import {
+  checkCandidate,
+  chooseEvidenceTypes,
+  prowlerEvidenceCandidate,
+  prowlerFindingCandidate,
+  routeEvidenceCandidates,
+  showTrayItems,
+  statementCandidate,
+  trayCount,
+} from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
 type ProwlerFindingView = components["schemas"]["ProwlerFindingView"];
 type ProwlerScanImportSummary = components["schemas"]["ProwlerScanImportSummary"];
-type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
 
 const prowlerCheckId1 = `prowler-${"1".repeat(64)}`;
 const prowlerCheckId2 = `prowler-${"2".repeat(64)}`;
@@ -172,29 +180,6 @@ const pinnedProwlerCheck910: Check = {
     },
   ],
 };
-
-function receiptForFinding(finding: ProwlerFindingView, sourceDigest: string): FindingVerificationReceipt {
-  return {
-    format: "open-compliance.prowler-finding.v1",
-    finding: {
-      sourceDigest,
-      findingIndex: finding.findingIndex,
-      findingUid: finding.findingUid,
-      scannerVersion: "5.53.0",
-      ocsfSchemaVersion: "1.5.0",
-      accountId: "111122223333",
-      prowlerCheckId: finding.prowlerCheckId,
-      region: finding.region,
-      service: finding.service,
-      resourceId: finding.resourceId,
-      observedAt: finding.observedAt,
-      rawStatusCode: finding.rawStatusCode,
-      scannerSuppressed: finding.scannerSuppressed,
-      reportedVerdict: finding.reportedVerdict,
-      checkId: finding.checkId,
-    },
-  };
-}
 
 function emptyControlProwlerFindings(access: WorkspaceAccess, controlId: string) {
   return {
@@ -445,40 +430,75 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   return form;
 }
 
+function legacyProwlerCandidate(ctrl: Control, item: ProwlerEvidence) {
+  return prowlerEvidenceCandidate({
+    controlId: ctrl.id,
+    controlTitle: ctrl.title,
+    controlRevision: item.controlRevision,
+    prowlerEvidenceId: item.id,
+    prowlerCheckId: item.checkId,
+    resourceId: item.resourceId,
+    reportedVerdict: item.reportedVerdict,
+    reportedCoverage: item.reportedCoverage,
+    freshnessAtImport: item.freshnessAtImport,
+    observedAt: item.observedAt,
+  });
+}
+
+function scanFindingCandidate(finding: ProwlerFindingView) {
+  return prowlerFindingCandidate({
+    checkId: finding.checkId,
+    scanId: finding.scanId,
+    findingId: finding.id,
+    title: finding.checkTitle,
+    prowlerCheckId: finding.prowlerCheckId,
+    region: finding.region,
+    service: finding.service,
+    resourceId: finding.resourceId,
+    status: finding.reportedVerdict === "pass" ? "passed" : "failed",
+    reportedVerdict: finding.reportedVerdict,
+    exceptionActive: finding.exceptionActive,
+    effectiveVerdict: finding.effectiveVerdict,
+    rawStatusCode: finding.rawStatusCode,
+    scannerSuppressed: finding.scannerSuppressed,
+    observedAt: finding.observedAt,
+    superseded: finding.superseded,
+  });
+}
+
 test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
-  let controlsReads = 0;
-  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
-    controlsReads += 1;
-    const before = new URL(route.request().url()).searchParams.get("before");
+  const page1Items = [
+    legacyProwlerCandidate(control12, prowlerOffsetCrossesEndBoundary),
+    legacyProwlerCandidate(control12, prowlerExclusiveEndBoundary),
+  ];
+  const page2Items = [
+    legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev),
+    legacyProwlerCandidate(control12, prowlerInclusiveStartOldRev),
+  ];
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    const url = new URL(route.request().url());
+    const kinds = url.searchParams.get("kind")?.split(",") ?? [];
+    if (kinds.length > 0 && !kinds.includes("prowler")) {
+      return route.fulfill({ json: { access: operator, items: [], nextCursor: null } });
+    }
+    const afterKey = url.searchParams.get("afterKey");
+    if (afterKey === page1Items[1]!.key) {
+      return route.fulfill({ json: { access: operator, items: page2Items, nextCursor: null } });
+    }
     return route.fulfill({
-      json: before === "13"
-        ? { access: operator, controls: [control12], nextBefore: null }
-        : { access: operator, controls: [control13], nextBefore: "13" },
+      json: {
+        access: operator,
+        items: page1Items,
+        nextCursor: {
+          sortAt: page1Items[1]!.sortAt,
+          kind: page1Items[1]!.detail.kind,
+          key: page1Items[1]!.key,
+        },
+      },
     });
   });
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    return route.fulfill({
-      json: before === "402"
-        ? {
-            access: operator,
-            configuredAccountId: "111122223333",
-            evidence: [prowlerInPeriodCurrentRev, prowlerInclusiveStartOldRev],
-            nextBefore: null,
-          }
-        : {
-            access: operator,
-            configuredAccountId: "111122223333",
-            evidence: [prowlerOffsetCrossesEndBoundary, prowlerExclusiveEndBoundary],
-            nextBefore: "402",
-          },
-    });
-  });
-  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, statements: [], nextBefore: null } }),
-  );
 
   const writes: CreateAuditEngagement[] = [];
   const refusedWrites: CreateAuditEngagement[] = [];
@@ -527,56 +547,34 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   );
 
   const form = await openFilledCreateForm(page);
-  expect(controlsReads).toBe(0);
-
-  await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
-  await expect(choices.getByText(control13.title, { exact: true })).toBeVisible();
-  await choices.getByRole("button", { name: "Load older controls", exact: true }).click();
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
+  await chooseEvidenceTypes(page, ["Prowler result"], form);
+  const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
 
   // First page contains only out-of-period boundary records (exclusive end + UTC offset crossing end).
   // The server is asked about each result by exact control revision and answers with its UTC date.
-  await expect(choices.getByText("None of the loaded Prowler results for this control fall within the selected UTC period.")).toBeVisible();
-  await expect(choices.getByText("Observed 1 Feb 2026 · outside period", { exact: true })).toHaveCount(2);
-  await expect(choices.getByRole("button", { name: "Review Prowler result 402" })).toBeDisabled();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 403" })).toBeDisabled();
+  await expect(pickerTable.getByText("Observed 1 Feb 2026 · outside period", { exact: true })).toHaveCount(2);
   expect(periodRequests.flatMap((request) => request.records as unknown[])).toEqual(expect.arrayContaining([
     { kind: "prowler", controlId: "12", controlRevision: 2, prowlerEvidenceId: prowlerOffsetCrossesEndBoundary.id },
     { kind: "prowler", controlId: "12", controlRevision: 2, prowlerEvidenceId: prowlerExclusiveEndBoundary.id },
   ]));
 
-  await choices.getByRole("button", { name: "Load older Prowler results", exact: true }).click();
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
   // Pin rev 2 first, then rev 1 to verify canonical sorting in payload.
-  await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
-  const confirm = choices.getByRole("region", { name: "Confirm Prowler scanner result", exact: true });
-  await expect(confirm.getByRole("heading", { name: "Confirm Prowler scanner result" })).toBeFocused();
-  await expect(confirm.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
-  await expect(confirm.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
-  await expect(confirm.getByText("Coverage: Partial", { exact: true })).toBeVisible();
-  await expect(confirm.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
-  await expect(confirm.getByRole("link")).toHaveCount(0);
+  const row401 = pickerTable.getByRole("row").filter({ hasText: "Prowler result 401" });
+  await expect(row401.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
+  await expect(row401.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
+  await expect(row401.getByRole("link")).toHaveCount(0);
+  await row401.getByRole("checkbox").check();
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
+
+  const row400 = pickerTable.getByRole("row").filter({ hasText: "Prowler result 400" });
+  await expect(row400.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
+  await expect(row400.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
+  await row400.getByRole("checkbox").check();
+  await expect(trayCount(form)).toHaveText("2 of 50 selected");
 
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
-
-  // Moving period start past observedAt while confirmation is open immediately blocks pinning.
-  await form.getByLabel("Audit period start").fill("2026-01-26");
-  await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeDisabled();
-  await expect(confirm.getByText("This Prowler result is outside the selected UTC period and cannot be pinned.")).toBeVisible();
-  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeEnabled();
-
-  await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(trayCount(form)).toHaveText("1 of 50 selected");
-
-  await choices.getByRole("button", { name: "Review Prowler result 400" }).click();
-  await expect(confirm.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
-  await expect(confirm.getByText("Coverage: Complete", { exact: true })).toBeVisible();
-  await expect(confirm.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
-  await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(trayCount(form)).toHaveText("2 of 50 selected");
-  await expect(form.getByRole("heading", { name: "Prowler scanner results (2 selected)" })).toBeVisible();
 
   // Changing the UTC period so result 400 (observed 2026-01-01) falls outside marks that selected row
   // with the server's answer before submitting; submitting names it as refused and keeps the input.
@@ -602,18 +600,15 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(refusedRow).toHaveCount(0);
   await expect(submit).toBeEnabled();
 
-  // First attempt fails transiently; unrelated panel/source toggles preserve selections & requestId.
+  // First attempt fails transiently; unrelated filter switches preserve selections & requestId.
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
 
-  await chooseEvidenceSource(page, "External reports", form);
-  await chooseEvidenceSource(page, "Checks", form);
-  await form.getByRole("button", { name: "Hide Prowler results", exact: true }).click();
-  await form.getByRole("button", { name: "Choose statement", exact: true }).click();
-  await form.getByRole("button", { name: "Hide saved statements", exact: true }).click();
+  await chooseEvidenceTypes(page, ["External report"], form);
+  await chooseEvidenceTypes(page, ["Check"], form);
   await expect(trayCount(form)).toHaveText("2 of 50 selected");
 
-  // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
+  // With the Prowler rows filtered out, Selected items still distinguishes verdict, coverage, and freshness.
   await showTrayItems(form);
   await expect(selectedItems.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Coverage: Partial", { exact: true })).toBeVisible();
@@ -652,8 +647,15 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
     ...legacyCheck,
     id: `check-${index + 1}`,
     title: `Check ${index + 1}`,
+    checkedAt: new Date(Date.UTC(2026, 0, 29) - index * 3_600_000).toISOString(),
   }));
   await mockBaseWorkspace(page, operator, checks);
+  await routeEvidenceCandidates(page, operator, [
+    ...checks.map(checkCandidate),
+    statementCandidate({ id: "16", title: "Q1 Statement", entryCount: 1, createdAt: "2026-01-05T10:00:00Z" }),
+    legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev),
+    legacyProwlerCandidate(control12, prowlerInclusiveStartOldRev),
+  ]);
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }),
   );
@@ -672,114 +674,56 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
       },
     });
   });
-  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        statements: [
-          {
-            id: "16",
-            title: "Q1 Statement",
-            createdAt: "2026-01-05T10:00:00Z",
-            createdByMemberId: operator.memberId,
-            entryCount: 1,
-          },
-        ],
-        nextBefore: null,
-      },
-    }),
-  );
-  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, controls: [control12], nextBefore: null } }),
-  );
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: [prowlerInPeriodCurrentRev, prowlerInclusiveStartOldRev],
-        nextBefore: null,
-      },
-    }),
-  );
 
   const form = await openFilledCreateForm(page);
   // Pin 48 checks
-  for (let i = 1; i <= 48; i += 1) {
-    const check = form.getByRole("checkbox", { name: `Check ${i}`, exact: true });
-    if (!(await check.isVisible())) await form.getByRole("button", { name: "Load more checks" }).click();
-    await check.check();
-  }
+  await chooseEvidenceTypes(page, ["Check"], form);
+  await form.getByRole("checkbox", { name: /^Select all \d+ shown$/ }).check();
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await form.getByRole("checkbox", { name: /^Select all 48 shown$/ }).check();
   await expect(trayCount(form)).toHaveText("48 of 50 selected");
 
   // Pin 1 applicability statement -> 49 / 50
-  const statementRegion = form.getByRole("region", { name: "Applicability statement", exact: true });
-  await statementRegion.getByRole("button", { name: "Choose statement" }).click();
-  await statementRegion.getByRole("button", { name: "Review Q1 Statement (statement 16)" }).click();
-  await statementRegion.getByRole("button", { name: "Pin statement" }).click();
+  await chooseEvidenceTypes(page, ["Applicability statement"], form);
+  await form.getByRole("checkbox", { name: "Q1 Statement", exact: true }).check();
   await expect(trayCount(form)).toHaveText("49 of 50 selected");
 
   // Pin 1 Prowler result -> 50 / 50 (shared limit reached)
-  await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
-  await choices.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
+  await chooseEvidenceTypes(page, ["Prowler result"], form);
+  await form.getByRole("checkbox", { name: "Prowler result 401", exact: true }).check();
 
   await expect(trayCount(form)).toHaveText("50 of 50 selected");
-  await expect(choices.getByText("Selection limit reached (50 / 50).")).toBeVisible();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeDisabled();
+  await expect(form.getByText("The limit of 50 is reached. Remove an item to add another.").filter({ visible: true })).toHaveCount(1);
+  await expect(form.getByRole("checkbox", { name: "Prowler result 400", exact: true })).toBeDisabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeDisabled();
 
   // Removing the pinned Prowler result drops count to 49 / 50 and re-enables selection
-  await choices.getByRole("button", { name: "Unpin Prowler result 401", exact: true }).click();
+  await form.getByRole("checkbox", { name: "Prowler result 401", exact: true }).uncheck();
   await expect(trayCount(form)).toHaveText("49 of 50 selected");
-  await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeEnabled();
+  await expect(form.getByRole("checkbox", { name: "Prowler result 400", exact: true })).toBeEnabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });
 
 test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", { tag: "@matrix" }, async ({ page }) => {
   await mockBaseWorkspace(page, operator);
-  let controlsVersion = 1;
-  let includeRecord501 = true;
-  let releaseSlowControl12!: () => void;
-  const slowControl12Ready = new Promise<void>((resolve) => {
-    releaseSlowControl12 = resolve;
+  let releaseSlowSearch!: () => void;
+  const slowSearchReady = new Promise<void>((resolve) => {
+    releaseSlowSearch = resolve;
   });
+  const candidate401 = legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev);
+  const candidate501 = legacyProwlerCandidate(control13, prowlerControl13Record);
 
-  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        controls: [
-          { ...control12, revision: controlsVersion === 1 ? 2 : 3 },
-          control13,
-        ],
-        nextBefore: null,
-      },
-    }),
-  );
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, async (route) => {
-    await slowControl12Ready;
-    await route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: [prowlerInPeriodCurrentRev],
-        nextBefore: null,
-      },
-    });
+  await page.route("**/api/audit-engagements/evidence-candidates*", async (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search") ?? "";
+    if (search === "slow-401") {
+      await slowSearchReady;
+      return route.fulfill({ json: { access: operator, items: [candidate401], nextCursor: null } }).catch(() => undefined);
+    }
+    if (search === "501") {
+      return route.fulfill({ json: { access: operator, items: [candidate501], nextCursor: null } });
+    }
+    return route.fulfill({ json: { access: operator, items: [candidate401, candidate501], nextCursor: null } });
   });
-  await page.route(/\/api\/controls\/13\/prowler-evidence(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: includeRecord501 ? [prowlerControl13Record] : [],
-        nextBefore: null,
-      },
-    }),
-  );
 
   const requestIds: string[] = [];
   let submitCount = 0;
@@ -809,45 +753,23 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   });
 
   const form = await openFilledCreateForm(page);
-  await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
+  await chooseEvidenceTypes(page, ["Prowler result"], form);
 
-  // Start loading Control 12 (slow), immediately switch to Control 13 (fast), then release Control 12.
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
-  releaseSlowControl12();
+  // Start slow search, immediately supersede with fast search "501", then release slow search.
+  const searchBox = form.getByRole("searchbox", { name: "Search evidence", exact: true });
+  await searchBox.fill("slow-401");
+  await searchBox.press("Enter");
+  await searchBox.fill("501");
+  await searchBox.press("Enter");
+  await expect(form.getByRole("checkbox", { name: "Prowler result 501", exact: true })).toBeVisible();
+  releaseSlowSearch();
   await page.waitForTimeout(100);
-  await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control13.title}` })).toBeVisible();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toHaveCount(0);
+  await expect(form.getByRole("checkbox", { name: "Prowler result 501", exact: true })).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: "Prowler result 401", exact: true })).toHaveCount(0);
 
-  // Open confirmation for 501, then reload while 501 is STILL present -> clears confirmation without reopening/focus-hijacking.
-  await choices.getByRole("button", { name: "Review Prowler result 501" }).click();
-  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toBeVisible();
-  await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
-  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
-
-  // Open confirmation again, then reload when 501 is removed from source -> clears confirmation and stays closed even if 501 later reappears.
-  await choices.getByRole("button", { name: "Review Prowler result 501" }).click();
-  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toBeVisible();
-  includeRecord501 = false;
-  await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
-  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
-  await expect(choices.getByText("No Prowler scanner results have been attached to this control.")).toBeVisible();
-  includeRecord501 = true;
-  await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
-  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
-
-  // Reload controls after Control 12 advances to revision 3, then pin rev 2 result and test submit conflicts.
-  controlsVersion = 2;
-  await choices.getByRole("button", { name: "Reload controls", exact: true }).click();
-  await expect(choices.getByText("Current revision 3", { exact: true })).toBeVisible();
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await expect(choices.getByText("Revision 2 (earlier revision)")).toBeVisible();
-  await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
-  await choices.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
+  // Clear search, select Prowler result 401, and verify submit conflicts & requestId rotation.
+  await searchBox.fill("");
+  await form.getByRole("checkbox", { name: "Prowler result 401", exact: true }).check();
 
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   // 409 selection_unavailable
@@ -1033,102 +955,75 @@ test("handles catalog errors, per-control failures, paging retries, empty states
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }),
   );
 
-  let failControls = true;
-  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
-    if (failControls) {
-      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  const page1 = legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev);
+  const page2 = legacyProwlerCandidate(control12, prowlerInclusiveStartOldRev);
+  let failPage1 = true;
+  let failPage2 = true;
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    const url = new URL(route.request().url());
+    const search = url.searchParams.get("search")?.trim() ?? "";
+    const afterKey = url.searchParams.get("afterKey");
+    if (search === "no-such-finding") {
+      return route.fulfill({ json: { access: operator, items: [], nextCursor: null } });
     }
-    return route.fulfill({
-      json: { access: operator, controls: [control12, control13], nextBefore: null },
-    });
-  });
-
-  let failControl12 = true;
-  let failControl12Page2 = true;
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    if (!before) {
-      if (failControl12) {
-        return route.fulfill({ status: 500, json: { error: "unavailable" } });
-      }
+    if (!afterKey) {
+      if (failPage1) return route.fulfill({ status: 500, json: { error: "unavailable" } });
       return route.fulfill({
         json: {
           access: operator,
-          configuredAccountId: "111122223333",
-          evidence: [prowlerInPeriodCurrentRev],
-          nextBefore: "401",
+          items: [page1],
+          nextCursor: { sortAt: page1.sortAt, kind: page1.detail.kind, key: page1.key },
         },
       });
     }
-    if (failControl12Page2) {
-      return route.fulfill({ status: 500, json: { error: "unavailable" } });
-    }
-    return route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: [prowlerInclusiveStartOldRev],
-        nextBefore: null,
-      },
-    });
+    if (failPage2) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: { access: operator, items: [page2], nextCursor: null } });
   });
 
-  await page.route(/\/api\/controls\/13\/prowler-evidence(?:\?|$)/, (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
-  await page.route(/\/api\/controls\/13\/prowler-findings(?:\?|$)/, (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
-
   const form = await openFilledCreateForm(page);
-  const toggle = form.getByRole("button", { name: "Choose Prowler results", exact: true });
-  await toggle.focus();
-  await page.keyboard.press("Enter");
+  // Page 1 500 -> Retry succeeds
+  await expect(form.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
+  failPage1 = false;
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(form.getByRole("checkbox", { name: "Prowler result 401", exact: true })).toBeVisible();
 
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
-  // Catalog 500 -> Retry succeeds
-  await expect(choices.getByRole("alert").filter({ hasText: "Could not load controls." })).toBeVisible();
-  failControls = false;
-  await choices.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(choices.getByText(control12.title, { exact: true })).toBeVisible();
+  // Page 2 500 -> Retry loads older page while keeping page 1
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not load additional evidence records." })).toBeVisible();
+  failPage2 = false;
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(form.getByRole("checkbox", { name: "Prowler result 400", exact: true })).toBeVisible();
 
-  // Per-control 404 does not drop controls list
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
-  await expect(
-    choices.getByRole("alert").filter({ hasText: "Prowler scanner results for this control are unavailable" }),
-  ).toBeVisible();
-  await expect(choices.getByText(control12.title, { exact: true })).toBeVisible();
+  // Empty search state
+  const search = form.getByRole("searchbox", { name: "Search evidence", exact: true });
+  await search.fill("no-such-finding");
+  await search.press("Enter");
+  await expect(form.getByText("No evidence matches this search.")).toBeVisible();
+  await search.fill("");
+  await expect(form.getByRole("checkbox", { name: "Prowler result 401", exact: true })).toBeVisible();
 
-  // Per-control 500 -> Retry -> paging 500 -> Retry older results succeeds
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await expect(choices.getByRole("alert").filter({ hasText: "Could not load Prowler scanner results." })).toBeVisible();
-  failControl12 = false;
-  await choices.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toBeVisible();
-
-  await choices.getByRole("button", { name: "Load older Prowler results", exact: true }).click();
-  await expect(
-    choices.getByRole("alert").filter({ hasText: "Could not load older Prowler scanner results." }),
-  ).toBeVisible();
-  failControl12Page2 = false;
-  await choices.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeVisible();
-
-  // Keyboard review + cancel restores focus to results heading
-  const reviewBtn = choices.getByRole("button", { name: "Review Prowler result 401" });
-  await reviewBtn.focus();
-  await page.keyboard.press("Enter");
-  await expect(choices.getByRole("heading", { name: "Confirm Prowler scanner result" })).toBeFocused();
-  await choices.getByRole("button", { name: "Cancel review", exact: true }).click();
-  await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control12.title}` })).toBeFocused();
+  // Keyboard selection adds to tray cleanly
+  const checkbox401 = form.getByRole("checkbox", { name: "Prowler result 401", exact: true });
+  await checkbox401.focus();
+  await page.keyboard.press("Space");
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
 });
 
 test("blocks Prowler catalog requests in the demo workspace and shows clean unavailable state", async ({ page }) => {
   await mockBaseWorkspace(page, demoOperator);
   let demoControlsCalls = 0;
+  let demoProwlerImportCalls = 0;
+  const candidateQueries: URL[] = [];
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     demoControlsCalls += 1;
     return route.fulfill({ status: 404 });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
+    demoProwlerImportCalls += 1;
+    return route.fulfill({ status: 404 });
+  });
+  await routeEvidenceCandidates(page, demoOperator, [], {
+    onRequest: (url) => candidateQueries.push(url),
   });
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: demoOperator, engagements: [], nextAfter: null } }),
@@ -1137,90 +1032,43 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const demoForm = page.getByRole("dialog", { name: "Create audit engagement" });
-  await demoForm.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  await expect(
-    demoForm.getByText("Prowler scanner results are unavailable in the demo workspace."),
-  ).toBeVisible();
+  const typeFilter = demoForm.getByRole("combobox", { name: "Type", exact: true });
+  await typeFilter.click();
+  await expect(page.getByRole("option", { name: "Check", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Prowler result", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   expect(demoControlsCalls).toBe(0);
+  expect(demoProwlerImportCalls).toBe(0);
+  expect(candidateQueries.length).toBeGreaterThan(0);
+  for (const url of candidateQueries) {
+    expect(url.searchParams.get("kind")?.split(",") ?? []).not.toContain("prowler");
+  }
 });
 
 test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
-  const requestedPaths: string[] = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
 
-  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, controls: [control12], nextBefore: null } }),
+  const findingOut = scanFindingCandidate(fullScanFindingOutOfPeriod);
+  const finding902 = scanFindingCandidate(fullScanFinding902);
+  const finding910 = scanFindingCandidate(fullScanFinding910);
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    const afterKey = new URL(route.request().url()).searchParams.get("afterKey");
+    if (afterKey === findingOut.key) {
+      return route.fulfill({ json: { access: operator, items: [finding910, finding902], nextCursor: null } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        items: [findingOut],
+        nextCursor: { sortAt: findingOut.sortAt, kind: findingOut.detail.kind, key: findingOut.key },
+      },
+    });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, imports: [fullScanSummary71, fullScanSummary72], nextAfter: null } }),
   );
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, configuredAccountId: null, evidence: [], nextBefore: null } }),
-  );
-  await page.route(/\/api\/controls\/12\/prowler-findings(?:\?|$)/, (route) => {
-    const url = new URL(route.request().url());
-    requestedPaths.push(`${url.pathname}${url.search}`);
-    const after = url.searchParams.get("after");
-    return route.fulfill({
-      json: after === "901"
-        ? {
-            access: operator,
-            controlId: "12",
-            catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
-            summary: {
-              passingCount: 1,
-              failingCount: 1,
-              exceptedCount: 0,
-              insufficientEvidenceCount: 0,
-              notAssessedCount: 0,
-              hasPassingEvidence: true,
-            },
-            scopeAssessments: [],
-            findings: [fullScanFinding902],
-            nextAfter: null,
-          }
-        : {
-            access: operator,
-            controlId: "12",
-            catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
-            summary: {
-              passingCount: 1,
-              failingCount: 1,
-              exceptedCount: 0,
-              insufficientEvidenceCount: 0,
-              notAssessedCount: 0,
-              hasPassingEvidence: true,
-            },
-            scopeAssessments: [],
-            findings: [fullScanFindingOutOfPeriod],
-            nextAfter: "901",
-          },
-    });
-  });
-
-  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
-    const url = new URL(route.request().url());
-    requestedPaths.push(`${url.pathname}${url.search}`);
-    const after = url.searchParams.get("after");
-    return route.fulfill({
-      json: after === "71"
-        ? { access: operator, imports: [fullScanSummary72], nextAfter: null }
-        : { access: operator, imports: [fullScanSummary71], nextAfter: "71" },
-    });
-  });
-  await page.route(/\/api\/prowler-imports\/72\/findings(?:\?|$)/, (route) => {
-    const url = new URL(route.request().url());
-    requestedPaths.push(`${url.pathname}${url.search}`);
-    return route.fulfill({
-      json: { access: operator, findings: [fullScanFinding910], nextAfter: null },
-    });
-  });
-  await page.route("**/api/prowler-imports/71/findings/902/verification", (route) => {
-    requestedPaths.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ json: receiptForFinding(fullScanFinding902, scanSourceDigest71) });
-  });
-  await page.route("**/api/prowler-imports/72/findings/910/verification", (route) => {
-    requestedPaths.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ json: receiptForFinding(fullScanFinding910, scanSourceDigest72) });
-  });
   await page.route(`**/api/checks/${prowlerCheckId1}/review`, (route) =>
     route.fulfill({
       json: {
@@ -1304,49 +1152,27 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   );
 
   const form = await openFilledCreateForm(page);
-  await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
+  await chooseEvidenceTypes(page, ["Prowler result"], form);
+  const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
 
-  // 1. Browse by control: out-of-period finding is blocked, load more fetches page 2, pin finding 902
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  expect(requestedPaths).toContain("/api/controls/12/prowler-findings");
-  await expect(choices.getByRole("button", { name: "Review Prowler finding 901" })).toBeDisabled();
+  // 1. Out-of-period scan finding shows outside period warning, Load more fetches page 2, pin findings 902 & 910
+  await expect(pickerTable.getByRole("row").filter({ hasText: fullScanFindingOutOfPeriod.checkTitle })).toContainText("outside period");
   expect(periodRequests.flatMap((request) => request.records as unknown[])).toEqual(
     expect.arrayContaining([{ kind: "check", checkId: prowlerCheckIdOutOfPeriod }]),
   );
 
-  await choices.getByRole("button", { name: "Load more Prowler findings", exact: true }).click();
-  expect(requestedPaths).toContain("/api/controls/12/prowler-findings?after=901");
-  await choices.getByRole("button", { name: "Review Prowler finding 902" }).click();
-  const confirm = choices.getByRole("region", { name: "Confirm Prowler scan finding", exact: true });
-  await expect(confirm.getByRole("heading", { name: "Confirm Prowler scan finding" })).toBeFocused();
-  await expect(confirm.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toBeVisible();
-  await expect(confirm.getByRole("link")).toHaveCount(0);
-  expect(requestedPaths).toContain("/api/prowler-imports/71/findings/902/verification");
-
-  await confirm.getByRole("button", { name: "Pin Prowler finding", exact: true }).click();
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  await expect(pickerTable.getByRole("row").filter({ hasText: fullScanFinding902.checkTitle })).toContainText("Scan #71");
+  await expect(pickerTable.getByRole("row").filter({ hasText: fullScanFinding910.checkTitle })).toContainText("Scan #72");
+  await pickerTable.getByRole("checkbox", { name: fullScanFinding902.checkTitle, exact: true }).check();
   await expect(trayCount(form)).toHaveText("1 of 50 selected");
-
-  // 2. Switch to "By imported scan", page scans, browse scan 72, pin finding 910
-  await choices.getByRole("combobox", { name: "Browse Prowler results by" }).click();
-  await page.getByRole("option", { name: "By imported scan", exact: true }).click();
-  expect(requestedPaths).toContain("/api/prowler-imports");
-  await choices.getByRole("button", { name: "Load more scans", exact: true }).click();
-  expect(requestedPaths).toContain("/api/prowler-imports?after=71");
-  await choices.getByRole("button", { name: "Browse findings in scan 72" }).click();
-  expect(requestedPaths).toContain("/api/prowler-imports/72/findings");
-
-  await choices.getByRole("button", { name: "Review Prowler finding 910" }).click();
-  await expect(confirm.getByText(truncateMiddle(scanSourceDigest72), { exact: true })).toBeVisible();
-  await expect(confirm.getByRole("link")).toHaveCount(0);
-  await confirm.getByRole("button", { name: "Pin Prowler finding", exact: true }).click();
+  await pickerTable.getByRole("checkbox", { name: fullScanFinding910.checkTitle, exact: true }).check();
   await expect(trayCount(form)).toHaveText("2 of 50 selected");
-  await expect(form.getByRole("heading", { name: "Prowler scanner results (2 selected)" })).toBeVisible();
 
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 
-  // 3. Submit and verify payload + operator detail page with scan links
+  // 2. Submit and verify payload + operator detail page with scan links
   await form.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
 
@@ -1443,9 +1269,8 @@ test("assigned reviewer reads pinned full-scan Prowler checks and legacy project
 });
 
 test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagement picker and pinned revisions", async ({ page }) => {
-  let findingsStatus = 409;
+  let candidatesStatus = 409;
   let reviewStatus = 404;
-  let scansStatus = 401;
   let sessionStatus = 200;
   let pinnedStatus = 409;
   let currentAccess: WorkspaceAccess = operator;
@@ -1460,73 +1285,39 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: currentAccess, engagements: [engagement], nextAfter: null } }),
   );
-  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: currentAccess, controls: [control12], nextBefore: null } }),
-  );
-  await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: currentAccess, configuredAccountId: null, evidence: [], nextBefore: null } }),
-  );
-  await page.route(/\/api\/controls\/12\/prowler-findings(?:\?|$)/, (route) => {
-    if (findingsStatus !== 200) {
-      return route.fulfill({ status: findingsStatus, json: { error: "error" } });
+  const finding902 = scanFindingCandidate(fullScanFinding902);
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    if (candidatesStatus !== 200) {
+      return route.fulfill({ status: candidatesStatus, json: { error: "error" } });
     }
-    return route.fulfill({
-      json: {
-        access: currentAccess,
-        controlId: "12",
-        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
-        summary: {
-          passingCount: 0,
-          failingCount: 1,
-          exceptedCount: 0,
-          insufficientEvidenceCount: 0,
-          notAssessedCount: 0,
-          hasPassingEvidence: false,
-        },
-        scopeAssessments: [],
-        findings: [fullScanFinding902],
-        nextAfter: null,
-      },
-    });
+    return route.fulfill({ json: { access: currentAccess, items: [finding902], nextCursor: null } });
   });
-  await page.route("**/api/prowler-imports/71/findings/902/verification", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
   await page.route(`**/api/checks/${prowlerCheckId1}/review`, (route) =>
     route.fulfill({ status: reviewStatus, json: { error: "error" } }),
   );
-  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
-    route.fulfill({ status: scansStatus, json: { error: "error" } }),
-  );
 
-  // 1. 409 on control prowler-findings -> Retry recovers; 404 and 409 on check review surface inline errors
+  // 1. 409 on evidence-candidates -> Retry recovers; 404 and 409 on check review surface inline errors
   const form = await openFilledCreateForm(page);
-  await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
-  const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await expect(choices.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert")).toBeVisible();
 
-  findingsStatus = 200;
-  await choices.getByRole("button", { name: "Retry", exact: true }).click();
-  await choices.getByRole("button", { name: "Review Prowler finding 902" }).click();
-  const confirm = choices.getByRole("region", { name: "Confirm Prowler scan finding", exact: true });
-  await confirm.getByRole("button", { name: "Pin Prowler finding", exact: true }).click();
-  await expect(confirm.getByRole("alert")).toBeVisible();
+  candidatesStatus = 200;
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await form.getByRole("checkbox", { name: fullScanFinding902.checkTitle, exact: true }).check();
+  await expect(form.getByRole("alert")).toBeVisible();
 
   reviewStatus = 409;
-  await confirm.getByRole("button", { name: "Pin Prowler finding", exact: true }).click();
-  await expect(confirm.getByRole("alert")).toBeVisible();
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
 
-  // 2. 401 when switching to imported scans triggers session revalidation
+  // 2. 401 on evidence-candidates triggers session revalidation
+  candidatesStatus = 401;
   sessionStatus = 401;
-  await choices.getByRole("combobox", { name: "Browse Prowler results by" }).click();
-  await page.getByRole("option", { name: "By imported scan", exact: true }).click();
+  await chooseEvidenceTypes(page, ["Prowler result"], form);
   await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 
   // 3. Engagement detail handles 409 & 404 on pinned Prowler check revision read and recovers on Retry
   sessionStatus = 200;
-  scansStatus = 200;
-  await page.unroute(/\/api\/prowler-imports(?:\?|$)/);
+  candidatesStatus = 200;
   await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: currentAccess, imports: [fullScanSummary71], nextAfter: null } }),
   );

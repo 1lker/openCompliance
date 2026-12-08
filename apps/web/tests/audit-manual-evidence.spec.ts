@@ -7,7 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceSource, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, manualEvidenceCandidate, routeEvidenceCandidates, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -54,19 +54,36 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
   }));
-  let controlsReads = 0;
-  await page.route("**/api/controls", (route) => {
-    controlsReads += 1;
-    return route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } });
+  const outsideManual = manualEvidenceCandidate({
+    controlId: control.id,
+    controlTitle: control.title,
+    controlRevision: 1,
+    manualEvidenceId: "24",
+    title: "Outside period register",
+    evidenceOn: "2026-12-01",
+    documentReference: evidence.documentReference,
+    recordedAt: "2026-12-03T12:00:00Z",
   });
-  await page.route("**/api/controls/12/manual-evidence*", (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
+  const insideManual = manualEvidenceCandidate({
+    controlId: control.id,
+    controlTitle: control.title,
+    controlRevision: 1,
+    manualEvidenceId: evidence.id,
+    title: evidence.title,
+    evidenceOn: evidence.evidenceOn,
+    documentReference: evidence.documentReference,
+    recordedAt: evidence.recordedAt,
+  });
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    const afterKey = new URL(route.request().url()).searchParams.get("afterKey");
     return route.fulfill({
-      json: before === "24" ? {
-        access: operator, evidence: [evidence], nextBefore: null,
-      } : {
-        access: operator, evidence: [{ ...evidence, id: "24", title: "Outside period register", evidenceOn: "2026-12-01" }], nextBefore: "24",
-      },
+      json: afterKey === outsideManual.key
+        ? { access: operator, items: [insideManual], nextCursor: null }
+        : {
+          access: operator,
+          items: [outsideManual],
+          nextCursor: { sortAt: outsideManual.sortAt, kind: outsideManual.detail.kind, key: outsideManual.key },
+        },
     });
   });
   const writes: components["schemas"]["CreateAuditEngagement"][] = [];
@@ -93,20 +110,17 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
-  expect(controlsReads).toBe(0);
-  await chooseEvidenceSource(page, "Manual evidence", form);
-  const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
-  await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
-  await expect(choices.getByRole("button", { name: "Review Outside period register" })).toBeDisabled();
-  await choices.getByRole("button", { name: "Load older manual evidence" }).click();
-  await choices.getByRole("button", { name: `Review ${evidence.title}` }).click();
-  const confirmation = choices.getByRole("region", { name: "Confirm manual evidence" });
-  await expect(confirmation.getByText(evidence.documentReference, { exact: true })).toBeVisible();
-  await expect(confirmation.getByRole("link")).toHaveCount(0);
+  await chooseEvidenceTypes(page, ["Manual evidence"], form);
+  const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
+  await expect(pickerTable.getByRole("row").filter({ hasText: "Outside period register" })).toContainText("outside period");
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  const insideRow = pickerTable.getByRole("row").filter({ hasText: evidence.title });
+  await expect(insideRow).toContainText(evidence.documentReference);
+  await expect(insideRow.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
   expect(writes).toHaveLength(0);
-  await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
+  await insideRow.getByRole("checkbox").check();
   await expect(trayCount(form)).toHaveText("1 of 50 selected");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await submit.click();
@@ -217,12 +231,18 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
   }));
-  await page.route("**/api/controls", (route) => route.fulfill({
-    json: { access: operator, controls: [control], nextBefore: null },
-  }));
-  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({
-    json: { access: operator, evidence: [evidence], nextBefore: null },
-  }));
+  await routeEvidenceCandidates(page, operator, [
+    manualEvidenceCandidate({
+      controlId: control.id,
+      controlTitle: control.title,
+      controlRevision: 1,
+      manualEvidenceId: evidence.id,
+      title: evidence.title,
+      evidenceOn: evidence.evidenceOn,
+      documentReference: evidence.documentReference,
+      recordedAt: evidence.recordedAt,
+    }),
+  ]);
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: operator, engagements: [], nextAfter: null },
   }));
@@ -235,20 +255,17 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
-  await chooseEvidenceSource(page, "Manual evidence", form);
-  const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
-  await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
+  await chooseEvidenceTypes(page, ["Manual evidence"], form);
 
-  const review = choices.getByRole("button", { name: `Review ${evidence.title}` });
-  await expect(review).toBeDisabled();
-  await expect(choices.getByRole("alert").filter({ hasText: "The period check could not be completed" })).toBeVisible();
-  await expect(choices.getByText("Period check failed", { exact: true })).toBeVisible();
-  await expect(choices.getByText("Checking period")).toHaveCount(0);
+  const row = form.getByRole("table", { name: "Evidence records", exact: true }).getByRole("row").filter({ hasText: evidence.title });
+  await expect(form.getByRole("alert").filter({ hasText: "The period check could not be completed" })).toBeVisible();
+  await expect(row.getByText("Period check failed", { exact: true })).toBeVisible();
+  await expect(row.getByText("Checking period")).toHaveCount(0);
 
   previewFails = false;
-  await choices.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(review).toBeEnabled();
-  await expect(choices.getByRole("alert")).toHaveCount(0);
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(row).toContainText("in period");
+  await expect(form.getByRole("alert")).toHaveCount(0);
 });
 
 for (const access of [operator, reviewer]) {

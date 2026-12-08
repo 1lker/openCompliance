@@ -1,7 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { engagementRecord } from "./support/auditTeamMocks";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
-import { openCheckPicker, operator, showTrayItems } from "./support/engagementPicker";
+import {
+  checkCandidate, openCheckPicker, operator, routeEvidenceCandidates, showTrayItems,
+} from "./support/engagementPicker";
 
 const SEEDED_CHECKS = 1_000;
 const digest = `sha256:${"d".repeat(64)}`;
@@ -245,20 +247,21 @@ test("keeps the list and the last opened check when the read of another check fa
 
 async function openPicker(page: Page) {
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: seeded } }));
+  await routeEvidenceCandidates(page, operator, seeded.map(checkCandidate));
   await openCheckPicker(page, seeded.map((check) => check.id));
 }
 
 const pickerTable = (page: Page) => page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("table");
 const pickerRows = (page: Page) => pickerTable(page).getByRole("checkbox", { name: /^Change approval/ });
-const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search checks" });
-const loadMore = (page: Page) => page.getByRole("button", { name: "Load more checks" });
+const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search evidence" });
+const loadMore = (page: Page) => page.getByRole("button", { name: "Load more evidence records" });
 
 test("finds one of 1,000 checks by search in the engagement picker and pins it", { tag: "@matrix" }, async ({ page }) => {
   const searches: Array<string | null> = [];
   const created: Array<Record<string, unknown>> = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname === "/api/check-summaries") searches.push(url.searchParams.get("search"));
+    if (url.pathname === "/api/audit-engagements/evidence-candidates") searches.push(url.searchParams.get("search"));
   });
   await page.route("**/api/checks/check-0777/review", (route) => route.fulfill({
     json: {
@@ -309,7 +312,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await expect(pickerRows(page)).toHaveCount(1);
   expect(searches).toEqual([null, null, "0777"]);
 
-  await page.getByRole("button", { name: "Clear Search checks" }).click();
+  await page.getByRole("button", { name: "Clear Search evidence" }).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(searches).toEqual([null, null, "0777", null]);
 
@@ -326,7 +329,9 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   expect(created[0]?.selections).toEqual([{ kind: "check", checkId: "check-0777", evidenceRevisionDigest: digest }]);
 });
 
-const payments = (url: URL) => url.pathname === "/api/check-summaries" && url.searchParams.get("search") === "payments";
+const payments = (url: URL) => (
+  url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.get("search") === "payments"
+);
 
 test("offers no Load more while a new search loads and never mixes its cursor into the new search", async ({ page }) => {
   await openPicker(page);
@@ -346,8 +351,8 @@ test("offers no Load more while a new search loads and never mixes its cursor in
   await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/mobile-app" })).toHaveCount(0);
   await loadMore(page).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE * 2);
-  const paged = reads.filter((url) => url.pathname === "/api/check-summaries" && url.searchParams.has("afterId"));
-  expect(paged.map((url) => [url.searchParams.get("search"), url.searchParams.get("afterId")]))
+  const paged = reads.filter((url) => url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.has("afterKey"));
+  expect(paged.map((url) => [url.searchParams.get("search"), url.searchParams.get("afterKey")]))
     .toEqual([["payments", checkId(MOCK_PAGE_SIZE * 2)]]);
 });
 
@@ -380,7 +385,7 @@ test("drops a Load more answer that arrives after another search started", async
 
   const more = await holdNext(
     page,
-    (url) => url.pathname === "/api/check-summaries" && url.searchParams.has("afterId"),
+    (url) => url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.has("afterKey"),
     (route) => route.fallback(),
   );
   await loadMore(page).click();

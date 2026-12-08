@@ -3,7 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { showTrayItems } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, showTrayItems } from "./support/engagementPicker";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -56,6 +56,7 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
   await routeChecks(page, (route) => route.fulfill({
     json: { checks: [githubCheck, withdrawnCheck], access: operatorAccess },
   }));
+  await routeEvidenceCandidates(page, operatorAccess, [checkCandidate(githubCheck), checkCandidate(withdrawnCheck)]);
   await page.route("**/api/checks/check-github/review", (route) => route.fulfill({
     json: {
       ...operatorAccess, checkId: "check-github", evidenceRevisionDigest: digestA, disposition: "pending_review",

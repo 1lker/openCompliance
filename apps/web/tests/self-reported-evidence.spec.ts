@@ -6,7 +6,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
-import { openCheckPicker } from "./support/engagementPicker";
+import { checkCandidate, openCheckPicker, routeEvidenceCandidates } from "./support/engagementPicker";
 import { person } from "./support/people";
 
 type Link = components["schemas"]["EvidenceLink"];
@@ -266,9 +266,7 @@ test("an engagement lists a pinned self-reported check as self-reported and show
 
 test("the engagement check picker says a check was self-reported", async ({ page }) => {
   const passed = { ...scripted, status: "passed" } satisfies Check;
-  await page.route("**/api/check-summaries*", (route) => route.fulfill({
-    json: { access: operator, checks: [summaryOf(passed), summaryOf(connector)], nextCursor: null },
-  }));
+  await routeEvidenceCandidates(page, operator, [checkCandidate(passed), checkCandidate(connector)]);
   await openCheckPicker(page, [passed.id, connector.id]);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await expect(drawer.getByRole("checkbox", { name: passed.title, exact: true })).toBeVisible();
