@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
@@ -61,6 +61,7 @@ export const views = {
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
+  "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
@@ -131,6 +132,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
   "data-subject-requests": "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.",
   vulnerabilities: "Vulnerabilities from scanners and manual entry, with policy deadlines and closure.",
+  "prowler-scans": "Imported Prowler AWS reports, expected-scope coverage and check results.",
   github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
@@ -191,6 +193,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connectors",
     "connector-coverage",
     "tests",
+    "prowler-scans",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
@@ -214,7 +217,7 @@ export const workflowNavGroups = [
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "connectors", "connector-coverage", "tests", "prowler-scans"],
   },
   {
     id: "controls",
@@ -270,6 +273,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   connectors: ConnectorsIcon,
   notifications: NotificationsIcon,
   tests: TestsIcon,
+  "prowler-scans": ProwlerScansIcon,
   "connector-coverage": ConnectorCoverageIcon,
   "processing-activities": ProcessingActivitiesIcon,
   "data-subject-requests": DataSubjectRequestsIcon,

@@ -63,6 +63,16 @@ async function routeControl(page: Page, current: () => Control, access: Workspac
     route.fulfill({ json: { access, pins: [], nextBefore: null } }));
   await page.route(`**/api/controls/${id}/prowler-evidence*`, (route) =>
     route.fulfill({ json: { access, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/prowler-findings*`, (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+    return route.fulfill({
+      json: {
+        access: access, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
   await page.route(`**/api/controls/${id}/reviews`, (route) => route.fulfill({ json: {
     access, reviews: [], nextBefore: null,
     schedule: { intervalMonths: 12, dueOn: "2027-03-01", state: null, revision: current().revision, intervalMonthsMax: 12 },

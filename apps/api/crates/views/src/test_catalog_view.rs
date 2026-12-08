@@ -462,7 +462,8 @@ async fn visible_rules(
     viewer: Viewer<'_>,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
     let rules: Vec<String> = sqlx::query_scalar(&format!(
-        "SELECT DISTINCT record.rule_id FROM connector_check_records record WHERE {VISIBLE}"
+        "SELECT DISTINCT record.rule_id FROM connector_check_records record
+         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'"
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -479,7 +480,7 @@ async fn any_visible(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(&format!(
         "SELECT EXISTS (SELECT 1 FROM connector_check_records record
-                        WHERE {VISIBLE} AND record.rule_id = $3)"
+                        WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3)"
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -507,7 +508,8 @@ async fn latest_results(
                     record.coverage, record.coverage_reasons
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE {VISIBLE} AND ($3::text IS NULL OR record.rule_id = $3)
+             WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+               AND ($3::text IS NULL OR record.rule_id = $3)
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link
                                WHERE (link.workspace_id, link.check_id)
@@ -926,7 +928,7 @@ pub async fn rule(
             sqlx::query_as::<_, (DateTime<Utc>, String)>(&format!(
                 "SELECT checks.checked_at, checks.id FROM connector_check_records record
                  JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-                 WHERE {VISIBLE} AND record.rule_id = $3 AND record.check_id = $4"
+                 WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3 AND record.check_id = $4"
             ))
             .bind(viewer.workspace)
             .bind(viewer.reviewer)
@@ -944,7 +946,7 @@ pub async fn rule(
                 checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE {VISIBLE} AND record.rule_id = $3
+         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3
            AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
          ORDER BY checks.checked_at DESC, checks.id DESC
          LIMIT $6"
@@ -991,6 +993,7 @@ pub async fn rule(
              JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
              {LATEST_CONTROL_REVISION}
              WHERE link.workspace_id = $1 AND record.rule_id = $2
+               AND record.target_id NOT LIKE 'prowler:%'
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
         ))
         .bind(viewer.workspace)

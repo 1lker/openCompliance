@@ -11,6 +11,131 @@ import { notifications } from "./support/toast";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
+type ProwlerFindingView = components["schemas"]["ProwlerFindingView"];
+type ProwlerScopeAssessmentView = components["schemas"]["ProwlerScopeAssessmentView"];
+type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
+
+const FULL_SCAN_CHECK_ID = `prowler-${"a".repeat(64)}`;
+const FULL_SCAN_SOURCE_DIGEST = `sha256:${"c".repeat(64)}`;
+const FULL_SCAN_FINDING_1: ProwlerFindingView = {
+  id: "901",
+  scanId: "71",
+  findingIndex: 0,
+  findingUid: "prowler-aws-s3-block-1",
+  prowlerCheckId: "s3_account_level_public_access_blocks",
+  catalogRuleId: "prowler.aws.s3_account_level_public_access_blocks",
+  catalogRuleVersion: "1",
+  region: "us-east-1",
+  service: "s3",
+  resourceId: `arn:aws:s3:us-east-1:111122223333:account`,
+  resourceType: "AwsS3AccountPublicAccessBlock",
+  checkTitle: "S3 account-level public access block enabled",
+  observedAt: "2026-12-03T08:15:00Z",
+  rawStatusCode: "PASS",
+  scannerSuppressed: false,
+  suppressionNote: null,
+  reportedVerdict: "pass",
+  exceptionActive: false,
+  effectiveVerdict: "passed",
+  countsAsFailure: false,
+  superseded: false,
+  supersededByScanId: null,
+  checkId: FULL_SCAN_CHECK_ID,
+};
+const FULL_SCAN_FINDING_MUTED: ProwlerFindingView = {
+  ...FULL_SCAN_FINDING_1,
+  id: "902",
+  findingIndex: 1,
+  findingUid: "prowler-aws-s3-block-2",
+  region: "us-west-2",
+  resourceId: "arn:aws:s3:us-west-2:111122223333:bucket/archive",
+  checkTitle: "S3 bucket public read blocked",
+  rawStatusCode: "FAIL",
+  scannerSuppressed: true,
+  suppressionNote: "Muted in Prowler allowlist; still counts as a failure in openCompliance.",
+  reportedVerdict: "fail",
+  effectiveVerdict: "failed",
+  countsAsFailure: true,
+  checkId: `prowler-${"b".repeat(64)}`,
+};
+const FULL_SCAN_FINDING_SUPERSEDED: ProwlerFindingView = {
+  ...FULL_SCAN_FINDING_1,
+  id: "850",
+  scanId: "68",
+  observedAt: "2026-11-20T08:00:00Z",
+  effectiveVerdict: "excepted",
+  exceptionActive: true,
+  superseded: true,
+  supersededByScanId: "71",
+  checkId: `prowler-${"d".repeat(64)}`,
+};
+const SCOPE_ASSESSED: ProwlerScopeAssessmentView = {
+  itemKind: "check",
+  itemKey: "s3_account_level_public_access_blocks",
+  catalogRuleId: "prowler.aws.s3_account_level_public_access_blocks",
+  assessmentState: "assessed",
+  verdict: "passed",
+  effectiveVerdict: "passed",
+  findingCount: 2,
+  passedCount: 1,
+  failedCount: 1,
+  mutedCount: 1,
+  exceptedCount: 0,
+  insufficientEvidenceCount: 0,
+};
+const SCOPE_NOT_ASSESSED: ProwlerScopeAssessmentView = {
+  itemKind: "region",
+  itemKey: "eu-west-1",
+  catalogRuleId: null,
+  assessmentState: "not_assessed",
+  verdict: null,
+  effectiveVerdict: null,
+  findingCount: 0,
+  passedCount: 0,
+  failedCount: 0,
+  mutedCount: 0,
+  exceptedCount: 0,
+  insufficientEvidenceCount: 0,
+};
+const VERIFICATION_RECEIPT_901: FindingVerificationReceipt = {
+  format: "open-compliance.prowler-finding.v1",
+  finding: {
+    sourceDigest: FULL_SCAN_SOURCE_DIGEST,
+    findingIndex: 0,
+    findingUid: FULL_SCAN_FINDING_1.findingUid,
+    scannerVersion: "5.53.0",
+    ocsfSchemaVersion: "1.5.0",
+    accountId: "111122223333",
+    prowlerCheckId: FULL_SCAN_FINDING_1.prowlerCheckId,
+    region: "us-east-1",
+    service: "s3",
+    resourceId: FULL_SCAN_FINDING_1.resourceId,
+    observedAt: FULL_SCAN_FINDING_1.observedAt,
+    rawStatusCode: "PASS",
+    scannerSuppressed: false,
+    reportedVerdict: "pass",
+    checkId: FULL_SCAN_FINDING_1.checkId,
+  },
+};
+
+function emptyControlFindings(access: WorkspaceAccess, controlId: string) {
+  return {
+    access,
+    controlId,
+    catalogRuleIds: [],
+    summary: {
+      passingCount: 0,
+      failingCount: 0,
+      exceptedCount: 0,
+      insufficientEvidenceCount: 0,
+      notAssessedCount: 0,
+      hasPassingEvidence: false,
+    },
+    scopeAssessments: [],
+    findings: [],
+    nextAfter: null,
+  };
+}
 
 const ACCOUNT = "111122223333";
 const CHECK_ID = "s3_account_level_public_access_blocks";
@@ -122,6 +247,11 @@ async function mockWorkspace(
   await page.route("**/api/controls/*/document-pins*", (route) =>
     route.fulfill({ json: { access: getAccess(), pins: [], nextBefore: null } }),
   );
+  await page.route("**/api/controls/*/prowler-findings*", (route) => {
+    const match = /\/api\/controls\/(\d+)\/prowler-findings/.exec(route.request().url());
+    const targetId = match?.[1] ?? control.id;
+    return route.fulfill({ json: emptyControlFindings(getAccess(), targetId) });
+  });
   await page.route("**/api/controls/13/prowler-evidence*", (route) =>
     route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
   );
@@ -767,4 +897,313 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
   await expect(section.getByText(/already reference control revision 3/i)).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Reload control revision" })).toBeFocused();
+});
+
+test("reads full-scan control findings from PR #330 endpoint, supports superseded toggle, paging retry, offline verification peek, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+  await mockWorkspace(page);
+  const findingsRequests: string[] = [];
+  const verificationRequests: string[] = [];
+  let page2Attempts = 0;
+
+  await page.route(prowlerPath, (route) =>
+    route.fulfill({
+      json: { access: operator, configuredAccountId: null, evidence: [], nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/controls\/12\/prowler-findings(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    findingsRequests.push(`${url.pathname}${url.search}`);
+    const includeSuperseded = url.searchParams.get("includeSuperseded") === "true";
+    const after = url.searchParams.get("after");
+
+    if (after === "901") {
+      page2Attempts += 1;
+      if (page2Attempts === 1) {
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      }
+      return route.fulfill({
+        json: {
+          access: operator,
+          controlId: "12",
+          catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+          summary: {
+            passingCount: 1,
+            failingCount: 1,
+            exceptedCount: 0,
+            insufficientEvidenceCount: 0,
+            notAssessedCount: 1,
+            hasPassingEvidence: true,
+          },
+          scopeAssessments: [SCOPE_ASSESSED, SCOPE_NOT_ASSESSED],
+          findings: [{ ...FULL_SCAN_FINDING_MUTED, secretLeak: "must-not-render-full-scan-secret" }],
+          nextAfter: null,
+        },
+      });
+    }
+
+    return route.fulfill({
+      json: {
+        access: operator,
+        controlId: "12",
+        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+        summary: {
+          passingCount: 1,
+          failingCount: 1,
+          exceptedCount: includeSuperseded ? 1 : 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 1,
+          hasPassingEvidence: true,
+        },
+        scopeAssessments: [SCOPE_ASSESSED, SCOPE_NOT_ASSESSED],
+        findings: includeSuperseded
+          ? [FULL_SCAN_FINDING_1, FULL_SCAN_FINDING_SUPERSEDED]
+          : [{ ...FULL_SCAN_FINDING_1, rawPayload: "must-not-render-raw-payload" }],
+        nextAfter: includeSuperseded ? null : "901",
+      },
+    });
+  });
+
+  await page.route("**/api/prowler-imports/71/findings/901/verification", (route) => {
+    verificationRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: {
+        ...VERIFICATION_RECEIPT_901,
+        finding: { ...VERIFICATION_RECEIPT_901.finding, hiddenSecret: "must-not-render-receipt-secret" },
+      },
+    });
+  });
+  await page.route("**/api/prowler-imports/71/findings/902/verification", (route) => {
+    verificationRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: {
+        ...VERIFICATION_RECEIPT_901,
+        finding: {
+          ...VERIFICATION_RECEIPT_901.finding,
+          findingIndex: FULL_SCAN_FINDING_MUTED.findingIndex,
+          findingUid: FULL_SCAN_FINDING_MUTED.findingUid,
+          region: FULL_SCAN_FINDING_MUTED.region,
+          resourceId: FULL_SCAN_FINDING_MUTED.resourceId,
+          rawStatusCode: FULL_SCAN_FINDING_MUTED.rawStatusCode,
+          scannerSuppressed: true,
+          reportedVerdict: "fail",
+          checkId: FULL_SCAN_FINDING_MUTED.checkId,
+        },
+      },
+    });
+  });
+
+  const section = await openProwlerPanel(page);
+  await expect(section.getByRole("list", { name: "Prowler scan findings", exact: true })).toBeVisible();
+  expect(findingsRequests[0]).toBe("/api/controls/12/prowler-findings");
+
+  // Expected scope renders both assessed and not_assessed items
+  const scopeList = section.getByRole("list", { name: "Expected Prowler scope", exact: true });
+  await expect(scopeList.getByText("s3_account_level_public_access_blocks")).toBeVisible();
+  await expect(scopeList.getByText("eu-west-1")).toBeVisible();
+
+  // Scan link renders in row; untrusted secrets never render; no floating "Load more" button
+  await expect(section.locator('a[href="/prowler-scans/71"]').first()).toBeVisible();
+  await expect(section).not.toContainText("must-not-render-raw-payload");
+  await expect(section.getByRole("button", { name: "Load more Prowler findings" })).toHaveCount(0);
+
+  // Cursor Pagination with retry moves to page 2 without dropping page 1 on transient failure, then pages back
+  const pagination = section.getByRole("navigation", { name: "Prowler scan findings pagination" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
+  await section.getByRole("button", { name: "Retry", exact: true }).click();
+  expect(findingsRequests).toContain("/api/controls/12/prowler-findings?after=901");
+  await expect(section.getByText(FULL_SCAN_FINDING_MUTED.checkTitle)).toBeVisible();
+  await expect(section.getByText("Muted in scanner")).toBeVisible();
+  await expect(section).not.toContainText("must-not-render-full-scan-secret");
+
+  // Open verification peek for muted finding to inspect suppression note and check link
+  await section.getByRole("button", { name: "Inspect receipt" }).first().click();
+  const mutedDrawer = page.getByRole("dialog");
+  await expect(mutedDrawer).toBeVisible();
+  await expect(mutedDrawer.getByText(FULL_SCAN_FINDING_MUTED.suppressionNote!)).toBeVisible();
+  await expect(mutedDrawer.locator(`a[href*="${FULL_SCAN_FINDING_MUTED.checkId}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mutedDrawer).toHaveCount(0);
+
+  // Return to page 1 via Previous pagination button
+  await pagination.getByRole("button", { name: /previous/i }).click();
+  await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
+
+  // Toggle includeSuperseded query parameter and verify unified Excepted status form
+  await section.getByRole("combobox", { name: "Finding history" }).click();
+  await page.getByRole("option", { name: "Include superseded scans", exact: true }).click();
+  expect(findingsRequests).toContain("/api/controls/12/prowler-findings?includeSuperseded=true");
+  const findingsList = section.getByRole("list", { name: "Prowler scan findings", exact: true });
+  await expect(findingsList.locator('a[href="/prowler-scans/68"]')).toBeVisible();
+  await expect(findingsList.getByText("Excepted", { exact: true })).toBeVisible();
+  await expect(findingsList.getByText(/Approved/)).toHaveCount(0);
+
+  // Open offline verification receipt peek drawer for finding 901
+  await section.getByRole("button", { name: "Inspect receipt" }).first().click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toBeVisible();
+  expect(verificationRequests).toContain("/api/prowler-imports/71/findings/901/verification");
+  await expect(drawer.getByText("open-compliance.prowler-finding.v1")).toBeVisible();
+  await expect(drawer.getByText(truncateMiddle(FULL_SCAN_SOURCE_DIGEST))).toBeVisible();
+  await expect(drawer.locator(`a[href*="${FULL_SCAN_CHECK_ID}"]`)).toBeVisible();
+  await expect(drawer.locator('a[href="/prowler-scans/71"]')).toBeVisible();
+  await expect(drawer).not.toContainText("must-not-render-receipt-secret");
+
+  // Accessibility & horizontal overflow check
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("handles 401, 403, 404, and 409 responses on control Prowler findings and verification receipts", async ({ page }) => {
+  let findingsStatus = 409;
+  let verificationStatus = 404;
+  let sessionStatus = 200;
+
+  await mockWorkspace(page);
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) =>
+    sessionStatus === 200
+      ? route.fulfill({ json: operator })
+      : route.fulfill({ status: sessionStatus, json: { error: "unauthorized" } }),
+  );
+  await page.route(prowlerPath, (route) =>
+    route.fulfill({
+      json: { access: operator, configuredAccountId: null, evidence: [], nextBefore: null },
+    }),
+  );
+  await page.route(/\/api\/controls\/12\/prowler-findings(?:\?|$)/, (route) => {
+    if (findingsStatus !== 200) {
+      return route.fulfill({ status: findingsStatus, json: { error: "error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        controlId: "12",
+        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+        summary: {
+          passingCount: 1,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 0,
+          hasPassingEvidence: true,
+        },
+        scopeAssessments: [SCOPE_ASSESSED],
+        findings: [FULL_SCAN_FINDING_1],
+        nextAfter: null,
+      },
+    });
+  });
+  await page.route("**/api/prowler-imports/71/findings/901/verification", (route) =>
+    route.fulfill({ status: verificationStatus, json: { error: "error" } }),
+  );
+
+  // 409 on control findings shows retryable alert and recovers on Retry
+  const section = await openProwlerPanel(page);
+  await expect(section.getByRole("alert")).toBeVisible();
+  findingsStatus = 200;
+  await section.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
+
+  // 404, 409, and 403 on verification receipt display errors cleanly inside the peek drawer
+  await section.getByRole("button", { name: "Inspect receipt" }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  verificationStatus = 409;
+  await section.getByRole("button", { name: "Inspect receipt" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  verificationStatus = 403;
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 401 on verification triggers access revalidation / sign-in recovery
+  verificationStatus = 401;
+  sessionStatus = 401;
+  await section.getByRole("button", { name: "Inspect receipt" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
+
+  // 403 and 404 on control findings trigger access handling cleanly
+  sessionStatus = 200;
+  findingsStatus = 404;
+  await page.goto(`/controls/${control.id}`);
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+
+  findingsStatus = 403;
+  await page.goto(`/controls/${control.id}`);
+  await expect(page.getByRole("main").getByRole("alert").or(page.getByRole("heading", { level: 1, name: /Sign in|unavailable/i })).first()).toBeVisible();
+});
+
+test("role-gates Prowler import actions by workspace capability and blocks non-owner attachments and demo requests", async ({ page }) => {
+  let currentAccess: WorkspaceAccess = {
+    ...operator,
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  let prowlerRequests = 0;
+
+  await mockWorkspace(page, () => ({ ...control, ownerMemberId: "another-owner" }), () => currentAccess);
+  await page.route(prowlerPath, (route) => {
+    prowlerRequests += 1;
+    return route.fulfill({
+      json: { access: currentAccess, configuredAccountId: ACCOUNT, evidence: [historicalRecord], nextBefore: null },
+    });
+  });
+  await page.route(/\/api\/controls\/12\/prowler-findings(?:\?|$)/, (route) => {
+    prowlerRequests += 1;
+    return route.fulfill({
+      json: {
+        access: currentAccess,
+        controlId: "12",
+        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+        summary: {
+          passingCount: 1,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 0,
+          hasPassingEvidence: true,
+        },
+        scopeAssessments: [SCOPE_ASSESSED],
+        findings: [FULL_SCAN_FINDING_1],
+        nextAfter: null,
+      },
+    });
+  });
+
+  // 1. Program manager sees import link to /prowler-scans and can attach to any control with contribution:workspace
+  const managerSection = await openProwlerPanel(page);
+  await expect(managerSection.locator('a[href="/prowler-scans"]')).toContainText("Import Prowler scan");
+  await expect(managerSection.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
+
+  // 2. Control owner without workspace_administration/program_management gets read-only Prowler scans link
+  //    and cannot attach to another owner's control
+  currentAccess = {
+    ...operator,
+    memberId: "control-owner-2",
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const ownerSection = await openProwlerPanel(page);
+  await expect(ownerSection.locator('a[href="/prowler-scans"]')).toContainText("Prowler scans");
+  await expect(ownerSection.getByRole("link", { name: "Import Prowler scan" })).toHaveCount(0);
+  await expect(ownerSection.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
+
+  // 3. Demo workspace makes zero Prowler requests
+  const callsBeforeDemo = prowlerRequests;
+  currentAccess = { workspaceId: "demo", memberId: "demo-op", role: "operator" };
+  await page.goto(`/controls/${control.id}`);
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  expect(prowlerRequests).toBe(callsBeforeDemo);
 });

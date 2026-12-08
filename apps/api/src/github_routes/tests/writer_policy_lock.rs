@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 96] {
+fn writers() -> [Writer; 99] {
     [
         Writer {
             name: "record a remediation fix",
@@ -843,6 +843,41 @@ fn writers() -> [Writer; 96] {
                 })
             },
             event: Some("gitlab_retrospective_approved"),
+        },
+        Writer {
+            name: "update Prowler import settings",
+            method: Method::PUT,
+            path: "/api/prowler-imports/settings",
+            body: |_, _| {
+                json!({
+                    "awsAccountId": "111122223333",
+                    "expectedChecks": ["s3_account_level_public_access_blocks"],
+                    "expectedRegions": ["us-east-1"],
+                    "expectedServices": ["s3"],
+                })
+            },
+            event: Some("prowler_import_settings_updated"),
+        },
+        Writer {
+            name: "import a Prowler scan",
+            method: Method::POST,
+            path: "/api/prowler-imports",
+            body: |_, _| json!([]),
+            event: None,
+        },
+        Writer {
+            name: "decide a Prowler framework suggestion",
+            method: Method::POST,
+            path: "/api/prowler-imports/1/framework-suggestions/1/decision",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "prowler-suggestion-lock-1",
+                    "decision": "dismiss",
+                })
+            },
+            event: None,
         },
     ]
 }
@@ -1888,6 +1923,236 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             change.await.unwrap();
         } else {
             failures.push("run a platform migration: did not reach its write".to_owned());
+            hold.rollback().await.unwrap();
+            request.await.unwrap();
+        }
+    }
+
+    // Full Prowler scan import (POST /api/prowler-imports) is a two-phase writer: Phase 1 calls
+    // access::current_member and drops its transaction before streaming/parsing the raw JSON-OCSF
+    // body, then Phase 2 opens the write transaction and calls access::require_same_member.
+    // Prove both (1) a sign-in mode change during body streaming is refused with 401 and writes
+    // zero scan or audit event rows, and (2) once inside its write transaction it holds the
+    // sign-in policy lock until the write finishes.
+    {
+        let prowler_account = "111122223333";
+        let observed_epoch: i64 =
+            sqlx::query_scalar("SELECT (extract(epoch FROM statement_timestamp())::bigint - 3600)")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let valid_report_bytes = serde_json::to_vec(&json!([{
+            "class_uid": 2004,
+            "type_uid": 200401,
+            "category_uid": 2,
+            "activity_id": 1,
+            "status": "New",
+            "status_id": 1,
+            "status_code": "PASS",
+            "time": observed_epoch,
+            "cloud": {
+                "provider": "aws",
+                "region": "us-east-1",
+                "account": { "uid": prowler_account },
+            },
+            "metadata": {
+                "version": "1.5.0",
+                "profiles": ["cloud", "datetime"],
+                "event_code": "s3_account_level_public_access_blocks",
+                "product": {
+                    "uid": "prowler",
+                    "version": "5.54.0",
+                },
+            },
+            "finding_info": {
+                "uid": format!(
+                    "prowler-aws-s3_account_level_public_access_blocks-{prowler_account}-us-east-1-1"
+                ),
+                "title": "S3 account level public access blocks",
+            },
+            "resources": [{
+                "uid": format!("arn:aws:s3:us-east-1:{prowler_account}:account"),
+                "region": "us-east-1",
+                "type": "AwsS3AccountPublicAccessBlock",
+                "group": { "name": "s3" },
+            }],
+        }]))
+        .unwrap();
+
+        let store_dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(store_dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let prowler_state = crate::AppState {
+            pool: pool.clone(),
+            evidence_store: Some(EvidenceStore::open(store_dir.path().to_path_buf()).unwrap()),
+            access: crate::access::AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let prowler_app = crate::app(prowler_state, Path::new("unused"));
+
+        // Ordering 1 (mid-gap): sign-in mode changes after Phase 1 admission while body streams ->
+        // Phase 2 require_same_member refuses with 401 and persists zero scans or audit events.
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _member, cookie) = signed_in_operator(&pool, &prowler_app).await;
+        let (settings_status, _) = request_fixture(
+            &prowler_app,
+            &cookie,
+            Method::PUT,
+            "/api/prowler-imports/settings",
+            json!({ "awsAccountId": prowler_account }),
+        )
+        .await;
+        assert_eq!(settings_status, StatusCode::OK);
+
+        let body_started = Arc::new(tokio::sync::Notify::new());
+        let release_body = Arc::new(tokio::sync::Notify::new());
+        let request = tokio::spawn({
+            let app = prowler_app.clone();
+            let cookie = cookie.clone();
+            let report_bytes = valid_report_bytes.clone();
+            let body_started = Arc::clone(&body_started);
+            let release_body = Arc::clone(&release_body);
+            async move {
+                let body_stream = futures_util::stream::once(async move {
+                    body_started.notify_one();
+                    release_body.notified().await;
+                    Ok::<axum::body::Bytes, std::io::Error>(axum::body::Bytes::from(report_bytes))
+                });
+                app.oneshot(
+                    Request::post("/api/prowler-imports?fileName=policy-lock.ocsf.json")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from_stream(body_stream))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+
+        let reached_body = tokio::time::timeout(Duration::from_secs(5), body_started.notified())
+            .await
+            .is_ok();
+        if !reached_body {
+            failures.push(
+                "import a Prowler scan: did not reach body streaming after phase-1 admission"
+                    .to_owned(),
+            );
+            release_body.notify_one();
+            request.await.unwrap();
+        } else {
+            let mut change = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            finish_mode_change(change).await;
+            release_body.notify_one();
+
+            let status = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "import a Prowler scan: answered {status} instead of refusing after mid-gap mode change"
+                ));
+            }
+            let scan_rows: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM prowler_scan_imports WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if scan_rows != 0 {
+                failures.push(format!(
+                    "import a Prowler scan: persisted {scan_rows} prowler_scan_imports row(s) after mid-gap mode change"
+                ));
+            }
+            let event_rows: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'prowler_scan_imported'",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if event_rows != 0 {
+                failures.push(format!(
+                    "import a Prowler scan: recorded {event_rows} prowler_scan_imported event(s) after mid-gap mode change"
+                ));
+            }
+        }
+
+        // Ordering 2 (held write): import holds policy lock through its write -> mode change waits.
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (_workspace, _member, cookie) = signed_in_operator(&pool, &prowler_app).await;
+        let (settings_status, _) = request_fixture(
+            &prowler_app,
+            &cookie,
+            Method::PUT,
+            "/api/prowler-imports/settings",
+            json!({ "awsAccountId": prowler_account }),
+        )
+        .await;
+        assert_eq!(settings_status, StatusCode::OK);
+
+        let mut hold = pool.begin().await.unwrap();
+        let hold_pid = backend(&mut hold).await;
+        sqlx::query("LOCK TABLE prowler_scan_imports IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        let request = tokio::spawn({
+            let app = prowler_app.clone();
+            let cookie = cookie.clone();
+            let report_bytes = valid_report_bytes;
+            async move {
+                app.oneshot(
+                    Request::post("/api/prowler-imports?fileName=policy-lock-held.ocsf.json")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(report_bytes))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+        if let Some(writer_pid) = waiting_for(&pool, hold_pid, &request).await {
+            let change = tokio::spawn({
+                let pool = pool.clone();
+                async move {
+                    let mut change = pool.begin().await.unwrap();
+                    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                        .fetch_one(&mut *change)
+                        .await
+                        .unwrap();
+                    finish_mode_change(change).await;
+                }
+            });
+            if waiting_for(&pool, writer_pid, &change).await.is_none() {
+                failures.push(
+                    "import a Prowler scan: a sign-in mode change did not wait for the write in progress"
+                        .to_owned(),
+                );
+            }
+            hold.rollback().await.unwrap();
+            let status = request.await.unwrap();
+            if status != StatusCode::CREATED {
+                failures.push(format!(
+                    "import a Prowler scan: held-write check answered {status} instead of 201 Created"
+                ));
+            }
+            change.await.unwrap();
+        } else {
+            failures.push("import a Prowler scan: did not reach its write".to_owned());
             hold.rollback().await.unwrap();
             request.await.unwrap();
         }

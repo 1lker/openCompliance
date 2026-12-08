@@ -271,6 +271,12 @@ const operatorViews: ViewCase[] = [
     actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
     described: true,
   },
+  {
+    name: "Prowler scans",
+    path: viewPaths["prowler-scans"],
+    primary: "Import scan",
+    described: true,
+  },
 ];
 
 function pageHeader(page: Page) {

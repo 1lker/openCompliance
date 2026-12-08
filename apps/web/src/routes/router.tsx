@@ -423,6 +423,31 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
+  const prowlerScansRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["prowler-scans"],
+    validateSearch: searchParams("after", "page"),
+    ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
+  });
+  const prowlerScanRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["prowler-scans"]}/$scanId`,
+    validateSearch: searchParams(
+      "checkId",
+      "region",
+      "service",
+      "verdict",
+      "suppressed",
+      "controlId",
+      "after",
+      "finding",
+      "framework",
+      "suggestionStatus",
+      "suggestionsAfter",
+      "from",
+    ),
+    ...screenOptions("prowler-scans", () => import("./screens/ProwlerScanRecordScreen")),
+  });
   const connectorCoverageRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["connector-coverage"],
@@ -572,6 +597,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorsRoute,
       notificationsRoute,
       testsRoute,
+      prowlerScansRoute,
+      prowlerScanRecordRoute,
       connectorCoverageRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,

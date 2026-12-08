@@ -349,6 +349,13 @@ mod check_review {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_controls::prowler_imports`, with the full-scan import acceptance tests that
+/// drive the router, PostgreSQL, and `EvidenceStore`.
+mod prowler_imports {
+    pub(crate) use open_compliance_controls::prowler_imports::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_controls::check_drafts`, with the draft tests that hand the router a provider
 /// of their own.
 mod check_drafts {
@@ -590,7 +597,7 @@ use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
     ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
-    READ_RESTORE_DRILLS, READ_TESTS,
+    READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -1105,7 +1112,19 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         restore_drills::read,
         restore_drills::record,
         restore_drills::list_for_control,
-        restore_drills::attach_to_control
+        restore_drills::attach_to_control,
+        prowler_imports::routes::get_settings,
+        prowler_imports::routes::update_settings,
+        prowler_imports::routes::list_catalog,
+        prowler_imports::routes::list_imports,
+        prowler_imports::routes::import_scan,
+        prowler_imports::routes::read_import,
+        prowler_imports::routes::list_findings,
+        prowler_imports::routes::get_finding_verification,
+        prowler_imports::routes::download_source,
+        prowler_imports::routes::list_framework_suggestions,
+        prowler_imports::routes::decide_framework_suggestion,
+        prowler_imports::routes::list_control_findings
     ),
     components(schemas(
         ops_health::Health,
@@ -1206,12 +1225,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let [command, receipt, source] = arguments.as_slice()
         && command == "verify-prowler-evidence"
     {
-        let verdict =
-            control_register::prowler::offline::verify(File::open(receipt)?, File::open(source)?)?;
-        println!(
-            "{}",
-            serde_json::json!({ "sourceVerified": true, "reportedVerdict": verdict })
-        );
+        let result = control_register::prowler::offline::verify_json(
+            File::open(receipt)?,
+            File::open(source)?,
+        )?;
+        println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
     match arguments.as_slice() {
@@ -1350,7 +1368,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let digests = sqlx::query_scalar::<_, String>(
             "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
              UNION SELECT content_digest FROM evidence_document_versions
-             UNION SELECT content_digest FROM external_finding_report_files",
+             UNION SELECT content_digest FROM external_finding_report_files
+             UNION SELECT source_sha256 FROM prowler_scan_imports",
         )
         .fetch_all(&pool)
         .await?;
@@ -1360,7 +1379,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else if sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
              OR EXISTS (SELECT 1 FROM evidence_document_versions)
-             OR EXISTS (SELECT 1 FROM external_finding_report_files)",
+             OR EXISTS (SELECT 1 FROM external_finding_report_files)
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports)",
     )
     .fetch_one(&pool)
     .await?
@@ -1895,7 +1915,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -4773,6 +4793,87 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                     "serves a published Trust Center document attachment to anonymous visitors while published",
                 ),
                 trust_center::public_download,
+            ),
+        )
+        .route(
+            "/prowler-imports/settings",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::get_settings,
+            )
+            .put(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                prowler_imports::routes::update_settings,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/prowler-imports/catalog",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_catalog,
+            ),
+        )
+        .route(
+            "/prowler-imports",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_imports,
+            )
+            .post(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                prowler_imports::routes::import_scan,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/prowler-imports/{id}",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::read_import,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/findings",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_findings,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/findings/{finding_id}/verification",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::get_finding_verification,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/source",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::download_source,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/framework-suggestions",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_framework_suggestions,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                prowler_imports::routes::decide_framework_suggestion,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/prowler-findings",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                prowler_imports::routes::list_control_findings,
             ),
         )
 }

@@ -67,7 +67,8 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
                  ARRAY(SELECT artifact_digest FROM github_change_captures
                        WHERE artifact_digest IS NOT NULL
                        UNION SELECT content_digest FROM evidence_document_versions
-                       UNION SELECT content_digest FROM external_finding_report_files)",
+                       UNION SELECT content_digest FROM external_finding_report_files
+                       UNION SELECT source_sha256 FROM prowler_scan_imports)",
         )
         .fetch_one(&mut *tx)
         .await?;

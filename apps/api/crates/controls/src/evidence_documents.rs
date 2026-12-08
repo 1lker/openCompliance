@@ -1237,7 +1237,8 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
     let referenced = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
              OR EXISTS (SELECT 1 FROM external_finding_report_files WHERE content_digest = $1)
-             OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)",
+             OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE source_sha256 = $1)",
     )
     .bind(digest)
     .fetch_one(&mut *tx)

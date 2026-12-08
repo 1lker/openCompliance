@@ -286,6 +286,17 @@ pub const READ_RESTORE_DRILLS: Admits = Admits {
     ]),
     external: &[],
 };
+/// Reads of full Prowler scan imports, findings, verification receipts, and original reports:
+/// workspace administration, program management, and contribution that reads every control.
+/// External reviewers are never admitted.
+pub const READ_PROWLER_IMPORTS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
 /// Any internal member of the workspace, regardless of preset; the handler enforces record
 /// ownership (such as a risk owner accepting residual risk on a risk they own).
 pub const ANY_INTERNAL_MEMBER: Admits = Admits {

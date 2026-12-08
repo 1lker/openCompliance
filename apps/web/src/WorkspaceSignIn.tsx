@@ -33,6 +33,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   activity: "Sign in to view activity",
   frameworks: "Sign in to view frameworks",
   tests: "Sign in to view tests",
+  "prowler-scans": "Sign in to view Prowler scans",
   "google-workspace": "Sign in to view Google Workspace",
   "google-cloud": "Sign in to view Google Cloud",
   slack: "Sign in to view Slack",

@@ -13,6 +13,7 @@ export {
   NotificationsIcon,
   PoliciesIcon,
   ProcessingActivitiesIcon,
+  ProwlerScansIcon,
   SetupCheckIcon,
   TestsIcon,
   TrustCenterIcon,

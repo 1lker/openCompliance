@@ -1,0 +1,273 @@
+//! Pure deterministic IAN-82 check-result and `check_id` builder for imported Prowler findings.
+//!
+//! Both scan persistence (`store`) and offline verification (`offline`) call this single builder
+//! so the canonical check document and SHA-256 `check_id` (`prowler-<64-hex>`) match exactly.
+
+use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
+
+use super::{
+    catalog,
+    parser::{ParsedFinding, ParsedReport, ReportedVerdict, suppression_note_for},
+};
+use crate::{
+    connector_contract::{
+        Coverage, Observation, Provider, Target,
+        imported::{
+            ImportedCheckResult, ImportedCollection, ImportedCollectionRun, ImportedRuleIdentity,
+        },
+    },
+    test_catalog,
+};
+
+/// Prefix for every Prowler-imported IAN-82 check identifier (`prowler-<64-hex>`).
+pub const PROWLER_CHECK_PREFIX: &str = "prowler";
+
+/// Maximum Unicode character length for unmapped `prowler.<check_id>` rule IDs so
+/// `rule_version = "{rule_id}@1"` never exceeds the 128-character schema limit.
+pub const MAX_UNMAPPED_RULE_ID_CHARS: usize = 126;
+
+/// Maximum Unicode character length for `connector_check_records.target_id`.
+pub const MAX_TARGET_ID_CHARS: usize = 256;
+
+/// Maximum Unicode character length for `connector_check_records.target_name`.
+pub const MAX_TARGET_NAME_CHARS: usize = 256;
+
+const RULE_ID_HASH_HEX_LEN: usize = 16;
+const TARGET_ID_HASH_HEX_LEN: usize = 32;
+
+/// Pure inputs needed to construct one deterministic Prowler [`ImportedCheckResult`].
+#[derive(Clone, Debug)]
+pub struct FindingIdentityInput<'a> {
+    pub scanner_version: &'a str,
+    /// Content digest in `"sha256:<64-lowercase-hex>"` form.
+    pub source_digest: &'a str,
+    pub account_id: &'a str,
+    pub finding_index: usize,
+    pub finding_uid: &'a str,
+    pub prowler_check_id: &'a str,
+    pub region: &'a str,
+    pub service: &'a str,
+    pub resource_id: &'a str,
+    pub check_title: &'a str,
+    pub observed_at: DateTime<Utc>,
+    pub raw_status_code: &'a str,
+    pub scanner_suppressed: bool,
+    pub suppression_note: Option<&'a str>,
+    pub reported_verdict: ReportedVerdict,
+}
+
+/// Resolves `(rule_id, rule_version)` for a Prowler check.
+///
+/// Mapped checks use their exact shipped AWS catalog rule ID and version; unmapped or custom
+/// checks use `prowler.<prowler_check_id>` bounded strictly to `<= 126` characters so
+/// `{rule_id}@1` is always `<= 128` characters.
+pub fn bounded_rule_identity(prowler_check_id: &str) -> (String, String) {
+    if let Some(entry) = catalog::find_check(prowler_check_id) {
+        return (
+            entry.catalog_rule_id.to_owned(),
+            entry.catalog_rule_version.to_owned(),
+        );
+    }
+    let raw = format!("prowler.{prowler_check_id}");
+    let rule_id = bound_with_sha256(&raw, MAX_UNMAPPED_RULE_ID_CHARS, RULE_ID_HASH_HEX_LEN);
+    let rule_version = format!("{rule_id}@1");
+    (rule_id, rule_version)
+}
+
+/// Computes the stable, bounded IAN-82 target identifier (`<= 256` characters) for a Prowler
+/// check and resource. Remains stable across scans so approved IAN-101 exceptions automatically
+/// cover recurring failures, while staying disjoint from native AWS connector targets.
+pub fn bounded_target_id(
+    account_id: &str,
+    region: &str,
+    prowler_check_id: &str,
+    resource_id: &str,
+) -> String {
+    let raw = format!("prowler:{account_id}:{region}:{prowler_check_id}:{resource_id}");
+    bound_with_sha256(&raw, MAX_TARGET_ID_CHARS, TARGET_ID_HASH_HEX_LEN)
+}
+
+/// Computes the bounded display name (`<= 256` characters) for a Prowler finding target.
+pub fn bounded_target_name(
+    account_id: &str,
+    region: &str,
+    service: &str,
+    resource_id: &str,
+) -> String {
+    let raw = format!("{account_id} · {region} · {service} · {resource_id}");
+    bound_display_text(&raw, MAX_TARGET_NAME_CHARS)
+}
+
+/// Builds the deterministic [`ImportedCheckResult`] for one Prowler finding.
+pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
+    let (rule_id, rule_version) = bounded_rule_identity(input.prowler_check_id);
+    let (title, statement) = match catalog::find_check(input.prowler_check_id)
+        .and_then(|entry| test_catalog::find(test_catalog::SHIPPED, entry.catalog_rule_id))
+    {
+        Some(catalog_rule) => (
+            catalog_rule.rule.title.to_owned(),
+            catalog_rule.rule.statement.to_owned(),
+        ),
+        None => (
+            bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
+            format!(
+                "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
+                input.prowler_check_id
+            ),
+        ),
+    };
+
+    let rule = ImportedRuleIdentity {
+        id: rule_id,
+        version: rule_version,
+        provider: Provider::Aws,
+        permissions: Vec::new(),
+        check_prefix: PROWLER_CHECK_PREFIX.to_owned(),
+        title,
+        statement,
+    };
+    let target = Target {
+        id: bounded_target_id(
+            input.account_id,
+            input.region,
+            input.prowler_check_id,
+            input.resource_id,
+        ),
+        name: bounded_target_name(
+            input.account_id,
+            input.region,
+            input.service,
+            input.resource_id,
+        ),
+    };
+    let run = ImportedCollectionRun {
+        requested_scope: vec![
+            format!("account:{}", input.account_id),
+            format!("region:{}", input.region),
+            format!("service:{}", input.service),
+            format!("check:{}", input.prowler_check_id),
+        ],
+        window_from: None,
+        as_of: input.observed_at,
+        collector_version: format!("prowler/{}", input.scanner_version),
+        started_at: input.observed_at,
+        finished_at: input.observed_at,
+    };
+    let collection = ImportedCollection {
+        rule,
+        target,
+        run,
+        coverage: Coverage::complete(),
+    };
+
+    let mut observations = vec![Observation {
+        key: "finding".to_owned(),
+        label: "Prowler finding".to_owned(),
+        detail: format!(
+            "Finding #{} ({}): check {} on {} ({}, {}) reported {}",
+            input.finding_index,
+            input.finding_uid,
+            input.prowler_check_id,
+            input.resource_id,
+            input.region,
+            input.service,
+            input.raw_status_code,
+        ),
+        source: format!(
+            "Prowler {} JSON-OCSF ({})",
+            input.scanner_version, input.source_digest
+        ),
+        observed_at: input.observed_at,
+    }];
+    if input.scanner_suppressed {
+        let note = input.suppression_note.map_or_else(
+            || suppression_note_for(input.raw_status_code),
+            str::to_owned,
+        );
+        observations.push(Observation {
+            key: "scanner-suppression".to_owned(),
+            label: "Scanner suppression (muted)".to_owned(),
+            detail: note,
+            source: format!("Prowler {} mutelist", input.scanner_version),
+            observed_at: input.observed_at,
+        });
+    }
+
+    let description = if input.scanner_suppressed {
+        format!(
+            "{} (muted in Prowler scan; raw status_code: {})",
+            input.check_title, input.raw_status_code
+        )
+    } else {
+        input.check_title.to_owned()
+    };
+
+    ImportedCheckResult::new(
+        collection,
+        input.reported_verdict.to_outcome(),
+        observations,
+        description,
+    )
+}
+
+/// Computes the deterministic `prowler-<64-hex>` check ID for one Prowler finding.
+pub fn check_id_for_finding(input: &FindingIdentityInput<'_>) -> Result<String, serde_json::Error> {
+    build_check_result(input).check_id()
+}
+
+/// Convenience wrapper building an [`ImportedCheckResult`] directly from a [`ParsedReport`]
+/// and one of its [`ParsedFinding`] entries.
+pub fn build_check_result_for_parsed(
+    report: &ParsedReport,
+    finding: &ParsedFinding,
+) -> ImportedCheckResult {
+    let source_digest = report.source_digest();
+    let input = FindingIdentityInput {
+        scanner_version: report.scanner_version,
+        source_digest: &source_digest,
+        account_id: &report.account_id,
+        finding_index: finding.finding_index,
+        finding_uid: &finding.finding_uid,
+        prowler_check_id: &finding.prowler_check_id,
+        region: &finding.region,
+        service: &finding.service,
+        resource_id: &finding.resource_id,
+        check_title: &finding.check_title,
+        observed_at: finding.observed_at,
+        raw_status_code: &finding.raw_status_code,
+        scanner_suppressed: finding.scanner_suppressed,
+        suppression_note: finding.suppression_note.as_deref(),
+        reported_verdict: finding.reported_verdict,
+    };
+    build_check_result(&input)
+}
+
+/// Convenience wrapper computing the deterministic `check_id` directly from a [`ParsedReport`]
+/// and one of its [`ParsedFinding`] entries.
+pub fn check_id_for_parsed(
+    report: &ParsedReport,
+    finding: &ParsedFinding,
+) -> Result<String, serde_json::Error> {
+    build_check_result_for_parsed(report, finding).check_id()
+}
+
+fn bound_with_sha256(raw: &str, max_chars: usize, hash_hex_len: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        return raw.to_owned();
+    }
+    let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
+    let suffix = &digest[..hash_hex_len];
+    let prefix_len = max_chars - hash_hex_len - 1;
+    let prefix: String = raw.chars().take(prefix_len).collect();
+    format!("{prefix}-{suffix}")
+}
+
+fn bound_display_text(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        return raw.to_owned();
+    }
+    let mut bounded: String = raw.chars().take(max_chars - 1).collect();
+    bounded.push('…');
+    bounded
+}
