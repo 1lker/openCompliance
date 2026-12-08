@@ -713,7 +713,8 @@ fn export_too_large(run: &Run<'_>, result: &CheckResult) -> CheckResult {
             "{} in Google Workspace {} could not fit in one portable export.",
             result.collection.rule.title, run.customer
         ),
-    );
+    )
+    .with_blocking_settings(result.blocking_settings().iter().map(String::as_str));
     if result.judged.is_some()
         && let Some(judged) = empty_judged(result.collection.rule.id)
     {
@@ -1026,14 +1027,17 @@ pub fn user_list_results(
             if enrollment_outcome(&inputs, &settings.enrollment)
                 != Some(evaluated(evaluation.outcome))
             {
-                result = result.undecided(vec![waiting_for(
-                    run,
-                    EXCLUDED_ACCOUNTS.label,
-                    format!(
-                        "{} active users are not enrolled, and any of them could be an account the operator excludes.",
-                        evaluation.not_enrolled.len()
-                    ),
-                )]);
+                result = result.undecided_for(
+                    [EXCLUDED_ACCOUNTS.key],
+                    vec![waiting_for(
+                        run,
+                        EXCLUDED_ACCOUNTS.label,
+                        format!(
+                            "{} active users are not enrolled, and any of them could be an account the operator excludes.",
+                            evaluation.not_enrolled.len()
+                        ),
+                    )],
+                );
             }
         }
         result
@@ -1060,14 +1064,17 @@ pub fn user_list_results(
             if super_admin_outcome(&inputs, &settings.super_admins)
                 != Some(evaluated(evaluation.outcome))
             {
-                result = result.undecided(vec![waiting_for(
-                    run,
-                    BREAK_GLASS_ACCOUNTS.label,
-                    format!(
-                        "{} active super admins are counted, and leaving out break-glass accounts among them could change the verdict.",
-                        evaluation.counted.len()
-                    ),
-                )]);
+                result = result.undecided_for(
+                    [BREAK_GLASS_ACCOUNTS.key],
+                    vec![waiting_for(
+                        run,
+                        BREAK_GLASS_ACCOUNTS.label,
+                        format!(
+                            "{} active super admins are counted, and leaving out break-glass accounts among them could change the verdict.",
+                            evaluation.counted.len()
+                        ),
+                    )],
+                );
             }
         }
         result
@@ -1115,17 +1122,20 @@ pub fn user_list_results(
         if enforcement_outcome(&inputs, &settings.enforcement)
             != Some(evaluated(evaluation.outcome))
         {
-            result = result.undecided(vec![waiting_for(
-                run,
-                EXCLUDED_ACCOUNTS.label,
-                format!(
-                    "{} active users do not have enforcement on, and any of them could be an account the operator excludes.",
-                    inputs
-                        .accounts
-                        .as_ref()
-                        .map_or(0, |accounts| accounts.not_enforced.len())
-                ),
-            )]);
+            result = result.undecided_for(
+                [EXCLUDED_ACCOUNTS.key],
+                vec![waiting_for(
+                    run,
+                    EXCLUDED_ACCOUNTS.label,
+                    format!(
+                        "{} active users do not have enforcement on, and any of them could be an account the operator excludes.",
+                        inputs
+                            .accounts
+                            .as_ref()
+                            .map_or(0, |accounts| accounts.not_enforced.len())
+                    ),
+                )],
+            );
         }
         result
             .with_judged(serde_json::to_value(&inputs).unwrap_or_default())

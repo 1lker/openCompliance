@@ -250,7 +250,7 @@ fn unset_grace_days_leave_only_an_account_still_active_after_the_end_date_undeci
     );
     assert_eq!(
         undecided.collection().coverage.reasons(),
-        [CoverageReason::UnconfirmedRoster]
+        [CoverageReason::SettingNotSet]
     );
     assert_eq!(
         fact(&undecided, "evidence-gap-grace-days").unwrap().0,
@@ -967,4 +967,45 @@ fn replay_refuses_inconsistent_judged_inputs() {
         wrong.is_empty(),
         "unexpected replay outcome for judged inputs: {wrong:?}"
     );
+}
+
+#[test]
+fn earlier_record_with_unconfirmed_roster_still_replays_cleanly_offline() {
+    let undecided = check(
+        vec![account("u-ana", "ana@northwind.example", false, false)],
+        vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )],
+        None,
+    );
+    assert_eq!(
+        undecided.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(undecided.blocking_settings(), [LEAVER_GRACE_DAYS.key]);
+    assert_eq!(replayed(&undecided), Outcome::InsufficientEvidence);
+
+    // Retaining blockingSettings without `setting_not_set` in coverage reasons is rejected.
+    let mismatched = edited(&undecided, |document| {
+        document["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+    });
+    assert!(
+        mismatched
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+
+    // An earlier stored/exported record of the same rule version recorded `unconfirmed_roster`
+    // before `setting_not_set` and `blockingSettings` existed; it still replays offline unchanged.
+    let earlier = edited(&undecided, |document| {
+        document["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+        document.as_object_mut().unwrap().remove("blockingSettings");
+    });
+    let verified = earlier
+        .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+        .expect("earlier unconfirmed_roster record must replay cleanly offline");
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(verified.coverage, CoverageState::Partial);
 }

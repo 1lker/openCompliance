@@ -840,6 +840,7 @@ fn finalize_collection(
                     reason,
                     CoverageReason::OutOfLicence
                         | CoverageReason::UnconfirmedRoster
+                        | CoverageReason::SettingNotSet
                         | CoverageReason::MissingPermission
                 )
             })

@@ -1058,17 +1058,22 @@ fn chrome_policies_result(
             format!("{CHROME_POLICY_SOURCE}, orgunits/{}", ou.org_unit_id),
         ));
     }
+    let mut coverage = Coverage::complete();
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && evaluation.org_units_evaluated > 0
         && evaluation.resolved_policy_count > 0
         && (evaluation.missing_ad_blocker_setting || evaluation.missing_required_schemas_setting)
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if evaluation.missing_ad_blocker_setting {
             missing.push(AD_BLOCKER_EXTENSION_IDS.label);
+            blocking_settings.push(AD_BLOCKER_EXTENSION_IDS.key);
         }
         if evaluation.missing_required_schemas_setting {
             missing.push(REQUIRED_POLICY_SCHEMAS.label);
+            blocking_settings.push(REQUIRED_POLICY_SCHEMAS.key);
         }
         facts.push(setting_missing(
             run,
@@ -1084,7 +1089,7 @@ fn chrome_policies_result(
             run,
             CHROME_BROWSER_POLICIES,
             CHROME_POLICY_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         evaluated(evaluation.outcome),
         facts,
@@ -1093,6 +1098,7 @@ fn chrome_policies_result(
             evaluation.org_units_evaluated
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)
@@ -1328,6 +1334,7 @@ fn device_os_eol_result(
             format!("{CHROMEOS_SOURCE}; {MOBILE_SOURCE}"),
         ));
     }
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && chromeos_read
         && mobile_read
@@ -1335,6 +1342,7 @@ fn device_os_eol_result(
         && (evaluation.missing_sync_age_setting
             || !evaluation.missing_releases_platforms.is_empty())
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if !evaluation.missing_releases_platforms.is_empty() {
             let platforms: Vec<&str> = evaluation
@@ -1347,9 +1355,11 @@ fn device_os_eol_result(
                 SUPPORTED_OS_RELEASES.label,
                 platforms.join(", ")
             ));
+            blocking_settings.push(SUPPORTED_OS_RELEASES.key);
         }
         if evaluation.missing_sync_age_setting {
             missing.push(MAX_SYNC_AGE_DAYS.label.to_owned());
+            blocking_settings.push(MAX_SYNC_AGE_DAYS.key);
         }
         facts.push(setting_missing(
             run,
@@ -1373,6 +1383,7 @@ fn device_os_eol_result(
             "OS lifecycle and N/N-1 release compliance for {total_active} active managed devices in Google Workspace {customer}."
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)
@@ -1535,18 +1546,23 @@ fn chrome_reports_result(
             CHROME_REPORTS_SOURCE.to_owned(),
         ));
     }
+    let mut coverage = Coverage::complete();
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if evaluation.outcome == workspace::Outcome::InsufficientEvidence
         && evaluation.total_active_browsers > 0
         && !evaluation.count_overflow
         && (evaluation.missing_version_floor_setting
             || evaluation.missing_unsupported_extensions_setting)
     {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         let mut missing = Vec::new();
         if evaluation.missing_version_floor_setting {
             missing.push(SUPPORTED_CHROME_MAJOR_VERSIONS.label);
+            blocking_settings.push(SUPPORTED_CHROME_MAJOR_VERSIONS.key);
         }
         if evaluation.missing_unsupported_extensions_setting {
             missing.push(UNSUPPORTED_EXTENSION_IDS.label);
+            blocking_settings.push(UNSUPPORTED_EXTENSION_IDS.key);
         }
         facts.push(setting_missing(
             run,
@@ -1562,7 +1578,7 @@ fn chrome_reports_result(
             run,
             CHROME_BROWSER_VERSION_EXTENSIONS,
             CHROME_REPORTS_COLLECTOR_VERSION,
-            Coverage::complete(),
+            coverage,
         ),
         evaluated(evaluation.outcome),
         facts,
@@ -1571,6 +1587,7 @@ fn chrome_reports_result(
             evaluation.total_active_browsers
         ),
     )
+    .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     within_export(run, result)

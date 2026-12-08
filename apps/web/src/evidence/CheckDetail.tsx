@@ -76,7 +76,7 @@ export function CheckDetail({
       </TightStack>
 
       <Facts placement="peek">
-        <CheckSourceFacts check={check} />
+        <CheckSourceFacts check={check} access={access} />
         <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
       </Facts>
 
