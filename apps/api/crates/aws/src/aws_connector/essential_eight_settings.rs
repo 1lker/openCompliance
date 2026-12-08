@@ -1,0 +1,2178 @@
+//! Per-workspace test settings, provider-bound validators, and offline replay judges for the nine
+//! parameterized AWS Essential Eight rules (`@2`).
+//!
+//! Every parameter has `default: None` so unset settings evaluate as `insufficient_evidence`
+//! naming the parameter and this test's Settings page (except `support_date_overrides` on
+//! `aws-ssm-os-version-and-eol`, which reads the shipped lifecycle catalog by default).
+
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+
+use super::{
+    essential_eight_constants::{
+        AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, AWS_BACKUP_MAX_RETENTION_DAYS,
+        AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS, BACKUP_RESILIENCE_MODES, BackupResilienceMode,
+        exceeds_days_checked, normalize_token,
+    },
+    rules::{
+        BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
+        BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, S3_OBJECT_LOCK_COMPLIANCE,
+        SSM_APP_CONTROL_COMPLIANCE, SSM_OS_VERSION_AND_EOL,
+    },
+};
+use crate::{
+    connector_contract::{
+        Outcome,
+        portable::{Judge, Judged},
+    },
+    lifecycle_catalog::{self, SupportStatus},
+    test_settings::{
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, Settings, State, Value as SettingValue,
+    },
+};
+
+/// Bitmask covering all 4 actions in `BACKUP_READ_RESTORE_ACTIONS`.
+pub(crate) const ALL_READ_RESTORE_MASK: u8 = 0x0F;
+/// Bitmask covering all 8 actions in `BACKUP_MODIFY_DELETE_ACTIONS`.
+pub(crate) const ALL_MODIFY_DELETE_MASK: u8 = 0xFF;
+/// Bitmask covering all 2 actions in `BACKUP_VAULT_POLICY_ADMIN_ACTIONS`.
+pub(crate) const ALL_POLICY_ADMIN_MASK: u8 = 0x03;
+
+// ---------------------------------------------------------------------------
+// Provider-documented parameter validators (no invented bounds)
+// ---------------------------------------------------------------------------
+
+/// Validates an AWS IAM principal ARN or name: 1 to 2048 characters, no whitespace or control
+/// characters.
+///
+/// Source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html
+pub fn valid_aws_iam_principal(value: &str) -> bool {
+    let len = value.chars().count();
+    (1..=2048).contains(&len)
+        && !value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+}
+
+/// Validates an AWS SSM `ComplianceTypeName`: 1 to 100 characters matching AWS's documented
+/// pattern `^([A-Za-z0-9_\-]\w+|Custom:[a-zA-Z0-9_\-]\w+)$` (ASCII `\w` = `[A-Za-z0-9_]`).
+///
+/// Source: https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutComplianceItems.html
+pub fn valid_ssm_compliance_type(value: &str) -> bool {
+    if value.is_empty() || value.len() > 100 {
+        return false;
+    }
+    let rest = value.strip_prefix("Custom:").unwrap_or(value);
+    let bytes = rest.as_bytes();
+    bytes.len() >= 2
+        && (bytes[0].is_ascii_alphanumeric() || matches!(bytes[0], b'_' | b'-'))
+        && bytes[1..]
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Validates an AWS SSM State Manager association document name: 3 to 128 characters in
+/// `[A-Za-z0-9_.-]` (rejects ARNs so they cannot silently fail name matching at runtime).
+///
+/// Source: https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateDocument.html
+pub fn valid_ssm_document_name(value: &str) -> bool {
+    (3..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// Validates one AWS SSM OS support-date override entry: `<PlatformName>:<PlatformVersion>=<YYYY-MM-DD>`.
+pub fn valid_aws_ssm_override_entry(value: &str) -> bool {
+    let Some((key, _date)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    let Some((platform, version)) = key.split_once(':') else {
+        return false;
+    };
+    !platform.is_empty() && !version.is_empty() && !version.contains(':')
+}
+
+/// Validates one of the four canonical hyphenated backup resilience modes (ASCII
+/// case-insensitive). Underscore variants are rejected so each mode has one canonical stored form.
+pub fn valid_backup_resilience_mode(value: &str) -> bool {
+    value.trim() == value && BackupResilienceMode::parse(value).is_some()
+}
+
+fn valid_ssm_parameter_name(name: &str) -> bool {
+    if name.is_empty() || name.len() > 1011 {
+        return false;
+    }
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
+    {
+        return false;
+    }
+    if name.contains('/')
+        && (!name.starts_with('/')
+            || name == "/"
+            || name.ends_with('/')
+            || name.contains("//")
+            || name[1..].split('/').count() > 15)
+    {
+        return false;
+    }
+    let head = name.strip_prefix('/').unwrap_or(name);
+    let reserved = head.len() >= 3
+        && (head[..3].eq_ignore_ascii_case("aws") || head[..3].eq_ignore_ascii_case("ssm"));
+    !reserved
+}
+
+/// Validates an AWS SSM Parameter Store name (1 to 1011 chars `[A-Za-z0-9_./-]`, hierarchy rules,
+/// max 15 levels, cannot start with `aws` or `ssm`) or SSM parameter ARN (up to 2048 chars
+/// `arn:aws...:ssm:<region>:<account>:parameter/...` whose name tail obeys the same rules).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutParameter.html
+/// - https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html
+pub fn valid_ssm_parameter_name_or_arn(value: &str) -> bool {
+    if let Some(rest) = value.strip_prefix("arn:") {
+        if value.len() > 2048 {
+            return false;
+        }
+        let mut parts = rest.splitn(5, ':');
+        let (Some(partition), Some("ssm"), Some(region), Some(account), Some(resource)) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            return false;
+        };
+        let partition_ok = partition.starts_with("aws")
+            && partition
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        let region_ok = !region.is_empty()
+            && region
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        let account_ok = account.len() == 12 && account.bytes().all(|b| b.is_ascii_digit());
+        if !partition_ok || !region_ok || !account_ok {
+            return false;
+        }
+        let Some(after_parameter) = resource.strip_prefix("parameter") else {
+            return false;
+        };
+        let Some(tail) = after_parameter.strip_prefix('/') else {
+            return false;
+        };
+        if tail.is_empty() {
+            return false;
+        }
+        let effective = if tail.contains('/') {
+            after_parameter
+        } else {
+            tail
+        };
+        return valid_ssm_parameter_name(effective);
+    }
+    valid_ssm_parameter_name(value)
+}
+
+fn looks_like_ipv4(value: &str) -> bool {
+    let mut count = 0usize;
+    for part in value.split('.') {
+        count += 1;
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    count == 4
+}
+
+/// Validates an Amazon S3 bucket name: 3 to 63 lowercase ASCII letters, digits, dots, or hyphens,
+/// starting and ending with a letter or digit, with no consecutive dots and not formatted as an
+/// IPv4 address.
+///
+/// Source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
+pub fn valid_s3_bucket_name(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (3..=63).contains(&bytes.len())
+        && bytes
+            .first()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes
+            .last()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+        && !value.contains("..")
+        && !looks_like_ipv4(value)
+}
+
+// ---------------------------------------------------------------------------
+// Parameter definitions (all default: None)
+// ---------------------------------------------------------------------------
+
+pub const BACKUP_ADMIN_PRINCIPALS: Parameter = Parameter {
+    key: "backup_admin_principals",
+    label: "Approved backup admin principals",
+    description: "AWS IAM principal ARNs or names approved to read, restore, modify, or delete AWS Backup recovery points. Confirm none if zero principals are approved.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_iam_principal,
+    name_hint: "AWS IAM principal ARN or name (1 to 2048 chars, no whitespace)",
+    ignore_case: true,
+};
+
+pub const APP_CONTROL_COMPLIANCE_TYPE: Parameter = Parameter {
+    key: "app_control_compliance_type",
+    label: "SSM application control compliance type",
+    description: "AWS Systems Manager compliance type (for example Custom:AppControl or Association) auditing OS application control.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_ssm_compliance_type,
+    name_hint: "SSM compliance type (1 to 100 chars, e.g. Custom:AppControl or Association)",
+    ignore_case: false,
+};
+
+pub const APP_CONTROL_ASSOCIATION: Parameter = Parameter {
+    key: "app_control_association",
+    label: "SSM application control association",
+    description: "AWS Systems Manager State Manager association document name auditing OS application control.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_ssm_document_name,
+    name_hint: "SSM document name (3 to 128 chars: letters, digits, _, ., -; no ARNs)",
+    ignore_case: false,
+};
+
+pub const SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: test_settings::SUPPORT_DATE_OVERRIDES_KEY,
+    label: "OS support date overrides",
+    description: "Optional per-workspace end-of-support date overrides in <PlatformName>:<PlatformVersion>=<YYYY-MM-DD> form. Unset or confirmed none uses the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_aws_ssm_override_entry,
+    name_hint: "<PlatformName>:<PlatformVersion>=<YYYY-MM-DD> (e.g. Ubuntu:20.04=2030-04-30)",
+    ignore_case: true,
+};
+
+pub const PLAN_BACKUP_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "backup_min_retention_days",
+    label: "Minimum backup retention",
+    description: "Minimum backup retention period in days required for active AWS Backup plan rules (1 to 36500 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_BACKUP_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36500 days (AWS Backup Lifecycle DeleteAfterDays limit)",
+    ignore_case: false,
+};
+
+pub const BACKUP_MAX_JOB_AGE_DAYS: Parameter = Parameter {
+    key: "backup_max_job_age_days",
+    label: "Maximum backup job age",
+    description: "Maximum age in days of the latest completed AWS Backup job for each protected resource (1 to 30 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS>,
+    name_hint: "1 to 30 days (AWS Backup ListBackupJobs 30-day history window)",
+    ignore_case: false,
+};
+
+pub const VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "backup_min_retention_days",
+    label: "Minimum backup retention",
+    description: "Minimum backup retention period in days enforced by AWS Backup Vault Lock (1 to 36500 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_BACKUP_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36500 days (AWS Backup Vault Lock MinRetentionDays limit)",
+    ignore_case: false,
+};
+
+pub const RESTORE_TEST_INTERVAL_DAYS: Parameter = Parameter {
+    key: "restore_test_interval_days",
+    label: "Restore-testing interval",
+    description: "Maximum number of days allowed since the last completed and validated AWS Backup restore job for each protected resource type.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_positive_days,
+    name_hint: "positive whole number of days (1 or more)",
+    ignore_case: false,
+};
+
+pub const BACKUP_RESILIENCE_MODE: Parameter = Parameter {
+    key: "backup_resilience_mode",
+    label: "Backup resilience mode",
+    description: "Required AWS Backup copy or vault isolation mode: cross-region, cross-account, air-gapped, or cross-region-or-account.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_backup_resilience_mode,
+    name_hint: "cross-region, cross-account, air-gapped, or cross-region-or-account",
+    ignore_case: true,
+};
+
+pub const BACKUP_REQUIRE_CMK: Parameter = Parameter {
+    key: "backup_require_cmk",
+    label: "Require customer-managed KMS key",
+    description: "Whether every AWS Backup vault must use a customer-managed KMS key (true or false).",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+pub const CW_APP_CONTROL_PARAMETER: Parameter = Parameter {
+    key: "cw_app_control_parameter",
+    label: "CloudWatch Agent SSM parameter",
+    description: "AWS Systems Manager Parameter Store name or ARN holding the CloudWatch Agent application control logging configuration. A parameter ARN is read in its own Region only; a multi-Region connector uses a plain parameter name.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_ssm_parameter_name_or_arn,
+    name_hint: "SSM parameter name (1 to 1011 chars, e.g. /open-compliance/cw-agent-app-control) or parameter ARN",
+    ignore_case: false,
+};
+
+pub const CW_APP_CONTROL_EVENT_WINDOW_HOURS: Parameter = Parameter {
+    key: "cw_app_control_event_window_hours",
+    label: "Application control event window (hours)",
+    description: "Lookback window in whole hours used to verify recent application control events in CloudWatch Logs.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "positive whole number of hours (e.g. 24)",
+    ignore_case: false,
+};
+
+pub const S3_BACKUP_BUCKETS: Parameter = Parameter {
+    key: "s3_backup_buckets",
+    label: "S3 backup buckets",
+    description: "Amazon S3 bucket names storing backups that must enforce Object Lock in COMPLIANCE mode. Confirm none if no S3 buckets store backups.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_s3_bucket_name,
+    name_hint: "Amazon S3 bucket name (3 to 63 lowercase letters, digits, dots, or hyphens)",
+    ignore_case: false,
+};
+
+pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "s3_object_lock_min_retention_days",
+    label: "Minimum S3 Object Lock retention",
+    description: "Minimum S3 Object Lock COMPLIANCE default retention period in days required on every configured S3 backup bucket (1 to 36500 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS>,
+    name_hint: "1 to 36500 days (S3 Object Lock DefaultRetention limit)",
+    ignore_case: false,
+};
+
+pub const BACKUP_VAULT_ACCESS_PARAMS: RuleParameters = RuleParameters {
+    rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
+    parameters: &[BACKUP_ADMIN_PRINCIPALS],
+};
+
+pub const SSM_APP_CONTROL_PARAMS: RuleParameters = RuleParameters {
+    rule_id: SSM_APP_CONTROL_COMPLIANCE.id,
+    parameters: &[APP_CONTROL_COMPLIANCE_TYPE, APP_CONTROL_ASSOCIATION],
+};
+
+pub const SSM_OS_EOL_PARAMS: RuleParameters = RuleParameters {
+    rule_id: SSM_OS_VERSION_AND_EOL.id,
+    parameters: &[SUPPORT_DATE_OVERRIDES],
+};
+
+pub const BACKUP_PLAN_COVERAGE_PARAMS: RuleParameters = RuleParameters {
+    rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+    parameters: &[PLAN_BACKUP_MIN_RETENTION_DAYS, BACKUP_MAX_JOB_AGE_DAYS],
+};
+
+pub const BACKUP_VAULT_LOCK_PARAMS: RuleParameters = RuleParameters {
+    rule_id: BACKUP_VAULT_LOCK_IMMUTABILITY.id,
+    parameters: &[VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS],
+};
+
+pub const BACKUP_RESTORE_TESTING_PARAMS: RuleParameters = RuleParameters {
+    rule_id: BACKUP_RESTORE_TESTING.id,
+    parameters: &[RESTORE_TEST_INTERVAL_DAYS],
+};
+
+pub const BACKUP_VAULT_RESILIENCE_PARAMS: RuleParameters = RuleParameters {
+    rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+    parameters: &[BACKUP_RESILIENCE_MODE, BACKUP_REQUIRE_CMK],
+};
+
+pub const CW_APP_CONTROL_PARAMS: RuleParameters = RuleParameters {
+    rule_id: CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+    parameters: &[CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_EVENT_WINDOW_HOURS],
+};
+
+pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
+    rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
+    parameters: &[S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS],
+};
+
+/// Parameter definitions for all nine parameterized AWS Essential Eight rules.
+pub const PARAMETERS: [RuleParameters; 9] = [
+    BACKUP_VAULT_ACCESS_PARAMS,
+    SSM_APP_CONTROL_PARAMS,
+    SSM_OS_EOL_PARAMS,
+    BACKUP_PLAN_COVERAGE_PARAMS,
+    BACKUP_VAULT_LOCK_PARAMS,
+    BACKUP_RESTORE_TESTING_PARAMS,
+    BACKUP_VAULT_RESILIENCE_PARAMS,
+    CW_APP_CONTROL_PARAMS,
+    S3_OBJECT_LOCK_PARAMS,
+];
+
+/// Input control metadata, provider-documented numeric bounds, and allowed options for
+/// parameterized AWS Essential Eight settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: SSM_OS_VERSION_AND_EOL.id,
+        key: SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+        key: PLAN_BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MAX_JOB_AGE_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_LOCK_IMMUTABILITY.id,
+        key: VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_TESTING.id,
+        key: RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_RESILIENCE_MODE.key,
+        input: ParameterInput {
+            control: Control::Choice,
+            bounds: None,
+            options: BACKUP_RESILIENCE_MODES,
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_REQUIRE_CMK.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+        key: CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
+        key: S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+];
+
+/// Offline replay judges for all nine `@2` AWS Essential Eight rules.
+pub const JUDGES: [Judge; 9] = [
+    Judge {
+        rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
+        rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
+        judge: judge_backup_vault_access,
+    },
+    Judge {
+        rule_id: SSM_APP_CONTROL_COMPLIANCE.id,
+        rule_version: SSM_APP_CONTROL_COMPLIANCE.version,
+        judge: judge_ssm_app_control,
+    },
+    Judge {
+        rule_id: SSM_OS_VERSION_AND_EOL.id,
+        rule_version: SSM_OS_VERSION_AND_EOL.version,
+        judge: judge_ssm_os_eol,
+    },
+    Judge {
+        rule_id: BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+        rule_version: BACKUP_PLAN_COVERAGE_AND_JOBS.version,
+        judge: judge_backup_plan_coverage,
+    },
+    Judge {
+        rule_id: BACKUP_VAULT_LOCK_IMMUTABILITY.id,
+        rule_version: BACKUP_VAULT_LOCK_IMMUTABILITY.version,
+        judge: judge_backup_vault_lock,
+    },
+    Judge {
+        rule_id: BACKUP_RESTORE_TESTING.id,
+        rule_version: BACKUP_RESTORE_TESTING.version,
+        judge: judge_backup_restore_testing,
+    },
+    Judge {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        rule_version: BACKUP_VAULT_SECURITY_AND_RESILIENCE.version,
+        judge: judge_backup_vault_resilience,
+    },
+    Judge {
+        rule_id: CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+        rule_version: CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.version,
+        judge: judge_cw_app_control,
+    },
+    Judge {
+        rule_id: S3_OBJECT_LOCK_COMPLIANCE.id,
+        rule_version: S3_OBJECT_LOCK_COMPLIANCE.version,
+        judge: judge_s3_object_lock,
+    },
+];
+
+// ---------------------------------------------------------------------------
+// Resolved per-run workspace settings
+// ---------------------------------------------------------------------------
+
+/// Resolved per-workspace test settings for all nine parameterized AWS Essential Eight rules.
+#[derive(Clone, Debug)]
+pub(crate) struct EssentialEightSettings {
+    pub(crate) backup_vault_access: Settings,
+    pub(crate) ssm_app_control: Settings,
+    pub(crate) ssm_os_eol: Settings,
+    pub(crate) backup_plan_coverage: Settings,
+    pub(crate) backup_vault_lock: Settings,
+    pub(crate) backup_restore_testing: Settings,
+    pub(crate) backup_vault_resilience: Settings,
+    pub(crate) cw_app_control_logging: Settings,
+    pub(crate) s3_object_lock: Settings,
+}
+
+impl EssentialEightSettings {
+    /// All parameters unset, as in a workspace that has not configured any settings yet.
+    #[cfg(test)]
+    pub(crate) fn defaults() -> Self {
+        Self {
+            backup_vault_access: Settings::defaults(BACKUP_VAULT_ACCESS_PARAMS.parameters),
+            ssm_app_control: Settings::defaults(SSM_APP_CONTROL_PARAMS.parameters),
+            ssm_os_eol: Settings::defaults(SSM_OS_EOL_PARAMS.parameters),
+            backup_plan_coverage: Settings::defaults(BACKUP_PLAN_COVERAGE_PARAMS.parameters),
+            backup_vault_lock: Settings::defaults(BACKUP_VAULT_LOCK_PARAMS.parameters),
+            backup_restore_testing: Settings::defaults(BACKUP_RESTORE_TESTING_PARAMS.parameters),
+            backup_vault_resilience: Settings::defaults(BACKUP_VAULT_RESILIENCE_PARAMS.parameters),
+            cw_app_control_logging: Settings::defaults(CW_APP_CONTROL_PARAMS.parameters),
+            s3_object_lock: Settings::defaults(S3_OBJECT_LOCK_PARAMS.parameters),
+        }
+    }
+
+    /// Loads stored test settings for all nine parameterized AWS Essential Eight rules from
+    /// Postgres in one pass before network collection starts.
+    pub(crate) async fn resolve(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            backup_vault_access: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &BACKUP_VAULT_ACCESS_PARAMS,
+            )
+            .await?,
+            ssm_app_control: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &SSM_APP_CONTROL_PARAMS,
+            )
+            .await?,
+            ssm_os_eol: test_settings::resolve(&mut *connection, workspace, &SSM_OS_EOL_PARAMS)
+                .await?,
+            backup_plan_coverage: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &BACKUP_PLAN_COVERAGE_PARAMS,
+            )
+            .await?,
+            backup_vault_lock: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &BACKUP_VAULT_LOCK_PARAMS,
+            )
+            .await?,
+            backup_restore_testing: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &BACKUP_RESTORE_TESTING_PARAMS,
+            )
+            .await?,
+            backup_vault_resilience: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &BACKUP_VAULT_RESILIENCE_PARAMS,
+            )
+            .await?,
+            cw_app_control_logging: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &CW_APP_CONTROL_PARAMS,
+            )
+            .await?,
+            s3_object_lock: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &S3_OBJECT_LOCK_PARAMS,
+            )
+            .await?,
+        })
+    }
+
+    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the nine judged `@2` rules.
+    pub(crate) fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
+        match rule_id {
+            id if id == BACKUP_VAULT_ACCESS_CONTROLS.id => Some(&self.backup_vault_access),
+            id if id == SSM_APP_CONTROL_COMPLIANCE.id => Some(&self.ssm_app_control),
+            id if id == SSM_OS_VERSION_AND_EOL.id => Some(&self.ssm_os_eol),
+            id if id == BACKUP_PLAN_COVERAGE_AND_JOBS.id => Some(&self.backup_plan_coverage),
+            id if id == BACKUP_VAULT_LOCK_IMMUTABILITY.id => Some(&self.backup_vault_lock),
+            id if id == BACKUP_RESTORE_TESTING.id => Some(&self.backup_restore_testing),
+            id if id == BACKUP_VAULT_SECURITY_AND_RESILIENCE.id => {
+                Some(&self.backup_vault_resilience)
+            }
+            id if id == CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id => {
+                Some(&self.cw_app_control_logging)
+            }
+            id if id == S3_OBJECT_LOCK_COMPLIANCE.id => Some(&self.s3_object_lock),
+            _ => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_backup_admin_principals(mut self, principals: &[&str]) -> Self {
+        self.backup_vault_access = self.backup_vault_access.with_for(
+            BACKUP_VAULT_ACCESS_PARAMS.parameters,
+            BACKUP_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_backup_admin_principals(mut self) -> Self {
+        self.backup_vault_access = self.backup_vault_access.with_for(
+            BACKUP_VAULT_ACCESS_PARAMS.parameters,
+            BACKUP_ADMIN_PRINCIPALS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_app_control_compliance_type(mut self, value: &str) -> Self {
+        self.ssm_app_control = self.ssm_app_control.with_for(
+            SSM_APP_CONTROL_PARAMS.parameters,
+            APP_CONTROL_COMPLIANCE_TYPE.key,
+            SettingValue::Label {
+                label: value.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_app_control_association(mut self, value: &str) -> Self {
+        self.ssm_app_control = self.ssm_app_control.with_for(
+            SSM_APP_CONTROL_PARAMS.parameters,
+            APP_CONTROL_ASSOCIATION.key,
+            SettingValue::Label {
+                label: value.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_support_date_overrides(mut self, overrides: &[&str]) -> Self {
+        self.ssm_os_eol = self.ssm_os_eol.with_for(
+            SSM_OS_EOL_PARAMS.parameters,
+            SUPPORT_DATE_OVERRIDES.key,
+            SettingValue::Names {
+                names: overrides.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_support_date_overrides(mut self) -> Self {
+        self.ssm_os_eol = self.ssm_os_eol.with_for(
+            SSM_OS_EOL_PARAMS.parameters,
+            SUPPORT_DATE_OVERRIDES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_plan_min_retention_days(mut self, days: u16) -> Self {
+        self.backup_plan_coverage = self.backup_plan_coverage.with_for(
+            BACKUP_PLAN_COVERAGE_PARAMS.parameters,
+            PLAN_BACKUP_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_backup_max_job_age_days(mut self, days: u16) -> Self {
+        self.backup_plan_coverage = self.backup_plan_coverage.with_for(
+            BACKUP_PLAN_COVERAGE_PARAMS.parameters,
+            BACKUP_MAX_JOB_AGE_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_vault_lock_min_retention_days(mut self, days: u16) -> Self {
+        self.backup_vault_lock = self.backup_vault_lock.with_for(
+            BACKUP_VAULT_LOCK_PARAMS.parameters,
+            VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_restore_test_interval_days(mut self, days: u16) -> Self {
+        self.backup_restore_testing = self.backup_restore_testing.with_for(
+            BACKUP_RESTORE_TESTING_PARAMS.parameters,
+            RESTORE_TEST_INTERVAL_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_backup_resilience_mode(mut self, mode: &str) -> Self {
+        self.backup_vault_resilience = self.backup_vault_resilience.with_for(
+            BACKUP_VAULT_RESILIENCE_PARAMS.parameters,
+            BACKUP_RESILIENCE_MODE.key,
+            SettingValue::Label {
+                label: mode.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_backup_require_cmk(mut self, require: bool) -> Self {
+        self.backup_vault_resilience = self.backup_vault_resilience.with_for(
+            BACKUP_VAULT_RESILIENCE_PARAMS.parameters,
+            BACKUP_REQUIRE_CMK.key,
+            SettingValue::Label {
+                label: if require { "true" } else { "false" }.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_app_control_parameter(mut self, parameter: &str) -> Self {
+        self.cw_app_control_logging = self.cw_app_control_logging.with_for(
+            CW_APP_CONTROL_PARAMS.parameters,
+            CW_APP_CONTROL_PARAMETER.key,
+            SettingValue::Label {
+                label: parameter.to_owned(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_cw_app_control_event_window_hours(mut self, hours: u32) -> Self {
+        self.cw_app_control_logging = self.cw_app_control_logging.with_for(
+            CW_APP_CONTROL_PARAMS.parameters,
+            CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_string(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_s3_backup_buckets(mut self, buckets: &[&str]) -> Self {
+        self.s3_object_lock = self.s3_object_lock.with_for(
+            S3_OBJECT_LOCK_PARAMS.parameters,
+            S3_BACKUP_BUCKETS.key,
+            SettingValue::Names {
+                names: buckets.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_s3_backup_buckets(mut self) -> Self {
+        self.s3_object_lock = self.s3_object_lock.with_for(
+            S3_OBJECT_LOCK_PARAMS.parameters,
+            S3_BACKUP_BUCKETS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_s3_object_lock_min_retention_days(mut self, days: u16) -> Self {
+        self.s3_object_lock = self.s3_object_lock.with_for(
+            S3_OBJECT_LOCK_PARAMS.parameters,
+            S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+}
+
+/// Builds the serialized `Unreadable` judged payload for any of the nine `@2` judged AWS rules
+/// when the account or a required top-level listing could not be read.
+pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json::Value> {
+    let is_judged = PARAMETERS.iter().any(|p| p.rule_id == rule_id);
+    if !is_judged {
+        return None;
+    }
+    let call_name = if call.is_empty() { "AWS API" } else { call };
+    Some(serde_json::json!({
+        "kind": "unreadable",
+        "call": call_name,
+    }))
+}
+
+/// Shared envelope for every judged `@2` AWS rule so unreadable / timeout records replay cleanly
+/// to `Outcome::InsufficientEvidence` while evaluated records verify all judged invariants.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum JudgedPayload<T> {
+    Unreadable { call: String },
+    Evaluated(T),
+}
+
+pub(crate) fn to_judged_value<T: Serialize>(inputs: T) -> serde_json::Value {
+    serde_json::to_value(JudgedPayload::Evaluated(inputs))
+        .expect("judged payload serializes to JSON")
+}
+
+// ---------------------------------------------------------------------------
+// Shared principal & override matching helpers (used by both live eval & Judge)
+// ---------------------------------------------------------------------------
+
+/// Whether `entry` (an approved IAM ARN) identifies `arn_kind` (`"user"` or `"role"`) named
+/// `name_norm` in `account_id`.
+pub(crate) fn iam_arn_matches_principal(
+    entry: &str,
+    account_id: &str,
+    arn_kind: &str,
+    name_norm: &str,
+) -> bool {
+    let Some(rest) = entry.strip_prefix("arn:") else {
+        return false;
+    };
+    let mut parts = rest.splitn(5, ':');
+    let (Some(partition), Some("iam"), Some(""), Some(arn_account), Some(resource)) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    if !partition.starts_with("aws") || arn_account != account_id {
+        return false;
+    }
+    let Some(path_and_name) = resource.strip_prefix(&format!("{arn_kind}/")) else {
+        return false;
+    };
+    path_and_name == name_norm || path_and_name.ends_with(&format!("/{name_norm}"))
+}
+
+/// Whether an IAM user or role (`kind` in `{"user", "role"}`, lowercased `name_norm`) in
+/// `account_id` belongs to `approved`.
+pub(crate) fn iam_principal_is_approved(
+    kind: &str,
+    name_norm: &str,
+    account_id: &str,
+    approved: &BTreeSet<String>,
+) -> bool {
+    let kind_and_name = format!("{kind}/{name_norm}");
+    approved.contains(name_norm)
+        || approved.contains(&kind_and_name)
+        || approved
+            .iter()
+            .any(|entry| iam_arn_matches_principal(entry, account_id, kind, name_norm))
+}
+
+/// Whether a principal ARN or identifier appearing in a vault resource policy belongs to
+/// `approved`. Shorthand entries (`name`, `user/name`, `role/name`) approve only matching
+/// same-account IAM user/role ARNs and never approve cross-account ARNs, account `:root`
+/// principals, wildcards, or policy variables.
+pub(crate) fn vault_principal_is_approved(
+    raw: &str,
+    account_id: &str,
+    approved: &BTreeSet<String>,
+) -> bool {
+    let norm = normalize_token(raw);
+    if norm.is_empty() || norm == "*" || norm.contains(['*', '?']) || norm.contains("${") {
+        return false;
+    }
+    if approved.contains(&norm) {
+        return true;
+    }
+    let Some(rest) = norm.strip_prefix("arn:") else {
+        return false;
+    };
+    let mut parts = rest.splitn(5, ':');
+    let (Some(partition), Some("iam"), Some(""), Some(arn_account), Some(resource)) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    if !partition.starts_with("aws") || arn_account != account_id {
+        return false;
+    }
+    let (kind, path_and_name) = if let Some(rest) = resource.strip_prefix("user/") {
+        ("user", rest)
+    } else if let Some(rest) = resource.strip_prefix("role/") {
+        ("role", rest)
+    } else {
+        return false;
+    };
+    let name_norm = path_and_name.rsplit('/').next().unwrap_or(path_and_name);
+    if name_norm.is_empty() {
+        return false;
+    }
+    approved.contains(name_norm) || approved.contains(&format!("{kind}/{name_norm}"))
+}
+
+fn non_aws_principal_is_approved(raw: &str, approved: &BTreeSet<String>) -> bool {
+    let norm = normalize_token(raw);
+    !norm.is_empty()
+        && norm != "*"
+        && !norm.contains(['*', '?'])
+        && !norm.contains("${")
+        && approved.contains(&norm)
+}
+
+fn version_prefix_matches(observed: &str, prefix: &str) -> bool {
+    observed == prefix
+        || (observed.len() > prefix.len()
+            && observed.starts_with(prefix)
+            && matches!(observed.as_bytes()[prefix.len()], b'.' | b'-'))
+}
+
+fn find_ssm_platform_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    normalized_platform: &str,
+    normalized_version: &str,
+) -> Option<NaiveDate> {
+    let exact_key = format!("{normalized_platform}:{normalized_version}");
+    if let Some(&date) = overrides.get(&exact_key) {
+        return Some(date);
+    }
+    let mut best: Option<(usize, NaiveDate)> = None;
+    for (raw_key, &date) in overrides {
+        let Some((plat, prefix)) = raw_key.split_once(':') else {
+            continue;
+        };
+        let norm_plat = lifecycle_catalog::normalize_identifier(plat);
+        let norm_prefix = lifecycle_catalog::normalize_identifier(prefix);
+        if norm_plat == normalized_platform
+            && !norm_prefix.is_empty()
+            && version_prefix_matches(normalized_version, &norm_prefix)
+            && best
+                .as_ref()
+                .is_none_or(|(len, _)| norm_prefix.len() > *len)
+        {
+            best = Some((norm_prefix.len(), date));
+        }
+    }
+    best.map(|(_, date)| date)
+}
+
+// ---------------------------------------------------------------------------
+// 1. aws-backup-vault-access-controls@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedIamBackupHolder {
+    pub(crate) kind: String,
+    pub(crate) name: String,
+    pub(crate) read_restore: bool,
+    pub(crate) modify_delete: bool,
+    pub(crate) vault_policy_admin: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum RecordedAllowPrincipal {
+    Any,
+    Aws { value: String },
+    Other { value: String },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedVaultAllow {
+    pub(crate) principals: Vec<RecordedAllowPrincipal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) narrowing_arn_sets: Vec<Vec<String>>,
+    #[serde(default)]
+    pub(crate) has_unjudged_condition: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedVaultDeny {
+    pub(crate) read_vault_mask: u8,
+    pub(crate) read_rp_mask: u8,
+    pub(crate) modify_vault_mask: u8,
+    pub(crate) modify_rp_mask: u8,
+    pub(crate) policy_admin_vault_mask: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) exempt_arns: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedBackupVaultAccess {
+    pub(crate) policy_read: bool,
+    pub(crate) public_exposure: bool,
+    pub(crate) unjudged: bool,
+    pub(crate) air_gapped_available: bool,
+    pub(crate) locked_compliance: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lock_date: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) allow_statements: Vec<RecordedVaultAllow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) deny_statements: Vec<RecordedVaultDeny>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupVaultAccessInputs {
+    pub(crate) account_id: String,
+    pub(crate) region_count: usize,
+    pub(crate) any_region_list_error: bool,
+    pub(crate) iam_read: bool,
+    pub(crate) any_iam_policy_unread: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) iam_holders: Vec<RecordedIamBackupHolder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) vaults: Vec<RecordedBackupVaultAccess>,
+}
+
+impl BackupVaultAccessInputs {
+    fn consistent(&self) -> bool {
+        if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        if !self.iam_read && (!self.iam_holders.is_empty() || self.any_iam_policy_unread) {
+            return false;
+        }
+        for holder in &self.iam_holders {
+            if !matches!(holder.kind.as_str(), "user" | "role")
+                || holder.name.is_empty()
+                || !(holder.read_restore || holder.modify_delete || holder.vault_policy_admin)
+            {
+                return false;
+            }
+        }
+        for vault in &self.vaults {
+            if !vault.policy_read
+                && (!vault.allow_statements.is_empty() || !vault.deny_statements.is_empty())
+            {
+                return false;
+            }
+            if vault.lock_date.is_some() && !vault.locked_compliance {
+                return false;
+            }
+            for deny in &vault.deny_statements {
+                if deny.read_vault_mask > ALL_READ_RESTORE_MASK
+                    || deny.read_rp_mask > ALL_READ_RESTORE_MASK
+                    || deny.policy_admin_vault_mask > ALL_POLICY_ADMIN_MASK
+                {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+fn backup_vault_access_outcome(
+    inputs: &BackupVaultAccessInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let any_public = inputs.vaults.iter().any(|v| v.public_exposure);
+    let Some(approved_list) = settings.names(BACKUP_ADMIN_PRINCIPALS.key) else {
+        return if any_public {
+            Outcome::Failed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+    };
+
+    let approved: BTreeSet<String> = approved_list
+        .into_iter()
+        .map(|p| normalize_token(&p))
+        .filter(|p| !p.is_empty())
+        .collect();
+
+    let mut non_approved_read = false;
+    let mut non_approved_modify = false;
+    let mut non_approved_policy_admin = false;
+    if inputs.iam_read {
+        for holder in &inputs.iam_holders {
+            if iam_principal_is_approved(&holder.kind, &holder.name, &inputs.account_id, &approved)
+            {
+                continue;
+            }
+            non_approved_read |= holder.read_restore;
+            non_approved_modify |= holder.modify_delete;
+            non_approved_policy_admin |= holder.vault_policy_admin;
+        }
+    }
+
+    let mut any_fail = any_public;
+    let mut any_unproven =
+        inputs.region_count == 0 || inputs.any_region_list_error || inputs.vaults.is_empty();
+    if !inputs.iam_read || inputs.any_iam_policy_unread {
+        any_unproven = true;
+    }
+
+    for vault in &inputs.vaults {
+        if vault.unjudged || !vault.policy_read {
+            any_unproven = true;
+        }
+        if !vault.policy_read {
+            continue;
+        }
+        for allow in &vault.allow_statements {
+            let has_unapproved = allow.principals.iter().any(|p| match p {
+                RecordedAllowPrincipal::Any => true,
+                RecordedAllowPrincipal::Aws { value } => {
+                    !vault_principal_is_approved(value, &inputs.account_id, &approved)
+                }
+                RecordedAllowPrincipal::Other { value } => {
+                    !non_aws_principal_is_approved(value, &approved)
+                }
+            });
+            if !has_unapproved {
+                continue;
+            }
+            let narrowed_to_approved = allow.narrowing_arn_sets.iter().any(|set| {
+                !set.is_empty()
+                    && set
+                        .iter()
+                        .all(|arn| vault_principal_is_approved(arn, &inputs.account_id, &approved))
+            });
+            if narrowed_to_approved {
+                continue;
+            }
+            if allow.has_unjudged_condition {
+                any_unproven = true;
+            } else {
+                any_fail = true;
+            }
+        }
+        if !inputs.iam_read {
+            continue;
+        }
+        let mut denied_read_vault = 0u8;
+        let mut denied_read_rp = 0u8;
+        let mut denied_modify_vault = 0u8;
+        let mut denied_modify_rp = 0u8;
+        let mut denied_policy_admin_vault = 0u8;
+        for deny in &vault.deny_statements {
+            let safe = deny
+                .exempt_arns
+                .iter()
+                .all(|arn| vault_principal_is_approved(arn, &inputs.account_id, &approved));
+            if !safe {
+                continue;
+            }
+            denied_read_vault |= deny.read_vault_mask;
+            denied_read_rp |= deny.read_rp_mask;
+            denied_modify_vault |= deny.modify_vault_mask;
+            denied_modify_rp |= deny.modify_rp_mask;
+            denied_policy_admin_vault |= deny.policy_admin_vault_mask;
+        }
+        let denies_read =
+            denied_read_vault == ALL_READ_RESTORE_MASK && denied_read_rp == ALL_READ_RESTORE_MASK;
+        let denies_modify = denied_modify_vault == ALL_MODIFY_DELETE_MASK
+            && denied_modify_rp == ALL_MODIFY_DELETE_MASK;
+        let denies_policy_admin = denied_policy_admin_vault == ALL_POLICY_ADMIN_MASK;
+
+        let immutable = vault.air_gapped_available
+            || (vault.locked_compliance && vault.lock_date.is_some_and(|d| d <= finished_at));
+        if non_approved_read && !denies_read {
+            any_fail = true;
+        }
+        if non_approved_modify
+            && ((!immutable && !denies_modify)
+                || (immutable && non_approved_policy_admin && !denies_policy_admin))
+        {
+            any_fail = true;
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backup_vault_access(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(BACKUP_VAULT_ACCESS_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<BackupVaultAccessInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| backup_vault_access_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. aws-ssm-app-control-compliance@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SsmAppControlInputs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) queried_compliance_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) queried_association: Option<String>,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) unenrolled_or_offline_servers: usize,
+    pub(crate) association_failures: usize,
+    pub(crate) association_unproven: usize,
+    pub(crate) server_failures: usize,
+    pub(crate) server_unproven: usize,
+}
+
+impl SsmAppControlInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let ct = settings.label(APP_CONTROL_COMPLIANCE_TYPE.key);
+        let assoc = settings.label(APP_CONTROL_ASSOCIATION.key);
+        let missing_config = (ct.is_none() && assoc.is_none())
+            || (ct
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case("association"))
+                && assoc.is_none());
+        if missing_config {
+            return self.queried_compliance_type.is_none()
+                && self.queried_association.is_none()
+                && self.region_count == 0
+                && self.regions_with_gaps == 0
+                && self.unenrolled_or_offline_servers == 0
+                && self.association_failures == 0
+                && self.association_unproven == 0
+                && self.server_failures == 0
+                && self.server_unproven == 0;
+        }
+        let expected_ct = ct.unwrap_or_else(|| "Association".to_owned());
+        self.queried_compliance_type.as_deref() == Some(expected_ct.as_str())
+            && self.queried_association == assoc
+            && self.regions_with_gaps <= self.region_count
+    }
+}
+
+fn judge_ssm_app_control(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(SSM_APP_CONTROL_PARAMS.parameters) {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<SsmAppControlInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => {
+            if !inputs.consistent(&judged.settings) {
+                return None;
+            }
+            if inputs.queried_compliance_type.is_none() {
+                return Some(Outcome::InsufficientEvidence);
+            }
+            Some(
+                if inputs.association_failures > 0 || inputs.server_failures > 0 {
+                    Outcome::Failed
+                } else if inputs.region_count == 0
+                    || inputs.regions_with_gaps > 0
+                    || inputs.unenrolled_or_offline_servers > 0
+                    || inputs.association_unproven > 0
+                    || inputs.server_unproven > 0
+                {
+                    Outcome::InsufficientEvidence
+                } else {
+                    Outcome::Passed
+                },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. aws-ssm-os-version-and-eol@2 (IAN-442 lifecycle catalog + overrides)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedSsmOs {
+    pub(crate) platform: String,
+    pub(crate) version: String,
+    pub(crate) server_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub(crate) no_published_end_date: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SsmOsEolInputs {
+    pub(crate) catalog_version: String,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) unenrolled_or_offline_servers: usize,
+    pub(crate) missing_os_fields: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observed_os: Vec<RecordedSsmOs>,
+}
+
+impl SsmOsEolInputs {
+    fn consistent(&self) -> bool {
+        if self.catalog_version.is_empty() || self.regions_with_gaps > self.region_count {
+            return false;
+        }
+        for obs in &self.observed_os {
+            if obs.platform.is_empty()
+                || obs.version.is_empty()
+                || obs.platform != lifecycle_catalog::normalize_identifier(&obs.platform)
+                || obs.version != lifecycle_catalog::normalize_identifier(&obs.version)
+                || obs.server_count == 0
+            {
+                return false;
+            }
+            match &obs.entry_id {
+                Some(id) => {
+                    if id.is_empty()
+                        || obs.catalog_end_of_support_date.is_some() == obs.no_published_end_date
+                    {
+                        return false;
+                    }
+                }
+                None => {
+                    if obs.catalog_end_of_support_date.is_some() || obs.no_published_end_date {
+                        return false;
+                    }
+                }
+            }
+        }
+        self.observed_os.windows(2).all(|pair| {
+            (&pair[0].platform, &pair[0].version) < (&pair[1].platform, &pair[1].version)
+        })
+    }
+}
+
+fn ssm_os_eol_outcome(
+    inputs: &SsmOsEolInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let run_date = finished_at.date_naive();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES.key);
+    let mut any_unsupported = false;
+    let mut any_indeterminate = false;
+
+    for obs in &inputs.observed_os {
+        let status = if let Some(override_date) =
+            find_ssm_platform_override(&overrides, &obs.platform, &obs.version)
+        {
+            lifecycle_catalog::status_for_date(override_date, run_date)
+        } else if let Some(catalog_date) = obs.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(catalog_date, run_date)
+        } else if obs.no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        };
+        match status {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => any_unsupported = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => {
+                any_indeterminate = true;
+            }
+        }
+    }
+
+    if any_unsupported {
+        Outcome::Failed
+    } else if inputs.region_count == 0
+        || inputs.regions_with_gaps > 0
+        || inputs.unenrolled_or_offline_servers > 0
+        || inputs.missing_os_fields > 0
+        || any_indeterminate
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_ssm_os_eol(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(SSM_OS_EOL_PARAMS.parameters) {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<SsmOsEolInputs>>(judged.judged.clone()).ok()? {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| ssm_os_eol_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. aws-backup-plan-coverage-and-jobs@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupPlanCoverageInputs {
+    pub(crate) region_count: usize,
+    pub(crate) total_plans: usize,
+    pub(crate) total_protected: usize,
+    pub(crate) any_list_error: bool,
+    pub(crate) any_gap_or_unproven: bool,
+    pub(crate) unconditional_failures: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) min_finite_retention_days: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) oldest_completed_job: Option<DateTime<Utc>>,
+}
+
+impl BackupPlanCoverageInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.total_plans == 0 && self.min_finite_retention_days.is_some() {
+            return false;
+        }
+        if self.total_protected == 0 && self.oldest_completed_job.is_some() {
+            return false;
+        }
+        if self.total_protected > 0
+            && !self.any_list_error
+            && !self.any_gap_or_unproven
+            && self.unconditional_failures == 0
+            && self.oldest_completed_job.is_none()
+        {
+            return false;
+        }
+        self.oldest_completed_job.is_none_or(|ts| ts <= finished_at)
+    }
+}
+
+fn backup_plan_coverage_outcome(
+    inputs: &BackupPlanCoverageInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let min_retention = settings.days(PLAN_BACKUP_MIN_RETENTION_DAYS.key);
+    let max_job_age = settings.days(BACKUP_MAX_JOB_AGE_DAYS.key);
+    let retention_failed = match (min_retention, inputs.min_finite_retention_days) {
+        (Some(min_d), Some(actual)) => actual < i64::from(min_d),
+        _ => false,
+    };
+    let (job_age_failed, job_age_overflow) = match (max_job_age, inputs.oldest_completed_job) {
+        (Some(max_d), Some(oldest)) => {
+            match exceeds_days_checked(finished_at, oldest, i64::from(max_d)) {
+                Some(true) => (true, false),
+                Some(false) => (false, false),
+                None => (false, true),
+            }
+        }
+        _ => (false, false),
+    };
+    if inputs.unconditional_failures > 0 || retention_failed || job_age_failed {
+        Outcome::Failed
+    } else if inputs.region_count == 0
+        || inputs.any_list_error
+        || inputs.any_gap_or_unproven
+        || job_age_overflow
+        || min_retention.is_none()
+        || max_job_age.is_none()
+        || inputs.total_plans == 0
+        || inputs.total_protected == 0
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backup_plan_coverage(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(BACKUP_PLAN_COVERAGE_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<BackupPlanCoverageInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| backup_plan_coverage_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. aws-backup-vault-lock-immutability@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupVaultLockInputs {
+    pub(crate) region_count: usize,
+    pub(crate) total_vaults: usize,
+    pub(crate) any_list_error: bool,
+    pub(crate) any_gap_or_unproven: bool,
+    pub(crate) unconditional_failures: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) latest_lock_date: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) min_vault_retention_days: Option<i64>,
+    pub(crate) any_missing_min_retention: bool,
+}
+
+impl BackupVaultLockInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.total_vaults == 0 {
+            return self.latest_lock_date.is_none()
+                && self.min_vault_retention_days.is_none()
+                && !self.any_missing_min_retention
+                && self.unconditional_failures == 0;
+        }
+        self.any_list_error
+            || self.any_gap_or_unproven
+            || self.unconditional_failures > 0
+            || self.any_missing_min_retention
+            || self.latest_lock_date.is_some_and(|d| d > finished_at)
+            || self.min_vault_retention_days.is_some()
+    }
+}
+
+fn backup_vault_lock_outcome(
+    inputs: &BackupVaultLockInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let min_days = settings.days(VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key);
+    let in_grace = inputs.latest_lock_date.is_some_and(|d| d > finished_at);
+    let short_retention = match (min_days, inputs.min_vault_retention_days) {
+        (Some(min_d), Some(actual)) => actual < i64::from(min_d),
+        _ => false,
+    };
+    let missing_retention = min_days.is_some() && inputs.any_missing_min_retention;
+    if inputs.unconditional_failures > 0 || in_grace || short_retention || missing_retention {
+        Outcome::Failed
+    } else if inputs.region_count == 0
+        || inputs.any_list_error
+        || inputs.any_gap_or_unproven
+        || min_days.is_none()
+        || inputs.total_vaults == 0
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backup_vault_lock(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(BACKUP_VAULT_LOCK_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<BackupVaultLockInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| backup_vault_lock_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. aws-backup-restore-testing@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RecordedRestoreKind {
+    Passed,
+    Failed,
+    InProgress,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedRestoreJob {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) resource_type: Option<String>,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) finish_at: DateTime<Utc>,
+    #[serde(default)]
+    pub(crate) future_completion: bool,
+    pub(crate) kind: RecordedRestoreKind,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedRestoreRegion {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) protected_types: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) jobs: Vec<RecordedRestoreJob>,
+    pub(crate) jobs_read: bool,
+    pub(crate) unproven: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupRestoreTestingInputs {
+    pub(crate) total_protected: usize,
+    pub(crate) any_list_error: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) regions: Vec<RecordedRestoreRegion>,
+}
+
+impl BackupRestoreTestingInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        let mut any_protected_type = false;
+        let mut any_unproven = false;
+        for region in &self.regions {
+            if !region.protected_types.is_empty() {
+                any_protected_type = true;
+            }
+            if region.unproven {
+                any_unproven = true;
+            }
+            if !region.protected_types.windows(2).all(|p| p[0] < p[1])
+                || region.protected_types.iter().any(String::is_empty)
+            {
+                return false;
+            }
+            if !region.jobs_read && !region.jobs.is_empty() {
+                return false;
+            }
+            for job in &region.jobs {
+                if job.created_at > finished_at {
+                    return false;
+                }
+                if job.future_completion != (job.finish_at > finished_at) {
+                    return false;
+                }
+            }
+        }
+        if self.total_protected > 0 && !any_protected_type && !any_unproven {
+            return false;
+        }
+        if self.total_protected == 0 && any_protected_type {
+            return false;
+        }
+        !self.any_list_error || any_unproven
+    }
+}
+
+fn backup_restore_testing_outcome(
+    inputs: &BackupRestoreTestingInputs,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
+) -> Outcome {
+    let Some(interval_days) = settings.days(RESTORE_TEST_INTERVAL_DAYS.key) else {
+        return Outcome::InsufficientEvidence;
+    };
+    let mut any_fail = false;
+    let mut any_unproven = inputs.regions.is_empty() || inputs.any_list_error;
+
+    for region in &inputs.regions {
+        if region.unproven || !region.jobs_read {
+            any_unproven = true;
+        }
+        if !region.jobs_read {
+            continue;
+        }
+        let mut latest_finished: BTreeMap<
+            &str,
+            (DateTime<Utc>, DateTime<Utc>, RecordedRestoreKind),
+        > = BTreeMap::new();
+        let mut in_progress: BTreeSet<&str> = BTreeSet::new();
+        for job in &region.jobs {
+            match exceeds_days_checked(finished_at, job.created_at, i64::from(interval_days)) {
+                Some(true) => continue,
+                Some(false) => {}
+                None => {
+                    any_unproven = true;
+                    continue;
+                }
+            }
+            if job.future_completion {
+                any_unproven = true;
+                continue;
+            }
+            let Some(rt) = job.resource_type.as_deref() else {
+                any_unproven = true;
+                continue;
+            };
+            if job.kind == RecordedRestoreKind::InProgress {
+                in_progress.insert(rt);
+                continue;
+            }
+            let replace = match latest_finished.get(rt) {
+                None => true,
+                Some(&(prev_finish, prev_created, prev_kind)) => {
+                    match (job.finish_at, job.created_at).cmp(&(prev_finish, prev_created)) {
+                        Ordering::Greater => true,
+                        Ordering::Equal => {
+                            prev_kind == RecordedRestoreKind::Passed
+                                && job.kind != RecordedRestoreKind::Passed
+                        }
+                        Ordering::Less => false,
+                    }
+                }
+            };
+            if replace {
+                latest_finished.insert(rt, (job.finish_at, job.created_at, job.kind));
+            }
+        }
+        for rt in &region.protected_types {
+            match latest_finished.get(rt.as_str()) {
+                Some((_, _, RecordedRestoreKind::Passed)) => {}
+                Some((_, _, RecordedRestoreKind::Failed)) => any_fail = true,
+                Some(_) => any_unproven = true,
+                None if in_progress.contains(rt.as_str()) => any_unproven = true,
+                None => any_fail = true,
+            }
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven || inputs.total_protected == 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backup_restore_testing(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(BACKUP_RESTORE_TESTING_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<BackupRestoreTestingInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(judged.finished_at)
+            .then(|| backup_restore_testing_outcome(&inputs, &judged.settings, judged.finished_at)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. aws-backup-vault-security-and-resilience@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedPlanRuleResilience {
+    pub(crate) target_air_gapped: bool,
+    pub(crate) has_cross_region: bool,
+    pub(crate) has_cross_account: bool,
+    pub(crate) has_air_gapped_copy: bool,
+    pub(crate) has_unverified_air_gapped_copy: bool,
+    pub(crate) has_bad_arn: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupVaultResilienceInputs {
+    pub(crate) region_count: usize,
+    pub(crate) total_vaults: usize,
+    pub(crate) total_plans: usize,
+    pub(crate) any_list_error: bool,
+    pub(crate) any_gap: bool,
+    pub(crate) unencrypted_vaults: usize,
+    pub(crate) unencrypted_recovery_points: usize,
+    pub(crate) non_cmk_vaults: usize,
+    pub(crate) missing_key_type_vaults: usize,
+    pub(crate) empty_plans: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) rule_profiles: Vec<RecordedPlanRuleResilience>,
+}
+
+impl BackupVaultResilienceInputs {
+    fn consistent(&self) -> bool {
+        if self.total_vaults == 0
+            && (self.unencrypted_vaults > 0
+                || self.non_cmk_vaults > 0
+                || self.missing_key_type_vaults > 0)
+        {
+            return false;
+        }
+        if self.total_plans == 0 && (self.empty_plans > 0 || !self.rule_profiles.is_empty()) {
+            return false;
+        }
+        if self.total_plans > 0
+            && !self.any_list_error
+            && !self.any_gap
+            && self.empty_plans == 0
+            && self.rule_profiles.is_empty()
+        {
+            return false;
+        }
+        self.rule_profiles.windows(2).all(|p| p[0] < p[1])
+    }
+}
+
+fn backup_vault_resilience_outcome(
+    inputs: &BackupVaultResilienceInputs,
+    settings: &Settings,
+) -> Outcome {
+    let mode = settings
+        .label(BACKUP_RESILIENCE_MODE.key)
+        .and_then(|raw| BackupResilienceMode::parse(&raw));
+    let require_cmk = test_settings::parse_bool_setting(settings, BACKUP_REQUIRE_CMK.key);
+
+    let mut any_fail = inputs.unencrypted_vaults > 0 || inputs.unencrypted_recovery_points > 0;
+    let mut any_unproven = inputs.region_count == 0 || inputs.any_list_error || inputs.any_gap;
+
+    match require_cmk {
+        Some(true) => {
+            if inputs.non_cmk_vaults > 0 {
+                any_fail = true;
+            }
+            if inputs.missing_key_type_vaults > 0 {
+                any_unproven = true;
+            }
+        }
+        Some(false) => {}
+        None => any_unproven = true,
+    }
+
+    match mode {
+        None => any_unproven = true,
+        Some(mode) => {
+            if inputs.empty_plans > 0 {
+                any_fail = true;
+            }
+            for profile in &inputs.rule_profiles {
+                if profile.has_bad_arn {
+                    any_unproven = true;
+                    continue;
+                }
+                let satisfies = match mode {
+                    BackupResilienceMode::CrossRegion => profile.has_cross_region,
+                    BackupResilienceMode::CrossAccount => profile.has_cross_account,
+                    BackupResilienceMode::CrossRegionOrAccount => {
+                        profile.has_cross_region
+                            || profile.has_cross_account
+                            || profile.target_air_gapped
+                            || profile.has_air_gapped_copy
+                    }
+                    BackupResilienceMode::AirGapped => {
+                        profile.target_air_gapped || profile.has_air_gapped_copy
+                    }
+                };
+                if !satisfies {
+                    if mode == BackupResilienceMode::AirGapped
+                        && (profile.has_cross_account || profile.has_unverified_air_gapped_copy)
+                    {
+                        any_unproven = true;
+                    } else {
+                        any_fail = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if any_fail {
+        Outcome::Failed
+    } else if any_unproven || inputs.total_vaults == 0 || inputs.total_plans == 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_backup_vault_resilience(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(BACKUP_VAULT_RESILIENCE_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<BackupVaultResilienceInputs>>(
+        judged.judged.clone(),
+    )
+    .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent()
+            .then(|| backup_vault_resilience_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. aws-cloudwatch-app-control-event-logging@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CloudWatchAppControlInputs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) queried_parameter: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) queried_window_hours: Option<u32>,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) failures: usize,
+    pub(crate) unproven: usize,
+}
+
+impl CloudWatchAppControlInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let param = settings.label(CW_APP_CONTROL_PARAMETER.key);
+        let hours =
+            test_settings::parse_hours_setting(settings, CW_APP_CONTROL_EVENT_WINDOW_HOURS.key);
+        if param.is_none() {
+            return self.queried_parameter.is_none()
+                && self.queried_window_hours.is_none()
+                && self.region_count == 0
+                && self.regions_with_gaps == 0
+                && self.failures == 0
+                && self.unproven == 0;
+        }
+        self.queried_parameter == param
+            && self.queried_window_hours == hours
+            && self.regions_with_gaps <= self.region_count
+    }
+}
+
+fn judge_cw_app_control(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(CW_APP_CONTROL_PARAMS.parameters) {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<CloudWatchAppControlInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => {
+            if !inputs.consistent(&judged.settings) {
+                return None;
+            }
+            if inputs.queried_parameter.is_none() {
+                return Some(Outcome::InsufficientEvidence);
+            }
+            Some(if inputs.failures > 0 {
+                Outcome::Failed
+            } else if inputs.region_count == 0
+                || inputs.regions_with_gaps > 0
+                || inputs.unproven > 0
+                || inputs.queried_window_hours.is_none()
+            {
+                Outcome::InsufficientEvidence
+            } else {
+                Outcome::Passed
+            })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. aws-s3-object-lock-compliance@2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum RecordedBucketLock {
+    Compliant { retention_days: i64 },
+    Failed,
+    Unproven,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordedS3Bucket {
+    pub(crate) name: String,
+    pub(crate) lock: RecordedBucketLock,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct S3ObjectLockInputs {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) buckets: Vec<RecordedS3Bucket>,
+}
+
+fn judge_s3_object_lock(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(S3_OBJECT_LOCK_PARAMS.parameters) {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<S3ObjectLockInputs>>(judged.judged.clone()).ok()? {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => {
+            match judged.settings.get(S3_BACKUP_BUCKETS.key).map(|s| &s.state) {
+                Some(State::Unset) | None => inputs
+                    .buckets
+                    .is_empty()
+                    .then_some(Outcome::InsufficientEvidence),
+                Some(State::None) => inputs.buckets.is_empty().then_some(Outcome::NotApplicable),
+                Some(State::Operator {
+                    value: SettingValue::Names { names },
+                }) => {
+                    let recorded_names: Vec<&str> =
+                        inputs.buckets.iter().map(|b| b.name.as_str()).collect();
+                    let expected_names: Vec<&str> = names.iter().map(String::as_str).collect();
+                    if recorded_names != expected_names {
+                        return None;
+                    }
+                    let min_days = judged.settings.days(S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key);
+                    let mut any_fail = false;
+                    let mut any_unproven = min_days.is_none();
+                    for bucket in &inputs.buckets {
+                        match bucket.lock {
+                            RecordedBucketLock::Compliant { retention_days } => {
+                                if retention_days <= 0 {
+                                    return None;
+                                }
+                                if min_days.is_some_and(|min| retention_days < i64::from(min)) {
+                                    any_fail = true;
+                                }
+                            }
+                            RecordedBucketLock::Failed => any_fail = true,
+                            RecordedBucketLock::Unproven => any_unproven = true,
+                        }
+                    }
+                    Some(if any_fail {
+                        Outcome::Failed
+                    } else if any_unproven {
+                        Outcome::InsufficientEvidence
+                    } else {
+                        Outcome::Passed
+                    })
+                }
+                _ => None,
+            }
+        }
+    }
+}

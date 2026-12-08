@@ -1,0 +1,1031 @@
+//! Versioned operating-system and managed-runtime end-of-support catalog.
+//!
+//! Shipped data lives in `apps/api/lifecycle-catalog/lifecycle-catalog.json`. Every
+//! `endOfSupportDate` and `noPublishedEndDateReason` comes solely from the vendor's own lifecycle
+//! page; startup validation (`require_valid`) refuses any entry whose `sourceUrl` leaves its
+//! vendor's allowlisted domain(s), violates `endOfSupportDate` / `noPublishedEndDateReason`
+//! mutual exclusion, has a `dateRead` later than `catalogVersion`, or introduces an ambiguous
+//! lookup key.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    error::Error,
+    fmt,
+    sync::OnceLock,
+};
+
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+
+const SHIPPED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../lifecycle-catalog/lifecycle-catalog.json"
+));
+
+/// Supported schema format version of `lifecycle-catalog.json`.
+pub const FORMAT_VERSION: u32 = 1;
+
+const MAX_SLUG_LEN: usize = 160;
+const MAX_TEXT_CHARS: usize = 2000;
+const MAX_URL_CHARS: usize = 2048;
+const HTTPS_PREFIX: &str = "https://";
+
+/// Official vendor domain allowlist enforced on every catalog entry's `sourceUrl`.
+///
+/// Each `(vendor_slug, domains)` entry permits exact domain matches and `.`-prefixed subdomains
+/// of the vendor's own lifecycle site only. Third-party aggregators are never permitted.
+pub const VENDOR_DOMAINS: &[(&str, &[&str])] = &[
+    ("almalinux", &["almalinux.org"]),
+    ("amazon", &["aws.amazon.com"]),
+    ("apple", &["support.apple.com"]),
+    ("canonical", &["ubuntu.com"]),
+    ("centos", &["centos.org"]),
+    ("debian", &["debian.org"]),
+    ("fedora", &["fedoraproject.org"]),
+    ("google", &["cloud.google.com"]),
+    ("microsoft", &["learn.microsoft.com"]),
+    ("opensuse", &["opensuse.org"]),
+    ("oracle", &["oracle.com"]),
+    ("redhat", &["redhat.com"]),
+    ("rocky", &["rockylinux.org"]),
+    ("suse", &["suse.com"]),
+];
+
+/// Cloud service scope for a lifecycle catalog entry.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LifecycleService {
+    AwsSsm,
+    GoogleCloudVm,
+    GoogleCloudRuntime,
+}
+
+/// How an entry's `version` matches an observed platform or runtime version string.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum VersionMatch {
+    Exact,
+    Prefix,
+}
+
+/// One vendor-sourced operating-system or managed-runtime support entry.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LifecycleEntry {
+    pub id: String,
+    pub service: LifecycleService,
+    pub vendor: String,
+    pub platform: String,
+    pub platform_aliases: Vec<String>,
+    pub version: String,
+    pub version_match: VersionMatch,
+    pub image_family: Option<String>,
+    pub licenses: Vec<String>,
+    pub end_of_support_date: Option<NaiveDate>,
+    pub no_published_end_date_reason: Option<String>,
+    pub source_url: String,
+    pub date_read: NaiveDate,
+}
+
+/// The versioned lifecycle catalog shipped on disk.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LifecycleCatalog {
+    pub format_version: u32,
+    pub catalog_version: String,
+    pub note: String,
+    pub entries: Vec<LifecycleEntry>,
+}
+
+/// Support verdict for one observed server OS or managed runtime on a given UTC run date.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportStatus {
+    Supported,
+    Unsupported,
+    NoPublishedEndDate,
+    Unknown,
+}
+
+/// Which source decided the support status of one observed server OS or managed runtime.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum DecisionProvenance {
+    WorkspaceOverride {
+        key: String,
+        end_of_support_date: NaiveDate,
+    },
+    LifecycleCatalog {
+        catalog_version: String,
+        entry_id: String,
+        end_of_support_date: Option<NaiveDate>,
+        source_url: String,
+        date_read: NaiveDate,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        no_published_end_date_reason: Option<String>,
+    },
+    Unmapped {
+        catalog_version: String,
+    },
+}
+
+impl DecisionProvenance {
+    /// Formats a concise human-readable provenance clause naming whether the versioned lifecycle
+    /// catalog or a workspace override decided the item.
+    pub fn summary(&self) -> String {
+        match self {
+            Self::WorkspaceOverride {
+                key,
+                end_of_support_date,
+            } => format!(
+                "workspace override (support_date_overrides, key {key}, end-of-support {end_of_support_date})"
+            ),
+            Self::LifecycleCatalog {
+                catalog_version,
+                entry_id,
+                end_of_support_date: Some(date),
+                ..
+            } => {
+                format!("lifecycle catalog v{catalog_version} ({entry_id}, end-of-support {date})")
+            }
+            Self::LifecycleCatalog {
+                catalog_version,
+                entry_id,
+                end_of_support_date: None,
+                ..
+            } => {
+                format!("lifecycle catalog v{catalog_version} ({entry_id}, no published end date)")
+            }
+            Self::Unmapped { catalog_version } => {
+                format!("unmapped in lifecycle catalog v{catalog_version}")
+            }
+        }
+    }
+}
+
+/// Combined support status and provenance returned by the lifecycle evaluators.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleDecision {
+    pub status: SupportStatus,
+    pub provenance: DecisionProvenance,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_license: Option<String>,
+}
+
+impl LifecycleDecision {
+    /// Concise human-readable provenance string for check observations.
+    pub fn provenance_summary(&self) -> String {
+        match &self.matched_license {
+            Some(license) => format!("{} [license: {license}]", self.provenance.summary()),
+            None => self.provenance.summary(),
+        }
+    }
+}
+
+/// Validation or parse failure for `lifecycle-catalog.json`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CatalogError(String);
+
+impl CatalogError {
+    fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+
+    /// Human-readable validation error message.
+    pub fn message(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for CatalogError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "lifecycle catalog is invalid: {}", self.0)
+    }
+}
+
+impl Error for CatalogError {}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawCatalogFile {
+    format_version: u32,
+    catalog_version: String,
+    note: String,
+    entries: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawLifecycleEntry {
+    id: String,
+    service: LifecycleService,
+    vendor: String,
+    platform: String,
+    platform_aliases: Vec<String>,
+    version: String,
+    version_match: VersionMatch,
+    image_family: Option<String>,
+    licenses: Vec<String>,
+    end_of_support_date: Option<String>,
+    no_published_end_date_reason: Option<String>,
+    source_url: String,
+    date_read: String,
+}
+
+fn valid_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SLUG_LEN
+        && value.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+fn check_clean_text(value: &str, max_chars: usize, field: &str) -> Result<(), CatalogError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed != value {
+        return Err(CatalogError::new(format!(
+            "{field} must be non-empty without leading or trailing whitespace"
+        )));
+    }
+    if value.chars().count() > max_chars {
+        return Err(CatalogError::new(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(CatalogError::new(format!(
+            "{field} must not contain control characters"
+        )));
+    }
+    if value.contains('\u{2014}') {
+        return Err(CatalogError::new(format!(
+            "{field} must not contain em dashes"
+        )));
+    }
+    Ok(())
+}
+
+fn parse_strict_iso_date(raw: &str, field: &str) -> Result<NaiveDate, CatalogError> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return Err(CatalogError::new(format!(
+            "{field} must be a valid YYYY-MM-DD date, got {raw:?}"
+        )));
+    }
+    NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
+        CatalogError::new(format!(
+            "{field} must be a valid YYYY-MM-DD calendar date, got {raw:?}"
+        ))
+    })
+}
+
+fn parse_catalog_version_date(version: &str) -> Result<NaiveDate, CatalogError> {
+    let Some((date_part, seq_part)) = version.split_once('.') else {
+        return Err(CatalogError::new(format!(
+            "catalogVersion must have YYYY-MM-DD.<n> format, got {version:?}"
+        )));
+    };
+    let catalog_date = parse_strict_iso_date(date_part, "catalogVersion date")?;
+    if seq_part.is_empty()
+        || seq_part.starts_with('0')
+        || !seq_part.bytes().all(|b| b.is_ascii_digit())
+        || seq_part.parse::<u32>().ok().is_none_or(|n| n == 0)
+    {
+        return Err(CatalogError::new(format!(
+            "catalogVersion revision must be a positive integer without leading zeros, got {version:?}"
+        )));
+    }
+    Ok(catalog_date)
+}
+
+/// Validates a strict `https://` URL using pure standard-library parsing and returns its
+/// lowercased ASCII hostname.
+///
+/// Rejects non-HTTPS schemes, missing or single-label hosts, raw IP literals, credentials (`@`),
+/// whitespace, control characters, backslashes, and URLs longer than 2048 chars.
+pub(crate) fn parse_https_host(value: &str) -> Result<String, CatalogError> {
+    if value.is_empty()
+        || value.chars().count() > MAX_URL_CHARS
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '\\')
+    {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must be a valid https URL without whitespace, control characters, or backslashes: {value:?}"
+        )));
+    }
+    let Some((scheme, after_scheme)) = value.split_at_checked(HTTPS_PREFIX.len()) else {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must start with https://: {value:?}"
+        )));
+    };
+    if !scheme.eq_ignore_ascii_case(HTTPS_PREFIX) {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must use https:// scheme: {value:?}"
+        )));
+    }
+    if after_scheme.is_empty() || after_scheme.starts_with(['/', '?', '#']) {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must include a hostname immediately after https://: {value:?}"
+        )));
+    }
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority.contains('[')
+        || authority.contains(']')
+    {
+        return Err(CatalogError::new(format!(
+            "sourceUrl authority must be a hostname without credentials: {value:?}"
+        )));
+    }
+    let host_part = match authority.split_once(':') {
+        Some((host, port)) => {
+            if port.is_empty()
+                || port.contains(':')
+                || !port.bytes().all(|b| b.is_ascii_digit())
+                || port.parse::<u16>().ok().is_none_or(|p| p == 0)
+            {
+                return Err(CatalogError::new(format!(
+                    "sourceUrl has an invalid port: {value:?}"
+                )));
+            }
+            host
+        }
+        None => authority,
+    };
+    if host_part.is_empty()
+        || host_part.len() > 253
+        || host_part.starts_with('.')
+        || host_part.ends_with('.')
+        || !host_part.contains('.')
+    {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must contain a valid domain name: {value:?}"
+        )));
+    }
+    let labels: Vec<&str> = host_part.split('.').collect();
+    if labels
+        .iter()
+        .all(|label| label.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must use a domain name rather than an IP address: {value:?}"
+        )));
+    }
+    for label in &labels {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(CatalogError::new(format!(
+                "sourceUrl contains an invalid hostname label: {value:?}"
+            )));
+        }
+    }
+    let tld = labels[labels.len() - 1];
+    if tld.len() < 2 || !tld.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return Err(CatalogError::new(format!(
+            "sourceUrl must end with an alphabetic top-level domain: {value:?}"
+        )));
+    }
+    Ok(host_part.to_ascii_lowercase())
+}
+
+fn host_matches_domain(host: &str, domain: &str) -> bool {
+    host == domain
+        || (host.len() > domain.len()
+            && host.ends_with(domain)
+            && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
+}
+
+pub(crate) fn allowed_domains_for_vendor(vendor: &str) -> Option<&'static [&'static str]> {
+    VENDOR_DOMAINS
+        .iter()
+        .find(|&&(slug, _)| slug == vendor)
+        .map(|&(_, domains)| domains)
+}
+
+fn check_vendor_source_url(vendor: &str, url: &str, entry_id: &str) -> Result<(), CatalogError> {
+    let host =
+        parse_https_host(url).map_err(|err| CatalogError::new(format!("{entry_id}: {}", err.0)))?;
+    let Some(domains) = allowed_domains_for_vendor(vendor) else {
+        return Err(CatalogError::new(format!(
+            "{entry_id}: vendor {vendor:?} is not in VENDOR_DOMAINS"
+        )));
+    };
+    if domains
+        .iter()
+        .any(|domain| host_matches_domain(&host, domain))
+    {
+        Ok(())
+    } else {
+        Err(CatalogError::new(format!(
+            "{entry_id}: sourceUrl host {host:?} is outside vendor {vendor:?}'s own site(s) {domains:?}"
+        )))
+    }
+}
+
+/// Normalizes a platform name, runtime identifier, or version token by collapsing internal
+/// whitespace to single ASCII spaces and folding ASCII letters to lowercase.
+pub fn normalize_identifier(raw: &str) -> String {
+    raw.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+}
+
+fn normalize_license_token(raw: &str) -> Option<String> {
+    let lowered = raw.trim().to_ascii_lowercase();
+    if lowered.is_empty() {
+        return None;
+    }
+    let tail = if let Some((_, after)) = lowered.rsplit_once("/licenses/") {
+        after.split(['/', '?', '#']).next().unwrap_or(after)
+    } else {
+        lowered.as_str()
+    };
+    let normalized = tail.trim();
+    (!normalized.is_empty()).then_some(normalized.to_owned())
+}
+
+fn normalize_override_key(raw: &str) -> String {
+    raw.split(':')
+        .map(normalize_identifier)
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// Parses and validates a lifecycle catalog JSON string.
+pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
+    let file: RawCatalogFile =
+        serde_json::from_str(raw).map_err(|err| CatalogError::new(err.to_string()))?;
+    if file.format_version != FORMAT_VERSION {
+        return Err(CatalogError::new(format!(
+            "formatVersion must be {FORMAT_VERSION}, got {}",
+            file.format_version
+        )));
+    }
+    let catalog_date = parse_catalog_version_date(&file.catalog_version)?;
+    check_clean_text(&file.note, MAX_TEXT_CHARS, "catalog note")?;
+    if file.entries.is_empty() {
+        return Err(CatalogError::new("catalog must contain at least one entry"));
+    }
+
+    type LookupKey = (LifecycleService, String, String, Option<String>);
+
+    let mut entries = Vec::with_capacity(file.entries.len());
+    let mut seen_ids = HashSet::with_capacity(file.entries.len());
+    let mut seen_keys: HashMap<LookupKey, String> = HashMap::new();
+
+    for (index, raw_value) in file.entries.into_iter().enumerate() {
+        let label = raw_value
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(|| format!("entry {}", index + 1), str::to_owned);
+        let raw_entry: RawLifecycleEntry = serde_json::from_value(raw_value)
+            .map_err(|err| CatalogError::new(format!("{label}: {err}")))?;
+        let id = &raw_entry.id;
+
+        if !valid_slug(id) {
+            return Err(CatalogError::new(format!(
+                "{id}: id must be kebab-case ASCII lowercase alphanumeric"
+            )));
+        }
+        if !seen_ids.insert(id.clone()) {
+            return Err(CatalogError::new(format!("{id}: duplicate entry id")));
+        }
+
+        check_clean_text(&raw_entry.platform, MAX_SLUG_LEN, &format!("{id} platform"))?;
+        check_clean_text(&raw_entry.version, MAX_SLUG_LEN, &format!("{id} version"))?;
+        if let Some(ref family) = raw_entry.image_family {
+            check_clean_text(family, MAX_SLUG_LEN, &format!("{id} imageFamily"))?;
+        }
+        if raw_entry.service == LifecycleService::GoogleCloudRuntime
+            && !matches!(
+                raw_entry.platform.as_str(),
+                "cloud-functions" | "app-engine" | "gke"
+            )
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: google-cloud-runtime platform must be cloud-functions, app-engine, or gke"
+            )));
+        }
+        if raw_entry.service == LifecycleService::GoogleCloudRuntime
+            && raw_entry.platform == "gke"
+            && !raw_entry.version.starts_with("gke:")
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: google-cloud-runtime gke version must start with \"gke:\""
+            )));
+        }
+
+        let mut alias_set = HashSet::new();
+        let norm_platform = normalize_identifier(&raw_entry.platform);
+        alias_set.insert(norm_platform);
+        for alias in &raw_entry.platform_aliases {
+            check_clean_text(alias, MAX_SLUG_LEN, &format!("{id} platformAliases"))?;
+            let norm_alias = normalize_identifier(alias);
+            if !alias_set.insert(norm_alias) {
+                return Err(CatalogError::new(format!(
+                    "{id}: duplicate platform or alias {alias:?}"
+                )));
+            }
+        }
+
+        let mut norm_licenses = BTreeSet::new();
+        for license in &raw_entry.licenses {
+            if !valid_slug(license) {
+                return Err(CatalogError::new(format!(
+                    "{id}: license {license:?} must be a lowercase kebab-case token"
+                )));
+            }
+            if !norm_licenses.insert(license.clone()) {
+                return Err(CatalogError::new(format!(
+                    "{id}: duplicate license {license:?}"
+                )));
+            }
+        }
+
+        let end_of_support_date = raw_entry
+            .end_of_support_date
+            .as_deref()
+            .map(|date_str| parse_strict_iso_date(date_str, &format!("{id} endOfSupportDate")))
+            .transpose()?;
+        let no_published_end_date_reason = raw_entry
+            .no_published_end_date_reason
+            .map(|reason| {
+                check_clean_text(
+                    &reason,
+                    MAX_TEXT_CHARS,
+                    &format!("{id} noPublishedEndDateReason"),
+                )?;
+                Ok(reason)
+            })
+            .transpose()?;
+        if end_of_support_date.is_some() == no_published_end_date_reason.is_some() {
+            return Err(CatalogError::new(format!(
+                "{id}: exactly one of endOfSupportDate or noPublishedEndDateReason must be set"
+            )));
+        }
+
+        let date_read = parse_strict_iso_date(&raw_entry.date_read, &format!("{id} dateRead"))?;
+        if date_read > catalog_date {
+            return Err(CatalogError::new(format!(
+                "{id}: dateRead ({date_read}) cannot be later than catalogVersion date ({catalog_date})"
+            )));
+        }
+
+        check_vendor_source_url(&raw_entry.vendor, &raw_entry.source_url, id)?;
+
+        let norm_version = normalize_identifier(&raw_entry.version);
+        let license_keys: Vec<Option<String>> = if norm_licenses.is_empty() {
+            vec![None]
+        } else {
+            norm_licenses.into_iter().map(Some).collect()
+        };
+        for name in alias_set {
+            for license_key in &license_keys {
+                let key = (
+                    raw_entry.service,
+                    name.clone(),
+                    norm_version.clone(),
+                    license_key.clone(),
+                );
+                if let Some(other_id) = seen_keys.insert(key, raw_entry.id.clone()) {
+                    return Err(CatalogError::new(format!(
+                        "{id}: ambiguous duplicate key ({:?}, {name:?}, {norm_version:?}, {license_key:?}) already defined by {other_id}",
+                        raw_entry.service
+                    )));
+                }
+            }
+        }
+
+        entries.push(LifecycleEntry {
+            id: raw_entry.id,
+            service: raw_entry.service,
+            vendor: raw_entry.vendor,
+            platform: raw_entry.platform,
+            platform_aliases: raw_entry.platform_aliases,
+            version: raw_entry.version,
+            version_match: raw_entry.version_match,
+            image_family: raw_entry.image_family,
+            licenses: raw_entry.licenses,
+            end_of_support_date,
+            no_published_end_date_reason,
+            source_url: raw_entry.source_url,
+            date_read,
+        });
+    }
+
+    Ok(LifecycleCatalog {
+        format_version: file.format_version,
+        catalog_version: file.catalog_version,
+        note: file.note,
+        entries,
+    })
+}
+
+fn loaded() -> &'static Result<LifecycleCatalog, CatalogError> {
+    static CATALOG: OnceLock<Result<LifecycleCatalog, CatalogError>> = OnceLock::new();
+    CATALOG.get_or_init(|| parse(SHIPPED))
+}
+
+/// Validates the shipped lifecycle catalog before server startup.
+pub fn require_valid() -> Result<(), CatalogError> {
+    loaded().as_ref().map(|_| ()).map_err(Clone::clone)
+}
+
+/// Returns the parsed shipped lifecycle catalog.
+///
+/// Startup validation (`require_valid`) and unit tests guarantee the compiled-in catalog is valid.
+pub fn shipped() -> &'static LifecycleCatalog {
+    loaded()
+        .as_ref()
+        .expect("shipped lifecycle catalog must pass require_valid")
+}
+
+/// Compares `run_date` against `end_of_support_date`: inclusive on the end-of-support day
+/// (`run_date <= end_of_support_date` is supported; `run_date > end_of_support_date` is
+/// unsupported).
+pub fn status_for_date(end_of_support_date: NaiveDate, run_date: NaiveDate) -> SupportStatus {
+    if run_date > end_of_support_date {
+        SupportStatus::Unsupported
+    } else {
+        SupportStatus::Supported
+    }
+}
+
+fn version_matches(observed: &str, entry_version: &str, mode: VersionMatch) -> bool {
+    if observed == entry_version {
+        return true;
+    }
+    if mode == VersionMatch::Prefix {
+        return observed.len() > entry_version.len()
+            && observed.starts_with(entry_version)
+            && matches!(observed.as_bytes()[entry_version.len()], b'.' | b'-');
+    }
+    false
+}
+
+fn entry_matches_platform(entry: &LifecycleEntry, normalized_platform: &str) -> bool {
+    normalize_identifier(&entry.platform) == normalized_platform
+        || entry
+            .platform_aliases
+            .iter()
+            .any(|alias| normalize_identifier(alias) == normalized_platform)
+}
+
+fn find_exact_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    canonical_key: &str,
+) -> Option<(String, NaiveDate)> {
+    if let Some(&date) = overrides.get(canonical_key) {
+        return Some((canonical_key.to_owned(), date));
+    }
+    overrides.iter().find_map(|(raw_key, &date)| {
+        let normalized = normalize_override_key(raw_key);
+        (normalized == canonical_key).then_some((normalized, date))
+    })
+}
+
+fn find_platform_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    normalized_platform: &str,
+    normalized_version: &str,
+) -> Option<(String, NaiveDate)> {
+    let exact_key = format!("{normalized_platform}:{normalized_version}");
+    if let Some(found) = find_exact_override(overrides, &exact_key) {
+        return Some(found);
+    }
+    let mut best: Option<(usize, String, NaiveDate)> = None;
+    for (raw_key, &date) in overrides {
+        let normalized = normalize_override_key(raw_key);
+        let Some((plat, prefix)) = normalized.split_once(':') else {
+            continue;
+        };
+        if plat == normalized_platform
+            && !prefix.is_empty()
+            && version_matches(normalized_version, prefix, VersionMatch::Prefix)
+            && best.as_ref().is_none_or(|(len, _, _)| prefix.len() > *len)
+        {
+            best = Some((prefix.len(), normalized, date));
+        }
+    }
+    best.map(|(_, key, date)| (key, date))
+}
+
+fn extract_gke_minor(version_part: &str) -> Option<String> {
+    let base = version_part.split('-').next().unwrap_or(version_part);
+    let mut parts = base.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+        && !minor.is_empty()
+        && minor.bytes().all(|b| b.is_ascii_digit())
+    {
+        Some(format!("gke:{major}.{minor}"))
+    } else {
+        None
+    }
+}
+
+impl LifecycleCatalog {
+    /// Looks up a catalog entry by its unique kebab-case `id`.
+    pub fn entry(&self, id: &str) -> Option<&LifecycleEntry> {
+        self.entries.iter().find(|entry| entry.id == id)
+    }
+
+    fn decision_from_entry(
+        &self,
+        entry: &LifecycleEntry,
+        run_date: NaiveDate,
+        matched_license: Option<String>,
+    ) -> LifecycleDecision {
+        let status = match entry.end_of_support_date {
+            Some(date) => status_for_date(date, run_date),
+            None => SupportStatus::NoPublishedEndDate,
+        };
+        LifecycleDecision {
+            status,
+            provenance: DecisionProvenance::LifecycleCatalog {
+                catalog_version: self.catalog_version.clone(),
+                entry_id: entry.id.clone(),
+                end_of_support_date: entry.end_of_support_date,
+                source_url: entry.source_url.clone(),
+                date_read: entry.date_read,
+                no_published_end_date_reason: entry.no_published_end_date_reason.clone(),
+            },
+            matched_license,
+        }
+    }
+
+    fn unmapped_decision(&self) -> LifecycleDecision {
+        LifecycleDecision {
+            status: SupportStatus::Unknown,
+            provenance: DecisionProvenance::Unmapped {
+                catalog_version: self.catalog_version.clone(),
+            },
+            matched_license: None,
+        }
+    }
+
+    fn override_decision(
+        key: String,
+        end_of_support_date: NaiveDate,
+        run_date: NaiveDate,
+        matched_license: Option<String>,
+    ) -> LifecycleDecision {
+        LifecycleDecision {
+            status: status_for_date(end_of_support_date, run_date),
+            provenance: DecisionProvenance::WorkspaceOverride {
+                key,
+                end_of_support_date,
+            },
+            matched_license,
+        }
+    }
+
+    fn find_best_entry<F>(
+        &self,
+        service: LifecycleService,
+        normalized_platform: &str,
+        normalized_version: &str,
+        filter: F,
+    ) -> Option<&LifecycleEntry>
+    where
+        F: Fn(&LifecycleEntry) -> bool,
+    {
+        let mut best_prefix: Option<(usize, &LifecycleEntry)> = None;
+        for entry in &self.entries {
+            if entry.service != service
+                || !filter(entry)
+                || !entry_matches_platform(entry, normalized_platform)
+            {
+                continue;
+            }
+            let entry_ver = normalize_identifier(&entry.version);
+            if entry_ver == normalized_version {
+                return Some(entry);
+            }
+            if entry.version_match == VersionMatch::Prefix
+                && version_matches(normalized_version, &entry_ver, VersionMatch::Prefix)
+                && best_prefix
+                    .as_ref()
+                    .is_none_or(|(len, _)| entry_ver.len() > *len)
+            {
+                best_prefix = Some((entry_ver.len(), entry));
+            }
+        }
+        best_prefix.map(|(_, entry)| entry)
+    }
+
+    fn find_gcp_vm_licensed(
+        &self,
+        short: &str,
+        ver: &str,
+        licenses: &[String],
+    ) -> Option<&LifecycleEntry> {
+        self.find_best_entry(LifecycleService::GoogleCloudVm, short, ver, |entry| {
+            !entry.licenses.is_empty() && entry.licenses.iter().any(|lic| licenses.contains(lic))
+        })
+    }
+
+    fn find_gcp_vm_standard(&self, short: &str, ver: &str) -> Option<&LifecycleEntry> {
+        self.find_best_entry(LifecycleService::GoogleCloudVm, short, ver, |entry| {
+            entry.licenses.is_empty()
+        })
+    }
+
+    fn find_runtime_entry(&self, service: &str, runtime_id: &str) -> Option<&LifecycleEntry> {
+        self.find_best_entry(
+            LifecycleService::GoogleCloudRuntime,
+            service,
+            runtime_id,
+            |_| true,
+        )
+    }
+
+    /// Evaluates one AWS Systems Manager managed server (`PlatformName`, `PlatformVersion`)
+    /// against workspace `overrides` first and the shipped `aws-ssm` catalog second.
+    pub fn evaluate_aws_ssm(
+        &self,
+        platform_name: &str,
+        platform_version: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let name = normalize_identifier(platform_name);
+        let version = normalize_identifier(platform_version);
+        if name.is_empty() || version.is_empty() {
+            return self.unmapped_decision();
+        }
+        if let Some((key, date)) = find_platform_override(overrides, &name, &version) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        match self.find_best_entry(LifecycleService::AwsSsm, &name, &version, |_| true) {
+            Some(entry) => self.decision_from_entry(entry, run_date, None),
+            None => self.unmapped_decision(),
+        }
+    }
+
+    /// Evaluates one Google Cloud Compute Engine VM (`osInfo.shortName`, `osInfo.version`, and
+    /// boot-disk license URLs or tokens) against workspace `overrides` first and the shipped
+    /// `google-cloud-vm` catalog second.
+    ///
+    /// Both `osInfo.shortName` and `osInfo.version` are required: an empty or blank version never
+    /// matches a dated, license-qualified entry or workspace override from the immutable boot-disk
+    /// license alone. License-qualified entries (such as Ubuntu Pro) take precedence over standard
+    /// `osInfo` entries only when BOTH the boot-disk license AND `osInfo` platform+version match,
+    /// so an in-place OS upgrade with a stale boot-disk license cannot falsely inherit an older
+    /// release's support date.
+    pub fn evaluate_gcp_vm(
+        &self,
+        short_name: &str,
+        version: &str,
+        boot_disk_licenses: &[String],
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let short = normalize_identifier(short_name);
+        let ver = normalize_identifier(version);
+        if short.is_empty() || ver.is_empty() {
+            return self.unmapped_decision();
+        }
+        let licenses: Vec<String> = boot_disk_licenses
+            .iter()
+            .filter_map(|raw| normalize_license_token(raw))
+            .collect();
+
+        for license in &licenses {
+            if let Some((key, date)) = find_exact_override(overrides, license) {
+                return Self::override_decision(key, date, run_date, Some(license.clone()));
+            }
+        }
+        if let Some((key, date)) = find_platform_override(overrides, &short, &ver) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+
+        // Step 1: license-qualified match requiring BOTH a boot-disk license AND osInfo match.
+        if !licenses.is_empty()
+            && let Some(entry) = self.find_gcp_vm_licensed(&short, &ver, &licenses)
+        {
+            let matched = entry
+                .licenses
+                .iter()
+                .find(|lic| licenses.contains(lic))
+                .cloned();
+            return self.decision_from_entry(entry, run_date, matched);
+        }
+
+        // Step 2: standard osInfo match (entries without edition-distinguishing licenses).
+        if let Some(entry) = self.find_gcp_vm_standard(&short, &ver) {
+            return self.decision_from_entry(entry, run_date, None);
+        }
+
+        // Step 3: fallback license match for rolling no-end-date streams only (such as Fedora
+        // CoreOS reporting `shortName = "fedora"` with a stream build version). Dated
+        // license-qualified entries require a matching `osInfo.version` in Step 1.
+        if !licenses.is_empty() {
+            for entry in &self.entries {
+                if entry.service != LifecycleService::GoogleCloudVm
+                    || entry.licenses.is_empty()
+                    || entry.end_of_support_date.is_some()
+                    || !entry_matches_platform(entry, &short)
+                {
+                    continue;
+                }
+                if let Some(matched) = entry.licenses.iter().find(|lic| licenses.contains(lic)) {
+                    return self.decision_from_entry(entry, run_date, Some(matched.clone()));
+                }
+            }
+        }
+
+        self.unmapped_decision()
+    }
+
+    /// Evaluates one Google Cloud managed runtime (`runtime_service` in `"cloud-functions"`,
+    /// `"app-engine"`, or `"gke"`, plus `runtime_id`) against workspace `overrides` first and the
+    /// shipped `google-cloud-runtime` catalog second.
+    ///
+    /// Service-qualified overrides (`<service>:<runtime>`) take precedence over unqualified
+    /// overrides (`<runtime>`), and catalog lookup scopes strictly to `runtime_service` so
+    /// Cloud Functions and App Engine runtimes with the same ID never collide.
+    pub fn evaluate_gcp_runtime(
+        &self,
+        runtime_service: &str,
+        runtime_id: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let service = normalize_identifier(runtime_service);
+        let raw_id = normalize_identifier(runtime_id);
+        if service.is_empty() || raw_id.is_empty() {
+            return self.unmapped_decision();
+        }
+
+        if service == "gke" {
+            let ver_part = raw_id.strip_prefix("gke:").unwrap_or(&raw_id).trim();
+            if ver_part.is_empty() {
+                return self.unmapped_decision();
+            }
+            let full_key = format!("gke:{ver_part}");
+            let minor_key = extract_gke_minor(ver_part);
+
+            if let Some((key, date)) = find_exact_override(overrides, &full_key) {
+                return Self::override_decision(key, date, run_date, None);
+            }
+            if let Some(ref minor) = minor_key
+                && let Some((key, date)) = find_exact_override(overrides, minor)
+            {
+                return Self::override_decision(key, date, run_date, None);
+            }
+
+            if let Some(entry) = self.find_runtime_entry("gke", &full_key) {
+                return self.decision_from_entry(entry, run_date, None);
+            }
+            if let Some(ref minor) = minor_key
+                && let Some(entry) = self.find_runtime_entry("gke", minor)
+            {
+                return self.decision_from_entry(entry, run_date, None);
+            }
+            return self.unmapped_decision();
+        }
+
+        let qualified_key = format!("{service}:{raw_id}");
+        if let Some((key, date)) = find_exact_override(overrides, &qualified_key) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        if matches!(service.as_str(), "cloud-functions" | "app-engine")
+            && let Some((key, date)) = find_exact_override(overrides, &raw_id)
+        {
+            return Self::override_decision(key, date, run_date, None);
+        }
+
+        match self.find_runtime_entry(&service, &raw_id) {
+            Some(entry) => self.decision_from_entry(entry, run_date, None),
+            None => self.unmapped_decision(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

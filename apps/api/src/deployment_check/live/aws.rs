@@ -43,7 +43,7 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
             "shared_sign_in_required",
             "Configure shared OIDC sign-in before enabling the AWS connector.",
         ),
-        ConfigError::Invalid(_) | ConfigError::InvalidEntry { .. } => Probe::failed(
+        ConfigError::Invalid(_) => Probe::failed(
             ProbeId::AwsAccount,
             "invalid_configuration",
             FIX_CONFIGURATION,

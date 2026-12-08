@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::DateTime;
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
 use tokio::time::Instant;
 
@@ -16,12 +16,17 @@ use crate::{
     aws_connector::{
         essential_eight_constants::{
             CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
-            EssentialEightParameters, FORTNIGHTLY_SCAN_INTERVAL_DAYS,
-            INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS, LINUX_APP_CONTROL_LOG_MARKERS,
-            ONE_MONTH_REMEDIATION_DAYS, SECONDS_PER_HOUR, SECURITY_HUB_RUNTIME_CONTROLS,
-            WINDOWS_APP_CONTROL_CHANNELS, WINDOWS_DOTNET35_FEATURES, WINDOWS_IE11_FEATURES,
-            WINDOWS_POWERSHELL_V2_FEATURES, exceeds_days_checked, exceeds_hours_checked,
-            normalize_os_entry, normalize_os_key, normalize_token,
+            FORTNIGHTLY_SCAN_INTERVAL_DAYS, INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS,
+            LINUX_APP_CONTROL_LOG_MARKERS, ONE_MONTH_REMEDIATION_DAYS,
+            SECURITY_HUB_RUNTIME_CONTROLS, WINDOWS_APP_CONTROL_CHANNELS, WINDOWS_DOTNET35_FEATURES,
+            WINDOWS_IE11_FEATURES, WINDOWS_POWERSHELL_V2_FEATURES, exceeds_days_checked,
+            exceeds_hours_checked, normalize_token,
+        },
+        essential_eight_settings::{
+            APP_CONTROL_ASSOCIATION, APP_CONTROL_COMPLIANCE_TYPE,
+            CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
+            CloudWatchAppControlInputs, RecordedSsmOs, SUPPORT_DATE_OVERRIDES, SsmAppControlInputs,
+            SsmOsEolInputs, to_judged_value,
         },
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
@@ -29,6 +34,8 @@ use crate::{
         },
     },
     connector_contract::Outcome,
+    lifecycle_catalog::{self, DecisionProvenance, SupportStatus},
+    test_settings::{self, Settings},
 };
 
 const EC2_INSTANCES_CALL: &str = "EC2 DescribeInstances";
@@ -810,16 +817,16 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
     managed_by_region: &RegionalManaged,
-    params: &EssentialEightParameters,
+    settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
-    let compliance_type_param = params
-        .app_control_compliance_type
+    let compliance_type_setting = settings.label(APP_CONTROL_COMPLIANCE_TYPE.key);
+    let association_setting = settings.label(APP_CONTROL_ASSOCIATION.key);
+    let compliance_type_param = compliance_type_setting
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let association_param = params
-        .app_control_association
+    let association_param = association_setting
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
@@ -829,9 +836,16 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             vec![fact(
                 "app-control-config",
                 "SSM application control configuration",
-                "Neither OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE nor OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION is configured; AWS has no built-in OS application control compliance type.",
-                "Connector settings",
+                format!(
+                    "Neither {} nor {} is configured; configure at least one on this test's Settings page because AWS has no built-in OS application control compliance type.",
+                    APP_CONTROL_COMPLIANCE_TYPE.key, APP_CONTROL_ASSOCIATION.key
+                ),
+                "Test settings",
             )],
+        )
+        .with_judging(
+            settings.clone(),
+            to_judged_value(SsmAppControlInputs::default()),
         );
     }
     let compliance_type = compliance_type_param.unwrap_or("Association");
@@ -843,12 +857,35 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             vec![fact(
                 "app-control-config",
                 "SSM application control configuration",
-                "OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE is set to Association without OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION; cannot isolate application control items from unrelated State Manager associations.",
-                "Connector settings",
+                format!(
+                    "{} is set to Association without {}; configure {} on this test's Settings page to isolate application control items from unrelated State Manager associations.",
+                    APP_CONTROL_COMPLIANCE_TYPE.key,
+                    APP_CONTROL_ASSOCIATION.key,
+                    APP_CONTROL_ASSOCIATION.key
+                ),
+                "Test settings",
             )],
+        )
+        .with_judging(
+            settings.clone(),
+            to_judged_value(SsmAppControlInputs::default()),
         );
     }
-    let mut verdicts = Vec::with_capacity(managed_by_region.len());
+
+    let region_count = managed_by_region.len().min(ec2_by_region.len());
+    let mut inputs = SsmAppControlInputs {
+        queried_compliance_type: Some(compliance_type.to_owned()),
+        queried_association: association_param.map(str::to_owned),
+        region_count,
+        regions_with_gaps: 0,
+        unenrolled_or_offline_servers: 0,
+        association_failures: 0,
+        association_unproven: 0,
+        server_failures: 0,
+        server_unproven: 0,
+    };
+
+    let mut verdicts = Vec::with_capacity(region_count);
     for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
         let mut failures = Vec::new();
@@ -887,6 +924,8 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 .collect();
             for inst in &running_ec2 {
                 if !managed_ids.contains(&normalize_token(&inst.id)) {
+                    inputs.unenrolled_or_offline_servers =
+                        inputs.unenrolled_or_offline_servers.saturating_add(1);
                     unproven.push(format!(
                         "Running EC2 instance {} is not enrolled in Systems Manager.",
                         inst.id
@@ -910,6 +949,8 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             {
                 online_servers.push(*inst);
             } else {
+                inputs.unenrolled_or_offline_servers =
+                    inputs.unenrolled_or_offline_servers.saturating_add(1);
                 unproven.push(format!(
                     "Managed instance {} is not Online in Systems Manager ({}).",
                     inst.id,
@@ -948,6 +989,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                     matched_association_ids =
                         Some(matching.iter().map(|a| normalize_token(&a.id)).collect());
                     if matching.is_empty() {
+                        inputs.association_failures = inputs.association_failures.saturating_add(1);
                         failures.push(format!(
                             "No SSM State Manager association named {expected_assoc} exists in this Region."
                         ));
@@ -963,18 +1005,30 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                                     .as_deref()
                                 {
                                     Some("success") => {}
-                                    Some("failed") => failures.push(format!(
-                                        "SSM association {} ({}) reports overview status Failed.",
-                                        detail.name, detail.id
-                                    )),
-                                    Some(other) => unproven.push(format!(
-                                        "SSM association {} ({}) reports overview status {other}.",
-                                        detail.name, detail.id
-                                    )),
-                                    None => unproven.push(format!(
-                                        "SSM association {} ({}) omitted overview status.",
-                                        detail.name, detail.id
-                                    )),
+                                    Some("failed") => {
+                                        inputs.association_failures =
+                                            inputs.association_failures.saturating_add(1);
+                                        failures.push(format!(
+                                            "SSM association {} ({}) reports overview status Failed.",
+                                            detail.name, detail.id
+                                        ));
+                                    }
+                                    Some(other) => {
+                                        inputs.association_unproven =
+                                            inputs.association_unproven.saturating_add(1);
+                                        unproven.push(format!(
+                                            "SSM association {} ({}) reports overview status {other}.",
+                                            detail.name, detail.id
+                                        ));
+                                    }
+                                    None => {
+                                        inputs.association_unproven =
+                                            inputs.association_unproven.saturating_add(1);
+                                        unproven.push(format!(
+                                            "SSM association {} ({}) omitted overview status.",
+                                            detail.name, detail.id
+                                        ));
+                                    }
                                 },
                                 Err(error) => gaps.push(Gap::call_for(
                                     SSM_DESCRIBE_ASSOC_CALL,
@@ -1034,11 +1088,13 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                         let server_key = normalize_token(&server.id);
                         let Some(statuses) = by_instance.get(&server_key) else {
                             if missing_id_servers.contains(&server_key) {
+                                inputs.server_unproven = inputs.server_unproven.saturating_add(1);
                                 unproven.push(format!(
                                     "Managed server {} returned an Association compliance item without an AssociationId; cannot prove compliance for {label}.",
                                     server.id
                                 ));
                             } else {
+                                inputs.server_failures = inputs.server_failures.saturating_add(1);
                                 failures.push(format!(
                                     "Managed server {} has no SSM compliance item for {label}.",
                                     server.id
@@ -1056,11 +1112,13 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                             }
                         }
                         if saw_non_compliant {
+                            inputs.server_failures = inputs.server_failures.saturating_add(1);
                             failures.push(format!(
                                 "Managed server {} reports NON_COMPLIANT for {label}.",
                                 server.id
                             ));
                         } else if saw_unknown {
+                            inputs.server_unproven = inputs.server_unproven.saturating_add(1);
                             unproven.push(format!(
                                 "Managed server {} reported an undocumented compliance status for {label}.",
                                 server.id
@@ -1072,6 +1130,9 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             }
         }
 
+        if !gaps.is_empty() {
+            inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
+        }
         let passes = format!(
             "{} verified COMPLIANT for {compliance_type}.",
             counted(online_servers.len(), "SSM-managed server")
@@ -1086,34 +1147,34 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         "AWS Systems Manager ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation and EC2 DescribeInstances",
         verdicts,
     )
+    .with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 /// #6 `aws-ssm-os-version-and-eol` (`ISM-1407`, `ISM-1501`).
 pub(crate) fn ssm_os_version_and_eol(
     ec2_by_region: &RegionalEc2,
     managed_by_region: &RegionalManaged,
-    params: &EssentialEightParameters,
+    settings: &Settings,
+    finished_at: DateTime<Utc>,
 ) -> Evaluation {
-    let supported: BTreeSet<String> = params
-        .supported_os_versions
-        .iter()
-        .flatten()
-        .filter_map(|s| normalize_os_entry(s))
-        .collect();
-    let unsupported: BTreeSet<String> = params
-        .unsupported_os_versions
-        .iter()
-        .flatten()
-        .filter_map(|s| normalize_os_entry(s))
-        .collect();
-    let catalog_configured = !supported.is_empty() || !unsupported.is_empty();
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = finished_at.date_naive();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES.key);
+    let empty_overrides = BTreeMap::new();
 
-    let mut verdicts = Vec::with_capacity(managed_by_region.len());
+    let region_count = managed_by_region.len().min(ec2_by_region.len());
+    let mut regions_with_gaps: usize = 0;
+    let mut unenrolled_or_offline_servers: usize = 0;
+    let mut missing_os_fields: usize = 0;
+    let mut observed_by_os: BTreeMap<(String, String), RecordedSsmOs> = BTreeMap::new();
+
+    let mut verdicts = Vec::with_capacity(region_count);
     for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
         let mut gaps = Vec::new();
+        let mut info = Vec::new();
         let mut read_any = false;
 
         let managed = match managed_res {
@@ -1136,17 +1197,6 @@ pub(crate) fn ssm_os_version_and_eol(
                 None
             }
         };
-        if !catalog_configured {
-            unproven.push(
-                "No OS lifecycle catalog (OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS / OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS) is configured."
-                    .to_owned(),
-            );
-            verdicts.push((
-                region.clone(),
-                settle_region(failures, unproven, gaps, read_any, String::new()),
-            ));
-            continue;
-        }
         if let (Some(ec2_list), Some(managed_list)) = (ec2, managed) {
             let managed_ids: BTreeSet<String> = managed_list
                 .iter()
@@ -1154,6 +1204,7 @@ pub(crate) fn ssm_os_version_and_eol(
                 .collect();
             for inst in ec2_list.iter().filter(|i| i.running) {
                 if !managed_ids.contains(&normalize_token(&inst.id)) {
+                    unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
                     unproven.push(format!(
                         "Running EC2 instance {} is not enrolled in Systems Manager.",
                         inst.id
@@ -1169,6 +1220,7 @@ pub(crate) fn ssm_os_version_and_eol(
                     continue;
                 }
                 let Some(next) = checked.checked_add(1) else {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
                     unproven.push("Managed instance count overflowed.".to_owned());
                     break;
                 };
@@ -1178,6 +1230,7 @@ pub(crate) fn ssm_os_version_and_eol(
                     .as_deref()
                     .is_none_or(|s| normalize_token(s) != "online")
                 {
+                    unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
                     unproven.push(format!(
                         "Managed instance {} has PingStatus {} instead of Online.",
                         inst.id,
@@ -1186,55 +1239,146 @@ pub(crate) fn ssm_os_version_and_eol(
                     continue;
                 }
                 let (Some(name), Some(version)) = (
-                    inst.platform_name.as_deref(),
-                    inst.platform_version.as_deref(),
+                    inst.platform_name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty()),
+                    inst.platform_version
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty()),
                 ) else {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
                     unproven.push(format!(
                         "Managed instance {} omitted PlatformName or PlatformVersion.",
                         inst.id
                     ));
                     continue;
                 };
-                let key = normalize_os_key(name, version);
-                if unsupported.contains(&key) {
-                    failures.push(format!(
-                        "Managed server {} runs unsupported or outdated OS {name} {version}.",
-                        inst.id
-                    ));
-                } else if supported.contains(&key) {
-                    // Within configured N / N-1 supported catalog.
-                } else {
+                let norm_platform = lifecycle_catalog::normalize_identifier(name);
+                let norm_version = lifecycle_catalog::normalize_identifier(version);
+                if norm_platform.is_empty() || norm_version.is_empty() {
+                    missing_os_fields = missing_os_fields.saturating_add(1);
                     unproven.push(format!(
-                        "Managed server {} runs OS {name} {version}, which is absent from the configured OS lifecycle catalog.",
+                        "Managed instance {} reported blank PlatformName or PlatformVersion.",
                         inst.id
                     ));
+                    continue;
+                }
+
+                // Snapshot the shipped catalog lookup independently of workspace overrides so
+                // offline replay re-applies `support_date_overrides` and `finished_at` against
+                // the exact catalog entry present when this check ran.
+                let catalog_decision =
+                    catalog.evaluate_aws_ssm(name, version, run_date, &empty_overrides);
+                let (entry_id, catalog_end_of_support_date, no_published_end_date) =
+                    match catalog_decision.provenance {
+                        DecisionProvenance::LifecycleCatalog {
+                            entry_id,
+                            end_of_support_date,
+                            ..
+                        } => (
+                            Some(entry_id),
+                            end_of_support_date,
+                            end_of_support_date.is_none(),
+                        ),
+                        DecisionProvenance::Unmapped { .. }
+                        | DecisionProvenance::WorkspaceOverride { .. } => (None, None, false),
+                    };
+                observed_by_os
+                    .entry((norm_platform.clone(), norm_version.clone()))
+                    .and_modify(|entry| {
+                        entry.server_count = entry.server_count.saturating_add(1);
+                    })
+                    .or_insert_with(|| RecordedSsmOs {
+                        platform: norm_platform,
+                        version: norm_version,
+                        server_count: 1,
+                        entry_id,
+                        catalog_end_of_support_date,
+                        no_published_end_date,
+                    });
+
+                let decision = catalog.evaluate_aws_ssm(name, version, run_date, &overrides);
+                let provenance = decision.provenance_summary();
+                match decision.status {
+                    SupportStatus::Supported => {
+                        info.push(format!(
+                            "Managed server {} runs supported OS {name} {version} ({provenance}).",
+                            inst.id
+                        ));
+                    }
+                    SupportStatus::Unsupported => {
+                        failures.push(format!(
+                            "Managed server {} runs unsupported or end-of-life OS {name} {version} ({provenance}).",
+                            inst.id
+                        ));
+                    }
+                    SupportStatus::NoPublishedEndDate => {
+                        unproven.push(format!(
+                            "Managed server {} runs OS {name} {version} with no published end-of-support date ({provenance}); add an override under {} on this test's Settings page once vendor support dates are established.",
+                            inst.id, SUPPORT_DATE_OVERRIDES.key
+                        ));
+                    }
+                    SupportStatus::Unknown => {
+                        unproven.push(format!(
+                            "Managed server {} runs OS {name} {version}, which is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                            inst.id, SUPPORT_DATE_OVERRIDES.key
+                        ));
+                    }
                 }
             }
         }
-        if supported.is_empty() {
-            unproven.push(
-                "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS is not configured; servers cannot be proven within the supported N / N-1 catalog."
-                    .to_owned(),
-            );
+        if !gaps.is_empty() {
+            regions_with_gaps = regions_with_gaps.saturating_add(1);
         }
-        let passes = if checked == 0 {
-            "No running EC2 or SSM-managed servers in this Region.".to_owned()
+        let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
+            if info.is_empty() {
+                RegionVerdict::Pass(
+                    "No running EC2 or SSM-managed servers in this Region.".to_owned(),
+                )
+            } else {
+                RegionVerdict::Detailed {
+                    failures,
+                    unproven,
+                    gaps,
+                    read: read_any,
+                    info,
+                }
+            }
+        } else if info.is_empty() {
+            RegionVerdict::Findings {
+                failures,
+                unproven,
+                read: read_any,
+                gaps,
+            }
         } else {
-            format!(
-                "{} running supported OS releases within the configured N / N-1 catalog.",
-                counted(checked, "SSM-managed server")
-            )
+            RegionVerdict::Detailed {
+                failures,
+                unproven,
+                read: read_any,
+                gaps,
+                info,
+            }
         };
-        verdicts.push((
-            region.clone(),
-            settle_region(failures, unproven, gaps, read_any, passes),
-        ));
+        verdicts.push((region.clone(), verdict));
     }
+
+    let inputs = SsmOsEolInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        region_count,
+        regions_with_gaps,
+        unenrolled_or_offline_servers,
+        missing_os_fields,
+        observed_os: observed_by_os.into_values().collect(),
+    };
     regional(
         "SSM operating system version and support",
-        "AWS Systems Manager DescribeInstanceInformation and EC2 DescribeInstances",
+        "AWS Systems Manager DescribeInstanceInformation, EC2 DescribeInstances and shipped OS lifecycle catalog",
         verdicts,
     )
+    .with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 #[derive(Default)]
@@ -1346,14 +1490,38 @@ fn inspect_cloudwatch_agent_config(raw: &str) -> Result<AgentAppControlConfig, (
     Ok(out)
 }
 
+/// Extracts the distinct CloudWatch Logs group names referenced by the Windows CodeIntegrity /
+/// AppLocker or Linux fapolicyd / auditd entries of a CloudWatch Agent JSON configuration.
+/// Returns `None` when `raw` is not valid JSON.
+pub(crate) fn cloudwatch_app_control_log_groups(raw: &str) -> Option<BTreeSet<String>> {
+    inspect_cloudwatch_agent_config(raw)
+        .ok()
+        .map(|parsed| parsed.log_groups)
+}
+
+/// Computes the CloudWatch Logs `FilterLogEvents` `startTime` (Unix epoch milliseconds) for a
+/// lookback window of `hours` ending at `now`.
+///
+/// AWS CloudWatch Logs requires `startTime >= 0` (Unix epoch 0); windows reaching before Unix
+/// epoch 0 or overflowing `TimeDelta` clamp to `0` so valid large `u32` windows query all
+/// retained events without sending negative timestamps.
+fn cloudwatch_window_start_ms(now: DateTime<Utc>, hours: u32) -> i64 {
+    let Some(delta) = TimeDelta::try_hours(i64::from(hours)) else {
+        return 0;
+    };
+    let Some(start) = now.checked_sub_signed(delta) else {
+        return 0;
+    };
+    start.timestamp_millis().max(0)
+}
+
 /// Paginates CloudWatch Logs `FilterLogEvents` through `nextToken` until an event is found or
 /// `nextToken` is absent, bounded by the run's deadline with a repeated-token loop guard.
 async fn log_group_has_events<S: Source>(
     source: &S,
     region: &str,
     log_group: &str,
-    start_ms: i64,
-    end_ms: i64,
+    (start_ms, end_ms): (i64, i64),
     deadline: Instant,
 ) -> Result<bool, CallError> {
     let mut token = None;
@@ -1384,32 +1552,47 @@ async fn log_group_has_events<S: Source>(
 pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
     source: &S,
     regions: &[String],
-    params: &EssentialEightParameters,
+    settings: &Settings,
     deadline: Instant,
 ) -> Evaluation {
-    let Some(param_name) = params
-        .cw_app_control_parameter
+    let param_setting = settings.label(CW_APP_CONTROL_PARAMETER.key);
+    let window_hours =
+        test_settings::parse_hours_setting(settings, CW_APP_CONTROL_EVENT_WINDOW_HOURS.key);
+    let Some(param_name) = param_setting
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return Evaluation::account(
-            Outcome::InsufficientEvidence,
-            vec![fact(
-                "cw-app-control-config",
-                "CloudWatch application control logging configuration",
-                "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER is not configured (and ssm:GetParameter / logs:FilterLogEvents are opt-in).",
-                "Connector settings",
-            )],
+        let mut facts = vec![fact(
+            "cw-app-control-parameter",
+            "CloudWatch Agent SSM parameter",
+            test_settings::missing_setting_detail(&CW_APP_CONTROL_PARAMETER),
+            "Test settings",
+        )];
+        if window_hours.is_none() {
+            facts.push(fact(
+                "cw-app-control-event-window",
+                "Application control event window",
+                test_settings::missing_setting_detail(&CW_APP_CONTROL_EVENT_WINDOW_HOURS),
+                "Test settings",
+            ));
+        }
+        return Evaluation::account(Outcome::InsufficientEvidence, facts).with_judging(
+            settings.clone(),
+            to_judged_value(CloudWatchAppControlInputs::default()),
         );
     };
     let now = source.utc_now();
-    let end_ms = now.timestamp_millis();
-    let start_ms: Option<i64> = params.cw_app_control_event_window_hours.and_then(|hours| {
-        let secs = i64::from(hours).checked_mul(SECONDS_PER_HOUR)?;
-        let millis = secs.checked_mul(1_000)?;
-        end_ms.checked_sub(millis)
-    });
+    let end_ms = now.timestamp_millis().max(0);
+
+    let mut inputs = CloudWatchAppControlInputs {
+        queried_parameter: Some(param_name.to_owned()),
+        queried_window_hours: window_hours,
+        region_count: regions.len(),
+        regions_with_gaps: 0,
+        failures: 0,
+        unproven: 0,
+    };
 
     let mut verdicts = Vec::with_capacity(regions.len());
     for region in regions {
@@ -1538,42 +1721,37 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                         Some(Some(_)) => {}
                     }
                 }
-                match (params.cw_app_control_event_window_hours, start_ms) {
-                    (Some(hours), Some(start)) => {
-                        match log_group_has_events(source, region, group, start, end_ms, deadline)
-                            .await
-                        {
-                            Ok(true) => {
-                                read_any = true;
-                                if let Some(next) = verified_groups.checked_add(1) {
-                                    verified_groups = next;
-                                }
+                if let Some(hours) = window_hours {
+                    let window = (cloudwatch_window_start_ms(now, hours), end_ms);
+                    match log_group_has_events(source, region, group, window, deadline).await {
+                        Ok(true) => {
+                            read_any = true;
+                            if let Some(next) = verified_groups.checked_add(1) {
+                                verified_groups = next;
                             }
-                            Ok(false) => {
-                                read_any = true;
-                                failures.push(format!(
-                                    "CloudWatch log group {group} received zero application control events within the last {hours} hours."
+                        }
+                        Ok(false) => {
+                            read_any = true;
+                            failures.push(format!(
+                                "CloudWatch log group {group} received zero application control events within the last {hours} hours."
+                            ));
+                        }
+                        Err(error) => {
+                            gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
+                            if error == CallError::Denied {
+                                unproven.push(format!(
+                                    "Opt-in permission logs:FilterLogEvents was denied for {group}."
                                 ));
-                            }
-                            Err(error) => {
-                                gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
-                                if error == CallError::Denied {
-                                    unproven.push(format!(
-                                        "Opt-in permission logs:FilterLogEvents was denied for {group}."
-                                    ));
-                                }
                             }
                         }
                     }
-                    (None, _) => unproven.push(
-                        "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS is not configured; recent log event ingestion cannot be verified."
-                            .to_owned(),
-                    ),
-                    (Some(_), None) => unproven.push(
-                        "Event recency window arithmetic overflowed.".to_owned(),
-                    ),
                 }
             }
+        }
+        inputs.failures = inputs.failures.saturating_add(failures.len());
+        inputs.unproven = inputs.unproven.saturating_add(unproven.len());
+        if !gaps.is_empty() {
+            inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
         }
         let passes = format!(
             "CloudWatch Agent parameter {param_name} forwards allowed and blocked application control events to {} with retention and recent events.",
@@ -1584,11 +1762,21 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             settle_region(failures, unproven, gaps, read_any, passes),
         ));
     }
-    regional(
+    let mut eval = regional(
         "CloudWatch application control event logging",
         "AWS Systems Manager GetParameter, ListAssociations and CloudWatch Logs DescribeLogGroups, FilterLogEvents",
         verdicts,
-    )
+    );
+    if window_hours.is_none() {
+        eval = downgrade_empty_pass(
+            eval,
+            "cw-app-control-event-window",
+            "Application control event window",
+            &test_settings::missing_setting_detail(&CW_APP_CONTROL_EVENT_WINDOW_HOURS),
+            "Test settings",
+        );
+    }
+    eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
 
 /// #13 `aws-unsupported-online-service-runtimes` (`ISM-1905`).

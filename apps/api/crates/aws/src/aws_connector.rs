@@ -7,6 +7,7 @@
 
 pub(crate) mod collect;
 pub(crate) mod essential_eight_constants;
+pub mod essential_eight_settings;
 pub mod routes;
 pub mod rules;
 pub mod sdk;
@@ -15,7 +16,7 @@ pub mod source;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeSet, fmt, ops::RangeInclusive, sync::Arc, time::Duration};
+use std::{fmt, ops::RangeInclusive, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -25,20 +26,43 @@ use utoipa::ToSchema;
 use crate::{
     config::setting,
     connector_contract::{
-        CoverageReason, CoverageState, Provider,
+        CoverageReason, CoverageState, Provider, RuleIdentity,
         health::{self, HealthChange, HealthState},
+        portable::Judge,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
     connector_inventory,
+    test_settings::{RuleParameterInput, RuleParameters},
 };
 use collect::Evaluation;
-use essential_eight_constants::{
-    AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, BackupResilienceMode, EssentialEightParameters,
-    normalize_list, normalize_os_entry, normalize_token,
-};
+use essential_eight_settings::EssentialEightSettings;
 use sdk::{Session, SessionError};
 use source::CallError;
+
+/// Historical `@1` versions of the nine parameterized AWS Essential Eight rules kept for replay.
+pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 9] = rules::ESSENTIAL_EIGHT_V1;
+/// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
+pub const PARAMETERS: [RuleParameters; 9] = essential_eight_settings::PARAMETERS;
+/// Input control metadata, bounds, and options for parameterized AWS Essential Eight settings.
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
+/// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
+pub const JUDGES: [Judge; 9] = essential_eight_settings::JUDGES;
+
+/// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
+pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
+    &rules::ESSENTIAL_EIGHT_V1
+}
+
+/// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
+pub fn rule_parameters() -> &'static [RuleParameters] {
+    &essential_eight_settings::PARAMETERS
+}
+
+/// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
+pub fn replay_judges() -> &'static [Judge] {
+    &essential_eight_settings::JUDGES
+}
 
 /// The AWS SDKs' documented retry backoff, which spaces the checks of a credential report that
 /// IAM is still generating: random(0, 1) x min(maximum, base x 2^retry), with the 1-second base
@@ -90,7 +114,6 @@ pub struct Config {
     profile: Option<String>,
     regions: Option<Vec<String>>,
     password: PasswordStandard,
-    essential_eight: EssentialEightParameters,
 }
 
 /// Leaves out the role's external ID, so no debug output carries it.
@@ -104,7 +127,6 @@ impl fmt::Debug for Config {
             .field("profile", &self.profile)
             .field("regions", &self.regions)
             .field("password", &self.password)
-            .field("essential_eight", &self.essential_eight)
             .finish_non_exhaustive()
     }
 }
@@ -166,11 +188,6 @@ pub enum ConfigError {
     SignInRequired,
     /// A setting is missing or has the wrong shape; names the setting.
     Invalid(&'static str),
-    /// One entry in a list setting has the wrong shape; names both the setting and the entry.
-    InvalidEntry {
-        setting: &'static str,
-        entry: String,
-    },
 }
 
 impl fmt::Display for ConfigError {
@@ -182,181 +199,11 @@ impl fmt::Display for ConfigError {
             Self::SignInRequired => formatter
                 .write_str("configure shared OIDC sign-in before enabling the AWS connector"),
             Self::Invalid(setting) => write!(formatter, "invalid AWS connector setting {setting}"),
-            Self::InvalidEntry { setting, entry } => write!(
-                formatter,
-                "invalid AWS connector setting {setting}: malformed entry '{entry}' (expected <platform>:<version>)"
-            ),
         }
     }
 }
 
 impl std::error::Error for ConfigError {}
-
-fn optional_positive_u32(
-    read: &impl Fn(&str) -> Option<String>,
-    key: &'static str,
-) -> Result<Option<u32>, ConfigError> {
-    match read(key) {
-        None => Ok(None),
-        Some(value) => value
-            .trim()
-            .parse::<u32>()
-            .ok()
-            .filter(|v| *v > 0)
-            .map(Some)
-            .ok_or(ConfigError::Invalid(key)),
-    }
-}
-
-fn optional_bool_setting(
-    read: &impl Fn(&str) -> Option<String>,
-    key: &'static str,
-) -> Result<Option<bool>, ConfigError> {
-    match read(key) {
-        None => Ok(None),
-        Some(value) => match normalize_token(&value).as_str() {
-            "true" | "1" | "yes" => Ok(Some(true)),
-            "false" | "0" | "no" => Ok(Some(false)),
-            _ => Err(ConfigError::Invalid(key)),
-        },
-    }
-}
-
-fn optional_trimmed(
-    read: &impl Fn(&str) -> Option<String>,
-    key: &'static str,
-) -> Result<Option<String>, ConfigError> {
-    match read(key) {
-        None => Ok(None),
-        Some(value) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                Err(ConfigError::Invalid(key))
-            } else {
-                Ok(Some(trimmed.to_owned()))
-            }
-        }
-    }
-}
-
-fn optional_list_setting(
-    read: &impl Fn(&str) -> Option<String>,
-    key: &'static str,
-    lowercase: bool,
-) -> Result<Option<Vec<String>>, ConfigError> {
-    match read(key) {
-        None => Ok(None),
-        Some(value) => {
-            let items = normalize_list(&value, lowercase);
-            if items.is_empty() {
-                Err(ConfigError::Invalid(key))
-            } else {
-                Ok(Some(items))
-            }
-        }
-    }
-}
-
-fn optional_os_version_list(
-    read: &impl Fn(&str) -> Option<String>,
-    key: &'static str,
-) -> Result<Option<Vec<String>>, ConfigError> {
-    match read(key) {
-        None => Ok(None),
-        Some(value) => {
-            let mut normalized = BTreeSet::new();
-            for raw in value
-                .split(',')
-                .map(str::trim)
-                .filter(|item| !item.is_empty())
-            {
-                let Some(canon) = normalize_os_entry(raw) else {
-                    return Err(ConfigError::InvalidEntry {
-                        setting: key,
-                        entry: raw.to_owned(),
-                    });
-                };
-                normalized.insert(canon);
-            }
-            if normalized.is_empty() {
-                Err(ConfigError::Invalid(key))
-            } else {
-                Ok(Some(normalized.into_iter().collect()))
-            }
-        }
-    }
-}
-
-fn essential_eight_settings(
-    read: &impl Fn(&str) -> Option<String>,
-) -> Result<EssentialEightParameters, ConfigError> {
-    let backup_max_job_age_days =
-        optional_positive_u32(read, "OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS")?;
-    if backup_max_job_age_days.is_some_and(|days| days > AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS) {
-        return Err(ConfigError::Invalid(
-            "OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS",
-        ));
-    }
-    let backup_resilience_mode = match read("OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE") {
-        None => None,
-        Some(raw) => Some(
-            BackupResilienceMode::parse(&raw).ok_or(ConfigError::Invalid(
-                "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE",
-            ))?,
-        ),
-    };
-    Ok(EssentialEightParameters {
-        backup_admin_principals: optional_list_setting(
-            read,
-            "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS",
-            false,
-        )?,
-        app_control_compliance_type: optional_trimmed(
-            read,
-            "OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE",
-        )?,
-        app_control_association: optional_trimmed(
-            read,
-            "OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION",
-        )?,
-        supported_os_versions: optional_os_version_list(
-            read,
-            "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
-        )?,
-        unsupported_os_versions: optional_os_version_list(
-            read,
-            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
-        )?,
-        backup_min_retention_days: optional_positive_u32(
-            read,
-            "OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS",
-        )?,
-        backup_max_job_age_days,
-        restore_test_interval_days: optional_positive_u32(
-            read,
-            "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS",
-        )?,
-        backup_resilience_mode,
-        backup_require_cmk: optional_bool_setting(read, "OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK")?,
-        cw_app_control_parameter: optional_trimmed(
-            read,
-            "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER",
-        )?,
-        cw_app_control_event_window_hours: optional_positive_u32(
-            read,
-            "OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS",
-        )?,
-        s3_backup_buckets: optional_list_setting(
-            read,
-            "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS",
-            true,
-        )?,
-        s3_object_lock_min_retention_days: optional_positive_u32(
-            read,
-            "OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS",
-        )?,
-    })
-}
 
 fn positive_setting(
     read: &impl Fn(&str) -> Option<String>,
@@ -453,7 +300,6 @@ impl Config {
                 DEFAULT_PASSWORD_MAX_AGE_DAYS,
             )?,
         };
-        let essential_eight = essential_eight_settings(&read)?;
         Ok(Some(Arc::new(Self {
             workspace,
             account_id,
@@ -461,7 +307,6 @@ impl Config {
             profile: read("OPEN_COMPLIANCE_AWS_PROFILE"),
             regions,
             password,
-            essential_eight,
         })))
     }
 
@@ -491,10 +336,6 @@ impl Config {
 
     pub fn regions(&self) -> Option<&[String]> {
         self.regions.as_deref()
-    }
-
-    pub(crate) fn essential_eight(&self) -> &EssentialEightParameters {
-        &self.essential_eight
     }
 
     /// The session name CloudTrail records for the reads: it names the workspace.
@@ -641,8 +482,14 @@ pub(crate) fn run_health(
 }
 
 /// Reads the account by the deadline: each test that does not finish by then is insufficient
-/// evidence, and the tests read before it keep their results.
-async fn read(config: &Config, deadline: tokio::time::Instant) -> Reading {
+/// evidence, and the tests read before it keep their results. Returns the reading alongside the
+/// exact `finished_at` instant used for time-sensitive evaluations.
+async fn read(
+    config: &Config,
+    essential_eight: &EssentialEightSettings,
+    started_at: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+) -> (Reading, DateTime<Utc>) {
     let configured = config.regions.clone().unwrap_or_default();
     let opened = tokio::time::timeout_at(deadline, Session::open(config))
         .await
@@ -651,13 +498,17 @@ async fn read(config: &Config, deadline: tokio::time::Instant) -> Reading {
         Ok(session) => session,
         Err(error) => {
             let (failure, call_error, call) = session_failure(error);
-            let evaluations = collect::not_read(call_error, call);
-            return Reading {
-                health: run_health(Some((failure, call_error)), &evaluations),
-                regions: configured,
-                evaluations,
-                failure: Some(failure),
-            };
+            let evaluations = collect::not_read(call_error, call, essential_eight);
+            let finished_at = Utc::now().max(started_at);
+            return (
+                Reading {
+                    health: run_health(Some((failure, call_error)), &evaluations),
+                    regions: configured,
+                    evaluations,
+                    failure: Some(failure),
+                },
+                finished_at,
+            );
         }
     };
     let regions = match &config.regions {
@@ -668,30 +519,38 @@ async fn read(config: &Config, deadline: tokio::time::Instant) -> Reading {
         {
             Ok(regions) => regions,
             Err(error) => {
-                let evaluations = collect::not_read(error, "EC2 DescribeRegions");
-                return Reading {
-                    health: run_health(Some((Failure::RegionsUnreadable, error)), &evaluations),
-                    regions: Vec::new(),
-                    evaluations,
-                    failure: Some(Failure::RegionsUnreadable),
-                };
+                let evaluations = collect::not_read(error, "EC2 DescribeRegions", essential_eight);
+                let finished_at = Utc::now().max(started_at);
+                return (
+                    Reading {
+                        health: run_health(Some((Failure::RegionsUnreadable, error)), &evaluations),
+                        regions: Vec::new(),
+                        evaluations,
+                        failure: Some(Failure::RegionsUnreadable),
+                    },
+                    finished_at,
+                );
             }
         },
     };
-    let evaluations = collect::run_all(
+    let (evaluations, finished_at) = collect::run_all(
         &session,
         &regions,
         &config.password,
-        &config.essential_eight,
+        essential_eight,
+        started_at,
         deadline,
     )
     .await;
-    Reading {
-        health: run_health(None, &evaluations),
-        regions,
-        evaluations,
-        failure: None,
-    }
+    (
+        Reading {
+            health: run_health(None, &evaluations),
+            regions,
+            evaluations,
+            failure: None,
+        },
+        finished_at,
+    )
 }
 
 /// Why a run stored nothing.
@@ -804,12 +663,14 @@ pub(crate) async fn collect_run(
     {
         return Err(RunError::Disconnected);
     }
+    let essential_eight =
+        EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
     drop(connection);
     let started_at = Utc::now();
-    let reading = read(config, deadline).await;
+    let (reading, finished_at) = read(config, &essential_eight, started_at, deadline).await;
     Ok(Collected {
         started_at,
-        finished_at: Utc::now(),
+        finished_at,
         reading,
     })
 }

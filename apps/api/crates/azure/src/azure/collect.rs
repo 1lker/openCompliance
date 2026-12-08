@@ -12,8 +12,8 @@ use serde_json::Value;
 #[cfg(test)]
 use super::groups::GroupContext;
 use super::{
-    Parameters,
     groups::{GroupMembers, GroupRun},
+    rules::EssentialEightSettings,
     source::{
         Fetch, GRAPH, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph,
     },
@@ -550,14 +550,14 @@ pub(crate) async fn snapshot(
     fetch: &impl Fetch,
     id: &str,
     tenant: &str,
-    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     as_of: DateTime<Utc>,
 ) -> Snapshot {
     snapshot_with_groups(
         fetch,
         id,
         tenant,
-        parameters,
+        e8_settings,
         as_of,
         GroupContext::NotConfigured,
     )
@@ -571,7 +571,7 @@ pub(crate) async fn snapshot_with_groups(
     fetch: &impl Fetch,
     id: &str,
     tenant: &str,
-    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     as_of: DateTime<Utc>,
     groups: GroupContext<'_>,
 ) -> Snapshot {
@@ -581,7 +581,7 @@ pub(crate) async fn snapshot_with_groups(
         fetch,
         id,
         tenant,
-        parameters,
+        e8_settings,
         as_of,
         &mut graph_cache,
         &mut group_run,
@@ -596,7 +596,7 @@ pub(crate) async fn snapshot_for_run(
     fetch: &impl Fetch,
     id: &str,
     tenant: &str,
-    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     as_of: DateTime<Utc>,
     graph_cache: &mut GraphUserCache,
     group_run: &mut GroupRun<'_>,
@@ -789,9 +789,11 @@ pub(crate) async fn snapshot_for_run(
     let mut rsv_restores = Vec::with_capacity(rsvs.items.len());
     let mut rsv_proxies = Vec::with_capacity(rsvs.items.len());
     let mut rsv_configs = Vec::with_capacity(rsvs.items.len());
-    let restore_window = parameters
-        .backup_restore_test_interval_days
-        .map(|days| (as_of - Duration::days(i64::from(days)), as_of));
+    let restore_window = e8_settings
+        .backup_restore_test_interval_days()
+        .and_then(|days| Duration::try_days(i64::from(days)))
+        .and_then(|delta| as_of.checked_sub_signed(delta))
+        .map(|start| (start, as_of));
     for vault in &rsvs.items {
         rsv_roles.push(match valid_resource_id(vault) {
             Some(vault_id) => list_all(fetch, vault_role_assignments_url(vault_id)).await,
@@ -974,10 +976,11 @@ pub(crate) async fn snapshot_for_run(
         graph_users.insert(principal_id, fetched);
     }
 
-    // Skip Microsoft Entra ID group resolution completely when `approvedBackupAdminPrincipals`
+    // Skip Microsoft Entra ID group resolution completely when `approved_backup_admin_principals`
     // is unset: the backup vault RBAC rule stays InsufficientEvidence with Complete coverage and
     // must not spend Entra calls or let an Entra read error degrade Azure connector health.
-    let entra_group_members = if parameters.approved_backup_admin_principals.is_some() {
+    // Both an operator list and `State::None` (zero approved principals) activate resolution.
+    let entra_group_members = if e8_settings.approved_backup_admins_configured() {
         let backup_group_ids: BTreeSet<String> = rsv_roles
             .iter()
             .chain(dpv_roles.iter())
@@ -1314,7 +1317,14 @@ mod tests {
             Ok(json!({ "name": "current", "properties": { "state": "Disabled" } })),
         );
 
-        let snap = snapshot(&fetch, SUB_1, TENANT, &Parameters::default(), Utc::now()).await;
+        let snap = snapshot(
+            &fetch,
+            SUB_1,
+            TENANT,
+            &EssentialEightSettings::defaults(),
+            Utc::now(),
+        )
+        .await;
         assert!(fetch.arm_requests().contains(&url));
         let tde = snap.sql.database_tde[0][0]
             .as_ref()
@@ -1424,7 +1434,14 @@ mod tests {
         fetch.set_graph(USER_1, Ok(member_profile(USER_1, false)));
         fetch.set_graph(USER_2, Ok(member_profile(USER_2, true)));
 
-        let snap = snapshot(&fetch, SUB_1, TENANT, &Parameters::default(), Utc::now()).await;
+        let snap = snapshot(
+            &fetch,
+            SUB_1,
+            TENANT,
+            &EssentialEightSettings::defaults(),
+            Utc::now(),
+        )
+        .await;
         assert_eq!(fetch.graph_requests().len(), 2);
         assert_eq!(
             snap.graph_users
@@ -1472,14 +1489,14 @@ mod tests {
         );
 
         let directory = CountingDirectory::new();
-        let params = Parameters::default();
-        assert!(params.approved_backup_admin_principals.is_none());
+        let e8_settings = EssentialEightSettings::defaults();
+        assert!(!e8_settings.approved_backup_admins_configured());
 
         let snap = snapshot_with_groups(
             &fetch,
             SUB_1,
             TENANT,
-            &params,
+            &e8_settings,
             Utc::now(),
             GroupContext::Connected {
                 directory: &directory,
@@ -1490,6 +1507,24 @@ mod tests {
 
         assert_eq!(directory.total_calls(), 0);
         assert!(snap.entra_group_members.is_empty());
+
+        // Confirming none (`State::None`) DOES activate Entra group resolution.
+        let none_settings = EssentialEightSettings::defaults().with_no_approved_backup_admins();
+        assert!(none_settings.approved_backup_admins_configured());
+        let snap_none = snapshot_with_groups(
+            &fetch,
+            SUB_1,
+            TENANT,
+            &none_settings,
+            Utc::now(),
+            GroupContext::Connected {
+                directory: &directory,
+                workspace: "northwind",
+            },
+        )
+        .await;
+        assert!(directory.total_calls() > 0);
+        assert!(snap_none.entra_group_members.contains_key(GROUP_1));
     }
 
     #[tokio::test]
@@ -1516,7 +1551,14 @@ mod tests {
             fetch.set_graph(USER_2, Err(abort_err));
             fetch.set_graph(USER_3, Ok(member_profile(USER_3, true)));
 
-            let snap = snapshot(&fetch, SUB_1, TENANT, &Parameters::default(), Utc::now()).await;
+            let snap = snapshot(
+                &fetch,
+                SUB_1,
+                TENANT,
+                &EssentialEightSettings::defaults(),
+                Utc::now(),
+            )
+            .await;
             assert_eq!(
                 fetch.graph_requests(),
                 vec![graph_user_url(USER_1), graph_user_url(USER_2)],
@@ -1543,7 +1585,14 @@ mod tests {
         fetch.set_graph(USER_2, Ok(member_profile(USER_2, true)));
         fetch.set_graph(USER_3, Ok(member_profile(USER_3, false)));
 
-        let snap = snapshot(&fetch, SUB_1, TENANT, &Parameters::default(), Utc::now()).await;
+        let snap = snapshot(
+            &fetch,
+            SUB_1,
+            TENANT,
+            &EssentialEightSettings::defaults(),
+            Utc::now(),
+        )
+        .await;
         assert_eq!(fetch.graph_requests().len(), 3);
         assert_eq!(
             snap.graph_users.get(USER_1),
@@ -1586,14 +1635,14 @@ mod tests {
 
         let mut cache = GraphUserCache::default();
         let mut group_run = GroupRun::new(GroupContext::NotConfigured);
-        let params = Parameters::default();
+        let e8_settings = EssentialEightSettings::defaults();
         let now = Utc::now();
 
         let snap_1 = snapshot_for_run(
             &fetch,
             SUB_1,
             TENANT,
-            &params,
+            &e8_settings,
             now,
             &mut cache,
             &mut group_run,
@@ -1605,7 +1654,7 @@ mod tests {
             &fetch,
             SUB_2,
             TENANT,
-            &params,
+            &e8_settings,
             now,
             &mut cache,
             &mut group_run,
@@ -1668,7 +1717,7 @@ mod tests {
             &abort_fetch,
             SUB_1,
             TENANT,
-            &params,
+            &e8_settings,
             now,
             &mut abort_cache,
             &mut abort_groups,
@@ -1680,7 +1729,7 @@ mod tests {
             &abort_fetch,
             SUB_2,
             TENANT,
-            &params,
+            &e8_settings,
             now,
             &mut abort_cache,
             &mut abort_groups,

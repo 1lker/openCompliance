@@ -1,4 +1,4 @@
-use chrono::{TimeDelta, Utc};
+use chrono::{NaiveDate, TimeDelta, Utc};
 use serde_json::json;
 
 use super::*;
@@ -523,4 +523,340 @@ fn vendor_documented_range_bounds_reject_out_of_range_values() {
     assert!(gl_req.accepts(&Value::Range { min: 1, max: 1 }));
     assert!(gl_req.accepts(&Value::Range { min: 1, max: 100 }));
     assert!(!gl_req.accepts(&Value::Range { min: 1, max: 101 }));
+}
+
+fn valid_resilience_mode(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "cross-region" | "cross-account" | "air-gapped" | "cross-region-or-account"
+    )
+}
+
+const BOUNDED_JOB_AGE: Parameter = Parameter {
+    key: "backup_max_job_age_days",
+    label: "Maximum backup job age",
+    description: "Maximum days since a completed backup job.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: valid_days_in_range::<1, 30>,
+    name_hint: "1 to 30 days",
+    ignore_case: false,
+};
+
+const BOUNDED_SOFT_DELETE: Parameter = Parameter {
+    key: "backup_soft_delete_min_days",
+    label: "Minimum soft-delete retention",
+    description: "Minimum soft-delete retention period in days.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: valid_days_in_range::<14, 180>,
+    name_hint: "14 to 180 days",
+    ignore_case: false,
+};
+
+const POSITIVE_DAYS: Parameter = Parameter {
+    key: "restore_test_interval_days",
+    label: "Restore test interval",
+    description: "Maximum days between restore tests.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: valid_positive_days,
+    name_hint: "whole number of days (>= 1)",
+    ignore_case: false,
+};
+
+const REQUIRE_CMK: Parameter = Parameter {
+    key: "backup_require_cmk",
+    label: "Require customer-managed KMS key",
+    description: "Whether vaults must use a customer-managed key.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+const WINDOW_HOURS: Parameter = Parameter {
+    key: "cw_app_control_event_window_hours",
+    label: "Event window (hours)",
+    description: "Positive whole number of hours to inspect.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_positive_hours,
+    name_hint: "positive whole number of hours (>= 1)",
+    ignore_case: false,
+};
+
+const RESILIENCE_MODE: Parameter = Parameter {
+    key: "backup_resilience_mode",
+    label: "Backup resilience mode",
+    description: "Required cross-region, cross-account, or air-gapped vault mode.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_resilience_mode,
+    name_hint: "cross-region, cross-account, air-gapped, or cross-region-or-account",
+    ignore_case: true,
+};
+
+const SUPPORT_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "Support-date overrides",
+    description: "Per-workspace end-of-support date overrides.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_override_entry,
+    name_hint: "<key>=<YYYY-MM-DD>",
+    ignore_case: true,
+};
+
+#[test]
+fn days_parameters_enforce_provider_bounds_while_preserving_any_name() {
+    // Existing Kind::Days parameters using any_name still accept the full u16 range.
+    assert!(DAYS.accepts(&Value::Days { days: 0 }));
+    assert!(DAYS.accepts(&Value::Days { days: MAX_DAYS }));
+
+    // Provider-bounded 1..=30 parameter.
+    assert!(!BOUNDED_JOB_AGE.accepts(&Value::Days { days: 0 }));
+    assert!(BOUNDED_JOB_AGE.accepts(&Value::Days { days: 1 }));
+    assert!(BOUNDED_JOB_AGE.accepts(&Value::Days { days: 30 }));
+    assert!(!BOUNDED_JOB_AGE.accepts(&Value::Days { days: 31 }));
+    assert!(!BOUNDED_JOB_AGE.accepts(&Value::Days { days: MAX_DAYS }));
+
+    // Provider-bounded 14..=180 parameter.
+    assert!(!BOUNDED_SOFT_DELETE.accepts(&Value::Days { days: 0 }));
+    assert!(!BOUNDED_SOFT_DELETE.accepts(&Value::Days { days: 13 }));
+    assert!(BOUNDED_SOFT_DELETE.accepts(&Value::Days { days: 14 }));
+    assert!(BOUNDED_SOFT_DELETE.accepts(&Value::Days { days: 180 }));
+    assert!(!BOUNDED_SOFT_DELETE.accepts(&Value::Days { days: 181 }));
+
+    // Positive-only (>= 1) days parameter without an invented upper ceiling.
+    assert!(!POSITIVE_DAYS.accepts(&Value::Days { days: 0 }));
+    assert!(POSITIVE_DAYS.accepts(&Value::Days { days: 1 }));
+    assert!(POSITIVE_DAYS.accepts(&Value::Days { days: 36500 }));
+    assert!(POSITIVE_DAYS.accepts(&Value::Days { days: MAX_DAYS }));
+
+    // Direct validator checks reject non-canonical strings and overflow.
+    assert!(valid_days_in_range::<0, 30>("0"));
+    for invalid in ["", "00", "01", "+1", "-1", "70000", "abc"] {
+        assert!(!valid_days_in_range::<0, 30>(invalid), "{invalid}");
+        assert!(!valid_positive_days(invalid), "{invalid}");
+    }
+    assert!(!valid_positive_days("0"));
+
+    // Settings::conforms enforces bounds on recorded Days values.
+    let params = [BOUNDED_JOB_AGE];
+    let day = |days| Value::Days { days };
+    let ok = Settings::defaults(&params).with_for(&params, BOUNDED_JOB_AGE.key, day(15));
+    assert!(ok.conforms(&params));
+    let bad = Settings::defaults(&params).with(BOUNDED_JOB_AGE.key, day(31));
+    assert!(!bad.conforms(&params));
+}
+
+#[test]
+fn label_parameters_validate_fold_case_and_enforce_conformance() {
+    let label = |text: &str| Value::Label {
+        label: text.to_owned(),
+    };
+
+    // Boolean labels accept true/false case-insensitively and normalize to lower case.
+    for valid in ["true", "false", "TRUE", "False", " true "] {
+        assert!(REQUIRE_CMK.accepts(&label(valid)), "{valid}");
+    }
+    for invalid in ["", " ", "yes", "no", "1", "0", "maybe", "true\n"] {
+        assert!(!REQUIRE_CMK.accepts(&label(invalid)), "{invalid:?}");
+    }
+    assert_eq!(REQUIRE_CMK.normalized(label(" TRUE ")), label("true"));
+    assert_eq!(REQUIRE_CMK.normalized(label("False")), label("false"));
+    assert_eq!(
+        REQUIRE_CMK.normalized(REQUIRE_CMK.normalized(label(" TRUE "))),
+        label("true")
+    );
+
+    // Positive hour labels enforce canonical ASCII digits >= 1 with no leading zeros or sign.
+    for valid in ["1", "24", "168", "4294967295", " 24 "] {
+        assert!(WINDOW_HOURS.accepts(&label(valid)), "{valid}");
+    }
+    for invalid in ["", "0", "00", "01", "+1", "-1", "24h", "1.5", "4294967296"] {
+        assert!(!WINDOW_HOURS.accepts(&label(invalid)), "{invalid}");
+    }
+
+    // Custom allowlist label folds case and rejects non-canonical underscore forms.
+    for valid in [
+        "cross-region",
+        "Cross-Account",
+        " AIR-GAPPED ",
+        "cross-region-or-account",
+    ] {
+        assert!(RESILIENCE_MODE.accepts(&label(valid)), "{valid}");
+    }
+    for invalid in ["cross_region", "cross_account", "invalid", ""] {
+        assert!(!RESILIENCE_MODE.accepts(&label(invalid)), "{invalid}");
+    }
+    let normalized = RESILIENCE_MODE.normalized(label(" Cross-Account "));
+    assert_eq!(normalized, label("cross-account"));
+    assert_eq!(RESILIENCE_MODE.normalized(normalized.clone()), normalized);
+
+    // Existing ignore_case: false label parameters preserve original case after trimming.
+    let preserve = Parameter {
+        kind: Kind::Label,
+        ..DAYS
+    };
+    assert_eq!(preserve.normalized(label(" Security ")), label("Security"));
+
+    // Settings::with_for normalizes ignore_case labels so Settings::conforms passes, while
+    // unnormalized case or invalid values are rejected by conforms.
+    let params = [REQUIRE_CMK, WINDOW_HOURS, RESILIENCE_MODE];
+    let conforming = Settings::defaults(&params)
+        .with_for(&params, REQUIRE_CMK.key, label(" TRUE "))
+        .with_for(&params, WINDOW_HOURS.key, label(" 24 "))
+        .with_for(&params, RESILIENCE_MODE.key, label(" Cross-Region "));
+    assert!(conforming.conforms(&params));
+    assert_eq!(conforming.label(REQUIRE_CMK.key).as_deref(), Some("true"));
+    assert_eq!(conforming.label(WINDOW_HOURS.key).as_deref(), Some("24"));
+    assert_eq!(
+        conforming.label(RESILIENCE_MODE.key).as_deref(),
+        Some("cross-region")
+    );
+
+    let unnormalized = Settings::defaults(&params).with(REQUIRE_CMK.key, label("TRUE"));
+    assert!(!unnormalized.conforms(&params));
+    let invalid = Settings::defaults(&params).with(WINDOW_HOURS.key, label("0"));
+    assert!(!invalid.conforms(&params));
+}
+
+#[test]
+fn support_date_overrides_enforce_strict_dates_formatting_and_unique_keys() {
+    let list = |items: &[&str]| Value::Names {
+        names: items.iter().map(|item| (*item).to_owned()).collect(),
+    };
+
+    for valid in [
+        "Red Hat Enterprise Linux:8.10=2029-05-31",
+        "Amazon Linux:2=2026-06-30",
+        "ubuntu-pro-2204-lts=2032-04-30",
+        "cloud-functions:python310=2026-10-04",
+        "gke:1.30=2028-02-29",
+    ] {
+        let value = list(&[valid]);
+        assert!(valid_override_entry(valid), "{valid}");
+        assert!(SUPPORT_OVERRIDES.accepts(&value), "{valid}");
+    }
+
+    // Outer whitespace on an item is trimmed by accepts and normalized, while unnormalized
+    // whitespace fails Settings::conforms.
+    let padded = list(&[" Ubuntu:22.04=2030-04-30 "]);
+    assert!(SUPPORT_OVERRIDES.accepts(&padded));
+    assert_eq!(
+        SUPPORT_OVERRIDES.normalized(padded),
+        list(&["ubuntu:22.04=2030-04-30"])
+    );
+
+    for invalid in [
+        "",
+        "ubuntu:22.04",
+        "=2029-05-31",
+        ":8=2029-05-31",
+        "rhel:=2029-05-31",
+        "rhel::8=2029-05-31",
+        "ubuntu:22.04=2026-02-30",
+        "ubuntu:22.04=2026-02-29",
+        "ubuntu:22.04=2026-1-5",
+        "ubuntu:22.04=2026-01-5",
+        "ubuntu:22.04=+02026-1-5",
+        "ubuntu:22.04=2026/01/05",
+        "ubuntu:22.04=not-a-date",
+        "ubuntu:22.04 =2030-04-30",
+        "ubuntu:22.04= 2030-04-30",
+        "ubuntu :22.04=2030-04-30",
+        "ubuntu: 22.04=2030-04-30",
+        "Red  Hat:8=2029-05-31",
+        "Red\tHat:8=2029-05-31",
+        "Red\u{00A0}Hat:8=2029-05-31",
+        "Red\nHat:8=2029-05-31",
+        "a=b=2029-05-31",
+    ] {
+        let value = list(&[invalid]);
+        assert!(!valid_override_entry(invalid), "{invalid:?}");
+        assert!(!SUPPORT_OVERRIDES.accepts(&value), "{invalid:?}");
+    }
+
+    // Identical duplicates (even differing in case) are accepted and collapse cleanly.
+    let same = list(&["Ubuntu:22.04=2030-04-30", "ubuntu:22.04=2030-04-30"]);
+    assert!(SUPPORT_OVERRIDES.accepts(&same));
+    assert_eq!(
+        SUPPORT_OVERRIDES.normalized(same),
+        list(&["ubuntu:22.04=2030-04-30"])
+    );
+
+    // Conflicting dates for the same canonical key are refused.
+    let conflict = list(&["Ubuntu:22.04=2030-04-30", "ubuntu:22.04=2031-04-30"]);
+    assert!(!SUPPORT_OVERRIDES.accepts(&conflict));
+
+    // Empty list (State::None) is accepted.
+    assert!(SUPPORT_OVERRIDES.accepts(&list(&[])));
+    let params = [SUPPORT_OVERRIDES];
+    let none = Settings::defaults(&params).with_for(&params, SUPPORT_OVERRIDES.key, list(&[]));
+    assert!(none.conforms(&params));
+    assert_eq!(none.get(SUPPORT_OVERRIDES.key).unwrap().state, State::None);
+}
+
+#[test]
+fn setting_parsers_and_missing_detail_cover_bool_hours_and_overrides() {
+    let label = |text: &str| Value::Label {
+        label: text.to_owned(),
+    };
+    let cmk = REQUIRE_CMK.key;
+    let hours = WINDOW_HOURS.key;
+    let overrides = SUPPORT_OVERRIDES.key;
+    let params = [REQUIRE_CMK, WINDOW_HOURS, SUPPORT_OVERRIDES];
+    let unset = Settings::defaults(&params);
+    assert_eq!(parse_bool_setting(&unset, cmk), None);
+    assert_eq!(parse_hours_setting(&unset, hours), None);
+    assert!(parse_override_entries(&unset, overrides).is_empty());
+
+    let configured = unset
+        .clone()
+        .with_for(&params, cmk, label("TRUE"))
+        .with_for(&params, hours, label("168"))
+        .with_for(
+            &params,
+            overrides,
+            Value::Names {
+                names: vec![
+                    "Red Hat Enterprise Linux:8=2030-05-31".into(),
+                    "ubuntu-pro-2204-lts=2032-04-30".into(),
+                ],
+            },
+        );
+    assert!(configured.conforms(&params));
+    assert_eq!(parse_bool_setting(&configured, cmk), Some(true));
+    assert_eq!(parse_hours_setting(&configured, hours), Some(168));
+    let expected = BTreeMap::from([
+        (
+            "red hat enterprise linux:8".to_owned(),
+            NaiveDate::from_ymd_opt(2030, 5, 31).unwrap(),
+        ),
+        (
+            "ubuntu-pro-2204-lts".to_owned(),
+            NaiveDate::from_ymd_opt(2032, 4, 30).unwrap(),
+        ),
+    ]);
+    assert_eq!(parse_override_entries(&configured, overrides), expected);
+
+    let false_set = unset.clone().with_for(&params, cmk, label("False"));
+    assert_eq!(parse_bool_setting(&false_set, cmk), Some(false));
+
+    let empty = Value::Names { names: Vec::new() };
+    let none = unset.clone().with_for(&params, overrides, empty);
+    assert!(parse_override_entries(&none, overrides).is_empty());
+
+    // Invalid manually-constructed values return None from parsers rather than panicking.
+    let malformed = unset.with(cmk, label("maybe")).with(hours, label("01"));
+    assert_eq!(parse_bool_setting(&malformed, cmk), None);
+    assert_eq!(parse_hours_setting(&malformed, hours), None);
+
+    let detail = missing_setting_detail(&BOUNDED_JOB_AGE);
+    assert!(detail.contains(BOUNDED_JOB_AGE.label), "{detail}");
+    assert!(detail.contains(BOUNDED_JOB_AGE.key), "{detail}");
+    assert!(detail.contains("Settings"), "{detail}");
 }

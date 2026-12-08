@@ -7,7 +7,7 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -46,6 +46,15 @@ pub struct SettingView {
     label: &'static str,
     description: &'static str,
     kind: Kind,
+    /// Semantic input control the client renders for this parameter.
+    control: test_settings::Control,
+    /// Inclusive provider-documented numeric bounds for `days`, `hours`, or `range` controls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bounds: Option<test_settings::Bounds>,
+    /// Allowed values for `choice` and `multi_choice` controls.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    options: Vec<&'static str>,
     /// What one name of a list is, such as "Google Directory user ID"; empty for other kinds.
     name_hint: &'static str,
     /// The state runs judge with from now on.
@@ -67,6 +76,28 @@ pub struct SettingView {
 pub struct SettingsView {
     rule_id: String,
     settings: Vec<SettingView>,
+}
+
+/// Structured refusal body when a setting value does not fit its parameter.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestSettingInvalidError)]
+pub struct TestSettingInvalidError {
+    pub error: ErrorCode,
+    pub parameter: &'static str,
+    pub detail: String,
+}
+
+/// Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]
+/// (`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]
+/// (`invalid_request`) when the request body is malformed or rejected before validation.
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+#[schema(as = TestSettingBadRequest)]
+enum TestSettingBadRequest {
+    InvalidSetting(TestSettingInvalidError),
+    InvalidRequest(ApiError),
 }
 
 impl NamesPeople for SettingView {
@@ -110,7 +141,7 @@ pub async fn read(
                 .find(|(key, _, _)| stored && key == parameter.key)
                 .map(|(_, person, at)| (Some(person.0.clone()), Some(*at)))
                 .unwrap_or((None, None));
-            view(parameter, state, set_by, set_at)
+            view(rule.rule_id, parameter, state, set_by, set_at)
         })
         .collect();
     people::as_seen_by(viewer, &mut settings);
@@ -118,16 +149,21 @@ pub async fn read(
 }
 
 fn view(
+    rule_id: &str,
     parameter: &Parameter,
     current: SettingState,
     set_by: Option<PersonRef>,
     set_at: Option<DateTime<Utc>>,
 ) -> SettingView {
+    let input = test_catalog::parameter_input(rule_id, parameter);
     SettingView {
         key: parameter.key,
         label: parameter.label,
         description: parameter.description,
         kind: parameter.kind,
+        control: input.control,
+        bounds: input.bounds,
+        options: input.options.to_vec(),
         name_hint: parameter.name_hint,
         current,
         default: parameter.default.map(|default| DefaultView {
@@ -138,6 +174,31 @@ fn view(
         set_by,
         set_at,
     }
+}
+
+fn invalid_setting(parameter: &Parameter) -> AppError {
+    let expected = if parameter.name_hint.is_empty() {
+        match parameter.kind {
+            Kind::Days => "whole number of days",
+            Kind::Names => "non-empty list of valid names",
+            Kind::Range => "whole number range with minimum <= maximum",
+            Kind::Label => "non-empty label without control characters",
+        }
+    } else {
+        parameter.name_hint
+    };
+    let label = parameter.label;
+    let key = parameter.key;
+    let detail = format!("Invalid value for {label} ({key}): expected {expected}.");
+    AppError::with_payload(
+        StatusCode::BAD_REQUEST,
+        ErrorCode::InvalidTestSetting,
+        TestSettingInvalidError {
+            error: ErrorCode::InvalidTestSetting,
+            parameter: parameter.key,
+            detail,
+        },
+    )
 }
 
 #[utoipa::path(
@@ -152,7 +213,7 @@ fn view(
     request_body = Change,
     responses(
         (status = 200, description = "The test's settings after the change. A change that alters the state is recorded in Activity with the state before and after it, and applies from the next run", body = SettingsView),
-        (status = 400, description = "The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list", body = ApiError),
+        (status = 400, description = "The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)", body = TestSettingBadRequest),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "The member's presets do not grant test_settings, or the request origin is not allowed", body = ApiError),
         (status = 404, description = "No such test, or the test has no such setting", body = ApiError),
@@ -173,7 +234,11 @@ pub async fn change(
         .iter()
         .find(|parameter| parameter.key == key)
         .ok_or_else(errors::not_found)?;
-    let Json(change) = payload.map_err(|_| errors::invalid())?;
+    let Json(change) = match payload {
+        Ok(change) => change,
+        Err(JsonRejection::JsonDataError(_)) => return Err(invalid_setting(parameter)),
+        Err(_) => return Err(errors::invalid()),
+    };
     let (before, after) = match test_settings::change(
         &mut tx,
         &member.workspace_id,
@@ -186,9 +251,7 @@ pub async fn change(
     .map_err(errors::database_input)?
     {
         Ok(states) => states,
-        Err(Refusal::Invalid) => {
-            return Err(errors::invalid_code(ErrorCode::InvalidTestSetting));
-        }
+        Err(Refusal::Invalid) => return Err(invalid_setting(parameter)),
         Err(Refusal::OutOfVendorRange(code)) => {
             return Err(errors::invalid_code(
                 ErrorCode::parse(code).unwrap_or(ErrorCode::InvalidTestSetting),
@@ -221,4 +284,57 @@ pub async fn change(
         rule_id: rule.rule_id.to_owned(),
         settings,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::to_bytes, response::IntoResponse};
+    use serde_json::Value;
+
+    use super::*;
+    use crate::test_settings::{any_name, valid_days_in_range};
+
+    #[tokio::test]
+    async fn invalid_setting_returns_400_naming_parameter_and_hint() {
+        let bounded = Parameter {
+            key: "backup_max_job_age_days",
+            label: "Maximum backup job age",
+            description: "Days since last completed backup job.",
+            kind: Kind::Days,
+            default: None,
+            valid_name: valid_days_in_range::<1, 30>,
+            name_hint: "1 to 30 days",
+            ignore_case: false,
+        };
+        let response = invalid_setting(&bounded).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"], "invalid_test_setting");
+        assert_eq!(body["parameter"], "backup_max_job_age_days");
+        let detail = body["detail"].as_str().unwrap();
+        assert!(detail.contains("Maximum backup job age"), "{detail}");
+        assert!(detail.contains("backup_max_job_age_days"), "{detail}");
+        assert!(detail.contains("1 to 30 days"), "{detail}");
+
+        let unhinted = Parameter {
+            key: "days",
+            label: "Remediation time",
+            description: "Days allowed.",
+            kind: Kind::Days,
+            default: None,
+            valid_name: any_name,
+            name_hint: "",
+            ignore_case: false,
+        };
+        let response = invalid_setting(&unhinted).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"], "invalid_test_setting");
+        assert_eq!(body["parameter"], "days");
+        let detail = body["detail"].as_str().unwrap();
+        assert!(detail.contains("Remediation time"), "{detail}");
+        assert!(detail.contains("days"), "{detail}");
+    }
 }

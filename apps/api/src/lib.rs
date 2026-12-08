@@ -1254,6 +1254,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         vendors::tiering::require_valid()?;
         vendors::catalog::require_valid()?;
         vendors::questions::require_valid()?;
+        open_compliance_connectors::lifecycle_catalog::require_valid()?;
         control_register::policy_templates::require_valid()?;
     }
     let runtime_access = if command.is_none() {

@@ -14,8 +14,10 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, RunCheck, Trigger,
-    essential_eight_constants::EssentialEightParameters,
+    Config, Failure, RunCheck, Trigger, collect,
+    essential_eight_settings::{
+        CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_PARAMS,
+    },
     rules,
     sdk::{Session, SessionError},
     source::CallError,
@@ -30,6 +32,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    test_settings::{self, Settings},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -113,12 +116,21 @@ pub struct Connection {
     tests: Vec<Test>,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AwsPermission)]
 pub(crate) struct Permission {
     pub(crate) action: &'static str,
     pub(crate) granted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsNotCheckedPermission)]
+pub(crate) struct NotCheckedPermission {
+    pub(crate) action: &'static str,
+    /// Why this opt-in permission has not been checked yet.
+    pub(crate) reason: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -129,9 +141,13 @@ pub struct Verification {
     account_id: String,
     /// The Regions a run reads.
     regions: Vec<String>,
+    /// Actions probed during this verification.
     permissions: Vec<Permission>,
-    /// Actions the role is missing; empty when every test can read.
+    /// Actions the role is missing; empty when every probed test can read.
     missing: Vec<&'static str>,
+    /// Opt-in actions not checked yet because their workspace setting or configured resource
+    /// is unset or unreadable; never listed in `missing`.
+    not_checked: Vec<NotCheckedPermission>,
     health: HealthState,
 }
 
@@ -339,23 +355,17 @@ async fn record_health(
     tx.commit().await.map_err(access::unavailable)
 }
 
-/// Actions Verify probes for the configured settings. Opt-in log-reading actions
-/// (`ssm:GetParameter` and `logs:FilterLogEvents`) are probed only when their corresponding
-/// CloudWatch application control setting is set.
-pub(crate) fn verify_actions(params: &EssentialEightParameters) -> Vec<&'static str> {
-    let probe_ssm_param = params
-        .cw_app_control_parameter
-        .as_deref()
-        .is_some_and(|value| !value.trim().is_empty());
-    let probe_log_events = params.cw_app_control_event_window_hours.is_some();
+const SSM_GET_PARAMETER_ACTION: &str = "ssm:GetParameter";
+const FILTER_LOG_EVENTS_ACTION: &str = "logs:FilterLogEvents";
+
+/// Non-opt-in actions Verify always probes. Opt-in log-reading actions (`ssm:GetParameter` and
+/// `logs:FilterLogEvents`) are probed only against the workspace's configured SSM parameter and
+/// CloudWatch log group(s), never against a synthetic placeholder name.
+pub(crate) fn required_verify_actions() -> Vec<&'static str> {
     let mut actions: Vec<&'static str> = rules::ALL
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
-        .filter(|action| match *action {
-            "ssm:GetParameter" => probe_ssm_param,
-            "logs:FilterLogEvents" => probe_log_events,
-            _ => true,
-        })
+        .filter(|action| !rules::is_opt_in_permission(action))
         .collect();
     actions.sort_unstable();
     actions.dedup();
@@ -390,6 +400,14 @@ pub(crate) fn verification_health(permissions: &[Permission]) -> (Vec<&'static s
 
 pub(crate) trait PermissionProbe: Sync {
     fn probe(&self, action: &str) -> impl Future<Output = Option<CallError>> + Send;
+    fn probe_ssm_parameter(
+        &self,
+        parameter: &str,
+    ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    fn probe_filter_log_events(
+        &self,
+        log_group: &str,
+    ) -> impl Future<Output = Option<CallError>> + Send;
 }
 
 struct SessionProbe<'a> {
@@ -401,19 +419,152 @@ impl PermissionProbe for SessionProbe<'_> {
     async fn probe(&self, action: &str) -> Option<CallError> {
         self.session.probe(action, self.region).await
     }
+
+    async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
+        self.session
+            .probe_ssm_parameter(self.region, parameter)
+            .await
+    }
+
+    async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+        self.session
+            .probe_filter_log_events(self.region, log_group)
+            .await
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VerifyOutcome {
+    pub(crate) permissions: Vec<Permission>,
+    pub(crate) missing: Vec<&'static str>,
+    pub(crate) not_checked: Vec<NotCheckedPermission>,
+    pub(crate) health: HealthChange,
 }
 
 pub(crate) async fn verify_with(
     probe: &impl PermissionProbe,
-    params: &EssentialEightParameters,
-) -> (Vec<Permission>, Vec<&'static str>, HealthChange) {
+    cw_settings: &Settings,
+) -> VerifyOutcome {
     let mut permissions = Vec::new();
-    for action in verify_actions(params) {
+    for action in required_verify_actions() {
         let granted = probe.probe(action).await.is_none();
         permissions.push(Permission { action, granted });
     }
-    let (missing, change) = verification_health(&permissions);
-    (permissions, missing, change)
+
+    let mut not_checked = Vec::new();
+    let cw_rule_id = rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id;
+    let param_name = cw_settings
+        .label(CW_APP_CONTROL_PARAMETER.key)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    let window_hours =
+        test_settings::parse_hours_setting(cw_settings, CW_APP_CONTROL_EVENT_WINDOW_HOURS.key);
+
+    // Probe `ssm:GetParameter` only on the workspace's configured parameter.
+    let param_read: Option<Option<String>> = match param_name.as_deref() {
+        Some(name) => match probe.probe_ssm_parameter(name).await {
+            Ok(value) => {
+                permissions.push(Permission {
+                    action: SSM_GET_PARAMETER_ACTION,
+                    granted: true,
+                });
+                Some(value)
+            }
+            Err(_) => {
+                permissions.push(Permission {
+                    action: SSM_GET_PARAMETER_ACTION,
+                    granted: false,
+                });
+                None
+            }
+        },
+        None => {
+            not_checked.push(NotCheckedPermission {
+                action: SSM_GET_PARAMETER_ACTION,
+                reason: format!(
+                    "Not checked yet: {} is not set on {cw_rule_id}'s Settings page.",
+                    CW_APP_CONTROL_PARAMETER.key
+                ),
+            });
+            None
+        }
+    };
+
+    // Probe `logs:FilterLogEvents` on each configured CloudWatch log group derived from the
+    // CloudWatch Agent configuration stored in the configured SSM parameter.
+    if window_hours.is_none() {
+        let reason = if param_name.is_none() {
+            format!(
+                "Not checked yet: {} and {} are not set on {cw_rule_id}'s Settings page.",
+                CW_APP_CONTROL_PARAMETER.key, CW_APP_CONTROL_EVENT_WINDOW_HOURS.key
+            )
+        } else {
+            format!(
+                "Not checked yet: {} is not set on {cw_rule_id}'s Settings page.",
+                CW_APP_CONTROL_EVENT_WINDOW_HOURS.key
+            )
+        };
+        not_checked.push(NotCheckedPermission {
+            action: FILTER_LOG_EVENTS_ACTION,
+            reason,
+        });
+    } else if param_name.is_none() {
+        not_checked.push(NotCheckedPermission {
+            action: FILTER_LOG_EVENTS_ACTION,
+            reason: format!(
+                "Not checked yet: {} is not set on {cw_rule_id}'s Settings page, so no CloudWatch log groups are configured to check.",
+                CW_APP_CONTROL_PARAMETER.key
+            ),
+        });
+    } else {
+        match param_read {
+            None => not_checked.push(NotCheckedPermission {
+                action: FILTER_LOG_EVENTS_ACTION,
+                reason: format!(
+                    "Not checked yet: {} could not be read to discover configured CloudWatch log groups.",
+                    CW_APP_CONTROL_PARAMETER.key
+                ),
+            }),
+            Some(None) => not_checked.push(NotCheckedPermission {
+                action: FILTER_LOG_EVENTS_ACTION,
+                reason: format!(
+                    "Not checked yet: the configured {} parameter was not found, so no CloudWatch log groups could be read.",
+                    CW_APP_CONTROL_PARAMETER.key
+                ),
+            }),
+            Some(Some(raw)) => match collect::cloudwatch_app_control_log_groups(&raw) {
+                Some(log_groups) if !log_groups.is_empty() => {
+                    let mut all_granted = true;
+                    for group in &log_groups {
+                        if probe.probe_filter_log_events(group).await.is_some() {
+                            all_granted = false;
+                        }
+                    }
+                    permissions.push(Permission {
+                        action: FILTER_LOG_EVENTS_ACTION,
+                        granted: all_granted,
+                    });
+                }
+                _ => not_checked.push(NotCheckedPermission {
+                    action: FILTER_LOG_EVENTS_ACTION,
+                    reason: format!(
+                        "Not checked yet: no application control CloudWatch log groups were found in {}.",
+                        CW_APP_CONTROL_PARAMETER.key
+                    ),
+                }),
+            },
+        }
+    }
+
+    permissions.sort_unstable_by_key(|permission| permission.action);
+    not_checked.sort_unstable_by_key(|permission| permission.action);
+    let (missing, health) = verification_health(&permissions);
+    VerifyOutcome {
+        permissions,
+        missing,
+        not_checked,
+        health,
+    }
 }
 
 #[utoipa::path(
@@ -444,6 +595,16 @@ pub async fn verify(
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(not_found)?;
+    let cw_settings = {
+        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        test_settings::resolve(
+            &mut connection,
+            &member.workspace_id,
+            &CW_APP_CONTROL_PARAMS,
+        )
+        .await
+        .map_err(access::unavailable)?
+    };
     let session = match Session::open(&config).await {
         Ok(session) => session,
         Err(error) => {
@@ -473,22 +634,23 @@ pub async fn verify(
         .first()
         .cloned()
         .ok_or_else(|| api_error(StatusCode::BAD_GATEWAY, "aws_region_missing"))?;
-    let (permissions, missing, change) = verify_with(
+    let outcome = verify_with(
         &SessionProbe {
             session: &session,
             region: &home,
         },
-        config.essential_eight(),
+        &cw_settings,
     )
     .await;
-    record_health(&state, &headers, &member, change).await?;
+    record_health(&state, &headers, &member, outcome.health).await?;
     Ok(Json(Verification {
         access: member,
         account_id: session.account().to_owned(),
         regions,
-        permissions,
-        missing,
-        health: change.state,
+        permissions: outcome.permissions,
+        missing: outcome.missing,
+        not_checked: outcome.not_checked,
+        health: outcome.health.state,
     }))
 }
 
@@ -620,4 +782,65 @@ pub async fn configure_schedule(
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(connection))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NotCheckedPermission, Permission, Verification};
+    use crate::{
+        access::{Member, Role},
+        connector_contract::health::HealthState,
+    };
+
+    #[test]
+    fn verification_response_serializes_not_checked_permissions_distinct_from_missing() {
+        let logs_reason = "Not checked yet: cw_app_control_parameter is not set.".to_owned();
+        let ssm_reason = "Not checked yet: cw_app_control_parameter is not set.".to_owned();
+        let verification = Verification {
+            access: Member {
+                workspace_id: "northwind".to_owned(),
+                member_id: "priya".to_owned(),
+                role: Role::Operator,
+                presets: Vec::new(),
+            },
+            account_id: "111122223333".to_owned(),
+            regions: vec!["ap-southeast-2".to_owned()],
+            permissions: vec![Permission {
+                action: "ec2:DescribeRegions",
+                granted: true,
+            }],
+            missing: Vec::new(),
+            not_checked: vec![
+                NotCheckedPermission {
+                    action: "logs:FilterLogEvents",
+                    reason: logs_reason,
+                },
+                NotCheckedPermission {
+                    action: "ssm:GetParameter",
+                    reason: ssm_reason,
+                },
+            ],
+            health: HealthState::Verified,
+        };
+        let json = serde_json::to_value(&verification).unwrap();
+        assert_eq!(json["missing"], serde_json::json!([]));
+        let not_checked = json["notChecked"].as_array().unwrap();
+        assert_eq!(not_checked.len(), 2);
+        assert_eq!(not_checked[0]["action"], "logs:FilterLogEvents");
+        assert!(
+            not_checked[0]["reason"]
+                .as_str()
+                .unwrap()
+                .to_ascii_lowercase()
+                .contains("not checked yet")
+        );
+        assert_eq!(not_checked[1]["action"], "ssm:GetParameter");
+        assert!(
+            not_checked[1]["reason"]
+                .as_str()
+                .unwrap()
+                .to_ascii_lowercase()
+                .contains("not checked yet")
+        );
+    }
 }
