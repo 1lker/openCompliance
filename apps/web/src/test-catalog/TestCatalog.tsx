@@ -75,7 +75,7 @@ function Requirements({ entry }: { entry: TestCatalogEntry }) {
           {group.codes.map((requirement, index) => (
             <Fragment key={requirement.identifier}>
               {index > 0 && ", "}
-              <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+              <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
             </Fragment>
           ))}
         </Text>
@@ -98,7 +98,7 @@ function narrowSupportsContent(entry: TestCatalogEntry) {
           {group.codes.map((requirement, codeIndex) => (
             <Fragment key={requirement.identifier}>
               {codeIndex > 0 && ", "}
-              <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+              <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
             </Fragment>
           ))}
         </Fragment>

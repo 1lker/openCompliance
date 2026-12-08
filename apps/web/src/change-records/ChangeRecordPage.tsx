@@ -262,7 +262,7 @@ function EvidenceDocumentsTable({
 
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Linked evidence documents"
       data={documents}
       idKey="documentId"

@@ -157,15 +157,15 @@ function RevisionEntry({
           </InlineRow>
 
           {previous && changed.length > 0 && (
-            <Facts placement="peek">
+            <Facts placement="stack">
               {changed.map((row) => (
                 <MetadataListItem key={row.key} label={row.label}>
                   <ItemLines>
-                    <InlineRow vAlign="start">
+                    <InlineRow wrap="nowrap" fill="end" vAlign="start">
                       <Text type="supporting" color="secondary">Was</Text>
                       {row.read(previous) === null ? <Absent /> : row.show(previous)}
                     </InlineRow>
-                    <InlineRow vAlign="start">
+                    <InlineRow wrap="nowrap" fill="end" vAlign="start">
                       <Text type="supporting" color="secondary">Now</Text>
                       {row.read(revision) === null ? <Absent /> : row.show(revision)}
                     </InlineRow>
@@ -180,7 +180,7 @@ function RevisionEntry({
               defaultIsOpen={false}
               trigger={<Text as="span">Show full revision {revision.revision}</Text>}
             >
-              <Facts placement="peek">
+              <Facts placement="stack">
                 {snapshotRows.map((row) => (
                   <MetadataListItem key={row.key} label={row.label}>
                     {row.show(revision)}
@@ -254,7 +254,7 @@ export default function ProcessingActivityRevisions({
           }
         />
       ) : revisions.length > 0 ? (
-        <Rows aria-label="Revision history">
+        <Rows kind="log" aria-label="Revision history">
           {revisions.map((revision, index) => {
             const nextOlder = revisions[index + 1];
             const previous =

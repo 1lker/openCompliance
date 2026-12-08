@@ -377,7 +377,7 @@ function BreachAssessmentTab({
 
       <Region title="Supervisory authority notification" description="GDPR Article 33(1) and Article 33(5) decision record.">
         <Facts
-          placement="peek"
+          placement="stack"
           items={[
             {
               label: "Decision",
@@ -442,7 +442,7 @@ function BreachAssessmentTab({
 
       <Region title="Data subject communication" description="GDPR Article 34 decision record.">
         <Facts
-          placement="peek"
+          placement="stack"
           items={[
             {
               label: "Decision",
@@ -487,7 +487,7 @@ function BreachAssessmentTab({
 
       <Region title="Affected people, data and impact">
         <Facts
-          placement="peek"
+          placement="stack"
           items={[
             {
               label: "Data subjects",
@@ -581,7 +581,7 @@ function DetailsTab({
     <>
       <Region title="Affected systems and links">
         <Facts
-          placement="peek"
+          placement="stack"
           items={[
             {
               label: "Affected systems",
@@ -701,7 +701,7 @@ function DetailsTab({
 
       <Region title="Closing review and learning">
         <Facts
-          placement="peek"
+          placement="stack"
           items={[
             {
               label: "Root cause",

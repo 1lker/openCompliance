@@ -68,7 +68,7 @@ function TaskCheck({ check, href }: { check: NonNullable<RemediationTaskRecord["
               label={observation.label}
               description={(
                 <TightStack>
-                  <WrittenText type="supporting">{observation.detail}</WrittenText>
+                  <WrittenText>{observation.detail}</WrittenText>
                   <Text type="supporting" color="secondary"><DateText value={observation.recordedAt} withTime /></Text>
                 </TightStack>
               )}
@@ -88,7 +88,7 @@ function TaskFinding({ href }: { href: string }) {
         <Heading level={3} id="remediation-task-finding-heading">External finding</Heading>
         <Button label="Open finding" variant="secondary" href={href} />
       </InlineRow>
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         Inspect the finding scope, tester reports, and remediation details.
       </Text>
     </ContentStack>
@@ -339,11 +339,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         error={error}
         disabledReason={disabledReason}
       >
-        <Facts placement="page">
+        <Facts placement="stack">
           <MetadataListItem label="Status">
             <TightStack>
               <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
-              {hint && <Text type="supporting" color="secondary">{hint}</Text>}
+              {hint && <Text color="secondary">{hint}</Text>}
             </TightStack>
           </MetadataListItem>
           {task.checkDetail && (

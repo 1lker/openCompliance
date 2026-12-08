@@ -288,7 +288,7 @@ export function CloseIncidentDrawer({
       {isBreach && (
         <ContentStack>
           <Facts
-            placement="peek"
+            placement="stack"
             items={[
               {
                 label: "Authority notification",
@@ -400,7 +400,7 @@ export function CloseIncidentDrawer({
             onClick={addFollowUp}
           />
         </InlineRow>
-        <Text type="supporting" color="secondary">
+        <Text color="secondary">
           Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
         </Text>
 

@@ -88,9 +88,10 @@ export function VendorPeek({
       mark={mark}
       subtitle={subtitle}
       isOpen
+      focusKey={route.peekId}
       onClose={onClose}
-      onPrevious={vendor && previousId ? () => onStep(previousId) : undefined}
-      onNext={vendor && nextId ? () => onStep(nextId) : undefined}
+      onPrevious={previousId ? () => onStep(previousId) : undefined}
+      onNext={nextId ? () => onStep(nextId) : undefined}
       footer={footer}
     >
       {missing ? (

@@ -212,7 +212,7 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
 
   await reportedRow.getByRole("link", { name: restore.title }).click();
   await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested\b/);
-  const heading = page.getByRole("heading", { name: restore.title, level: 2 });
+  const heading = page.getByRole("heading", { name: restore.title, level: 1 });
   await expect(heading).toBeFocused();
   const results = page.getByRole("region", { name: "Results" }).getByRole("table");
   const incomplete = results.getByRole("row").filter({ hasText: "billing-db" });
@@ -245,7 +245,7 @@ test("a reviewer reads the custom rules behind their selections, defines none an
   await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
   await region.getByRole("link", { name: restore.title }).click();
-  await expect(page.getByRole("heading", { name: restore.title, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: restore.title, level: 1 })).toBeVisible();
   const results = page.getByRole("region", { name: "Results" });
   await expect(results.getByRole("row").filter({ hasText: "orders-db" })).toBeVisible();
   await expect(results.getByRole("link")).toHaveCount(0);
@@ -447,7 +447,7 @@ test("a failed read of a rule's next results keeps the record and its first resu
   await expect(rows).toHaveCount(2);
   await region.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: restore.title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: restore.title })).toBeVisible();
   await expect(rows.first()).toContainText("alpha-db");
   await expect(page.getByRole("region", { name: "Definition" })).toBeVisible();
   await expect(region.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
@@ -477,7 +477,7 @@ test("a rule's record that stops answering for the viewer withdraws what it show
   await region.getByRole("button", { name: "Go to previous page" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Custom rule unavailable" })).toBeVisible();
   await expect(page.getByText(/-db/)).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: restore.title })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: restore.title })).toHaveCount(0);
 });
 
 test("a custom rule with a coverage this release does not know shows an error, and Retry reads it again", async ({ page }) => {
@@ -496,7 +496,7 @@ test("a custom rule with a coverage this release does not know shows an error, a
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   malformed = false;
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("heading", { name: restore.title, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: restore.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Results" }).getByRole("row").filter({ hasText: "billing-db" })).toBeVisible();
   expect(recordReads).toHaveLength(2);
 });

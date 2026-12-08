@@ -316,7 +316,7 @@ function FullRevisionFacts({
 }) {
   const populated = CONTROL_HISTORY_FIELDS.filter((field) => field.read(control) !== null);
   return (
-    <Facts placement="peek" aria-label="Full revision">
+    <Facts placement="stack" aria-label="Full revision">
       {populated.map((field) => (
         <MetadataListItem key={field.key} label={field.label}>
           {field.show(control, entries)}
@@ -353,15 +353,15 @@ function RevisionEntry({
         </InlineRow>
       </TightStack>
       {changes.length > 0 && (
-        <Facts placement="peek" aria-label="Changed fields">
+        <Facts placement="stack" aria-label="Changed fields">
           {changes.map((change) => (
             <MetadataListItem key={change.key} label={change.label}>
               <TightStack>
-                <InlineRow vAlign="start">
+                <InlineRow wrap="nowrap" fill="end" vAlign="start">
                   <Text type="supporting" color="secondary">Was</Text>
                   {change.before}
                 </InlineRow>
-                <InlineRow vAlign="start">
+                <InlineRow wrap="nowrap" fill="end" vAlign="start">
                   <Text type="supporting" color="secondary">Now</Text>
                   {change.after}
                 </InlineRow>
@@ -371,7 +371,7 @@ function RevisionEntry({
         </Facts>
       )}
       {revision.revision > 1 && compared && changes.length === 0 && (
-        <Text as="p" type="supporting" color="secondary">No definition fields changed.</Text>
+        <Text as="p" color="secondary">No definition fields changed.</Text>
       )}
       <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
         <FullRevisionFacts control={revision} entries={entries} />

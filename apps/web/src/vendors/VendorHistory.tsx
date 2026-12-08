@@ -140,7 +140,7 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
 function RevisionFacts({ vendor, rows }: { vendor: Vendor; rows: FieldRow[] }) {
   return (
     <Facts
-      placement="page"
+      placement="stack"
       items={rows.map((row) => ({ label: row.label, value: row.show(vendor) }))}
     />
   );
@@ -161,7 +161,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
           <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
           {previous && changed.length > 0 && (
             <Facts
-              placement="page"
+              placement="stack"
               items={changed.map((row) => ({
                 label: row.label,
                 value: (

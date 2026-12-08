@@ -30,6 +30,7 @@ import {
   Page,
   Region,
   RegisterTable,
+  TabPanel,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -80,7 +81,7 @@ function conditionItems(version: TestRuleVersion) {
 
 function Conditions({ version }: { version: TestRuleVersion }) {
   return (
-    <Facts placement="peek">
+    <Facts placement="stack">
       <MetadataListItem label="What it checks">{version.checks}</MetadataListItem>
       {conditionItems(version)}
     </Facts>
@@ -266,7 +267,7 @@ function NoIntendedControls({ starter, detached, adopts }: {
 function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; reviewer: boolean; adopts: boolean }) {
   const { entry, controls, intendedControls, starterControls, detachedControls } = detail;
   return (
-    <ContentStack>
+    <>
       {!reviewer && (
         <Region
           level={2}
@@ -349,7 +350,7 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
           ]}
         />
       </Region>
-    </ContentStack>
+    </>
   );
 }
 
@@ -586,7 +587,7 @@ export default function TestRecord({
       )}
       {activeTab === "details" && (
         <ContentStack as="section" aria-label="Details">
-          <Facts placement="peek">
+          <Facts placement="stack">
             {current && <MetadataListItem label="What it checks">{current.checks}</MetadataListItem>}
             {current && conditionItems(current)}
             <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
@@ -614,16 +615,16 @@ export default function TestRecord({
         />
       )}
       {activeTab === "mappings" && (
-        <ContentStack as="section" aria-label="Mappings">
+        <TabPanel aria-label="Mappings">
           <Mappings
             detail={loaded}
             reviewer={reviewer}
             adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
           />
-        </ContentStack>
+        </TabPanel>
       )}
       {activeTab === "versions" && (
-        <ContentStack as="section" aria-label="Versions">
+        <TabPanel aria-label="Versions">
           {entry.versions.map((version, index) => (
             <Region
               key={version.version}
@@ -633,7 +634,7 @@ export default function TestRecord({
               <Conditions version={version} />
             </Region>
           ))}
-        </ContentStack>
+        </TabPanel>
       )}
     </Page>
   );

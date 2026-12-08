@@ -5,7 +5,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -17,7 +17,7 @@ export default function IntuneTestsTable({ rows, running }: {
 }) {
   const resultCell = (row: IntuneTestRow) => {
     if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
+      return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable" || row.result === null) {
       return <Text color="secondary">Not available</Text>;
@@ -36,7 +36,7 @@ export default function IntuneTestsTable({ rows, running }: {
   };
 
   const scopeCell = (row: IntuneTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (!row.scopeSummary) return <Text color="secondary">—</Text>;
     return (
       <TightStack>
@@ -57,7 +57,7 @@ export default function IntuneTestsTable({ rows, running }: {
   );
 
   const checkedCell = (row: IntuneTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
     return row.checkedAt ? (
       <TightStack>

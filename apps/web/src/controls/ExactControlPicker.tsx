@@ -63,7 +63,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
             <Heading level={5} id={titleId}>{selected.title}</Heading>
             <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
           </TightStack>
-          <Facts>
+          <Facts placement="stack">
             <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
             <MetadataListItem label="Scope"><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
           </Facts>

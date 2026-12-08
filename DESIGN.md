@@ -363,7 +363,7 @@ States the inventory found in code but the sheet did not capture:
 
 ### 4.1 Frames
 
-- A region is a `Region` (`ui/Region.tsx`) on the page line; regions are separated by space (`gap={6}`) and a `Divider` owned by `Page`; collections are rows (`RegisterTable`, `Rows`, `DividerRows`); `Card` is used only for count tiles (`TileGrid`), connector cards (`CardGrid`), and the one-time secret display (`SecretCard`). Bordered `Panel` frames are removed.
+- A region is a `Region` (`ui/Region.tsx`) on the page line; regions are separated by space (`gap={6}`) and a `Divider` owned by `Page`; collections are rows (`RegisterTable`, `Rows`, `DividerRows`); `Card` is used only for count tiles (`TileGrid`) and the one-time secret display (`SecretCard`). Bordered `Panel` frames are removed.
 - **One frame level.** Nothing with a border sits inside something with a border.
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
@@ -518,7 +518,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 ### 4.8 Breakpoints and sizes
 
 - **Two breakpoints**, the two Astryx itself uses: **640 px** (`40rem`) and **1024 px** (`64rem`, `AppShell mobileNav.breakpoint="lg"`). The side rail collapses into the mobile drawer at 1024 px.
-- Responsive contract (owned by `Page`, `PageHeader`, `RegisterTable`, `SplitView`, `Facts`, `TileGrid`, `CardGrid`, `SettingsGroup`, and `ui/breakpoints.ts`):
+- Responsive contract (owned by `Page`, `PageHeader`, `RegisterTable`, `SplitView`, `Facts`, `TileGrid`, `SettingsGroup`, and `ui/breakpoints.ts`):
 
   | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
   | --- | --- | --- | --- | --- |
@@ -526,13 +526,13 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | Page header actions | On the title row | On the title row | Stack under the title, full width | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
   | Register table | Columns | Columns | Stacked rows | `RegisterTable` (`narrowColumns`) |
   | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
-  | `Facts`, `TileGrid`, `CardGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
+  | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
   | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor) | Stacked with `Divider` | Stacked with `Divider` | `useIsCompact` (`useMediaQuery`) in `SplitView` |
   | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
 - Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
 - **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: only through components. Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
-- Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`.
+- Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`), except the documented shell exceptions in `ui/shell.css` (`astryx-app-shell-sidenav`, `astryx-layout-content`, `astryx-mobile-nav-drawer`) until the shell work removes them (`tests/design-language.spec.ts` guards `ui/ui.css` and pins those shell exceptions).
 - The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px.
 
 ### 4.9 Page frames and rhythm
@@ -555,7 +555,6 @@ Every page, in every page type, uses these steps and no others. A screen never p
 | Inside one item (title line, supporting line, body) | `gap={1}` | `ItemLines`, `TightStack` | `layout-spacing`, `work-item-detail` |
 | Facts on one line | `gap={2}`, `wrap` | `InlineFacts`, `InlineRow` | `layout/structure` |
 | Count tiles | `Grid columns={{ minWidth: 240, max: 4 }} gap={3}` | `TileGrid` | `layout/responsive` |
-| Card set (connector cards) | `Grid columns={{ minWidth: 320, max: 6 }} gap={4}` | `CardGrid` | `library` |
 | Settings group: explanation beside fields | `Grid columns={{ minWidth: 320, max: 3 }} gap={10}`; explanation `VStack gap={1}` | `SettingsGroup` | `settings` |
 | Peek: between blocks | `gap={4}` with a `Divider` between blocks | `InfoDrawer`, `PeekPanel` | `incident-console` |
 | Peek: block heading → block content | `gap={2}` | `PeekBlock` | `incident-console` |
@@ -604,12 +603,12 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/Page` | `Layout`, `LayoutHeader`, `LayoutContent`, `PageHeader`, `Divider` | `type: "register" \| "record" \| "connection" \| "settings" \| "form" \| "overview" \| "split"`, `title`, `description`, `breadcrumbs?`, `status?`, `actions?`, `toolbar?`, `tabs?`, `facts?`, `notice?`, `overlays?`, `children` | `PageWithHeader`, per-screen shell padding and width CSS |
 | `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
 | `Region` | `Heading`, `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
-| `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
+| `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek" \| "stack"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
 | `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?` | Per-screen `Table`, density props, narrow hooks |
 | `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
-| `layout/ItemLines`, `InlineFacts`, `InlineRow` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` | `Fact`, manual metadata lines |
+| `layout/ItemLines`, `InlineFacts`, `InlineRow`, `TokenList` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` / `as?`, `wrap?`, `fill?` | `Fact`, manual metadata lines |
 | `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
-| `layout/TileGrid`, `Tile`, `MetricTile`, `CardGrid`, `GridCard`, `SecretCard` | `Grid`, `Card`, `VStack` | `maxColumns?`, `aria-label?`, `children` | Hand-built stat grids, connector grids, secret boxes |
+| `layout/TileGrid`, `Tile`, `MetricTile`, `SecretCard` | `Grid`, `Card`, `VStack` | `maxColumns?`, `aria-label?`, `children` | Hand-built stat grids, secret boxes |
 | `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
 | `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
@@ -749,7 +748,7 @@ These come from `apps/web/src/ui`. A screen does not print a member ID, a digest
 - Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and so may a form field where someone types a value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
 - Statuses: `Badge` is drawn only inside `apps/web/src/ui/status`, and only for Failed and Insufficient evidence (2.3). Every other state is a word with a small mark in one of the six forms (2.1), with no pill background. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
 - Page headers: `PageHeader` implements the header below, with the title, one description line, one primary action slot and the secondary actions.
-  The workspace shell draws it for every view through `PageWithHeader`, on one page width. A screen never draws its own toolbar row above its content: it puts the view's description and actions into that header with `PageHeaderDescription` and `PageHeaderActions`, wherever it renders them. `tests/page-header.spec.ts` measures the title, the actions and both margins on every view. A view whose line 4.7 writes gets it from `viewDescription` in `workspace-nav.ts`, so the line is in the header at first paint; a view that already had its own line passes it to `PageHeaderDescription`. A description is one sentence ending in a full stop.
+  Every view draws it through `Page` (`src/ui/layout/Page.tsx`), which uses the workspace shell's defaults on the view's page frame unless overridden. A screen never draws its own toolbar row above its content: it passes the view's description and actions through `Page` / `PageHeader` props (`description`, `primaryAction`, `secondaryActions`, `actions`), or portals nested actions with `PageHeaderActions`. `tests/page-header.spec.ts` measures the title, the actions and both margins on every view. A view whose line 4.7 writes gets it from `viewDescription` in `workspace-nav.ts`, so the line is in the header at first paint; a view with its own line passes it via `Page`'s `description` prop. A description is one sentence ending in a full stop.
 
 ## Marks
 

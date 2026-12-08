@@ -521,7 +521,7 @@ function PinEngagementDialog({
         <RegionSkeleton label="Loading audit engagements" rows={1} />
       ) : availableOptions.length === 0 ? (
         !loadError && (
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             {pageNumber > 1
               ? "No unpinned audit engagements on this page."
               : "No unpinned audit engagements are available in this workspace."}

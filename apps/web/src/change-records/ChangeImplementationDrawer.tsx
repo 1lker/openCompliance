@@ -18,7 +18,7 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, DividerRows, FormRow, ItemLines } from "../ui/layout";
+import { ContentStack, FormRow, ItemLines, TokenList } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
@@ -375,7 +375,7 @@ export function ChangeImplementationDrawer({
       )}
 
       {isEmergencyAwaitingPostHoc && (
-        <Text type="supporting" color="secondary">
+        <Text color="secondary">
           This emergency change remains marked emergency permanently and requires independent post-hoc approval after implementation.
         </Text>
       )}
@@ -483,7 +483,7 @@ export function ChangeImplementationDrawer({
             <Text type="supporting" color="secondary">
               {selectedDocs.length === 1 ? "1 evidence document selected" : `${selectedDocs.length} evidence documents selected`}
             </Text>
-            <DividerRows as="ul" kind="log" aria-label="Selected evidence documents">
+            <TokenList aria-label="Selected evidence documents">
               {selectedDocs.map((doc) => (
                 <Token
                   key={doc.id}
@@ -495,7 +495,7 @@ export function ChangeImplementationDrawer({
                   }}
                 />
               ))}
-            </DividerRows>
+            </TokenList>
           </ItemLines>
         )}
 
@@ -520,7 +520,7 @@ export function ChangeImplementationDrawer({
         )}
 
         {documents !== null && documents.length === 0 && !docsError && (
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             {docSearch.trim()
               ? "No evidence documents match your search."
               : "No evidence documents are uploaded yet. You can record implementation now without linking documents."}

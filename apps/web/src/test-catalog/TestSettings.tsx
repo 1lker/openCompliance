@@ -128,7 +128,7 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
       {setting.kind === "label" && (
         <TextInput label="Label" type="text" value={form.label} onChange={edit("label")} isDisabled={busy} />
       )}
-      <Text type="supporting" color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
+      <Text color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
     </FormDialog>
   );
 }
@@ -240,7 +240,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   const about = (setting: TestSetting) => (
     <TightStack>
       <Text>{setting.label}</Text>
-      <Text type="supporting" color="secondary">{setting.description}</Text>
+      <Text color="secondary">{setting.description}</Text>
     </TightStack>
   );
   const menu = (setting: TestSetting) => (
@@ -253,7 +253,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
       header: "Setting",
       renderCell: (setting) => (
         <ContentStack>
-          {changes ? <InlineRow justify="between" vAlign="start">{about(setting)}{menu(setting)}</InlineRow> : about(setting)}
+          {changes ? <InlineRow wrap="nowrap" fill="start" justify="between" vAlign="start">{about(setting)}{menu(setting)}</InlineRow> : about(setting)}
           {valueCell(setting)}
         </ContentStack>
       ),

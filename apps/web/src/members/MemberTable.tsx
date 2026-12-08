@@ -38,33 +38,51 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   member: MemberRow; isSelf: boolean; showId: boolean; isNarrow: boolean;
 }) {
   const name = memberLabel(member);
-  return (
-    <ItemLines>
-      <InlineRow vAlign="center">
-        <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
-        <Text weight="semibold">
-          <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
-          {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
-        </Text>
-      </InlineRow>
-      {(member.contactEmail || showId) && (
-        <InlineFacts
-          items={[
-            member.contactEmail || false,
-            showId ? <bdi>{member.memberId}</bdi> : false,
-          ]}
-        />
-      )}
-      {isNarrow && <MemberStatus member={member} detail={narrowDetail(member)} />}
-      {member.exampleRoster && (
-        <InlineRow>
-          <Icon icon="info" size="xsm" color="secondary" />
-          <Text type="supporting">
-            <bdi data-example-roster={member.memberId}>Part of the example, can't be changed</bdi>
-          </Text>
+  const avatar = <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />;
+  const heading = (
+    <Text weight="semibold">
+      <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
+      {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
+    </Text>
+  );
+  const details = (member.contactEmail || showId) && (
+    <InlineFacts
+      items={[
+        member.contactEmail || false,
+        showId ? <bdi>{member.memberId}</bdi> : false,
+      ]}
+    />
+  );
+  const exampleNote = member.exampleRoster && (
+    <InlineRow vAlign="center" wrap="nowrap" fill="end">
+      <Icon icon="info" size="xsm" color="secondary" />
+      <Text type="supporting">
+        <bdi data-example-roster={member.memberId}>Part of the example, can't be changed</bdi>
+      </Text>
+    </InlineRow>
+  );
+  if (isNarrow) {
+    return (
+      <ItemLines>
+        <InlineRow vAlign="center" wrap="nowrap" fill="end">
+          {avatar}
+          {heading}
         </InlineRow>
-      )}
-    </ItemLines>
+        {details}
+        <MemberStatus member={member} detail={narrowDetail(member)} />
+        {exampleNote}
+      </ItemLines>
+    );
+  }
+  return (
+    <InlineRow vAlign="start" wrap="nowrap" fill="end">
+      {avatar}
+      <ItemLines>
+        {heading}
+        {details}
+        {exampleNote}
+      </ItemLines>
+    </InlineRow>
   );
 }
 
@@ -124,7 +142,6 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
       <MoreMenu
         data-member-actions={member.memberId}
         label={memberActionsLabel(member, sharedNames)}
-        size="lg"
         alignment="end"
         items={[
           { label: "Change role", onClick: () => onAction(member, "role") },

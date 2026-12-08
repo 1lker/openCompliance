@@ -32,23 +32,25 @@ test("no screen file outside src/ui violates oc-layout/screen-owns-no-layout", a
   expect(violations, `${violations.length} oc-layout violations remain`).toEqual([]);
 });
 
-test("eslint-suppressions.json has no oc-layout/* key and does not exceed baseline no-restricted-syntax counts", () => {
+test("eslint-suppressions.json has no oc-layout/*, no-restricted-imports, or no-restricted-syntax suppressions", () => {
   const suppressions = JSON.parse(
     readFileSync(join(webRoot, "eslint-suppressions.json"), "utf8"),
   ) as Record<string, Record<string, { count?: number }>>;
 
   const ocLayoutKeys: string[] = [];
+  const restrictedImportKeys: string[] = [];
   let restrictedSyntaxTotal = 0;
   for (const [file, rules] of Object.entries(suppressions)) {
     for (const [rule, entry] of Object.entries(rules)) {
       if (rule.startsWith("oc-layout/")) ocLayoutKeys.push(`${file}:${rule}`);
+      if (rule === "no-restricted-imports") restrictedImportKeys.push(`${file}:${rule}`);
       if (rule === "no-restricted-syntax") restrictedSyntaxTotal += entry.count ?? 0;
     }
   }
 
   expect(ocLayoutKeys).toEqual([]);
-  // Baseline at 015fc4444 is 8 (well below the 6 Dec snapshot's 58); counts may only stay at or shrink below baseline.
-  expect(restrictedSyntaxTotal).toBeLessThanOrEqual(8);
+  expect(restrictedImportKeys).toEqual([]);
+  expect(restrictedSyntaxTotal).toBe(0);
 });
 
 test("no stylesheet exists under src outside src/ui", () => {

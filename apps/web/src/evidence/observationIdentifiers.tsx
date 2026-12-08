@@ -50,7 +50,7 @@ export function ObservationIdentifiers({ observations, title }: {
   return (
     <TightStack>
       {title}
-      <Facts>{items}</Facts>
+      <Facts placement="stack">{items}</Facts>
     </TightStack>
   );
 }

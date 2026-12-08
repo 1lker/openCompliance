@@ -17,7 +17,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
       <ContentStack as="section" aria-labelledby="about-open-compliance">
         <TightStack>
           <Heading level={3} id="about-open-compliance">Open Compliance</Heading>
-          <Text as="p" type="supporting">
+          <Text as="p" color="secondary">
             A self-hosted workspace for running compliance checks and reviewing their evidence.
           </Text>
         </TightStack>
@@ -41,7 +41,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
           <Heading level={3} id="about-design-system">
             Interface built with <Link href={ASTRYX_CREDIT.homepage} isExternalLink hasUnderline>{ASTRYX_CREDIT.name}</Link>
           </Heading>
-          <Text as="p" type="supporting">
+          <Text as="p" color="secondary">
             {ASTRYX_CREDIT.name} is an open-source design system by {ASTRYX_CREDIT.author}. Open Compliance
             has one design language of its own, built on it.
           </Text>

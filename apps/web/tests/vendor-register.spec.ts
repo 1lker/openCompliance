@@ -562,3 +562,52 @@ test("a peek whose detail read fails with 500 shows a retryable error banner and
   await expect(directPeek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
   expect(detailCalls).toBeGreaterThan(directCallsBeforeRetry);
 });
+
+test("switching vendors while the side peek stays open moves focus to the new heading, and J/K still steps past a missing vendor", async ({ page }) => {
+  await mockFilteredRegister(page);
+
+  await page.goto("/vendors");
+  const table = page.getByRole("table", { name: "Vendors" });
+  await expect(table.getByRole("link", { name: "Courier Mail" })).toBeVisible();
+
+  // Open vendor A, then click vendor B in the register while the non-modal peek stays mounted:
+  // focus must move from the table link behind the drawer to vendor B's heading.
+  await table.getByRole("link", { name: "Courier Mail" }).click();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+
+  await table.getByRole("link", { name: "Ledger Payroll" }).click();
+  const payrollPeek = page.getByRole("dialog", { name: "Ledger Payroll" });
+  await expect(payrollPeek).toBeVisible();
+  await expect(payrollPeek.getByRole("heading", { name: "Ledger Payroll" })).toBeFocused();
+
+  // Stepping via the Next button onto the final vendor disables Next; focus must land on the new heading.
+  await payrollPeek.getByRole("button", { name: "Next" }).click();
+  const vaultPeek = page.getByRole("dialog", { name: "Docs Vault" });
+  await expect(vaultPeek).toBeVisible();
+  await vaultPeek.getByRole("button", { name: "Next" }).click();
+  const lastPeek = page.getByRole("dialog", { name: "Legacy Fax" });
+  await expect(lastPeek).toBeVisible();
+  await expect(lastPeek.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(lastPeek.getByRole("heading", { name: "Legacy Fax" })).toBeFocused();
+
+  // A listed vendor whose detail returns 404 still permits J/K stepping to its neighbors.
+  await page.route("**/api/vendors/9", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/vendors");
+  await table.getByRole("link", { name: "Courier Mail" }).click();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+
+  await page.keyboard.press("j");
+  const missingPeek = page.getByRole("dialog");
+  await expect(missingPeek.getByRole("heading", { name: "Vendor not found" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)9/);
+
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Docs Vault" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)7/);
+
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Vendor not found" })).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
+  await expect(page).toHaveURL(/peek=vendor(%3A|:)12/);
+});

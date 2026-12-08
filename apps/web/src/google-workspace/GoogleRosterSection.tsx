@@ -64,7 +64,6 @@ function Differences({
   const reviewButton = (difference: GoogleRosterDifferenceView) => (
     <Button
       label="Review"
-      size="sm"
       variant="secondary"
       isDisabled={busy}
       onClick={() => onReview(difference)}
@@ -172,7 +171,6 @@ function Entries({
             <Button
               label="Return to roster"
               aria-label={`Return to roster: ${entry.name ?? entry.email ?? "this administrator"}`}
-              size="sm"
               variant="secondary"
               isDisabled={busy}
               onClick={() => onReturn(entry)}
@@ -193,7 +191,6 @@ function Entries({
         entry.state === "excluded" ? (
           <MoreMenu
             label={`Actions for ${entry.name ?? entry.email ?? "this administrator"}`}
-            size="lg"
             alignment="end"
             isDisabled={busy}
             items={[{ label: "Return to roster", onClick: () => onReturn(entry) }]}

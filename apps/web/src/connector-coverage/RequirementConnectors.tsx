@@ -49,7 +49,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
   return (
     <Region title="Automated tests" level={3} headingId="framework-tested-by-heading">
       {testers.length === 0 ? (
-        <Text type="supporting" color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
+        <Text color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
       ) : (
         <DividerRows kind="log">
           {testers.map(({ connector, test }) => {

@@ -1,9 +1,11 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
-import { Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
+
+const SELECTION_COLUMN_KEY = "__xds_selection";
 
 export type RegisterTableKind = "records" | "log";
 
@@ -62,6 +64,42 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const activeColumns = narrow && narrowColumns ? narrowColumns : columns;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
+  const selectionWidth = kind === "log" ? 52 : 56;
+  const resolvedPlugins = useMemo<Record<string, TablePlugin<T>> | undefined>(() => {
+    if (!plugins) return undefined;
+    const alignSelection: TablePlugin<T> = {
+      rowModel: "flat",
+      transformColumns(cols) {
+        if (cols[0]?.key !== SELECTION_COLUMN_KEY) return cols;
+        return [{ ...cols[0], width: pixel(selectionWidth) }, ...cols.slice(1)];
+      },
+      transformHeaderCell(props, column) {
+        if (column.key !== SELECTION_COLUMN_KEY) return props;
+        return {
+          ...props,
+          htmlProps: {
+            ...props.htmlProps,
+            className: props.htmlProps.className
+              ? `${props.htmlProps.className} oc-selection-cell`
+              : "oc-selection-cell",
+          },
+        };
+      },
+      transformBodyCell(props, column) {
+        if (column.key !== SELECTION_COLUMN_KEY) return props;
+        return {
+          ...props,
+          htmlProps: {
+            ...props.htmlProps,
+            className: props.htmlProps.className
+              ? `${props.htmlProps.className} oc-selection-cell`
+              : "oc-selection-cell",
+          },
+        };
+      },
+    };
+    return { ...plugins, ocSelectionAlign: alignSelection };
+  }, [plugins, selectionWidth]);
 
   const table = (
     <SizeProvider value={controlSize}>
@@ -79,7 +117,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
           verticalAlign={verticalAlign}
           textOverflow={textOverflow}
           isStriped={isStriped}
-          plugins={plugins}
+          plugins={resolvedPlugins}
           rowIndexStart={rowIndexStart}
           rowCount={rowCount}
           emptyState={emptyState}

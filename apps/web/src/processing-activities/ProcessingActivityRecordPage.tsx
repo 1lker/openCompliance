@@ -24,8 +24,6 @@ import {
   ContentStack,
   DividerRows,
   Facts,
-  InlineFact,
-  InlineFacts,
   InlineRow,
   ItemLines,
   Page,
@@ -98,7 +96,7 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
   return (
     <>
       <Region title="Processing details">
-        <Facts placement="peek">
+        <Facts placement="stack">
           <MetadataListItem label="Purpose">
             <WrittenText>{activity.purpose}</WrittenText>
           </MetadataListItem>
@@ -206,25 +204,24 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
       </Region>
 
       <Region title="Linked records">
-        <Facts placement="peek">
+        <Facts placement="stack">
           <MetadataListItem label="Processors (vendors)">
             {activity.processors.length > 0 ? (
               <DividerRows as="ul" kind="log">
                 {activity.processors.map((vendor) => (
-                  <InlineFacts key={vendor.id} tone="body">
-                    <InlineFact>
-                      <Link href={vendorHref(vendor.id)} hasUnderline>
-                        {vendor.name}
-                      </Link>
-                    </InlineFact>
+                  <InlineRow key={vendor.id}>
+                    <Link href={vendorHref(vendor.id)} hasUnderline>
+                      {vendor.name}
+                    </Link>
                     {vendor.country && (
-                      <InlineFact>
+                      <>
+                        <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
                         <Text as="span" type="supporting" color="secondary">
                           {vendor.country}
                         </Text>
-                      </InlineFact>
+                      </>
                     )}
-                  </InlineFacts>
+                  </InlineRow>
                 ))}
               </DividerRows>
             ) : (
@@ -252,20 +249,19 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
                     ? scopeKinds[system.kind as keyof typeof scopeKinds]
                     : system.kind;
                   return (
-                    <InlineFacts key={system.id} tone="body">
-                      <InlineFact>
-                        <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
-                          {system.name}
-                        </Link>
-                      </InlineFact>
+                    <InlineRow key={system.id}>
+                      <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
+                        {system.name}
+                      </Link>
                       {kindLabel && (
-                        <InlineFact>
+                        <>
+                          <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
                           <Text as="span" type="supporting" color="secondary">
                             {kindLabel}
                           </Text>
-                        </InlineFact>
+                        </>
                       )}
-                    </InlineFacts>
+                    </InlineRow>
                   );
                 })}
               </DividerRows>
@@ -281,7 +277,7 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
 
 function DpiaRecordMetadata({ record }: { record: DpiaRecord }) {
   return (
-    <Facts placement="peek">
+    <Facts placement="stack">
       <MetadataListItem label="Decision">
         <DpiaDecisionText decision={record.decision} />
       </MetadataListItem>
@@ -404,7 +400,7 @@ function DpiaTab({
 
           {currentScreening ? (
             <>
-              <Facts placement="peek">
+              <Facts placement="stack">
                 <MetadataListItem label="Outcome">
                   <DpiaStatusText
                     status={currentScreening.outcome}
@@ -444,7 +440,7 @@ function DpiaTab({
               </Facts>
 
               <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show all 9 screening answers</Text>}>
-                <Facts placement="peek">
+                <Facts placement="stack">
                   {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
                     <MetadataListItem key={key} label={dpiaScreeningQuestionLabels[key]}>
                       <Text>{currentScreening.answers[key] ? "Yes" : "No"}</Text>
@@ -755,7 +751,7 @@ function ActivityTab({
             }
           />
         ) : (
-          <Rows aria-label="Processing activity events">
+          <Rows kind="log" aria-label="Processing activity events">
             {pageEvents.map((event) => (
               <ListItem
                 key={event.id}

@@ -6,7 +6,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
@@ -319,7 +319,6 @@ export default function IncidentsRegister({
             <MoreMenu
               label={`More actions for ${incident.title}`}
               alignment="end"
-              size="sm"
               items={rowMenuItems(incident)}
             />
           </InlineRow>
@@ -382,12 +381,11 @@ export default function IncidentsRegister({
     {
       key: "actions",
       header: "",
-      width: proportional(0.4, { minWidth: 0 }),
+      width: pixel(96),
       renderCell: (incident) => (
         <MoreMenu
           label={`More actions for ${incident.title}`}
           alignment="end"
-          size="sm"
           items={rowMenuItems(incident)}
         />
       ),
