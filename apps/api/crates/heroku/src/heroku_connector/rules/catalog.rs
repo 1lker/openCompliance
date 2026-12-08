@@ -316,7 +316,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Inspects plan.name of heroku-postgresql add-ons attached to apps in productionApps to confirm Continuous Protection Rollback eligibility.",
             passes_when: "Every production Heroku Postgres add-on runs on a documented Standard, Premium, Private, or Shield tier.",
             fails_when: "Any production Heroku Postgres add-on runs on an Essential (or legacy hobby/mini) plan lacking Rollback.",
-            insufficient_when: "productionApps is unset, no Postgres add-ons exist on production apps, a database uses an unrecognized or Postgres Advanced plan slug, or add-on listings return 403 (requires Team admin or App Deploy/Operate).",
+            insufficient_when: "productionApps is unset, no Postgres add-ons exist on production apps, a database uses an unrecognized or Postgres Advanced plan slug, or add-on listings return 403 (GET /apps/{app}/addons requires Team admin or App Deploy/Operate; GET /teams/{team}/addons requires Team admin).",
         }],
     },
     CatalogRule {

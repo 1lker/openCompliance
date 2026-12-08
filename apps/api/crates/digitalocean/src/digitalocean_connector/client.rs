@@ -1698,7 +1698,7 @@ impl DigitaloceanClient {
                     inputs.cspm_findings_error = cerr.or(herr);
                     let mut seen_findings: BTreeSet<String> = BTreeSet::new();
                     for finding in crit.into_iter().chain(high) {
-                        let key = finding.rule_uuid.clone();
+                        let key = finding.rule_uuid.trim().to_owned();
                         if !key.is_empty() && !seen_findings.insert(key.clone()) {
                             continue;
                         }
@@ -1728,8 +1728,8 @@ impl DigitaloceanClient {
                             inputs.cspm_findings_error = Some(rerr);
                         }
                         inputs.cspm_critical_high_findings.push(CspmFinding {
-                            uuid: key,
-                            rule_uuid: finding.rule_uuid,
+                            uuid: key.clone(),
+                            rule_uuid: key,
                             name: finding.name,
                             severity: finding.severity,
                             affected_resources_count: finding.affected_resources_count,
