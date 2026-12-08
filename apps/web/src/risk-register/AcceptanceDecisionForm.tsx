@@ -4,6 +4,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { TEXT_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskApproverRefusals } from "./acceptance";
@@ -11,7 +12,7 @@ import { focusFirstInvalid, normalizeAcceptanceReason } from "./AcceptancePropos
 import type { AcceptanceDecision } from "./transport";
 import type { AcceptanceField, NotIndependent } from "./useRiskAcceptance";
 
-const RATIONALE_ERROR = "Enter a rationale of up to 2,000 characters.";
+const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
 
 /** An approver's decision on a pending risk acceptance, in the form drawer an exception decision uses. */
 export default function AcceptanceDecisionForm({

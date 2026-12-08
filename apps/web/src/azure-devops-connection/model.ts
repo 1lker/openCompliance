@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
+import { DOMAIN_MAX, TEXT_MAX } from "../shared/limits";
 import { stateValueText, type TestSetting } from "../test-catalog/settings";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -19,7 +20,6 @@ import {
 export const AZURE_DEVOPS_MARK = { kind: "connector", id: "azure_devops" } as const;
 export const EMERGENCY_RULE_ID = "ado-merged-pr-approved";
 export const EMERGENCY_SETTING_KEYS = ["emergency_label", "retrospective_approval_days"] as const;
-export const REASON_LIMIT = 2000;
 
 /** All 11 Azure DevOps Services compliance rules shipped by the connector. */
 export const AZURE_DEVOPS_RULES = [
@@ -145,7 +145,7 @@ export function isValidGuid(raw: string): boolean {
 
 export function isValidDnsDomain(raw: string): boolean {
   const value = raw.trim();
-  if (value.length === 0 || value.length > 253 || !value.includes(".")) return false;
+  if (value.length === 0 || value.length > DOMAIN_MAX || !value.includes(".")) return false;
   return value.split(".").every((label) => DOMAIN_LABEL_RE.test(label));
 }
 
@@ -301,7 +301,7 @@ export function connectErrorMessage(error: unknown): string {
   if (conflict) {
     return `This workspace is already connected to organisation ${conflict.connectedOrganization}. Disconnect it before connecting ${conflict.requestedOrganization}.`;
   }
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "azure_devops_not_configured":
         return "Azure DevOps credentials are not configured on this server.";
@@ -345,7 +345,7 @@ export function connectErrorMessage(error: unknown): string {
 }
 
 export function runNowErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "azure_devops_run_in_progress":
         return "A run is already in progress.";
@@ -364,7 +364,7 @@ export function runNowErrorMessage(error: unknown): string {
 }
 
 export function scheduleErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "connector_disconnected":
         return "Azure DevOps is disconnected.";
@@ -381,21 +381,21 @@ export function scheduleErrorMessage(error: unknown): string {
 }
 
 export function disconnectErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError && error.status === 404) {
+  if (error instanceof ApiError && error.status === 404) {
     return "Azure DevOps is already disconnected.";
   }
   return "Azure DevOps could not be disconnected. Try again.";
 }
 
 export function repositoryDecisionErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_production_branch":
         return "Enter a valid Git branch name or refs/heads/ ref.";
       case "out_of_scope_reason_required":
         return "Enter a reason for marking this repository out of scope.";
       case "out_of_scope_reason_too_long":
-        return `Use up to ${REASON_LIMIT.toLocaleString("en-US")} characters.`;
+        return `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`;
       case "connector_disconnected":
         return "Azure DevOps is disconnected. Reconnect before changing repository decisions.";
       default:
@@ -416,12 +416,12 @@ export function retrospectiveApprovalError(error: unknown): RetroApprovalError {
   if (rejection) {
     return { field: "approverAdoId", message: rejection.message };
   }
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_retrospective_approval":
         return { field: "pullRequestId", message: "Choose a repository and enter a positive pull request number." };
       case "invalid_retrospective_approval_reason":
-        return { field: "reason", message: `Enter a reason up to ${REASON_LIMIT.toLocaleString("en-US")} characters.` };
+        return { field: "reason", message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` };
       case "connector_disconnected":
         return { message: "Azure DevOps is disconnected. Reconnect before recording retrospective approvals." };
       default:

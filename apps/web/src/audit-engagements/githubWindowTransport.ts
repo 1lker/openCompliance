@@ -1,7 +1,9 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import { isRecord, isTimestamp, isValidIsoDate, isValidSha256, selectionMatches } from "./helpers";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { SELECTION_LIST_MAX } from "../shared/limits";
+import { isValidIsoDate, isValidSha256, selectionMatches } from "./helpers";
 import type { AuditSelection } from "./types";
 
 export type CollectionWindow = {
@@ -50,8 +52,8 @@ function decodeWindow(value: unknown): WindowHeader {
   } = value;
   if (!isProgramRecordId(collectionRunId) || !isGitHubId(installationId) || !isGitHubId(repositoryId)
     || !isTimestamp(windowFrom) || !isTimestamp(windowUntil) || preciseTime(windowFrom) >= preciseTime(windowUntil)
-    || !isTimestamp(recordedAt) || typeof populationCount !== "number" || !Number.isSafeInteger(populationCount)
-    || populationCount < 0 || populationCount > 50 || sourceCoverage !== "complete") throw new ControlScopeError();
+    || !isTimestamp(recordedAt) || !isNonNegativeSafeInteger(populationCount)
+    || populationCount > SELECTION_LIST_MAX || sourceCoverage !== "complete") throw new ControlScopeError();
   return { id: collectionRunId, collectionRunId, installationId, repositoryId, windowFrom, windowUntil, recordedAt, populationCount, sourceCoverage };
 }
 

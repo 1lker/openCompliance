@@ -2,6 +2,8 @@ import { isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isPositiveSafeInteger, isRecord, isStringArray } from "../shared/decoders";
+import { createRequestId } from "../shared/requestId";
 
 export type PackSummary = components["schemas"]["PackSummary"];
 export type GapView = components["schemas"]["GapView"];
@@ -27,10 +29,6 @@ export type PackKey = Pick<PackSummary, "origin" | "framework" | "edition">;
 
 const packsPath = "/api/framework-packs";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function packKey(pack: PackKey) {
   return `${pack.origin}/${pack.framework}/${pack.edition}`;
 }
@@ -43,10 +41,6 @@ export function parsePackKey(value: string | null): PackKey | undefined {
 
 function packPath(pack: PackKey, suffix: string) {
   return `${packsPath}/${pack.origin}/${encodeURIComponent(pack.framework)}/${encodeURIComponent(pack.edition)}/${suffix}`;
-}
-
-export function newRequestId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function isPack(value: unknown): value is PackSummary {
@@ -81,7 +75,7 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
 
 function isTestControl(value: unknown) {
   return isRecord(value) && typeof value.controlId === "string" && typeof value.title === "string"
-    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+    && isPositiveSafeInteger(value.controlRevision);
 }
 
 function isControlTest(value: unknown): value is RequirementControlTest {
@@ -116,7 +110,6 @@ function isReadinessPart(value: unknown, isItem: (item: unknown) => boolean) {
 
 // A state or a result is any text: a value this client does not know reads as "Not available", it never fails the read.
 const isText = (value: unknown): value is string => typeof value === "string";
-const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
 const isTextOrNone = (value: unknown) => value == null || isText(value);
 const isPerson = (value: unknown) => isRecord(value) && isText(value.id) && isText(value.displayName);
 const isControlName = (value: unknown) => isRecord(value) && isText(value.controlId) && isText(value.title);
@@ -124,7 +117,7 @@ const isControlName = (value: unknown) => isRecord(value) && isText(value.contro
 function isControlGap(value: unknown) {
   return isRecord(value) && isText(value.controlId) && isText(value.title) && isCount(value.documentsNotCollected)
     && isRecord(value.freshness) && isText(value.freshness.state) && isTextOrNone(value.freshness.date)
-    && (value.owner == null || isPerson(value.owner)) && isTexts(value.requirements);
+    && (value.owner == null || isPerson(value.owner)) && isStringArray(value.requirements);
 }
 
 /**
@@ -133,7 +126,7 @@ function isControlGap(value: unknown) {
  */
 function isCheckGap(value: unknown) {
   return isRecord(value) && isText(value.checkId) && isText(value.title) && isText(value.checkedAt) && isText(value.result)
-    && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements)
+    && isText(value.controlId) && isText(value.controlTitle) && isStringArray(value.requirements)
     && isOptionalSelfReported(value.selfReported) && typeof value.notReported === "boolean";
 }
 
@@ -141,12 +134,12 @@ function isPolicyGap(value: unknown) {
   return isRecord(value) && isText(value.title) && typeof value.required === "boolean" && isText(value.state)
     && (value.policy == null || (isRecord(value.policy) && isText(value.policy.policyId) && isText(value.policy.title)
       && isText(value.policy.state) && isCount(value.policy.currentRevision)))
-    && Array.isArray(value.controls) && value.controls.every(isControlName) && isTexts(value.requirements);
+    && Array.isArray(value.controls) && value.controls.every(isControlName) && isStringArray(value.requirements);
 }
 
 function isDocumentGap(value: unknown) {
   return isRecord(value) && isText(value.itemId) && isText(value.name) && isText(value.state) && isTextOrNone(value.evidenceOn)
-    && isTextOrNone(value.dueOn) && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements);
+    && isTextOrNone(value.dueOn) && isText(value.controlId) && isText(value.controlTitle) && isStringArray(value.requirements);
 }
 
 function isRequirementGap(value: unknown) {
@@ -237,7 +230,7 @@ export async function activatePacks(
   const activated: PackSummary[] = [];
   for (const pack of packs) {
     const key = packKey(pack);
-    const requestId = requestIds.get(key) ?? newRequestId();
+    const requestId = requestIds.get(key) ?? createRequestId();
     requestIds.set(key, requestId);
     activated.push(await setActivation(access, pack, true, requestId, signal));
     requestIds.delete(key);

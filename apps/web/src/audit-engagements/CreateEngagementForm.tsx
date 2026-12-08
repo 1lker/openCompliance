@@ -5,16 +5,19 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { parsePackKey } from "../framework-packs/transport";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { ContentStack, FormRow, InlineRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
-import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, MAX_FIRM_CHARS, type EngagementScopeEntry } from "./assurance";
+import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import CreateEngagementWindow from "./CreateEngagementWindow";
 import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
 import {
@@ -27,7 +30,6 @@ import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWi
 import {
   canonicalizeProwlerSelections,
   canonicalizeSelections,
-  isAuthError,
   isValidIsoDate,
   isValidTitle,
   periodKey,
@@ -242,7 +244,7 @@ function CreateEngagementForm({
   );
   const choices = useAssuranceChoices(access, onAuthFailure);
   const firm = assurance.firm.trim();
-  const assuranceValid = assurance.type !== undefined && firm.length <= MAX_FIRM_CHARS;
+  const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
   const reviewerOptions = reviewerDirectory.status === "ready"
@@ -453,7 +455,7 @@ function CreateEngagementForm({
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted || scopeInvalid.current) return;
       // Retire committed request token and close form immediately before awaiting GET refresh.

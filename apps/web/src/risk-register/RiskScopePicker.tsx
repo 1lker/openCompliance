@@ -5,11 +5,12 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopeEntryPicker } from "../program-scope/ScopeEntryPicker";
 import { scopeKinds } from "../program-scope/transport";
+import { LINKED_ITEMS_MAX } from "../shared/limits";
 import { ContentStack, RowWithAction } from "../ui/layout";
 import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
 import type { RiskScopeSelection } from "./transport";
 
-const MAX_SCOPE_ENTRIES = 30;
+const MAX_SCOPE_ENTRIES = LINKED_ITEMS_MAX;
 
 type PickerProps = {
   access: WorkspaceAccess;

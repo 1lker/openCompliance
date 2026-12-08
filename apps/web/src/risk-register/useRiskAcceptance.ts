@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { FieldProblem } from "../ui/feedback";
 import { useActionToast } from "../ui/feedback";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -12,7 +14,6 @@ import {
   acceptResidualRiskAsOwner, decideRiskAcceptance, NotRiskOwnerError, proposeRiskAcceptance, RiskApproverRefusal,
   type AcceptanceDecision, type AcceptanceProposal, type Risk,
 } from "./transport";
-import { riskRequestId } from "./useRiskRegister";
 
 /** Why a member is not an independent approver of a risk acceptance: what the server's refusal names. */
 export type NotIndependent = keyof typeof riskApproverRefusals;
@@ -117,8 +118,8 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   }
 
   function failed(next: Write, key: string, failure: unknown) {
-    const code = failure instanceof ControlApiError ? failure.code : undefined;
-    const status = failure instanceof ControlApiError ? failure.status : undefined;
+    const code = failure instanceof ApiError ? failure.code : undefined;
+    const status = failure instanceof ApiError ? failure.status : undefined;
     if (next.kind === "decide" && failure instanceof RiskApproverRefusal) {
       setRefused({ acceptanceId: next.acceptanceId, reason: failure.code });
       setApproverError(next.input.decision === "approved"
@@ -136,7 +137,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     } else if (status === 400 && code === "invalid_review_date") {
       setServerProblem({ field: "reviewOn", message: "Choose a review date after today (UTC)." });
     } else if (status === 400 && code === "invalid_reason") {
-      setServerProblem({ field: "rationale", message: "Enter a rationale of up to 2,000 characters." });
+      setServerProblem({ field: "rationale", message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.` });
     } else {
       setError(next.kind === "propose" ? "Could not propose the acceptance. Try again." : "Could not save the acceptance decision. Try again.");
     }
@@ -151,10 +152,10 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setBusy(true);
     reset();
     const key = JSON.stringify([risk.id, risk.revision, next]);
-    const requestId = requests.current.get(key) ?? riskRequestId();
+    const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
-      await write.mutateAsync({ current: risk, write: next, requestId, signal: bounded(signal) });
+      await write.mutateAsync({ current: risk, write: next, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       setRefused(undefined);
@@ -179,7 +180,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setBusy(true);
     setError("");
     try {
-      await host.reloadRisk(risk, bounded(signal), conflict.minimum);
+      await host.reloadRisk(risk, withRequestTimeout(signal), conflict.minimum);
       if (!signal.aborted) setConflict(undefined);
     } catch (failure) {
       if (!signal.aborted && !host.rejectScope(failure)) setError("Could not load the current risk revision. Try again.");
@@ -199,10 +200,10 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setOwnerBusy(true);
     setOwnerError("");
     const key = JSON.stringify([risk.id, risk.revision, "owner-accept"]);
-    const requestId = requests.current.get(key) ?? riskRequestId();
+    const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
-      await ownerWrite.mutateAsync({ current: risk, requestId, signal: bounded(signal) });
+      await ownerWrite.mutateAsync({ current: risk, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       setOwnerConfirmOpen(false);
@@ -216,8 +217,8 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
           minimum: risk.revision,
         });
       } else if (!host.rejectScope(failure)) {
-        const code = failure instanceof ControlApiError ? failure.code : undefined;
-        const status = failure instanceof ControlApiError ? failure.status : undefined;
+        const code = failure instanceof ApiError ? failure.code : undefined;
+        const status = failure instanceof ApiError ? failure.status : undefined;
         const conflictCode = status === 409 && code && Object.hasOwn(conflicts, code) ? conflicts[code] : undefined;
         if (code === "request_id_reused") {
           requests.current.delete(key);
@@ -244,7 +245,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setOwnerBusy(true);
     setOwnerError("");
     try {
-      await host.reloadRisk(risk, bounded(signal), ownerConflict.minimum);
+      await host.reloadRisk(risk, withRequestTimeout(signal), ownerConflict.minimum);
       if (!signal.aborted) setOwnerConflict(undefined);
     } catch (failure) {
       if (!signal.aborted && !host.rejectScope(failure)) setOwnerError("Could not load the current risk revision. Try again.");

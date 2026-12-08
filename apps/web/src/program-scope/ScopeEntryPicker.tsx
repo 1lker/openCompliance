@@ -2,7 +2,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
@@ -16,7 +17,7 @@ import {
   isScopeKind, listScopeEntries, listScopeInPeriod, listScopeRegister, scopeKinds,
   type ScopeEntry, type ScopePage, type ScopeRegisterEntry, type ScopeStatus,
 } from "./transport";
-import { bounded, isScopeFailure, merge } from "./useScopeRecords";
+import { isScopeFailure, merge } from "./useScopeRecords";
 
 export type ScopeEntryPickerMode = "register" | "engagement";
 export type ScopeTrayPlacement = "inline" | "drawer-footer" | "none";
@@ -157,10 +158,10 @@ export function ScopeEntryPicker({
       const options = { search, kinds };
       if (mode === "engagement") {
         return activePeriod
-          ? listScopeInPeriod(access, pageParam, bounded(signal), activePeriod, options)
-          : listScopeRegister(access, pageParam, bounded(signal), "active", options);
+          ? listScopeInPeriod(access, pageParam, withRequestTimeout(signal), activePeriod, options)
+          : listScopeRegister(access, pageParam, withRequestTimeout(signal), "active", options);
       }
-      return listScopeEntries(access, pageParam, bounded(signal), options);
+      return listScopeEntries(access, pageParam, withRequestTimeout(signal), options);
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextBefore,

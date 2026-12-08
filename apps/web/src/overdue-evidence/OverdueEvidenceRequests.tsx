@@ -7,12 +7,13 @@ import { ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -67,7 +68,7 @@ export default function OverdueEvidenceRequests({
       const purpose = previous ? "next page" : keepShown ? "refresh" : "list";
 
       async function read() {
-        const pageSignal = bounded(signal);
+        const pageSignal = withRequestTimeout(signal);
         const next = await listOverdueEvidence(access, scope, previous?.nextAfter ?? null, pageSignal);
         if (!previous) return next;
         const loaded = previous.requests.length + next.requests.length;
@@ -102,7 +103,7 @@ export default function OverdueEvidenceRequests({
             ) {
               setPage(undefined);
               setStatus("unavailable");
-              if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+              if (isAuthError(failure)) {
                 onAccessChange(failure);
               }
             } else {

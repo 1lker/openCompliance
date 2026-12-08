@@ -10,9 +10,10 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
-import { withRequestTimeout } from "../requestTimeout";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import {

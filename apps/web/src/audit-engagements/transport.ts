@@ -1,4 +1,4 @@
-import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
@@ -10,6 +10,15 @@ import {
   decodeSelectedManagementReview,
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
+import { sameMemberScope } from "../shared/access";
+import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+} from "../shared/decoders";
+import { SELECTION_LIST_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { decodeSelectedRisks } from "./riskTransport";
 import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
@@ -20,13 +29,10 @@ import {
   isEngagementReviewer,
   isExternalReport,
   isMember,
-  isNonEmptyString,
-  isRecord,
   isRecordPeriod,
   isRole,
   isValidSha256,
   prowlerRecordKey,
-  sameAccess,
 } from "./helpers";
 import {
   EngagementApiError,
@@ -43,7 +49,6 @@ import {
   type EngagementActor,
   type ManualEvidenceSelection,
   type PinnedManualEvidenceSelection,
-  type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
   type ReviewSummary,
@@ -56,7 +61,7 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.documentId === "string" && id.test(value.documentId)
     && typeof value.controlId === "string" && id.test(value.controlId)
     && typeof value.pinId === "string" && id.test(value.pinId)
-    && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && isPositiveSafeInteger(value.version)
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
@@ -84,7 +89,7 @@ function decodeSelectedGovernanceList<T extends { id: string }>(
 function isSelectedPolicy(value: unknown): value is SelectedPolicy {
   return isRecord(value)
     && typeof value.policyId === "string" && /^[1-9][0-9]*$/.test(value.policyId)
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isPositiveSafeInteger(value.revision)
     && isNonEmptyString(value.title) && typeof value.effectiveFrom === "string";
 }
 
@@ -117,7 +122,7 @@ function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSe
     && typeof value.controlId === "string" && id.test(value.controlId)
     && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId)
     && typeof value.title === "string" && typeof value.controlTitle === "string"
-    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+    && isPositiveSafeInteger(value.controlRevision);
 }
 
 type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
@@ -134,23 +139,14 @@ function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
 }
 
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
-  let code: string | undefined;
-  let refused: RecordPeriod[] = [];
-  let refusedScopeEntries: EngagementScopeEntry[] = [];
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") {
-      code = body.error;
-    }
-    if (isRecord(body) && Array.isArray(body.refused)) {
-      refused = body.refused.filter(isRecordPeriod);
-    }
-    if (isRecord(body) && Array.isArray(body.scopeEntries)) {
-      refusedScopeEntries = body.scopeEntries.filter(isRefusedScopeEntry);
-    }
-  } catch {
-    // Response may have no JSON body.
-  }
+  const body = await readErrorPayload(response);
+  const code = errorCodeFromPayload(body);
+  const refused = isRecord(body) && Array.isArray(body.refused)
+    ? body.refused.filter(isRecordPeriod)
+    : [];
+  const refusedScopeEntries = isRecord(body) && Array.isArray(body.scopeEntries)
+    ? body.scopeEntries.filter(isRefusedScopeEntry)
+    : [];
   return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
 }
 
@@ -224,7 +220,7 @@ export async function getAuditEngagement(
     || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
-        || payload.selections.length + payload.manualEvidenceSelections.length > 50
+        || payload.selections.length + payload.manualEvidenceSelections.length > SELECTION_LIST_MAX
         || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
@@ -258,7 +254,7 @@ export async function getAuditEngagement(
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
-    + (documentVersions?.length ?? 0) > 50) throw new ControlScopeError();
+    + (documentVersions?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
@@ -303,7 +299,7 @@ export async function readAuditStatement(
   } catch {
     throw new ControlScopeError();
   }
-  if (response.status !== 200 || !isRecord(payload) || !isMember(payload.access) || !sameAccess(payload.access, access)) {
+  if (response.status !== 200 || !isRecord(payload) || !isMember(payload.access) || !sameMemberScope(payload.access, access)) {
     throw new ControlScopeError();
   }
   return decodeStatementControlPage(payload, statement, before, acceptedBefore);

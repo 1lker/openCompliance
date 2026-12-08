@@ -8,9 +8,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packKey } from "../framework-packs/transport";
 import { ScopeEntryPicker, type ScopeSelectionItem } from "../program-scope/ScopeEntryPicker";
+import { TITLE_MAX } from "../shared/limits";
 import { ContentStack, RowWithAction, TightStack } from "../ui/layout";
 import {
-  ASSURANCE_TYPES, inScopeText, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
+  ASSURANCE_TYPES, inScopeText, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
 import type { EngagementPeriod } from "./queries";
 import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
@@ -97,8 +98,8 @@ export function EngagementAssuranceFields({
         onChange={(nextFirm) => onChange({ ...value, firm: nextFirm })}
         isOptional
         isDisabled={disabled}
-        status={firm.length > MAX_FIRM_CHARS
-          ? { type: "error", message: `Use at most ${MAX_FIRM_CHARS} characters.` }
+        status={firm.length > TITLE_MAX
+          ? { type: "error", message: `Use at most ${TITLE_MAX} characters.` }
           : undefined}
       />
       <Selector

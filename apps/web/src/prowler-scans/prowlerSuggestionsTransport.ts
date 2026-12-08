@@ -1,6 +1,9 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, operations } from "../generated/schema";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload, isAuthError } from "../shared/apiError";
+import { isNonBlankString, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 export type FrameworkTagKind = components["schemas"]["FrameworkTagKind"];
 export type ProwlerSuggestionStatus = components["schemas"]["ProwlerSuggestionStatus"];
@@ -42,16 +45,6 @@ export class ProwlerSuggestionsScopeError extends Error {
   }
 }
 
-export class ProwlerSuggestionsApiError extends ApiError {
-  readonly code?: string;
-
-  constructor(status: number, code?: string) {
-    super(status);
-    this.name = "ProwlerSuggestionsApiError";
-    this.code = code;
-  }
-}
-
 const VALID_FRAMEWORKS: ReadonlySet<string> = new Set<FrameworkTagKind>(["soc2", "iso27001", "gdpr"]);
 const VALID_STATUSES: ReadonlySet<string> = new Set<ProwlerSuggestionStatus>(["pending", "confirmed", "dismissed"]);
 const POSITIVE_ID_PATTERN = /^[1-9][0-9]*$/;
@@ -86,24 +79,8 @@ export function isSuggestionStatus(value: string | null | undefined): value is P
   return typeof value === "string" && VALID_STATUSES.has(value);
 }
 
-export function newSuggestionRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function isPositiveId(value: unknown): value is string {
   return typeof value === "string" && POSITIVE_ID_PATTERN.test(value);
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function requireScope(
@@ -114,9 +91,7 @@ function requireScope(
     !isRecord(payload)
     || !isRecord(payload.access)
     || access.role !== "operator"
-    || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== access.role
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)
   ) {
     throw new ProwlerSuggestionsScopeError();
   }
@@ -129,16 +104,16 @@ function decodeSuggestion(value: unknown, expectedScanId: string): ProwlerFramew
     || !isPositiveId(value.scanId)
     || value.scanId !== expectedScanId
     || !Array.isArray(value.prowlerCheckIds)
-    || !value.prowlerCheckIds.every(isNonEmptyString)
+    || !value.prowlerCheckIds.every(isNonBlankString)
     || !isSuggestionFramework(typeof value.framework === "string" ? value.framework : null)
-    || !isNonEmptyString(value.sourceFrameworkKey)
-    || !isNonEmptyString(value.sourceRequirementCode)
-    || !isNonEmptyString(value.suggestedPackFramework)
-    || !isNonEmptyString(value.suggestedPackEdition)
-    || !isNonEmptyString(value.suggestedRequirementIdentifier)
+    || !isNonBlankString(value.sourceFrameworkKey)
+    || !isNonBlankString(value.sourceRequirementCode)
+    || !isNonBlankString(value.suggestedPackFramework)
+    || !isNonBlankString(value.suggestedPackEdition)
+    || !isNonBlankString(value.suggestedRequirementIdentifier)
     || !isSuggestionStatus(typeof value.status === "string" ? value.status : null)
     || (value.confirmedControlId !== null && !isPositiveId(value.confirmedControlId))
-    || (value.confirmedControlRevision !== null && !isPositiveInt(value.confirmedControlRevision))
+    || (value.confirmedControlRevision !== null && !isPositiveSafeInteger(value.confirmedControlRevision))
     || (value.confirmedRequirementId !== null && !isPositiveId(value.confirmedRequirementId))
     || (value.decidedByMemberId !== null && !isValidMemberId(value.decidedByMemberId))
     || (value.decidedAt !== null && !isTimestamp(value.decidedAt))
@@ -203,8 +178,7 @@ async function requestJson(path: string, options: RequestInit): Promise<{ payloa
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-    throw new ProwlerSuggestionsApiError(response.status, code);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
   return { payload, status: response.status };
 }
@@ -282,14 +256,14 @@ export async function decideFrameworkSuggestion(
 }
 
 export function isSuggestionsAuthFailure(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 export function describeSuggestionDecisionError(
   error: unknown,
   action: ProwlerSuggestionDecisionAction,
 ): string {
-  if (error instanceof ProwlerSuggestionsApiError) {
+  if (error instanceof ApiError) {
     if (error.status === 409) {
       switch (error.code) {
         case "suggestion_already_decided":

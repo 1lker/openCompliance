@@ -53,7 +53,7 @@ const FAILURES: Record<NonNullable<JamfProRun["failure"]>, { title: string; desc
 };
 
 /** The research names of the checks' parameters, as each test Settings page titles them. */
-const PARAMETER_NAMES: Record<string, string> = {
+export const PARAMETER_NAMES: Record<string, string> = {
   maxDaysSinceInventoryReport: "Inventory report age window",
   approvedAntimalwareApplications: "Approved anti-malware applications",
   excludedComputerGroupIds: "Excluded computer groups",

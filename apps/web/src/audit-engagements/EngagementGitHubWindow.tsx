@@ -3,16 +3,18 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { SELECTION_LIST_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import GitHubWindowPicker from "./GitHubWindowPicker";
 import { attachWindowSample, type SampleCheck, type WindowSample } from "./githubWindowTransport";
-import { isAuthError, selectionMatches } from "./helpers";
+import { selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
 
 export default function EngagementGitHubWindow({
@@ -38,7 +40,7 @@ export default function EngagementGitHubWindow({
   const existingChecks = selections.filter((selection): selection is SampleCheck & { title: string } => selection.kind === "check");
   const existingCount = selections.length + (detail.manualEvidenceSelections?.length ?? 0)
     + (detail.prowlerEvidence?.length ?? 0) + Number(Boolean(detail.applicabilityStatement));
-  const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < 50;
+  const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < SELECTION_LIST_MAX;
   const needsRefresh = staleDetail === detail;
 
   useLayoutEffect(() => () => request.current?.abort(), []);
@@ -64,7 +66,7 @@ export default function EngagementGitHubWindow({
     setError("");
     try {
       const result = await attachWindowSample(
-        access, engagement.id, sample, selections, windowStart, engagement.periodUntil, bounded(signal),
+        access, engagement.id, sample, selections, windowStart, engagement.periodUntil, withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       setSaved(result);
@@ -74,12 +76,12 @@ export default function EngagementGitHubWindow({
       if (signal.aborted) return;
       if (isAuthError(failure) || failure instanceof ControlScopeError) {
         rejectScope(isAuthError(failure) ? failure : undefined);
-      } else if (failure instanceof ControlApiError && (failure.status === 404
+      } else if (failure instanceof ApiError && (failure.status === 404
         || ["github_window_sample_already_pinned", "engagement_revoked", "audit_selection_limit"].includes(failure.code ?? ""))) {
         setOpen(false);
         setStaleDetail(detail);
         onRefresh();
-      } else if (failure instanceof ControlApiError && failure.status === 409) {
+      } else if (failure instanceof ApiError && failure.status === 409) {
         setError("This collection window or its exact sample is unavailable. Choose the window and sample again.");
       } else {
         setError("Could not attach the window sample. Try again.");

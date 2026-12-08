@@ -14,14 +14,12 @@ import type {
   Severity,
 } from "../internal-audits/types";
 import { isProgramRecordId } from "../program-scope/transport";
+import { sameMemberScope } from "../shared/access";
+import { isNonEmptyString, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import {
   isMember,
-  isNonEmptyString,
-  isRecord,
   isReportOutcome,
-  isTimestamp,
   isValidIsoDate,
-  sameAccess,
 } from "./helpers";
 import { fetchJson } from "./transport";
 
@@ -116,10 +114,6 @@ function isItemKind(value: unknown): value is EvidenceCandidateItemKind {
   return typeof value === "string" && ITEM_KIND_SET.has(value);
 }
 
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
 function decodeDetail(value: unknown): EvidenceCandidateDetail {
   if (!isRecord(value) || !isItemKind(value.kind)) throw new ControlScopeError();
 
@@ -160,7 +154,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         !isNonEmptyString(value.findingId)
         || !isNonEmptyString(value.reportId)
         || typeof value.findingTitle !== "string"
-        || !isPositiveInt(value.revisionNumber)
+        || !isPositiveSafeInteger(value.revisionNumber)
         || !isValidIsoDate(value.assessedOn)
         || !isReportOutcome(value.outcome)
         || (value.documentReference !== undefined && value.documentReference !== null && typeof value.documentReference !== "string")
@@ -185,7 +179,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       if (
         !isProgramRecordId(value.controlId)
         || typeof value.controlTitle !== "string"
-        || !isPositiveInt(value.controlRevision)
+        || !isPositiveSafeInteger(value.controlRevision)
         || !isProgramRecordId(value.manualEvidenceId)
         || !isValidIsoDate(value.evidenceOn)
         || typeof value.documentReference !== "string"
@@ -207,10 +201,10 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       if (
         !isProgramRecordId(value.controlId)
         || typeof value.controlTitle !== "string"
-        || !isPositiveInt(value.controlRevision)
+        || !isPositiveSafeInteger(value.controlRevision)
         || !isProgramRecordId(value.pinId)
         || !isProgramRecordId(value.documentId)
-        || !isPositiveInt(value.version)
+        || !isPositiveSafeInteger(value.version)
         || typeof value.fileName !== "string"
         || !isValidIsoDate(value.evidenceOn)
         || typeof value.newerVersionExists !== "boolean"
@@ -285,7 +279,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       if (
         !isProgramRecordId(value.controlId)
         || typeof value.controlTitle !== "string"
-        || !isPositiveInt(value.controlRevision)
+        || !isPositiveSafeInteger(value.controlRevision)
         || !isProgramRecordId(value.prowlerEvidenceId)
         || typeof value.prowlerCheckId !== "string"
         || typeof value.resourceId !== "string"
@@ -316,7 +310,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       const retiredAt = value.retiredAt ?? null;
       if (
         !isProgramRecordId(value.policyId)
-        || !isPositiveInt(value.latestPublishedRevision)
+        || !isPositiveSafeInteger(value.latestPublishedRevision)
         || (effectiveFrom !== null && !isValidIsoDate(effectiveFrom))
         || !isTimestamp(value.lastPublishedAt)
         || (retiredAt !== null && !isTimestamp(retiredAt))
@@ -339,7 +333,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       const treatmentStrategy = value.treatmentStrategy ?? null;
       if (
         !isProgramRecordId(value.riskId)
-        || !isPositiveInt(value.revision)
+        || !isPositiveSafeInteger(value.revision)
         || (likelihood !== null && (typeof likelihood !== "string" || !RISK_LEVELS.has(likelihood)))
         || (impact !== null && (typeof impact !== "string" || !RISK_LEVELS.has(impact)))
         || (treatmentStrategy !== null
@@ -363,7 +357,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
       const auditDate = value.auditDate ?? null;
       if (
         !isProgramRecordId(value.auditId)
-        || !isPositiveInt(value.revision)
+        || !isPositiveSafeInteger(value.revision)
         || typeof value.status !== "string"
         || !AUDIT_STATUSES.has(value.status)
         || !isValidIsoDate(value.plannedDate)
@@ -386,7 +380,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
     case "management_review": {
       if (
         !isProgramRecordId(value.reviewId)
-        || !isPositiveInt(value.revision)
+        || !isPositiveSafeInteger(value.revision)
         || typeof value.status !== "string"
         || !REVIEW_STATUSES.has(value.status)
         || !isValidIsoDate(value.reviewDate)
@@ -407,7 +401,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
     case "nonconformity": {
       if (
         !isProgramRecordId(value.nonconformityId)
-        || !isPositiveInt(value.revision)
+        || !isPositiveSafeInteger(value.revision)
         || typeof value.status !== "string"
         || !NONCONFORMITY_STATUSES.has(value.status)
         || typeof value.severity !== "string"
@@ -433,7 +427,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
     case "applicability_statement": {
       if (
         !isProgramRecordId(value.statementId)
-        || !isPositiveInt(value.entryCount)
+        || !isPositiveSafeInteger(value.entryCount)
         || !isTimestamp(value.createdAt)
       ) {
         throw new ControlScopeError();
@@ -518,7 +512,7 @@ export async function listEvidenceCandidates(
   if (
     !isRecord(payload)
     || !isMember(payload.access)
-    || !sameAccess(payload.access, access)
+    || !sameMemberScope(payload.access, access)
     || !Array.isArray(payload.items)
   ) {
     throw new ControlScopeError();

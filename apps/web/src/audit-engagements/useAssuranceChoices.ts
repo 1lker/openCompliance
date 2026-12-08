@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { listPacks, type PackSummary } from "../framework-packs/transport";
-import { bounded } from "../program-scope/useScopeRecords";
-import { isAuthError } from "./helpers";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { assuranceChoiceKeys } from "./queries";
 
 /** One register's choices: loaded on its own, so a slow or failed register leaves the others usable. */
@@ -29,7 +29,7 @@ export function useAssuranceChoices(
   onAuthFailureRef.current = onAuthFailure;
   const packs = useQuery({
     queryKey: assuranceChoiceKeys.frameworkPacks(access),
-    queryFn: ({ signal }) => listPacks(access, bounded(signal)),
+    queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
     select: recordedPacks,
   });
   const packFailure = packs.error;

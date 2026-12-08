@@ -1,5 +1,5 @@
 import type { CheckStatus, WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 import type { EvidenceCandidateFilterKind } from "./candidatesTransport";
 
 /** Query keys of audit engagements, all scoped to the signed-in session. */

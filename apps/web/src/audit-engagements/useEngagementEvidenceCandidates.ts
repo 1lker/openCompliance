@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, CheckStatus, WorkspaceAccess } from "../api";
+import type { CheckStatus, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { withRequestTimeout } from "../requestTimeout";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   candidateRowKey,
   listEvidenceCandidates,
@@ -12,7 +13,6 @@ import {
   type EvidenceCandidateCursor,
   type EvidenceCandidateFilterKind,
 } from "./candidatesTransport";
-import { isAuthError } from "./helpers";
 import { engagementCandidateKeys } from "./queries";
 import { loadOperatorCheckReview } from "./transport";
 import { MAX_ENGAGEMENT_SELECTIONS, type AuditSelection } from "./types";
@@ -231,11 +231,7 @@ export function useEngagementEvidenceCandidates({
 
     const outcomes = await Promise.allSettled(waiting.map(async (target) => {
       const review = await loadOperatorCheckReview(target.checkId, withRequestTimeout(signal));
-      if (
-        review.workspaceId !== access.workspaceId
-        || review.memberId !== access.memberId
-        || review.role !== access.role
-      ) {
+      if (!sameMemberScope(review, access)) {
         throw new ScopeMismatch();
       }
       return review.evidenceRevisionDigest;

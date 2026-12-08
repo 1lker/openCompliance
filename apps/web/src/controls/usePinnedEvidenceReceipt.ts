@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   loadPinnedEvidenceReceipt,
   PinnedEvidenceIntegrityError,
@@ -15,8 +17,6 @@ export type PinnedReceiptState =
   | { kind: "loading"; link: EvidenceLink }
   | { kind: "error"; link: EvidenceLink; errorKind: PinnedReceiptErrorKind }
   | { kind: "ready"; link: EvidenceLink; receipt: PinnedEvidenceReceipt };
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
 function classifyReceiptFailure(failure: unknown): PinnedReceiptErrorKind {
   if (failure instanceof PinnedEvidenceIntegrityError) {
@@ -58,7 +58,7 @@ export function usePinnedEvidenceReceipt(
     activeController.current = controller;
     setState({ kind: "loading", link });
     try {
-      const receipt = await loadPinnedEvidenceReceipt(access, link, bounded(controller.signal));
+      const receipt = await loadPinnedEvidenceReceipt(access, link, withRequestTimeout(controller.signal));
       if (controller.signal.aborted || activeController.current !== controller) return;
       activeController.current = null;
       setState({ kind: "ready", link, receipt });

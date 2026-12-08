@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { listPacks, packKey, readReadiness, type PackKey, type ReadinessReading } from "./transport";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
@@ -21,7 +21,7 @@ export const packKeys = {
 export function packsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: packKeys.list(access),
-    queryFn: ({ signal }) => listPacks(access, bounded(signal)),
+    queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
   });
 }
 
@@ -36,7 +36,7 @@ export function readinessQuery(access: WorkspaceAccess, pack: PackKey, period: s
   const readings = JSON.stringify(packKeys.readinessReadings(access, pack));
   return queryOptions<ReadinessReading, Error, ReadinessReading, ReadinessKey>({
     queryKey: packKeys.readiness(access, pack, period),
-    queryFn: ({ signal }) => readReadiness(access, pack, period, bounded(signal)),
+    queryFn: ({ signal }) => readReadiness(access, pack, period, withRequestTimeout(signal)),
     placeholderData: (previous, previousQuery) =>
       previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, -1)) === readings ? previous : undefined,
   });

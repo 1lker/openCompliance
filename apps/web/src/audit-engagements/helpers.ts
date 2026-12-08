@@ -1,8 +1,17 @@
-import { ApiError, decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
 import { hrefForViewSearch } from "../routes/paths";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -24,21 +33,8 @@ import type {
   ReportOutcome,
 } from "./types";
 
-const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-export function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
 
 export function isRole(value: unknown): value is WorkspaceAccess["role"] {
   return value === "operator" || value === "reviewer" || value === "tester";
@@ -133,28 +129,16 @@ const ENGAGEMENT_STATES: ReadonlySet<unknown> = new Set<EngagementState>([
   "draft", "access_scheduled", "released", "in_review", "completed", "access_ended", "reviewer_removed",
 ]);
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isOptionalTimestamp(value: unknown): value is string | null {
-  return value === null || isTimestamp(value);
-}
-
-function isOptionalText(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 export function isEngagementReviewer(value: unknown): value is EngagementReviewer {
   return isRecord(value)
     && isNonEmptyString(value.memberId)
-    && isOptionalText(value.displayName)
+    && isNullableString(value.displayName)
     && typeof value.lead === "boolean"
     && isTimestamp(value.invitedAt)
     && (value.invitedByMemberId === null || isNonEmptyString(value.invitedByMemberId))
-    && isOptionalText(value.invitedByDisplayName)
-    && isOptionalTimestamp(value.removedAt)
-    && isOptionalText(value.removedByDisplayName)
+    && isNullableString(value.invitedByDisplayName)
+    && isNullableTimestamp(value.removedAt)
+    && isNullableString(value.removedByDisplayName)
     && typeof value.signedIn === "boolean";
 }
 
@@ -175,15 +159,15 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
       || isNonEmptyString(value.revokedByMemberId))
     && (value.accessStartsOn === null || isValidIsoDate(value.accessStartsOn))
     && (value.accessEndsOn === null || isValidIsoDate(value.accessEndsOn))
-    && isOptionalTimestamp(value.releasedAt)
-    && isOptionalTimestamp(value.completedAt)
-    && isCount(value.activeReviewers)
-    && isCount(value.removedReviewers)
-    && isCount(value.reviewItems)
-    && isCount(value.itemsToReview)
-    && isOptionalText(value.invitedByDisplayName)
-    && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
-    && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName))
+    && isNullableTimestamp(value.releasedAt)
+    && isNullableTimestamp(value.completedAt)
+    && isNonNegativeSafeInteger(value.activeReviewers)
+    && isNonNegativeSafeInteger(value.removedReviewers)
+    && isNonNegativeSafeInteger(value.reviewItems)
+    && isNonNegativeSafeInteger(value.itemsToReview)
+    && isNullableString(value.invitedByDisplayName)
+    && (value.createdByDisplayName === undefined || isNullableString(value.createdByDisplayName))
+    && (value.revokedByDisplayName === undefined || isNullableString(value.revokedByDisplayName))
     && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
@@ -203,7 +187,7 @@ export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEven
     && (value.message === undefined || value.message === null || typeof value.message === "string")
     && isNonEmptyString(value.authorMemberId)
     && (value.author === undefined || isPersonOf(value.author, value.authorMemberId))
-    && (value.authorDisplayName === undefined || isOptionalText(value.authorDisplayName))
+    && (value.authorDisplayName === undefined || isNullableString(value.authorDisplayName))
     && isRole(value.authorRole)
     && isTimestamp(value.recordedAt);
 }
@@ -267,14 +251,6 @@ export function parsePinnedCheckEvidence(evidence: unknown): Check | undefined {
   };
 }
 
-export function sameAccess(a: WorkspaceAccess, b: WorkspaceAccess): boolean {
-  return a.workspaceId === b.workspaceId && a.memberId === b.memberId && a.role === b.role;
-}
-
-export function isValidId(value: string): boolean {
-  return VALID_ID_PATTERN.test(value);
-}
-
 export function isValidSha256(value: string): boolean {
   return SHA256_PATTERN.test(value);
 }
@@ -295,7 +271,7 @@ export function isValidTitle(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
   const chars = [...trimmed];
-  if (chars.length > 160) return false;
+  if (chars.length > TITLE_MAX) return false;
   return !chars.some((char) => {
     const code = char.codePointAt(0) ?? 0;
     return code < 0x20 || (code >= 0x7f && code <= 0x9f);
@@ -306,7 +282,7 @@ export function isValidFeedbackText(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
   const chars = [...trimmed];
-  if (chars.length > 2000) return false;
+  if (chars.length > TEXT_MAX) return false;
   return !chars.some((char) => {
     const code = char.codePointAt(0) ?? 0;
     if (char === "\n" || char === "\r" || char === "\t") return false;
@@ -371,15 +347,6 @@ export function canonicalizeProwlerSelections(
     || (left.controlRevision - right.controlRevision)
     || compareStrings(left.prowlerEvidenceId, right.prowlerEvidenceId),
   );
-}
-
-/** Generates a `valid_id`-compliant request token (`1..64` chars in `[a-z0-9_-]`). */
-export function createRequestId(prefix: string): string {
-  const safePrefix = prefix.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 16) || "req";
-  const token = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID().toLowerCase()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-  return `${safePrefix}-${token}`.slice(0, 64);
 }
 
 export function parseEngagementParams(search: string): ParsedEngagementParams {
@@ -452,14 +419,6 @@ export function engagementHref(params: {
   followUpId?: string;
 } = {}): string {
   return hrefForViewSearch(buildEngagementsSearch(params));
-}
-
-export function isAuthError(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
-
-export function isNotFoundError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
 }
 
 /** Selection titles by `selectionKey`, as the engagement detail or the candidate lists name them. */

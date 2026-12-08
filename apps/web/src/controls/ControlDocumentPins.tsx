@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { apiErrorCode } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -19,9 +20,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
-import { ControlApiError, type Control } from "./transport";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+import type { Control } from "./transport";
 
 const pinMessages: Record<string, string> = {
   revision_changed: "The control changed. Reload it, then pin the document again.",
@@ -83,7 +82,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     setListBusy(true);
     setListError(false);
     try {
-      const next = await listDocumentPins(access, control.id, before, bounded(signal));
+      const next = await listDocumentPins(access, control.id, before, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPage((previous) => before && previous ? { ...next, pins: [...previous.pins, ...next.pins] } : next);
     } catch (failure) {
@@ -109,7 +108,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     setBusy(true);
     setError("");
     try {
-      const pinned = await pinDocumentVersion(access, control.id, control.revision, next, getRequestId("pin"), bounded(controller.signal));
+      const pinned = await pinDocumentVersion(access, control.id, control.revision, next, getRequestId("pin"), withRequestTimeout(controller.signal));
       rotateRequestId();
       setDrawerOpen(false);
       toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
@@ -117,7 +116,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
       await load();
     } catch (failure) {
       if (controller.signal.aborted || onAccessError(failure)) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       setError((code && pinMessages[code]) ?? "The document could not be pinned. Try again.");
     } finally {
       if (!controller.signal.aborted) setBusy(false);

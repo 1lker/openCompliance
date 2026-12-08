@@ -10,11 +10,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
@@ -22,7 +24,7 @@ import GapView from "./GapView";
 import { parseMissingPart, readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
-import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
+import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
@@ -134,9 +136,9 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const setActive = useMutation({
     mutationFn: ({ pack, active }: { pack: PackSummary; active: boolean }) => {
       const key = `${packKey(pack)}:${active}`;
-      const requestId = requests.current.get(key) ?? newRequestId();
+      const requestId = requests.current.get(key) ?? createRequestId();
       requests.current.set(key, requestId);
-      return setActivation(access, pack, active, requestId, bounded(new AbortController().signal));
+      return setActivation(access, pack, active, requestId, withRequestTimeout());
     },
     onSuccess: (updated, { pack, active }) => {
       requests.current.delete(`${packKey(pack)}:${active}`);

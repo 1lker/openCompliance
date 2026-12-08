@@ -7,18 +7,22 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { ApiError } from "../shared/apiError";
+import { isValidText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
-import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
+import { isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
@@ -54,12 +58,8 @@ function evidenceFields(
   };
 }
 
-function validText(value: string, limit: number) {
-  return !value.includes("\0") && [...value].length <= limit;
-}
-
 function createFailure(failure: unknown, rule: string | null) {
-  if (failure instanceof ControlApiError) {
+  if (failure instanceof ApiError) {
     if (failure.status === 404) return "The selected owner is unavailable. Choose an active operator.";
     if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
     if (failure.code === "exclusion_rationale_required") return "Enter a rationale for excluding this control.";
@@ -170,15 +170,15 @@ export default function ControlDefinitionForm({
       nextReviewOn: reviewDate ?? "",
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
-    if (!definition.title || !validText(definition.title, 160)) {
+    if (!isValidText(definition.title, TITLE_MAX)) {
       setProblem({ field: "title", message: "Enter a title of up to 160 characters." });
       return;
     }
-    if (!definition.objective || !validText(definition.objective, 2_000)) {
+    if (!isValidText(definition.objective, TEXT_MAX)) {
       setProblem({ field: "objective", message: "Enter an objective of up to 2,000 characters." });
       return;
     }
-    if (!definition.scope || !validText(definition.scope, 2_000)) {
+    if (!isValidText(definition.scope, TEXT_MAX)) {
       setProblem({ field: "scope", message: "Enter a scope of up to 2,000 characters." });
       return;
     }
@@ -190,7 +190,7 @@ export default function ControlDefinitionForm({
       setProblem({ field: "rationale", message: "Enter a rationale for excluding this control." });
       return;
     }
-    if (!validText(definition.applicabilityRationale ?? "", 2_000)) {
+    if (definition.applicabilityRationale !== null && !isValidText(definition.applicabilityRationale, TEXT_MAX)) {
       setProblem({ field: "rationale", message: "Use up to 2,000 characters for the rationale." });
       return;
     }
@@ -210,8 +210,7 @@ export default function ControlDefinitionForm({
     setProblem(null);
     const key = JSON.stringify(definition);
     if (prior.current?.key !== key) {
-      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-      prior.current = { key, id };
+      prior.current = { key, id: createRequestId() };
     }
     pending.current = true;
     setBusy(true);
@@ -221,9 +220,9 @@ export default function ControlDefinitionForm({
       if (!signal.aborted && result) onSaved(result);
     } catch (failure) {
       if (signal.aborted) return;
-      if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         setConflict(true);
-      } else if (failure instanceof ControlApiError && failure.code === GRACE_TOO_LONG) {
+      } else if (failure instanceof ApiError && failure.code === GRACE_TOO_LONG) {
         setGraceTooLong(true);
       } else {
         setError(createFailure(failure, rule));

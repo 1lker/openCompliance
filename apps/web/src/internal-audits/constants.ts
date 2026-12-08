@@ -14,10 +14,12 @@ export const INTERNAL_AUDITS_DESCRIPTION =
   "Internal audits, management reviews and corrective actions for your compliance program.";
 
 /** Shared field length and selection caps matching backend governance & control_register limits. */
-export const GOVERNANCE_TITLE_MAX = 160;
-export const GOVERNANCE_TEXT_MAX = 2000;
-export const GOVERNANCE_CLAUSE_REF_MAX = 64;
-export { MAX_ENGAGEMENT_SELECTIONS as GOVERNANCE_MAX_SELECTIONS } from "../audit-engagements/types";
+export {
+  EXTERNAL_CODE_MAX as GOVERNANCE_CLAUSE_REF_MAX,
+  SELECTION_LIST_MAX as GOVERNANCE_MAX_SELECTIONS,
+  TEXT_MAX as GOVERNANCE_TEXT_MAX,
+  TITLE_MAX as GOVERNANCE_TITLE_MAX,
+} from "../shared/limits";
 
 export const AUDIT_STATUS_LABELS: Record<InternalAuditStatus, string> = {
   planned: "Planned",

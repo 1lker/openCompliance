@@ -5,12 +5,13 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ApiError, CheckStatus, WorkspaceAccess } from "../api";
+import type { CheckStatus, WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { SEVERITY_LABELS } from "../internal-audits/constants";
 import { AuditStatusText, NonconformityStatusText, ReviewStatusText } from "../internal-audits/StatusBadges";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
+import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";

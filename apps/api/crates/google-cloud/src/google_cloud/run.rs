@@ -209,15 +209,18 @@ fn record_result_gaps(
 ) {
     let reasons = result.collection().coverage.reasons();
     if summary.gap.is_none() {
-        summary.gap = reasons.first().copied();
+        summary.gap = reasons
+            .iter()
+            .copied()
+            .find(|reason| reason.is_connection_gap());
     }
     if summary.health_gap.is_none() {
         let ignore_opt_in_denied = opt_in_log_entries_denied
             && result.collection().rule.id == rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id;
-        summary.health_gap = reasons
-            .iter()
-            .copied()
-            .find(|reason| !(ignore_opt_in_denied && *reason == CoverageReason::MissingPermission));
+        summary.health_gap = reasons.iter().copied().find(|reason| {
+            reason.is_connection_gap()
+                && !(ignore_opt_in_denied && *reason == CoverageReason::MissingPermission)
+        });
     }
 }
 

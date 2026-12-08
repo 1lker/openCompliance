@@ -1,9 +1,13 @@
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
-import { sameAccess } from "../workspace-session/selectors";
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { isRecord, isTimestamp, isValidId } from "../shared/decoders";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 import { decodeState, type SettingState } from "../test-catalog/settings";
@@ -129,10 +133,6 @@ export const reportFileDownloaded = "external_report_file_downloaded";
 
 export class ActivityScopeError extends Error {}
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isPositiveId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
@@ -183,19 +183,15 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
   throw new Error("Invalid activity document target");
 }
 
-function isMemberId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value);
-}
-
 function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
   if (previousMemberId === undefined || previousMemberId === null) return null;
-  if (kind === exampleRoleSwitched && isMemberId(previousMemberId)) return previousMemberId;
+  if (kind === exampleRoleSwitched && isValidId(previousMemberId)) return previousMemberId;
   throw new Error("Invalid activity previous member");
 }
 
 function decodeActor({ actorMemberId }: Record<string, unknown>): string | null {
   if (actorMemberId === undefined || actorMemberId === null) return null;
-  if (isMemberId(actorMemberId)) return actorMemberId;
+  if (isValidId(actorMemberId)) return actorMemberId;
   throw new Error("Invalid activity actor");
 }
 
@@ -251,8 +247,8 @@ function decodeRecordTitles(
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
-  if (!isPositiveId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
-    || typeof kind !== "string" || !isMemberId(memberId)
+  if (!isPositiveId(id) || !isTimestamp(recordedAt)
+    || typeof kind !== "string" || !isValidId(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
@@ -361,7 +357,7 @@ function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId 
   if (exceptionDecision === undefined || exceptionDecision === null) return null;
   if (exceptionDecisionKinds.has(kind) && auditItemId !== null && isRecord(exceptionDecision)) {
     const { proposedBy, decidedAs, singleOperator } = exceptionDecision;
-    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    const proposer = isRecord(proposedBy) && isValidId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
     if (proposer && (decidedAs === "operator" || decidedAs === "reviewer") && typeof singleOperator === "boolean"
       && (!singleOperator || (kind === "check_exception_approved" && decidedAs === "operator"))) {
       return { proposedBy: proposer, decidedAs, singleOperator };
@@ -381,7 +377,7 @@ function decodeRiskAcceptanceEvent(
   } else if (isPositiveId(riskId) && isRecord(riskAcceptance)) {
     const title = optionalText(riskTitle);
     const { proposedBy, reasonCode, reviewOn, singleOperator } = riskAcceptance;
-    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    const proposer = isRecord(proposedBy) && isValidId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
     if (title !== null && proposer && typeof reasonCode === "string" && Object.hasOwn(riskAcceptanceReasons, reasonCode)
       && isControlDate(reviewOn) && typeof singleOperator === "boolean"
       && (!singleOperator || kind === "risk_acceptance_approved")
@@ -412,7 +408,7 @@ export async function listActivity(
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const response = await fetch(`/api/workspace/activity${query}`, {
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    signal: withRequestTimeout(signal),
   });
   signal.throwIfAborted();
   if (!response.ok) throw new ApiError(response.status);
@@ -432,7 +428,7 @@ export async function listActivity(
     throw new ActivityScopeError();
   }
   if (!sameAccess(access, responseAccess)) throw new ActivityScopeError();
-  if (!Array.isArray(payload.events) || payload.events.length > 30) throw new Error("Invalid activity page");
+  if (!Array.isArray(payload.events) || payload.events.length > REGISTER_PAGE_SIZE) throw new Error("Invalid activity page");
   const events = payload.events.map(decodeEvent);
   let upperBound = before === null ? null : BigInt(before);
   for (const event of events) {

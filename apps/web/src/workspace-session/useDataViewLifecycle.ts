@@ -1,9 +1,10 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
-import { withRequestTimeout } from "../requestTimeout";
+import { sameAccess } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { readEvidence } from "./readEvidence";
-import { accessFailure, isRoleRestricted, sameAccess } from "./selectors";
+import { accessFailure, isRoleRestricted } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 

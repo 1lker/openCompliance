@@ -2,7 +2,9 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
@@ -11,7 +13,7 @@ import {
   EngagementEvidencePicker,
   type EvidenceSelectionBundle,
 } from "./EngagementEvidencePicker";
-import { isAuthError, isNotFoundError, periodKey } from "./helpers";
+import { periodKey } from "./helpers";
 import { addEngagementEvidence } from "./teamTransport";
 import {
   EngagementApiError,
@@ -156,7 +158,7 @@ export default function AddEvidenceDrawer({
         ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
         ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
         documentVersionSelections,
-      }, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+      }, withRequestTimeout(controller.signal));
       if (!controller.signal.aborted) onAdded(added);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

@@ -1,5 +1,9 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { ApiError } from "./shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+
+export { ApiError, isNonNegativeSafeInteger, isRecord };
 
 type CheckPageResponse =
   paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
@@ -21,13 +25,6 @@ export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
 export type SelfReportedSource = components["schemas"]["SelfReportedSource"];
 export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
-
-export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`Evidence request failed (HTTP ${status})`);
-    this.name = "ApiError";
-  }
-}
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 /** Every status the API reports for a check, as a decoder accepts it. */
@@ -52,6 +49,7 @@ const validCoverageReasons = new Set<string>([
   "source_unavailable",
   "out_of_licence",
   "unconfirmed_roster",
+  "setting_not_set",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
@@ -71,14 +69,6 @@ function isGrant(value: unknown): value is Grant {
 
 export function isConnectorHealth(value: unknown): value is ConnectorHealth {
   return typeof value === "string" && validHealth.has(value as ConnectorHealth);
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
@@ -110,10 +100,6 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
     ...(presets !== undefined && { presets: presets as WorkspaceAccess["presets"] }),
     ...(capabilities !== undefined && { capabilities: capabilities as Grant[] }),
   };
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
 function decodeCheckSummary(value: unknown): CheckSummary {
@@ -191,10 +177,13 @@ export function decodeCheckSource(value: unknown): CheckSource {
     !isRecord(value)
     || typeof value.provider !== "string"
     || !validProviders.has(value.provider)
+    || (value.ruleId !== undefined && value.ruleId !== null && typeof value.ruleId !== "string")
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
     || !isCoverageReasons(value.coverageReasons)
+    || (value.unsetSettings !== undefined
+      && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
@@ -202,9 +191,13 @@ export function decodeCheckSource(value: unknown): CheckSource {
 
   return {
     provider: value.provider as CheckSource["provider"],
+    ...(typeof value.ruleId === "string" ? { ruleId: value.ruleId } : {}),
     targetName: value.targetName,
     coverage: value.coverage as CheckSource["coverage"],
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    ...(Array.isArray(value.unsetSettings) && value.unsetSettings.length > 0
+      ? { unsetSettings: value.unsetSettings as string[] }
+      : {}),
     health: value.health as CheckSource["health"],
   };
 }

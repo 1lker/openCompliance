@@ -397,6 +397,43 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         collected.receipt.assessment.missing_parameters,
         [MAX_WITHOUT_SERIAL_PARAMETER]
     );
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !collected
+            .receipt
+            .assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    let (_unset_dir, unset_file) = secret_file();
+    let unset_cfg = Config::fixture(WORKSPACE, fake.origin.clone(), CLIENT_ID, unset_file);
+    let unset_check = rules::result(
+        WORKSPACE,
+        unset_cfg.base_url(),
+        &unset_cfg.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        unset_check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_check.blocking_settings(),
+        [MAX_COMPUTERS_WITHOUT_SERIAL.key]
+    );
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(super::run_complete(&collected, &unset_check));
+    verify_portable(&unset_cfg, &collected);
 
     // Limit 0 exceeded when without_serial == 1 -> InsufficientEvidence with explicit observation.
     let zero_limit = settings_with(Some(7), Some(0), Some(vec![]));
@@ -447,6 +484,11 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
     let zero_unset = run_fixture(&fake, Some(all_have_serial), &unset_limit).await;
     assert_eq!(zero_unset.receipt.assessment.outcome, Outcome::Passed);
     assert!(zero_unset.receipt.assessment.missing_parameters.is_empty());
+    assert_eq!(
+        zero_unset.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert!(zero_unset.receipt.assessment.coverage_reasons.is_empty());
 
     // Limit 1 with without_serial == 1 and exact hostname fallback -> Passed and replays offline.
     let within_limit = settings_with(Some(7), Some(1), Some(vec![]));
@@ -735,6 +777,8 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
     let res = assess(&all_covered_inputs, &unset_exclusions);
     assert_eq!(res.outcome, Outcome::Passed);
     assert!(res.missing_parameters.is_empty());
+    assert_eq!(res.coverage, CoverageState::Complete);
+    assert!(res.coverage_reasons.is_empty());
 
     // 2. Failing computer WITH serial + Unset -> InsufficientEvidence naming excludedSerialNumbers.
     let failing_with_serial = Inputs {
@@ -754,13 +798,41 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
     let waiting = assess(&failing_with_serial, &unset_exclusions);
     assert_eq!(waiting.outcome, Outcome::InsufficientEvidence);
     assert_eq!(waiting.missing_parameters, [EXCLUDED_SERIALS_PARAMETER]);
+    assert_eq!(waiting.coverage, CoverageState::Partial);
+    assert_eq!(waiting.coverage_reasons, [CoverageReason::SettingNotSet]);
+    assert!(
+        !waiting
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    let waiting_check = rules::result(
+        WORKSPACE,
+        "https://api.crowdstrike.com",
+        "CrowdStrike Falcon (us-1)",
+        &failing_with_serial,
+        &waiting,
+        &unset_exclusions,
+        now,
+    );
+    assert_eq!(
+        waiting_check.blocking_settings(),
+        [EXCLUDED_SERIAL_NUMBERS.key]
+    );
+    let waiting_verified = portable::export(WORKSPACE, &waiting_check)
+        .unwrap()
+        .replay_judged([rules::RULE], &[rules::JUDGE])
+        .unwrap();
+    assert_eq!(
+        waiting_verified.outcome,
+        Outcome::InsufficientEvidence.contract()
+    );
 
     // Confirming empty list (State::None) turns it into Failed.
     let confirmed_none = settings_with(Some(7), None, Some(vec![]));
-    assert_eq!(
-        assess(&failing_with_serial, &confirmed_none).outcome,
-        Outcome::Failed
-    );
+    let failed_none = assess(&failing_with_serial, &confirmed_none);
+    assert_eq!(failed_none.outcome, Outcome::Failed);
+    assert_eq!(failed_none.coverage, CoverageState::Complete);
+    assert!(failed_none.coverage_reasons.is_empty());
 
     // Excluding SN-EXEMPT case-insensitively turns it into Passed.
     let excluded = settings_with(Some(7), None, Some(vec!["sn-exempt"]));
@@ -789,6 +861,19 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
     let failed = assess(&failing_without_serial, &unset_exclusions_allow_missing);
     assert_eq!(failed.outcome, Outcome::Failed);
     assert!(failed.missing_parameters.is_empty());
+    assert_eq!(failed.coverage, CoverageState::Complete);
+    assert!(failed.coverage_reasons.is_empty());
+    let failed_check = rules::result(
+        WORKSPACE,
+        "https://api.crowdstrike.com",
+        "CrowdStrike Falcon (us-1)",
+        &failing_without_serial,
+        &failed,
+        &unset_exclusions_allow_missing,
+        now,
+    );
+    assert!(failed_check.collection().coverage.reasons().is_empty());
+    assert!(failed_check.blocking_settings().is_empty());
 }
 
 #[test]
@@ -837,7 +922,30 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
     let assessment = assess(&inputs, &unset);
     assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(assessment.missing_parameters, [MAX_DAYS_PARAMETER]);
+    assert_eq!(assessment.coverage, CoverageState::Partial);
+    assert_eq!(assessment.coverage_reasons, [CoverageReason::SettingNotSet]);
+    assert!(
+        !assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
     assert_eq!(assessment.computers[0].standing, Standing::NotDecided);
+    let check = rules::result(
+        WORKSPACE,
+        "https://api.crowdstrike.com",
+        "CrowdStrike Falcon (us-1)",
+        &inputs,
+        &assessment,
+        &unset,
+        now,
+    );
+    assert_eq!(check.blocking_settings(), [MAX_DAYS_SINCE_LAST_SEEN.key]);
+    assert!(check.collection().coverage.complete_for_connection());
+    let verified = portable::export(WORKSPACE, &check)
+        .unwrap()
+        .replay_judged([rules::RULE], &[rules::JUDGE])
+        .unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence.contract());
 }
 
 #[tokio::test]
@@ -905,6 +1013,7 @@ async fn missing_and_incomplete_device_rosters_are_insufficient_with_verified_fa
             .iter()
             .any(|obs| obs.detail.contains("Rippling") && obs.detail.contains("incomplete"))
     );
+    assert!(!super::run_complete(&incomplete, &check));
     verify_portable(&config, &incomplete);
 }
 

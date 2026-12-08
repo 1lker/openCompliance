@@ -3,13 +3,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef, useState } from "react";
+import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Region, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   collectionFailureMessage,
-  VERIFICATION_TIMEOUT_MS,
   verificationFailureMessage,
   verifyConnection,
   type VerificationResult,
@@ -67,7 +67,7 @@ export default function ConnectionVerification({
     pending.current = true;
     setState({ kind: "checking" });
     try {
-      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)]));
+      const result = await verifyConnection(scope, withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS));
       if (!signal.aborted) {
         setState({ kind: "ready", result });
         toast.done("Connection verified.");
