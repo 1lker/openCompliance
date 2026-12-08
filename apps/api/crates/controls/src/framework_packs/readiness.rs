@@ -887,7 +887,11 @@ fn judge(reads: Reads) -> Judged {
     let evidence_not_defined = |control: &ControlRow| -> bool {
         !control.excluded
             && active_item_counts.get(&control.id).copied().unwrap_or(0) == 0
-            && !control.checks.0.iter().any(|check| check.result != CheckStatus::NotApplicable)
+            && !control
+                .checks
+                .0
+                .iter()
+                .any(|check| check.result != CheckStatus::NotApplicable)
             && matches!(control.freshness.0.state, FreshnessState::NeverProvided)
     };
 
