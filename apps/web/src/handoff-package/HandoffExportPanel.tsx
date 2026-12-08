@@ -96,12 +96,14 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
       )}
       <PeekBlock title="What the package holds">
         <Text>
-          The engagement and its audit team, the selected evidence exactly as pinned, the bytes of each pinned
-          document version, every disposition and follow-up, and the Statement of Applicability when one is selected.
+          The engagement and its audit team, the selected evidence exactly as pinned, selected policy versions as
+          Markdown documents with their approval records and digests, pinned policy acknowledgement rosters as CSV and
+          JSON with digests, the bytes of each pinned document version, every disposition and follow-up, and the
+          Statement of Applicability when one is selected.
         </Text>
         <Text color="secondary">
           It records what the audit team was shown. It contains no certification decision and no audit opinion.
-          Policy rosters, populations and sampling, the request list and redaction are not in it yet; its manifest says so.
+          Populations and sampling, the request list and redaction are not in it yet; its manifest says so.
         </Text>
       </PeekBlock>
       <PeekBlock title="Signing key">

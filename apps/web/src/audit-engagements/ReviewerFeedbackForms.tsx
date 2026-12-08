@@ -7,33 +7,44 @@ import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
-import { isAuthError, isNotFoundError, isValidFeedbackText, selectionKey } from "./helpers";
+import { feedbackSelectionKey, isAuthError, isNotFoundError, isValidFeedbackText } from "./helpers";
 import { recordAuditEngagementFeedback } from "./transport";
-import { EngagementApiError, type AuditSelection, type RecordedDisposition } from "./types";
+import {
+  EngagementApiError,
+  type AuditSelection,
+  type DispositionSelection,
+  type RecordedDisposition,
+} from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 
-type FeedbackDrawer = "disposition" | "follow_up" | null;
+export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
-export function ReviewerFeedbackForms({
+/**
+ * Controlled sibling `FormDrawer`s for recording a reviewer disposition or opening a follow-up
+ * question on a pinned check, external report, policy version, or dated acknowledgement roster.
+ */
+export function ReviewerFeedbackDrawers({
   access,
   engagementId,
   selection,
-  headingLevel = 3,
+  selectionLabel,
+  activeDrawer,
+  onClose,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
 }: {
   access: WorkspaceAccess;
   engagementId: string;
-  selection: AuditSelection;
-  headingLevel?: 2 | 3;
+  selection: DispositionSelection;
+  selectionLabel?: string;
+  activeDrawer: FeedbackDrawerKind;
+  onClose: () => void;
   onCommitted: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawer>(null);
-
   const [disposition, setDisposition] = useState<RecordedDisposition>("accepted");
   const [rationale, setRationale] = useState("");
   const [dispositionBusy, setDispositionBusy] = useState(false);
@@ -47,10 +58,9 @@ export function ReviewerFeedbackForms({
   const dispositionPending = useRef(false);
   const followUpPending = useRef(false);
   // The forms start over for another item, not when the engagement is read again after a commit.
-  const item = selectionKey(selection);
+  const item = feedbackSelectionKey(selection);
 
   useEffect(() => {
-    setActiveDrawer(null);
     setDisposition("accepted");
     setRationale("");
     setDispositionError("");
@@ -60,6 +70,11 @@ export function ReviewerFeedbackForms({
     controllerRef.current = controller;
     return () => controller.abort();
   }, [engagementId, item]);
+
+  useEffect(() => {
+    if (activeDrawer === "disposition") setDispositionError("");
+    if (activeDrawer === "follow_up") setFollowUpError("");
+  }, [activeDrawer]);
 
   const dispositionKey = useMemo(
     () =>
@@ -91,16 +106,16 @@ export function ReviewerFeedbackForms({
   const followUpToken = useStableRequestId(followUpKey);
 
   function closeDisposition() {
-    setActiveDrawer(null);
     setDisposition("accepted");
     setRationale("");
     setDispositionError("");
+    onClose();
   }
 
   function closeFollowUp() {
-    setActiveDrawer(null);
     setPrompt("");
     setFollowUpError("");
+    onClose();
   }
 
   async function submitDisposition() {
@@ -204,44 +219,19 @@ export function ReviewerFeedbackForms({
     }
   }
 
-  const recordButton = (
-    <Button
-      label="Record disposition"
-      variant="secondary"
-      onClick={() => {
-        setDispositionError("");
-        setActiveDrawer("disposition");
-      }}
-    />
-  );
-  const followUpButton = (
-    <Button
-      label="Open follow-up"
-      variant="secondary"
-      onClick={() => {
-        setFollowUpError("");
-        setActiveDrawer("follow_up");
-      }}
-    />
-  );
+  const isPolicyTarget = selection.kind === "policy_version" || selection.kind === "policy_roster";
+  const dispositionSubtitle = isPolicyTarget
+    ? (selectionLabel ? `Bound to ${selectionLabel}.` : "Bound to this pinned policy record.")
+    : "Tracked separately from automated check outcomes and bound to this pinned revision.";
+  const followUpSubtitle = isPolicyTarget
+    ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this pinned policy record.")
+    : "Ask the operator for clarification on this selected item.";
 
   return (
-    <Region
-      title="Reviewer feedback"
-      headingId="reviewer-feedback-heading"
-      level={headingLevel}
-      description="Record a disposition or open a follow-up question on the selected item."
-      actions={(
-        <Actions stretchBelow="narrow">
-          {recordButton}
-          {followUpButton}
-        </Actions>
-      )}
-    >
-
+    <>
       <FormDrawer
         title="Record disposition"
-        subtitle="Tracked separately from automated check outcomes and bound to this pinned revision."
+        subtitle={dispositionSubtitle}
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
         onSubmit={() => void submitDisposition()}
@@ -279,7 +269,7 @@ export function ReviewerFeedbackForms({
 
       <FormDrawer
         title="Open follow-up question"
-        subtitle="Ask the operator for clarification on this selected item."
+        subtitle={followUpSubtitle}
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}
@@ -300,6 +290,65 @@ export function ReviewerFeedbackForms({
           rows={4}
         />
       </FormDrawer>
+    </>
+  );
+}
+
+export function ReviewerFeedbackForms({
+  access,
+  engagementId,
+  selection,
+  headingLevel = 3,
+  onCommitted,
+  onEngagementMissing,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  selection: AuditSelection;
+  headingLevel?: 2 | 3;
+  onCommitted: () => void;
+  onEngagementMissing: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
+  const item = feedbackSelectionKey(selection);
+
+  useEffect(() => {
+    setActiveDrawer(null);
+  }, [engagementId, item]);
+
+  return (
+    <Region
+      title="Reviewer feedback"
+      headingId="reviewer-feedback-heading"
+      level={headingLevel}
+      description="Record a disposition or open a follow-up question on the selected item."
+      actions={(
+        <Actions stretchBelow="narrow">
+          <Button
+            label="Record disposition"
+            variant="secondary"
+            onClick={() => setActiveDrawer("disposition")}
+          />
+          <Button
+            label="Open follow-up"
+            variant="secondary"
+            onClick={() => setActiveDrawer("follow_up")}
+          />
+        </Actions>
+      )}
+    >
+      <ReviewerFeedbackDrawers
+        access={access}
+        engagementId={engagementId}
+        selection={selection}
+        activeDrawer={activeDrawer}
+        onClose={() => setActiveDrawer(null)}
+        onCommitted={onCommitted}
+        onEngagementMissing={onEngagementMissing}
+        onAuthFailure={onAuthFailure}
+      />
     </Region>
   );
 }

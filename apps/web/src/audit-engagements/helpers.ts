@@ -3,28 +3,35 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
 import { hrefForViewSearch } from "../routes/paths";
-import type {
-  AuditEngagement,
-  AuditFeedbackEvent,
-  FeedbackSelection,
-  ManualEvidenceSelection,
-  AuditFeedbackKind,
-  AuditSelection,
-  PinnedSelection,
-  EngagementReviewer,
-  EngagementState,
-  ExternalFinding,
-  ExternalReport,
-  ParsedEngagementParams,
-  PeriodRecord,
-  PeriodState,
-  PinnedManualEvidenceSelection,
-  PinnedProwlerCandidate,
-  ProwlerEvidenceSelection,
-  RecordPeriod,
-  RecordedDisposition,
-  ReportOutcome,
-  SelectedManualEvidence,
+import { formatDate } from "../ui/format";
+import {
+  EngagementApiError,
+  type AuditEngagement,
+  type AuditFeedbackEvent,
+  type AuditFeedbackKind,
+  type AuditSelection,
+  type EngagementReviewer,
+  type EngagementState,
+  type ExternalFinding,
+  type ExternalReport,
+  type FeedbackSelection,
+  type ManualEvidenceSelection,
+  type ParsedEngagementParams,
+  type PeriodRecord,
+  type PeriodState,
+  type PinnedManualEvidenceSelection,
+  type PinnedProwlerCandidate,
+  type PinnedSelection,
+  type PolicyFeedbackTarget,
+  type PolicyRosterSelection,
+  type PolicyVersionSelection,
+  type ProwlerEvidenceSelection,
+  type RecordPeriod,
+  type RecordedDisposition,
+  type ReportOutcome,
+  type SelectedManualEvidence,
+  type SelectedPolicy,
+  type SelectedPolicyRosterSummary,
 } from "./types";
 
 const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
@@ -92,13 +99,25 @@ const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
 const GOVERNING_DATE_KINDS = [
   "pull_request_merged", "checked", "assessed", "evidence_dated", "observed", "in_force",
 ];
-const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler", "document_version", "policy"];
+const PERIOD_RECORD_KINDS = [
+  "check", "report", "manual_evidence", "prowler", "document_version", "policy", "policy_version", "policy_roster",
+];
 
 /** Shape check for one per-record period answer returned by the API. */
 export function isRecordPeriod(value: unknown): value is RecordPeriod {
   if (!isRecord(value) || !isRecord(value.record)) return false;
   if (typeof value.status !== "string" || !PERIOD_STATUSES.includes(value.status)) return false;
   if (typeof value.record.kind !== "string" || !PERIOD_RECORD_KINDS.includes(value.record.kind)) return false;
+  if (value.record.kind === "policy_version"
+    && (!isProgramRecordId(value.record.policyId) || !isRevisionNumber(value.record.revision))) {
+    return false;
+  }
+  if (value.record.kind === "policy_roster"
+    && (!isProgramRecordId(value.record.policyId)
+      || !isRevisionNumber(value.record.revision)
+      || !isValidIsoDate(value.record.asOfOn))) {
+    return false;
+  }
   if (value.status === "unavailable") return value.governingDate === undefined;
   return isValidIsoDate(value.governingDate)
     && typeof value.governingDateKind === "string"
@@ -121,7 +140,25 @@ export function periodKey(record: PeriodRecord): string {
       return `document:${record.controlId}:${record.pinId}`;
     case "policy":
       return `policy:${record.policyId}`;
+    case "policy_version":
+      return `policy_version:${record.policyId}:${record.revision}`;
+    case "policy_roster":
+      return `policy_roster:${record.policyId}:${record.revision}:${record.asOfOn}`;
   }
+}
+
+export function policyVersionRecord({ policyId, revision }: PolicyVersionSelection): PeriodRecord {
+  return { kind: "policy_version", policyId, revision };
+}
+
+export function policyRosterRecord({ policyId, revision, asOfOn, roundId }: PolicyRosterSelection): PeriodRecord {
+  return {
+    kind: "policy_roster",
+    policyId,
+    revision,
+    asOfOn,
+    ...(roundId ? { roundId } : {}),
+  };
 }
 
 /** The record a selected check revision or external report puts to the period check. */
@@ -203,10 +240,23 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
+export function isPolicyFeedbackTarget(value: unknown): value is PolicyFeedbackTarget {
+  if (!isRecord(value)) return false;
+  if (value.kind === "policy_version") {
+    return isProgramRecordId(value.policyId) && isRevisionNumber(value.revision);
+  }
+  if (value.kind === "policy_roster") {
+    return isProgramRecordId(value.policyRosterId);
+  }
+  return false;
+}
+
 function isFeedbackSelection(value: unknown): value is FeedbackSelection {
-  return isAuditSelection(value) || (isRecord(value) && value.kind === "manual_evidence"
-    && isProgramRecordId(value.controlId) && isProgramRecordId(value.manualEvidenceId)
-    && isRevisionNumber(value.controlRevision) && typeof value.documentDigest === "string" && isValidSha256(value.documentDigest));
+  return isAuditSelection(value)
+    || isPolicyFeedbackTarget(value)
+    || (isRecord(value) && value.kind === "manual_evidence"
+      && isProgramRecordId(value.controlId) && isProgramRecordId(value.manualEvidenceId)
+      && isRevisionNumber(value.controlRevision) && typeof value.documentDigest === "string" && isValidSha256(value.documentDigest));
 }
 
 export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
@@ -405,6 +455,67 @@ export function canonicalizeProwlerSelections(
   );
 }
 
+export function policyVersionSelectionKey({ policyId, revision }: Pick<PolicyVersionSelection, "policyId" | "revision">): string {
+  return `policy_version:${policyId}:${revision}`;
+}
+
+export function policyRosterSelectionKey(
+  { policyId, revision, asOfOn }: Pick<PolicyRosterSelection, "policyId" | "revision" | "asOfOn">,
+): string {
+  return `policy_roster:${policyId}:${revision}:${asOfOn}`;
+}
+
+export function policyRosterTargetKey(policyRosterId: string): string {
+  return `policy_roster:${policyRosterId}`;
+}
+
+export function feedbackSelectionKey(selection: FeedbackSelection): string {
+  switch (selection.kind) {
+    case "check":
+    case "report":
+      return selectionKey(selection);
+    case "manual_evidence":
+      return manualSelectionKey(selection);
+    case "policy_version":
+      return policyVersionSelectionKey(selection);
+    case "policy_roster":
+      return policyRosterTargetKey(selection.policyRosterId);
+  }
+}
+
+/** Deduplicates and sorts explicit policy version selections canonically. */
+export function canonicalizePolicyVersionSelections(
+  selections: readonly PolicyVersionSelection[],
+): PolicyVersionSelection[] {
+  const unique = new Map<string, PolicyVersionSelection>();
+  for (const { policyId, revision } of selections) {
+    unique.set(policyVersionSelectionKey({ policyId, revision }), { policyId, revision });
+  }
+  return [...unique.values()].sort((left, right) =>
+    compareStrings(left.policyId, right.policyId) || (left.revision - right.revision),
+  );
+}
+
+/** Deduplicates and sorts dated policy roster selections canonically by `(policyId, revision, asOfOn)`. */
+export function canonicalizePolicyRosterSelections(
+  selections: readonly PolicyRosterSelection[],
+): PolicyRosterSelection[] {
+  const unique = new Map<string, PolicyRosterSelection>();
+  for (const { policyId, revision, asOfOn, roundId } of selections) {
+    unique.set(policyRosterSelectionKey({ policyId, revision, asOfOn }), {
+      policyId,
+      revision,
+      asOfOn,
+      ...(roundId ? { roundId } : {}),
+    });
+  }
+  return [...unique.values()].sort((left, right) =>
+    compareStrings(left.policyId, right.policyId)
+    || (left.revision - right.revision)
+    || compareStrings(left.asOfOn, right.asOfOn),
+  );
+}
+
 /** Generates a `valid_id`-compliant request token (`1..64` chars in `[a-z0-9_-]`). */
 export function createRequestId(prefix: string): string {
   const safePrefix = prefix.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 16) || "req";
@@ -486,6 +597,10 @@ export function engagementHref(params: {
   return hrefForViewSearch(buildEngagementsSearch(params));
 }
 
+export function isPolicyAccessDeniedError(error: unknown): boolean {
+  return error instanceof EngagementApiError && error.status === 403 && error.code === "policy_access_denied";
+}
+
 export function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
@@ -494,7 +609,7 @@ export function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
-/** Selection titles by `selectionKey`, as the engagement detail or the candidate lists name them. */
+/** Selection titles by `feedbackSelectionKey`, as the engagement detail or the candidate lists name them. */
 export type SelectionTitles = ReadonlyMap<string, string>;
 
 /** Pinned manual evidence by its title, the control it was recorded for and that control's revision. */
@@ -507,6 +622,18 @@ export function manualSelectionKey({ controlId, manualEvidenceId }: ManualEviden
   return `manual_evidence:${controlId}:${manualEvidenceId}`;
 }
 
+/** A pinned policy version by its title and version number. */
+export function pinnedPolicyLabel(policy: Pick<SelectedPolicy, "title" | "revision">): string {
+  return `Policy · ${policy.title}, version ${policy.revision}`;
+}
+
+/** A pinned dated policy acknowledgement roster by its policy title, version and UTC as-of date. */
+export function pinnedPolicyRosterLabel(
+  roster: Pick<SelectedPolicyRosterSummary, "policyTitle" | "revision" | "asOfOn">,
+): string {
+  return `Policy roster · ${roster.policyTitle}, version ${roster.revision} (${formatDate(roster.asOfOn)})`;
+}
+
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
@@ -517,17 +644,95 @@ export function pinnedSelectionLabel(selection: PinnedSelection): string {
 export function selectionTitles(
   selections: readonly PinnedSelection[],
   manualEvidence: readonly PinnedManualEvidenceSelection[] = [],
+  policies: readonly SelectedPolicy[] = [],
+  policyRosters: readonly SelectedPolicyRosterSummary[] = [],
 ): SelectionTitles {
   return new Map([
     ...selections.map((selection): [string, string] => [selectionKey(selection), pinnedSelectionLabel(selection)]),
     ...manualEvidence.map((item): [string, string] => [manualSelectionKey(item), pinnedManualEvidenceLabel(item)]),
+    ...policies.map((policy): [string, string] => [policyVersionSelectionKey(policy), pinnedPolicyLabel(policy)]),
+    ...policyRosters.map((roster): [string, string] => [policyRosterTargetKey(roster.id), pinnedPolicyRosterLabel(roster)]),
   ]);
 }
 
 /** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */
 export function formatSelectionLabel(selection: FeedbackSelection, titles: SelectionTitles = new Map()): string {
-  if (selection.kind === "manual_evidence") return titles.get(manualSelectionKey(selection)) ?? "Manual evidence";
-  return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
+  switch (selection.kind) {
+    case "manual_evidence":
+      return titles.get(manualSelectionKey(selection)) ?? "Manual evidence";
+    case "policy_version":
+      return titles.get(policyVersionSelectionKey(selection)) ?? `Policy version ${selection.revision}`;
+    case "policy_roster":
+      return titles.get(policyRosterTargetKey(selection.policyRosterId)) ?? "Policy acknowledgement roster";
+    case "check":
+    case "report":
+      return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
+  }
+}
+
+export type TargetDispositionSummary = {
+  disposition: RecordedDisposition;
+  reviewerName: string | null;
+  rationale: string | null;
+  recordedAt: string;
+};
+
+export type TargetFollowUpSummary = {
+  id: string;
+  prompt: string | null;
+  authorName: string | null;
+  recordedAt: string;
+  resolved: boolean;
+  replyCount: number;
+};
+
+function feedbackAuthorName(entry: AuditFeedbackEvent): string | null {
+  return entry.author?.displayName?.trim() || entry.authorDisplayName?.trim() || null;
+}
+
+/** Latest recorded disposition per feedback target key (`entries` arrive newest-first). */
+export function latestDispositionsByTarget(
+  entries: readonly AuditFeedbackEvent[],
+): Map<string, TargetDispositionSummary> {
+  const byTarget = new Map<string, TargetDispositionSummary>();
+  for (const entry of entries) {
+    if (entry.kind !== "disposition" || !entry.disposition) continue;
+    const key = feedbackSelectionKey(entry.selection);
+    const existing = byTarget.get(key);
+    if (existing && Date.parse(existing.recordedAt) >= Date.parse(entry.recordedAt)) continue;
+    byTarget.set(key, {
+      disposition: entry.disposition,
+      reviewerName: feedbackAuthorName(entry),
+      rationale: entry.message ?? null,
+      recordedAt: entry.recordedAt,
+    });
+  }
+  return byTarget;
+}
+
+/** Follow-up threads recorded on `target` from loaded ledger entries, newest first. */
+export function followUpsForTarget(
+  entries: readonly AuditFeedbackEvent[],
+  target: FeedbackSelection,
+): TargetFollowUpSummary[] {
+  const targetKey = feedbackSelectionKey(target);
+  const resolvedIds = new Set<string>();
+  const replyCounts = new Map<string, number>();
+  for (const entry of entries) {
+    if (!entry.followUpId) continue;
+    if (entry.kind === "resolution") resolvedIds.add(entry.followUpId);
+    if (entry.kind === "response") replyCounts.set(entry.followUpId, (replyCounts.get(entry.followUpId) ?? 0) + 1);
+  }
+  return entries
+    .filter((entry) => entry.kind === "follow_up" && feedbackSelectionKey(entry.selection) === targetKey)
+    .map((entry) => ({
+      id: entry.id,
+      prompt: entry.message ?? null,
+      authorName: feedbackAuthorName(entry),
+      recordedAt: entry.recordedAt,
+      resolved: resolvedIds.has(entry.id),
+      replyCount: replyCounts.get(entry.id) ?? 0,
+    }));
 }
 
 export function roleLabel(role: WorkspaceAccess["role"]): string {

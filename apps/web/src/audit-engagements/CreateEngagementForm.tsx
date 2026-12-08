@@ -18,8 +18,14 @@ import EngagementStatementPicker from "./EngagementStatementPicker";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
 import DocumentVersionPicker, { documentRecord, type SelectedDocumentPin } from "./DocumentVersionPicker";
 import ManualEvidencePicker from "./ManualEvidencePicker";
+import PolicyRosterPicker, {
+  type SelectedPolicyRosterPin,
+  type SelectedPolicyVersionPin,
+} from "./PolicyRosterPicker";
 import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
+  canonicalizePolicyRosterSelections,
+  canonicalizePolicyVersionSelections,
   canonicalizeProwlerSelections,
   canonicalizeSelections,
   isAuthError,
@@ -27,6 +33,10 @@ import {
   isValidTitle,
   manualRecord,
   periodKey,
+  policyRosterRecord,
+  policyRosterSelectionKey,
+  policyVersionRecord,
+  policyVersionSelectionKey,
   prowlerRecord,
   prowlerRecordKey,
   selectionMatches,
@@ -54,6 +64,8 @@ import { useStableRequestId } from "./useStableRequestId";
 
 type EngagementPins = {
   policyIds: string[];
+  policyVersions: SelectedPolicyVersionPin[];
+  policyRosters: SelectedPolicyRosterPin[];
   selections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
   prowlerEvidence: PinnedProwlerCandidate[];
@@ -69,6 +81,8 @@ function effectiveSelections(selections: AuditSelection[], samples: WindowSample
 function countSelections(pins: EngagementPins) {
   return effectiveSelections(pins.selections, pins.windowSample?.samples).length
     + pins.policyIds.length
+    + pins.policyVersions.length
+    + pins.policyRosters.length
     + pins.manualEvidence.length
     + pins.prowlerEvidence.length
     + pins.documents.length
@@ -125,12 +139,14 @@ function CreateEngagementForm({
   const [accessEndsOn, setAccessEndsOn] = useState("");
   const [pinned, setPinned] = useState<EngagementPins>({
     policyIds: [],
+    policyVersions: [],
+    policyRosters: [],
     selections: [],
     manualEvidence: [],
     prowlerEvidence: [],
     documents: [],
   });
-  const { selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
+  const { policyVersions, policyRosters, selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
   const pointInTime = isPointInTime(assurance.type);
   // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
   // stored period is that one day.
@@ -246,6 +262,23 @@ function CreateEngagementForm({
   const canonicalDocumentSelections = useMemo(() => documents
     .map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id }))
     .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)), [documents]);
+  const canonicalPolicyVersionSelections = useMemo(
+    () => canonicalizePolicyVersionSelections(
+      policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
+    ),
+    [policyVersions],
+  );
+  const canonicalPolicyRosterSelections = useMemo(
+    () => canonicalizePolicyRosterSelections(
+      policyRosters.map(({ policyId, revision, asOfOn, roundId }) => ({
+        policyId,
+        revision,
+        asOfOn,
+        ...(roundId ? { roundId } : {}),
+      })),
+    ),
+    [policyRosters],
+  );
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -273,8 +306,18 @@ function CreateEngagementForm({
       ...prowlerEvidence.map(prowlerRecord),
       ...documents.map(documentRecord),
       ...pinned.policyIds.map((policyId) => ({ kind: "policy" as const, policyId })),
+      ...canonicalPolicyVersionSelections.map(policyVersionRecord),
+      ...canonicalPolicyRosterSelections.map(policyRosterRecord),
     ].map(periodKey)),
-    [canonicalSelections, documents, manualEvidence, pinned.policyIds, prowlerEvidence],
+    [
+      canonicalPolicyRosterSelections,
+      canonicalPolicyVersionSelections,
+      canonicalSelections,
+      documents,
+      manualEvidence,
+      pinned.policyIds,
+      prowlerEvidence,
+    ],
   );
   const refused = useMemo(
     () => refusal?.period === `${periodFrom}/${periodUntil}`
@@ -331,6 +374,8 @@ function CreateEngagementForm({
         frameworkPack: pack,
         scopeEntryIds: [...assurance.scopeIds].sort(),
         policyIds: [...pinned.policyIds].sort(),
+        policyVersionSelections: canonicalPolicyVersionSelections,
+        policyRosterSelections: canonicalPolicyRosterSelections,
         accessStartsOn,
         accessEndsOn,
         selections: canonicalSelections,
@@ -340,7 +385,7 @@ function CreateEngagementForm({
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
+    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalPolicyRosterSelections, canonicalPolicyVersionSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -367,6 +412,8 @@ function CreateEngagementForm({
           ...(pack ? { frameworkPack: pack } : {}),
           ...(assurance.scopeIds.length ? { scopeEntryIds: [...assurance.scopeIds].sort() } : {}),
           ...(pinned.policyIds.length ? { policyIds: [...pinned.policyIds].sort() } : {}),
+          ...(canonicalPolicyVersionSelections.length ? { policyVersionSelections: canonicalPolicyVersionSelections } : {}),
+          ...(canonicalPolicyRosterSelections.length ? { policyRosterSelections: canonicalPolicyRosterSelections } : {}),
           accessStartsOn,
           accessEndsOn,
           selections: canonicalSelections,
@@ -618,6 +665,56 @@ function CreateEngagementForm({
 
         <Divider />
 
+        <PolicyRosterPicker
+          access={access}
+          periodFrom={periodFrom}
+          periodUntil={periodUntil}
+          availablePolicies={choices.policies.status === "ready" && !choices.policies.loadMore ? choices.policies.items : undefined}
+          selectedVersions={policyVersions}
+          selectedRosters={policyRosters}
+          remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - selectionCount)}
+          atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
+          disabled={submitting}
+          inDrawer
+          refusals={refusals}
+          onSelectVersion={(item) => setPinned((prev) => {
+            const key = policyVersionSelectionKey(item);
+            if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
+              || prev.policyVersions.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+            return { ...prev, policyVersions: [...prev.policyVersions, item] };
+          })}
+          onSelectVersions={(items) => setPinned((prev) => {
+            const existing = new Set(prev.policyVersions.map(policyVersionSelectionKey));
+            const next = [...prev.policyVersions];
+            let count = countSelections(prev);
+            for (const item of items) {
+              const key = policyVersionSelectionKey(item);
+              if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+              existing.add(key);
+              next.push(item);
+              count += 1;
+            }
+            return next.length === prev.policyVersions.length ? prev : { ...prev, policyVersions: next };
+          })}
+          onRemoveVersion={(item) => setPinned((prev) => ({
+            ...prev,
+            policyVersions: prev.policyVersions.filter((entry) => entry !== item),
+          }))}
+          onSelectRoster={(item) => setPinned((prev) => {
+            const key = policyRosterSelectionKey(item);
+            if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
+              || prev.policyRosters.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+            return { ...prev, policyRosters: [...prev.policyRosters, item] };
+          })}
+          onRemoveRoster={(item) => setPinned((prev) => ({
+            ...prev,
+            policyRosters: prev.policyRosters.filter((entry) => entry !== item),
+          }))}
+          onAuthFailure={guardAccess}
+        />
+
+        <Divider />
+
         <CreateEngagementProwler
           access={access}
           periodFrom={periodFrom}
@@ -653,6 +750,8 @@ function CreateEngagementForm({
           canPin={(samples) =>
             effectiveSelections(selections, samples).length
             + pinned.policyIds.length
+            + policyVersions.length
+            + policyRosters.length
             + manualEvidence.length
             + prowlerEvidence.length
             + documents.length

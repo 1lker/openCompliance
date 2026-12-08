@@ -20,7 +20,20 @@ import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
 import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
-import { isAuthError, isNotFoundError } from "./helpers";
+import PolicyRosterPicker, {
+  type HeldPolicyRoster,
+  type HeldPolicyVersion,
+  type SelectedPolicyRosterPin,
+  type SelectedPolicyVersionPin,
+} from "./PolicyRosterPicker";
+import {
+  canonicalizePolicyRosterSelections,
+  canonicalizePolicyVersionSelections,
+  isAuthError,
+  isNotFoundError,
+  policyRosterSelectionKey,
+  policyVersionSelectionKey,
+} from "./helpers";
 import { assuranceChoiceKeys } from "./queries";
 import { addEngagementEvidence } from "./teamTransport";
 import { EngagementApiError, MAX_ENGAGEMENT_SELECTIONS, type AuditEngagement } from "./types";
@@ -191,6 +204,8 @@ export default function AddEvidenceDrawer({
   access,
   engagement,
   heldPolicyIds,
+  heldPolicyVersions = [],
+  heldPolicyRosters = [],
   heldRiskIds,
   heldDocuments,
   heldInternalAuditIds = [],
@@ -205,6 +220,8 @@ export default function AddEvidenceDrawer({
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   heldPolicyIds: readonly string[];
+  heldPolicyVersions?: readonly HeldPolicyVersion[];
+  heldPolicyRosters?: readonly HeldPolicyRoster[];
   heldRiskIds: readonly string[];
   heldDocuments: readonly HeldDocumentVersion[];
   heldInternalAuditIds?: readonly string[];
@@ -223,6 +240,8 @@ export default function AddEvidenceDrawer({
   const policies = useEveryRecord(assuranceChoiceKeys.policies(access), readPolicies, onAuthFailure);
   const risks = useEveryRecord(assuranceChoiceKeys.risks(access), readRisks, onAuthFailure);
   const [policyIds, setPolicyIds] = useState<string[]>([]);
+  const [policyVersions, setPolicyVersions] = useState<SelectedPolicyVersionPin[]>([]);
+  const [policyRosters, setPolicyRosters] = useState<SelectedPolicyRosterPin[]>([]);
   const [riskIds, setRiskIds] = useState<string[]>([]);
   const [documents, setDocuments] = useState<SelectedDocumentPin[]>([]);
   const [browsingGovernance, setBrowsingGovernance] = useState(false);
@@ -234,8 +253,10 @@ export default function AddEvidenceDrawer({
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
   const governanceChosen = internalAuditIds.length + managementReviewIds.length + nonconformityIds.length;
-  const chosen = policyIds.length + documents.length + riskIds.length + governanceChosen;
+  const frozenPolicyChosen = policyVersions.length + policyRosters.length;
+  const chosen = policyIds.length + frozenPolicyChosen + documents.length + riskIds.length + governanceChosen;
   const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
+  const remainingCapacity = Math.max(0, MAX_ENGAGEMENT_SELECTIONS - heldCount - chosen);
   const options = policies.items
     .filter((policy) => policy.latestPublishedRevision !== null && !heldPolicyIds.includes(policy.id))
     .map((policy) => ({ value: policy.id, label: policy.title }));
@@ -250,8 +271,21 @@ export default function AddEvidenceDrawer({
     setBusy(true);
     setError("");
     try {
+      const canonicalPolicyVersions = canonicalizePolicyVersionSelections(
+        policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
+      );
+      const canonicalPolicyRosters = canonicalizePolicyRosterSelections(
+        policyRosters.map(({ policyId, revision, asOfOn, roundId }) => ({
+          policyId,
+          revision,
+          asOfOn,
+          ...(roundId ? { roundId } : {}),
+        })),
+      );
       const { added } = await addEngagementEvidence(access, engagement.id, {
         policyIds,
+        ...(canonicalPolicyVersions.length > 0 ? { policyVersionSelections: canonicalPolicyVersions } : {}),
+        ...(canonicalPolicyRosters.length > 0 ? { policyRosterSelections: canonicalPolicyRosters } : {}),
         ...(riskIds.length > 0 ? { riskIds } : {}),
         ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
         ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
@@ -307,7 +341,7 @@ export default function AddEvidenceDrawer({
           options={options}
           value={policyIds}
           onChange={(next) => setPolicyIds(
-            next.length > policyIds.length && !fits(next.length + documents.length + riskIds.length + governanceChosen)
+            next.length > policyIds.length && !fits(next.length + frozenPolicyChosen + documents.length + riskIds.length + governanceChosen)
               ? policyIds
               : next,
           )}
@@ -331,7 +365,7 @@ export default function AddEvidenceDrawer({
           options={riskOptions}
           value={riskIds}
           onChange={(next) => setRiskIds(
-            next.length > riskIds.length && !fits(policyIds.length + documents.length + next.length + governanceChosen)
+            next.length > riskIds.length && !fits(policyIds.length + frozenPolicyChosen + documents.length + next.length + governanceChosen)
               ? riskIds
               : next,
           )}
@@ -341,6 +375,47 @@ export default function AddEvidenceDrawer({
       </ContentStack>
       <Divider />
       <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
+        <PolicyRosterPicker
+          access={access}
+          periodFrom={engagement.periodFrom}
+          periodUntil={engagement.periodUntil}
+          availablePolicies={policies.status === "ready" ? policies.items : undefined}
+          selectedVersions={policyVersions}
+          selectedRosters={policyRosters}
+          heldVersions={heldPolicyVersions}
+          heldRosters={heldPolicyRosters}
+          remainingCapacity={remainingCapacity}
+          atLimit={!fits(chosen + 1)}
+          disabled={busy}
+          inDrawer
+          onSelectVersion={(item) => setPolicyVersions((prev) => {
+            const key = policyVersionSelectionKey(item);
+            if (!fits(chosen + 1) || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+            return [...prev, item];
+          })}
+          onSelectVersions={(items) => setPolicyVersions((prev) => {
+            const existing = new Set(prev.map(policyVersionSelectionKey));
+            const next = [...prev];
+            let nextCount = chosen;
+            for (const item of items) {
+              const key = policyVersionSelectionKey(item);
+              if (!fits(nextCount + 1) || existing.has(key)) continue;
+              existing.add(key);
+              next.push(item);
+              nextCount += 1;
+            }
+            return next.length === prev.length ? prev : next;
+          })}
+          onRemoveVersion={(item) => setPolicyVersions((prev) => prev.filter((entry) => entry !== item))}
+          onSelectRoster={(item) => setPolicyRosters((prev) => {
+            const key = policyRosterSelectionKey(item);
+            if (!fits(chosen + 1) || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+            return [...prev, item];
+          })}
+          onRemoveRoster={(item) => setPolicyRosters((prev) => prev.filter((entry) => entry !== item))}
+          onAuthFailure={onAuthFailure}
+        />
+        <Divider />
         <DocumentVersionPicker
           access={access}
           periodFrom={engagement.periodFrom}
@@ -377,19 +452,19 @@ export default function AddEvidenceDrawer({
             nonconformityIds={nonconformityIds}
             onChangeInternalAudits={(next) => setInternalAuditIds(
               next.length > internalAuditIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + next.length + managementReviewIds.length + nonconformityIds.length)
+              && !fits(policyIds.length + frozenPolicyChosen + documents.length + riskIds.length + next.length + managementReviewIds.length + nonconformityIds.length)
                 ? internalAuditIds
                 : next,
             )}
             onChangeManagementReviews={(next) => setManagementReviewIds(
               next.length > managementReviewIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + next.length + nonconformityIds.length)
+              && !fits(policyIds.length + frozenPolicyChosen + documents.length + riskIds.length + internalAuditIds.length + next.length + nonconformityIds.length)
                 ? managementReviewIds
                 : next,
             )}
             onChangeNonconformities={(next) => setNonconformityIds(
               next.length > nonconformityIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + managementReviewIds.length + next.length)
+              && !fits(policyIds.length + frozenPolicyChosen + documents.length + riskIds.length + internalAuditIds.length + managementReviewIds.length + next.length)
                 ? nonconformityIds
                 : next,
             )}

@@ -4,7 +4,28 @@ import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeSta
 
 export type AssuranceType = components["schemas"]["AssuranceType"];
 export type FrameworkPackKey = components["schemas"]["FrameworkPackKey"];
-export type SelectedPolicy = components["schemas"]["SelectedPolicy"];
+export type PolicyApprovalRecord = components["schemas"]["PolicyApprovalRecord"];
+export type PolicyVersionSelection = components["schemas"]["PolicyVersionSelection"];
+export type PolicyRosterSelection = components["schemas"]["PolicyRosterSelection"];
+export type PolicyRosterCounts = components["schemas"]["PolicyRosterCounts"];
+export type PolicyRosterRow = components["schemas"]["PolicyRosterRow"];
+export type PolicyRecipientState = components["schemas"]["PolicyRecipientState"];
+export type PolicyTimelineResponse = components["schemas"]["PolicyTimelineResponse"];
+export type PolicyTimelineVersion = components["schemas"]["PolicyTimelineVersion"];
+export type PolicyRosterResponse = components["schemas"]["PolicyRosterResponse"];
+export type SelectedPolicyDetail = components["schemas"]["SelectedPolicyDetail"];
+export type SelectedPolicyRosterSummary = components["schemas"]["SelectedPolicyRosterSummary"];
+export type SelectedPolicyRosterDetail = components["schemas"]["SelectedPolicyRosterDetail"];
+
+type SchemaSelectedPolicy = components["schemas"]["SelectedPolicy"];
+/**
+ * A policy version pinned to an engagement. New server responses always include `revisionDigest`,
+ * `supersededOn`, `approval` and `frozen`; keeping them optional here preserves compatibility with
+ * older responses that send only identity and effective date.
+ */
+export type SelectedPolicy =
+  Omit<SchemaSelectedPolicy, "approval" | "frozen" | "revisionDigest" | "supersededOn">
+  & Partial<Pick<SchemaSelectedPolicy, "approval" | "frozen" | "revisionDigest" | "supersededOn">>;
 /** A scope entry the engagement names, with the days the scope register holds it in scope. */
 export type EngagementScopeEntry = components["schemas"]["ScopeEntryRef"];
 export type AssuranceChange = components["schemas"]["AssuranceChange"];
@@ -46,6 +67,13 @@ export function dayAfter(date: string): string {
   const next = new Date(`${date}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().slice(0, 10);
+}
+
+/** The UTC day before an ISO date, converting an exclusive period end to an inclusive calendar day. */
+export function dayBefore(date: string): string {
+  const prev = new Date(`${date}T00:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  return prev.toISOString().slice(0, 10);
 }
 
 /**
