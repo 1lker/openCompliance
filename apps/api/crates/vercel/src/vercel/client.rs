@@ -1,6 +1,6 @@
 //! Read-only calls to the Vercel REST API: GET endpoints only, with `Policy::none()` redirects
 //! so tokens never leak across origins, and strict metadata-only decoding for environment
-//! variables (`decrypt=false`, values never deserialized or stored).
+//! variables (values are never deserialized or stored).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -65,7 +65,7 @@ pub struct MembersListing {
     pub error: Option<SourceError>,
 }
 
-/// Result of reading `GET /v10/projects/{idOrName}/env?decrypt=false`.
+/// Result of reading `GET /v10/projects/{idOrName}/env` (metadata only).
 #[derive(Debug)]
 pub struct ProjectEnvListing {
     pub envs: Vec<EnvVarMetadata>,
@@ -83,6 +83,20 @@ struct ApiErrorEnvelope {
 struct ApiErrorBody {
     #[serde(default)]
     code: Option<String>,
+}
+
+/// Per https://vercel.com/docs/accounts/access-tokens, Vercel returns HTTP 403 with
+/// `"invalidToken": true` (wrong, expired, or deleted token) or `"missingToken": true`.
+/// Checks both top-level fields and nested `error.*` objects.
+fn is_invalid_token_response(bytes: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    let has_flag = |obj: &Value| {
+        obj.get("invalidToken").and_then(Value::as_bool) == Some(true)
+            || obj.get("missingToken").and_then(Value::as_bool) == Some(true)
+    };
+    has_flag(&value) || value.get("error").is_some_and(has_flag)
 }
 
 fn is_plan_gate_code(bytes: &[u8]) -> bool {
@@ -136,6 +150,14 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     at.with_year(year).map(|at| at.and_utc())
 }
 
+/// Distinguishes Vercel numeric timestamp cursors (`until=<ms>`) from opaque string continuation
+/// tokens (`from=<token>`), as returned by `GET /v10/projects` `oneOf` pagination schemas.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum NextCursor {
+    Timestamp(String),
+    Token(String),
+}
+
 #[derive(Deserialize)]
 struct RawPagination {
     #[serde(default, rename = "hasNext")]
@@ -145,15 +167,17 @@ struct RawPagination {
 }
 
 impl RawPagination {
-    /// Extracts the next cursor string when pagination indicates another page. Returns
-    /// `Err(SourceError::PaginationGap)` when `hasNext: true` is returned with no cursor.
-    fn next_cursor(&self) -> Result<Option<String>, SourceError> {
+    /// Extracts a typed next cursor when pagination indicates another page: numeric timestamps
+    /// (`Value::Number`, paired with `until`) vs string continuation tokens (`Value::String`,
+    /// paired with `from`). Returns `Err(SourceError::PaginationGap)` when `hasNext: true` is
+    /// returned with no cursor.
+    fn next_cursor_typed(&self) -> Result<Option<NextCursor>, SourceError> {
         let cursor = match &self.next {
             None | Some(Value::Null) => None,
-            Some(Value::Number(number)) => Some(number.to_string()),
+            Some(Value::Number(number)) => Some(NextCursor::Timestamp(number.to_string())),
             Some(Value::String(text)) => {
                 let trimmed = text.trim();
-                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+                (!trimmed.is_empty()).then(|| NextCursor::Token(trimmed.to_owned()))
             }
             Some(_) => return Err(SourceError::InvalidResponse),
         };
@@ -162,6 +186,16 @@ impl RawPagination {
             (Some(true), None) => Err(SourceError::PaginationGap),
             (_, cursor) => Ok(cursor),
         }
+    }
+
+    /// Extracts the next cursor string when pagination indicates another page. Returns
+    /// `Err(SourceError::PaginationGap)` when `hasNext: true` is returned with no cursor.
+    fn next_cursor(&self) -> Result<Option<String>, SourceError> {
+        self.next_cursor_typed().map(|cursor| {
+            cursor.map(|cursor| match cursor {
+                NextCursor::Timestamp(value) | NextCursor::Token(value) => value,
+            })
+        })
     }
 }
 
@@ -398,6 +432,56 @@ struct RawProject {
 }
 
 #[derive(Deserialize)]
+struct RawManagedRule {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawCrsRule {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewallRule {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    action: Option<RawFirewallRuleAction>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewallRuleAction {
+    #[serde(default)]
+    mitigate: Option<RawFirewallMitigate>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewallRateLimit {
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewallMitigate {
+    #[serde(default)]
+    action: Option<String>,
+    #[serde(default, rename = "rateLimit")]
+    rate_limit: Option<RawFirewallRateLimit>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewallIp {
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct RawFirewallConfig {
     #[serde(default)]
     id: Option<String>,
@@ -407,10 +491,138 @@ struct RawFirewallConfig {
     firewall_enabled: Option<bool>,
     #[serde(default, rename = "botIdEnabled")]
     bot_id_enabled: Option<bool>,
+    #[serde(
+        default,
+        rename = "managedRules",
+        deserialize_with = "deserialize_null_default"
+    )]
+    managed_rules: BTreeMap<String, Option<RawManagedRule>>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
-    rules: Vec<Value>,
+    crs: BTreeMap<String, Option<RawCrsRule>>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
-    ips: Vec<Value>,
+    rules: Vec<RawFirewallRule>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    ips: Vec<RawFirewallIp>,
+}
+
+fn normalized_action(action: Option<&str>) -> Option<String> {
+    action
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+}
+
+fn decode_firewall_config(raw: RawFirewallConfig) -> FirewallConfig {
+    let has_crs = raw.crs.values().any(Option::is_some);
+    let owasp_disabled = raw.managed_rules.iter().any(|(name, rule)| {
+        name.trim().eq_ignore_ascii_case("owasp")
+            && rule.as_ref().is_some_and(|rule| rule.active == Some(false))
+    });
+
+    let mut enforcing_managed_rules = Vec::new();
+    let mut enforcing_crs_groups = Vec::new();
+    let mut enforcing_rule_count: usize = 0;
+    let mut enforcing_ip_count: usize = 0;
+    let mut log_only_count: usize = 0;
+
+    for (name, rule) in &raw.managed_rules {
+        let Some(rule) = rule else {
+            continue;
+        };
+        let normalized_name = name.trim().to_ascii_lowercase();
+        if normalized_name.is_empty() || (normalized_name == "owasp" && has_crs) {
+            continue;
+        }
+        if rule.active != Some(true) {
+            continue;
+        }
+        match normalized_action(rule.action.as_deref()).as_deref() {
+            Some("deny" | "challenge") => enforcing_managed_rules.push(normalized_name),
+            Some("log") => log_only_count = log_only_count.saturating_add(1),
+            _ => {}
+        }
+    }
+
+    if !owasp_disabled {
+        for (group, rule) in &raw.crs {
+            let Some(rule) = rule else {
+                continue;
+            };
+            let normalized_group = group.trim().to_ascii_lowercase();
+            if normalized_group.is_empty() || rule.active != Some(true) {
+                continue;
+            }
+            match normalized_action(rule.action.as_deref()).as_deref() {
+                Some("deny") => enforcing_crs_groups.push(normalized_group),
+                Some("log") => log_only_count = log_only_count.saturating_add(1),
+                _ => {}
+            }
+        }
+    }
+
+    for rule in &raw.rules {
+        if rule.active != Some(true) {
+            continue;
+        }
+        let Some(mitigate) = rule
+            .action
+            .as_ref()
+            .and_then(|action| action.mitigate.as_ref())
+        else {
+            continue;
+        };
+        match normalized_action(mitigate.action.as_deref()).as_deref() {
+            Some("deny" | "challenge" | "redirect") => {
+                enforcing_rule_count = enforcing_rule_count.saturating_add(1);
+            }
+            Some("rate_limit") => {
+                let rate_limit_action = mitigate
+                    .rate_limit
+                    .as_ref()
+                    .and_then(|rate_limit| rate_limit.action.as_deref());
+                match rate_limit_action {
+                    None => enforcing_rule_count = enforcing_rule_count.saturating_add(1),
+                    Some(raw_action) => match raw_action.trim().to_ascii_lowercase().as_str() {
+                        "log" => log_only_count = log_only_count.saturating_add(1),
+                        "rate_limit" | "deny" | "challenge" => {
+                            enforcing_rule_count = enforcing_rule_count.saturating_add(1);
+                        }
+                        _ => {}
+                    },
+                }
+            }
+            Some("log") => log_only_count = log_only_count.saturating_add(1),
+            _ => {}
+        }
+    }
+
+    for ip in &raw.ips {
+        match normalized_action(ip.action.as_deref()).as_deref() {
+            Some("deny" | "challenge") => {
+                enforcing_ip_count = enforcing_ip_count.saturating_add(1);
+            }
+            Some("log") => log_only_count = log_only_count.saturating_add(1),
+            _ => {}
+        }
+    }
+
+    enforcing_managed_rules.sort_unstable();
+    enforcing_managed_rules.dedup();
+    enforcing_crs_groups.sort_unstable();
+    enforcing_crs_groups.dedup();
+
+    FirewallConfig {
+        id: raw.id,
+        version: raw.version,
+        firewall_enabled: raw.firewall_enabled,
+        bot_id_enabled: raw.bot_id_enabled,
+        rule_count: raw.rules.len(),
+        ip_count: raw.ips.len(),
+        enforcing_managed_rules,
+        enforcing_crs_groups,
+        enforcing_rule_count,
+        enforcing_ip_count,
+        log_only_count,
+    }
 }
 
 /// Per https://openapi.vercel.sh/ (`GET /v8/certs`), `certs` is a required top-level array.
@@ -617,7 +829,9 @@ impl Vercel {
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::PlanGated),
                 StatusCode::FORBIDDEN => {
                     let bytes = response.bytes().await.unwrap_or_default();
-                    return if is_plan_gate_code(&bytes) {
+                    return if is_invalid_token_response(&bytes) {
+                        Err(SourceError::Authentication)
+                    } else if is_plan_gate_code(&bytes) {
                         Err(SourceError::PlanGated)
                     } else {
                         Err(SourceError::PermissionDenied)
@@ -770,6 +984,7 @@ impl Vercel {
                     Err(_) => SourceError::InvalidResponse,
                 },
                 Err(error) if first => error,
+                Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
                 Err(_) => SourceError::PaginationGap,
             };
@@ -829,13 +1044,15 @@ impl Vercel {
         deadline: Instant,
     ) -> Listing<Project> {
         let mut items = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut cursor: Option<String> = None;
+        let mut seen: BTreeSet<NextCursor> = BTreeSet::new();
+        let mut cursor: Option<NextCursor> = None;
         for page_index in 0..MAX_PAGES {
             let first = page_index == 0;
             let mut query = vec![("teamId", team_id), ("limit", PAGE_SIZE)];
-            if let Some(from) = cursor.as_deref() {
-                query.push(("from", from));
+            match cursor.as_ref() {
+                Some(NextCursor::Timestamp(until)) => query.push(("until", until.as_str())),
+                Some(NextCursor::Token(from)) => query.push(("from", from.as_str())),
+                None => {}
             }
             let url = match self.url(&["v10", "projects"], &query) {
                 Ok(url) => url,
@@ -891,7 +1108,7 @@ impl Vercel {
                         match page
                             .pagination
                             .as_ref()
-                            .map_or(Ok(None), RawPagination::next_cursor)
+                            .map_or(Ok(None), RawPagination::next_cursor_typed)
                         {
                             Ok(None) => return Listing { items, error: None },
                             Ok(Some(next)) if seen.insert(next.clone()) => {
@@ -905,6 +1122,7 @@ impl Vercel {
                     Err(_) => SourceError::InvalidResponse,
                 },
                 Err(error) if first => error,
+                Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
                 Err(_) => SourceError::PaginationGap,
             };
@@ -933,92 +1151,67 @@ impl Vercel {
         let bytes = self.fetch(url, token, deadline).await?;
         let raw: RawFirewallConfig =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
-        Ok(FirewallConfig {
-            id: raw.id,
-            version: raw.version,
-            firewall_enabled: raw.firewall_enabled,
-            bot_id_enabled: raw.bot_id_enabled,
-            rule_count: raw.rules.len(),
-            ip_count: raw.ips.len(),
-        })
+        Ok(decode_firewall_config(raw))
     }
 
+    /// Reads team TLS certificates. Per https://openapi.vercel.sh/ (`GET /v8/certs`), no cursor
+    /// query parameter is documented; any non-null `pagination.next` fails closed with
+    /// [`SourceError::PaginationGap`].
     pub async fn certs(
         &self,
         team_id: &str,
         token: &Token,
         deadline: Instant,
     ) -> Listing<Certificate> {
-        let mut items = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut cursor: Option<String> = None;
-        for page_index in 0..MAX_PAGES {
-            let first = page_index == 0;
-            let mut query = vec![("teamId", team_id)];
-            if let Some(until) = cursor.as_deref() {
-                query.push(("until", until));
+        let url = match self.url(&["v8", "certs"], &[("teamId", team_id)]) {
+            Ok(url) => url,
+            Err(error) => {
+                return Listing {
+                    items: Vec::new(),
+                    error: Some(error),
+                };
             }
-            let url = match self.url(&["v8", "certs"], &query) {
-                Ok(url) => url,
-                Err(error) => {
-                    return Listing {
-                        items,
-                        error: Some(error),
-                    };
-                }
-            };
-            let error = match self.fetch(url, token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<RawCertsPage>(&bytes) {
-                    Ok(page) => {
-                        let mut decoded = Vec::with_capacity(page.certs.len());
-                        let mut bad = false;
-                        for cert in page.certs {
-                            let Some(expires_at) = parse_timestamp(&cert.expires_at) else {
-                                bad = true;
-                                break;
+        };
+        match self.fetch(url, token, deadline).await {
+            Ok(bytes) => match serde_json::from_slice::<RawCertsPage>(&bytes) {
+                Ok(page) => {
+                    let mut items = Vec::with_capacity(page.certs.len());
+                    for cert in page.certs {
+                        let Some(expires_at) = parse_timestamp(&cert.expires_at) else {
+                            return Listing {
+                                items: Vec::new(),
+                                error: Some(SourceError::InvalidResponse),
                             };
-                            let created_at = cert.created_at.as_ref().and_then(parse_timestamp);
-                            decoded.push(Certificate {
-                                id: cert.id,
-                                cns: cert.cns,
-                                created_at,
-                                expires_at,
-                                auto_renew: cert.auto_renew,
-                            });
-                        }
-                        if bad {
-                            SourceError::InvalidResponse
-                        } else {
-                            items.extend(decoded);
-                            match page
-                                .pagination
-                                .as_ref()
-                                .map_or(Ok(None), RawPagination::next_cursor)
-                            {
-                                Ok(None) => return Listing { items, error: None },
-                                Ok(Some(next)) if seen.insert(next.clone()) => {
-                                    cursor = Some(next);
-                                    continue;
-                                }
-                                Ok(Some(_)) => SourceError::InvalidResponse,
-                                Err(error) => error,
-                            }
-                        }
+                        };
+                        let created_at = cert.created_at.as_ref().and_then(parse_timestamp);
+                        items.push(Certificate {
+                            id: cert.id,
+                            cns: cert.cns,
+                            created_at,
+                            expires_at,
+                            auto_renew: cert.auto_renew,
+                        });
                     }
-                    Err(_) => SourceError::InvalidResponse,
+                    let error = match page
+                        .pagination
+                        .as_ref()
+                        .map_or(Ok(None), RawPagination::next_cursor)
+                    {
+                        Ok(None) => None,
+                        Ok(Some(_)) => Some(SourceError::PaginationGap),
+                        Err(error) => Some(error),
+                    };
+                    Listing { items, error }
+                }
+                Err(_) => Listing {
+                    items: Vec::new(),
+                    error: Some(SourceError::InvalidResponse),
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
-            };
-            return Listing {
-                items,
+            },
+            Err(error) => Listing {
+                items: Vec::new(),
                 error: Some(error),
-            };
-        }
-        Listing {
-            items,
-            error: Some(SourceError::PaginationGap),
+            },
         }
     }
 
@@ -1071,6 +1264,7 @@ impl Vercel {
                     Err(_) => SourceError::InvalidResponse,
                 },
                 Err(error) if first => error,
+                Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
                 Err(_) => SourceError::PaginationGap,
             };
@@ -1085,8 +1279,11 @@ impl Vercel {
         }
     }
 
-    /// Reads project environment variable metadata only. Always passes `decrypt=false` and never
-    /// deserializes or retains variable values.
+    /// Reads project environment variable metadata only without sending the deprecated `decrypt`
+    /// query parameter, and never deserializes or retains variable values.
+    /// Per https://openapi.vercel.sh/ (`GET /v10/projects/{idOrName}/env`), no cursor query
+    /// parameter is documented; any non-null `pagination.next` fails closed with
+    /// [`SourceError::PaginationGap`].
     pub async fn project_envs(
         &self,
         team_id: &str,
@@ -1094,129 +1291,98 @@ impl Vercel {
         token: &Token,
         deadline: Instant,
     ) -> ProjectEnvListing {
-        let mut envs = Vec::new();
-        let mut hidden_production_env_count = 0u64;
-        let mut seen = BTreeSet::new();
-        let mut cursor: Option<String> = None;
-        for page_index in 0..MAX_PAGES {
-            let first = page_index == 0;
-            let mut query = vec![("decrypt", "false"), ("teamId", team_id)];
-            if let Some(until) = cursor.as_deref() {
-                query.push(("until", until));
+        let url = match self.url(
+            &["v10", "projects", project_id, "env"],
+            &[("teamId", team_id)],
+        ) {
+            Ok(url) => url,
+            Err(error) => {
+                return ProjectEnvListing {
+                    envs: Vec::new(),
+                    hidden_production_env_count: 0,
+                    error: Some(error),
+                };
             }
-            let url = match self.url(&["v10", "projects", project_id, "env"], &query) {
-                Ok(url) => url,
-                Err(error) => {
-                    return ProjectEnvListing {
+        };
+        match self.fetch(url, token, deadline).await {
+            Ok(bytes) => match serde_json::from_slice::<RawProjectEnvPage>(&bytes) {
+                Ok(page) => {
+                    let hidden_production_env_count = page.hidden_production_env_count.unwrap_or(0);
+                    let envs: Vec<EnvVarMetadata> =
+                        page.envs.into_iter().map(EnvVarMetadata::from).collect();
+                    let error = match page
+                        .pagination
+                        .as_ref()
+                        .map_or(Ok(None), RawPagination::next_cursor)
+                    {
+                        Ok(None) => None,
+                        Ok(Some(_)) => Some(SourceError::PaginationGap),
+                        Err(error) => Some(error),
+                    };
+                    ProjectEnvListing {
                         envs,
                         hidden_production_env_count,
-                        error: Some(error),
-                    };
-                }
-            };
-            let error = match self.fetch(url, token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<RawProjectEnvPage>(&bytes) {
-                    Ok(page) => {
-                        hidden_production_env_count = hidden_production_env_count
-                            .max(page.hidden_production_env_count.unwrap_or(0));
-                        envs.extend(page.envs.into_iter().map(EnvVarMetadata::from));
-                        match page
-                            .pagination
-                            .as_ref()
-                            .map_or(Ok(None), RawPagination::next_cursor)
-                        {
-                            Ok(None) => {
-                                return ProjectEnvListing {
-                                    envs,
-                                    hidden_production_env_count,
-                                    error: None,
-                                };
-                            }
-                            Ok(Some(next)) if seen.insert(next.clone()) => {
-                                cursor = Some(next);
-                                continue;
-                            }
-                            Ok(Some(_)) => SourceError::InvalidResponse,
-                            Err(error) => error,
-                        }
+                        error,
                     }
-                    Err(_) => SourceError::InvalidResponse,
+                }
+                Err(_) => ProjectEnvListing {
+                    envs: Vec::new(),
+                    hidden_production_env_count: 0,
+                    error: Some(SourceError::InvalidResponse),
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
-            };
-            return ProjectEnvListing {
-                envs,
-                hidden_production_env_count,
+            },
+            Err(error) => ProjectEnvListing {
+                envs: Vec::new(),
+                hidden_production_env_count: 0,
                 error: Some(error),
-            };
-        }
-        ProjectEnvListing {
-            envs,
-            hidden_production_env_count,
-            error: Some(SourceError::PaginationGap),
+            },
         }
     }
 
     /// Reads team shared environment variable metadata only. Never requests decryption and never
     /// deserializes or retains variable values.
+    /// Per https://openapi.vercel.sh/ (`GET /v1/env`), no cursor query parameter is documented;
+    /// any non-null `pagination.next` fails closed with [`SourceError::PaginationGap`].
     pub async fn shared_envs(
         &self,
         team_id: &str,
         token: &Token,
         deadline: Instant,
     ) -> Listing<EnvVarMetadata> {
-        let mut items = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut cursor: Option<String> = None;
-        for page_index in 0..MAX_PAGES {
-            let first = page_index == 0;
-            let mut query = vec![("teamId", team_id)];
-            if let Some(until) = cursor.as_deref() {
-                query.push(("until", until));
+        let url = match self.url(&["v1", "env"], &[("teamId", team_id)]) {
+            Ok(url) => url,
+            Err(error) => {
+                return Listing {
+                    items: Vec::new(),
+                    error: Some(error),
+                };
             }
-            let url = match self.url(&["v1", "env"], &query) {
-                Ok(url) => url,
-                Err(error) => {
-                    return Listing {
-                        items,
-                        error: Some(error),
+        };
+        match self.fetch(url, token, deadline).await {
+            Ok(bytes) => match serde_json::from_slice::<RawSharedEnvPage>(&bytes) {
+                Ok(page) => {
+                    let items: Vec<EnvVarMetadata> =
+                        page.data.into_iter().map(EnvVarMetadata::from).collect();
+                    let error = match page
+                        .pagination
+                        .as_ref()
+                        .map_or(Ok(None), RawPagination::next_cursor)
+                    {
+                        Ok(None) => None,
+                        Ok(Some(_)) => Some(SourceError::PaginationGap),
+                        Err(error) => Some(error),
                     };
+                    Listing { items, error }
                 }
-            };
-            let error = match self.fetch(url, token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<RawSharedEnvPage>(&bytes) {
-                    Ok(page) => {
-                        items.extend(page.data.into_iter().map(EnvVarMetadata::from));
-                        match page
-                            .pagination
-                            .as_ref()
-                            .map_or(Ok(None), RawPagination::next_cursor)
-                        {
-                            Ok(None) => return Listing { items, error: None },
-                            Ok(Some(next)) if seen.insert(next.clone()) => {
-                                cursor = Some(next);
-                                continue;
-                            }
-                            Ok(Some(_)) => SourceError::InvalidResponse,
-                            Err(error) => error,
-                        }
-                    }
-                    Err(_) => SourceError::InvalidResponse,
+                Err(_) => Listing {
+                    items: Vec::new(),
+                    error: Some(SourceError::InvalidResponse),
                 },
-                Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(_) => SourceError::PaginationGap,
-            };
-            return Listing {
-                items,
+            },
+            Err(error) => Listing {
+                items: Vec::new(),
                 error: Some(error),
-            };
-        }
-        Listing {
-            items,
-            error: Some(SourceError::PaginationGap),
+            },
         }
     }
 }

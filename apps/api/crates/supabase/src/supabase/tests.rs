@@ -16,8 +16,9 @@ use super::{
         LEAVER_GRACE_DAYS, MEMBERS_READ, MemberRoleProject, NETWORK_RESTRICTIONS_APPLIED,
         NETWORK_RESTRICTIONS_READ, ORG_ADMINS_MFA, ORG_LEAVERS_REMOVED, ORG_MEMBERS_MFA,
         ORGANIZATION_ADMIN_READ, ORGANIZATION_PROJECTS_READ, Receipt,
-        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_RLS_PROTECTED, SSL_CONFIG_READ,
-        SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC, STORAGE_READ, SourceError,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1,
+        SECURITY_ADVISOR_RLS_PROTECTED, SECURITY_ADVISOR_RLS_PROTECTED_V1, SSL_CONFIG_READ,
+        SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC, STORAGE_READ, SourceError, V1_RULES,
     },
     test_support::{
         BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, Page, TOKEN, auth_config_payload,
@@ -1366,9 +1367,9 @@ async fn security_advisor_plan_gated_lints_degrade_when_eligibility_unverified()
         })
     };
 
-    // 1) Organization endpoint 403 (`PlanTier::Unknown`) + `auth_leaked_password_protection` &
-    //    `no_backup_admin` -> InsufficientEvidence (`missing_permission` naming
-    //    `organization_admin_read`), NEVER Failed.
+    // 1) Organization endpoint 403 (`PlanTier::Unknown`) + `auth_leaked_password_protection` ->
+    //    InsufficientEvidence (`missing_permission` naming `organization_admin_read`), NEVER
+    //    Failed.
     let fake = FakeSupabase::start().await;
     fake.set(
         &format!("/v1/organizations/{ORG_SLUG}"),
@@ -1377,7 +1378,7 @@ async fn security_advisor_plan_gated_lints_degrade_when_eligibility_unverified()
     fake.set(
         &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
         vec![Page::ok(json!({
-            "lints": [lint("auth_leaked_password_protection"), lint("no_backup_admin")]
+            "lints": [lint("auth_leaked_password_protection")]
         }))],
     );
     let (_dir, file) = token_file();
@@ -2022,4 +2023,350 @@ async fn paused_projects_advisor_markers_network_rate_limit_reset_and_wrappers()
         );
     }
     verify_all_portable(&bad_wrap.results);
+}
+
+fn verify_portable_with_v1(result: &CheckResult, expected_rule_version: &str) {
+    let bundle = portable::export(WORKSPACE, result).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    let verified = portable::verify_judged(
+        &bytes[..],
+        &digest,
+        ALL.into_iter().chain(V1_RULES),
+        &JUDGES,
+    )
+    .unwrap_or_else(|err| {
+        panic!(
+            "{} ({expected_rule_version}) failed portable replay: {err}",
+            result.collection().rule.id
+        )
+    });
+    assert_eq!(verified.outcome, result.outcome());
+    assert_eq!(verified.check_id, bundle.check_id);
+    assert_eq!(
+        serde_json::to_value(&verified).unwrap()["ruleVersion"],
+        expected_rule_version
+    );
+}
+
+#[tokio::test]
+async fn security_advisor_rls_v2_catches_queue_and_always_true_and_replays_v1() {
+    let lint = |name: &str, level: &str| {
+        json!({
+            "name": name,
+            "title": name,
+            "level": level,
+            "categories": ["SECURITY"],
+            "metadata": { "schema": "public", "name": "jobs_queue" }
+        })
+    };
+
+    // Catalog and V1_RULES metadata invariants for @2 and @1, plus Studio MFA navigation label.
+    assert_eq!(
+        SECURITY_ADVISOR_RLS_PROTECTED.version,
+        "supabase-security-advisor-rls-protected@2"
+    );
+    assert_eq!(
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version,
+        "supabase-security-advisor-rls-protected@1"
+    );
+    assert!(V1_RULES.contains(&SECURITY_ADVISOR_RLS_PROTECTED_V1));
+    assert_eq!(
+        rules::CATALOG[6].rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED.version
+    );
+    assert_eq!(rules::CATALOG[6].versions.len(), 2);
+    assert_eq!(
+        rules::CATALOG[6].versions[0].version,
+        SECURITY_ADVISOR_RLS_PROTECTED.version
+    );
+    assert_eq!(
+        rules::CATALOG[6].versions[1].version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    assert!(
+        rules::CATALOG[10]
+            .how_to_fix
+            .contains("Project -> Authentication -> Multi-Factor")
+    );
+    assert!(
+        !rules::CATALOG[10]
+            .how_to_fix
+            .contains("Multi-Factor Authentication")
+    );
+
+    let fake = FakeSupabase::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+
+    // 1) ERROR-level `insecure_queue_exposed_in_api` fails @2 RLS check, while historical @1
+    //    Receipt::replay preserves @1 semantics (Passed) and both @1 and @2 portable bundles
+    //    verify offline.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [lint("insecure_queue_exposed_in_api", "ERROR")]
+        }))],
+    );
+    let queue_run = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let queue_rls = by_rule(&queue_run.results)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(
+        queue_rls.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED.version
+    );
+    assert_eq!(queue_rls.outcome(), Outcome::Failed);
+    let obs_text = serde_json::to_string(queue_rls.observations()).unwrap();
+    assert!(obs_text.contains("insecure_queue_exposed_in_api"));
+    verify_portable_with_v1(queue_rls, SECURITY_ADVISOR_RLS_PROTECTED.version);
+    verify_all_portable(&queue_run.results);
+
+    let mut v1_receipt = queue_run.receipt.clone();
+    v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    let replayed_v1 = v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 RLS receipt must replay");
+    let replayed_rls_v1 = by_rule(&replayed_v1)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(
+        replayed_rls_v1.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    assert_eq!(replayed_rls_v1.outcome(), Outcome::Passed);
+    verify_portable_with_v1(replayed_rls_v1, SECURITY_ADVISOR_RLS_PROTECTED_V1.version);
+
+    let mut unknown_receipt = queue_run.receipt.clone();
+    unknown_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        "supabase-security-advisor-rls-protected@99".to_owned(),
+    );
+    assert!(unknown_receipt.replay(WORKSPACE).is_none());
+
+    // 2) Real WARN-level `rls_policy_always_true` fails @2 RLS check (without mislabelling it
+    //    ERROR-level), leaves critical findings ERROR-only, replays as Passed under @1, and
+    //    other RLS lints at WARN level continue to pass @2.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [lint("rls_policy_always_true", "WARN")]
+        }))],
+    );
+    let warn_policy = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let warn_map = by_rule(&warn_policy.results);
+    let warn_rls = warn_map[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(warn_rls.outcome(), Outcome::Failed);
+    let warn_project_key = format!("project-{PROD_PROJECT}");
+    let warn_project_obs = warn_rls
+        .observations()
+        .iter()
+        .find(|obs| obs.key == warn_project_key)
+        .expect("failing project observation must be present");
+    assert!(
+        warn_project_obs.detail.contains("rls_policy_always_true"),
+        "observation must name rls_policy_always_true: {}",
+        warn_project_obs.detail
+    );
+    assert!(
+        !warn_project_obs.detail.contains("ERROR-level"),
+        "WARN-level finding must not be labelled ERROR-level: {}",
+        warn_project_obs.detail
+    );
+    assert_eq!(
+        warn_map[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
+        Outcome::Passed
+    );
+    verify_all_portable(&warn_policy.results);
+
+    let mut warn_v1_receipt = warn_policy.receipt.clone();
+    warn_v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    let replayed_warn_results = warn_v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 RLS receipt with WARN rls_policy_always_true must replay");
+    let replayed_warn_v1 = by_rule(&replayed_warn_results)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(
+        replayed_warn_v1.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    assert_eq!(replayed_warn_v1.outcome(), Outcome::Passed);
+    verify_portable_with_v1(replayed_warn_v1, SECURITY_ADVISOR_RLS_PROTECTED_V1.version);
+
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [
+                lint("rls_disabled_in_public", "WARN"),
+                lint("insecure_queue_exposed_in_api", "WARN")
+            ]
+        }))],
+    );
+    let other_warn = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&other_warn.results)[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Passed
+    );
+    verify_all_portable(&other_warn.results);
+
+    // 3) Doc slug `permissive_rls_policy` is no longer matched by @2 RLS check, while historical
+    //    @1 Receipt::replay still matches it.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [lint("permissive_rls_policy", "ERROR")]
+        }))],
+    );
+    let slug_run = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&slug_run.results)[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Passed
+    );
+    let mut slug_v1_receipt = slug_run.receipt.clone();
+    slug_v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    let replayed_slug_v1 = slug_v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 RLS receipt with permissive_rls_policy must replay");
+    assert_eq!(
+        by_rule(&replayed_slug_v1)[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn security_advisor_critical_v2_fails_no_backup_admin_on_free_plan_and_replays_v1() {
+    let no_backup_admin = json!({
+        "name": "no_backup_admin",
+        "title": "No Backup Admin Detected",
+        "level": "ERROR",
+        "categories": ["SECURITY"],
+        "detail": "Add a second Owner or Admin to the organization."
+    });
+
+    // Catalog and V1_RULES metadata invariants for @2 and @1.
+    assert_eq!(
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version,
+        "supabase-security-advisor-no-critical-findings@2"
+    );
+    assert_eq!(
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version,
+        "supabase-security-advisor-no-critical-findings@1"
+    );
+    assert!(V1_RULES.contains(&SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1));
+    assert_eq!(
+        rules::CATALOG[7].rule.version,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version
+    );
+    assert_eq!(rules::CATALOG[7].versions.len(), 2);
+    assert_eq!(
+        rules::CATALOG[7].versions[0].version,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version
+    );
+    assert_eq!(
+        rules::CATALOG[7].versions[1].version,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version
+    );
+
+    // 1) ERROR-level `no_backup_admin` on a Free-plan org returns Outcome::Failed under @2 (NEVER
+    //    InsufficientEvidence / out_of_licence).
+    let fake = FakeSupabase::start().await;
+    fake.seed_free_plan();
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [no_backup_admin.clone()] }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let free_run = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let critical_v2 = by_rule(&free_run.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(
+        critical_v2.collection().rule.version,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version
+    );
+    assert_eq!(critical_v2.outcome(), Outcome::Failed);
+    assert_eq!(
+        critical_v2.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(critical_v2.collection().coverage.reasons().is_empty());
+    assert!(
+        serde_json::to_string(critical_v2.observations())
+            .unwrap()
+            .contains("no_backup_admin")
+    );
+    verify_portable_with_v1(critical_v2, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version);
+    verify_all_portable(&free_run.results);
+
+    // 2) Historical @1 Receipt::replay on the same Free-plan receipt (with both bumped rules
+    //    recorded at @1, matching receipts stored before @2) preserves @1 semantics
+    //    (InsufficientEvidence with CoverageReason::OutOfLicence), and @1 portable bundles
+    //    verify offline.
+    let mut v1_receipt = free_run.receipt.clone();
+    v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id.to_owned(),
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version.to_owned(),
+    );
+    let replayed_v1 = v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 historical receipt must replay");
+    let replayed_v1_map = by_rule(&replayed_v1);
+    assert_eq!(
+        replayed_v1_map[SECURITY_ADVISOR_RLS_PROTECTED.id]
+            .collection()
+            .rule
+            .version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    let critical_v1 = replayed_v1_map[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(
+        critical_v1.collection().rule.version,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version
+    );
+    assert_eq!(critical_v1.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        critical_v1.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+    verify_portable_with_v1(
+        replayed_v1_map[SECURITY_ADVISOR_RLS_PROTECTED.id],
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version,
+    );
+    verify_portable_with_v1(
+        critical_v1,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version,
+    );
+
+    // 3) Unknown rule version returns None on Receipt::replay.
+    let mut unknown_receipt = free_run.receipt.clone();
+    unknown_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id.to_owned(),
+        "supabase-security-advisor-no-critical-findings@0".to_owned(),
+    );
+    assert!(unknown_receipt.replay(WORKSPACE).is_none());
+
+    // 4) Even when organization plan is unreadable (403 -> PlanTier::Unknown), `no_backup_admin`
+    //    still fails under @2 because it is remediable on every plan.
+    fake.seed_healthy_pro();
+    fake.set(
+        &format!("/v1/organizations/{ORG_SLUG}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [no_backup_admin] }))],
+    );
+    let unknown_plan = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&unknown_plan.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
+        Outcome::Failed
+    );
+    verify_all_portable(&unknown_plan.results);
 }

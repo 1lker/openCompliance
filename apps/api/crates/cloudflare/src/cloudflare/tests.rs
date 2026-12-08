@@ -15,12 +15,14 @@ use super::{
     observe,
     rules::{
         self, ACCOUNT_2FA_ENFORCED, ACCOUNT_SETTINGS_READ, ACCOUNT_WAF_READ, ADMINS_2FA,
-        ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS, AUDIT_LOGS_ACTIVE, CLOUDFLARE_MANAGED_RULESET_ID,
-        CLOUDFLARE_OWASP_RULESET_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES, GroupMembersListing,
-        LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome, PARAMETERS,
-        REQUIRE_EVENTS_IN_DAYS, RULES, Receipt, RuleSettings, SSL_MODE_FULL_STRICT,
-        SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE, SourceError, WAF_MANAGED_RULES_ENABLED,
-        ZONE_READ, ZONE_SETTINGS_READ, ZONE_WAF_READ,
+        ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS, AUDIT_LOGS_ACTIVE, CATALOG,
+        CLOUDFLARE_MANAGED_RULESET_ID, CLOUDFLARE_OWASP_RULESET_ID,
+        CLOUDFLARE_OWASP_SCORING_RULE_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES,
+        GroupMembersListing, LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome,
+        PARAMETERS, RECEIPT_VERSION, RECEIPT_VERSION_V1, REQUIRE_EVENTS_IN_DAYS, RULES, Receipt,
+        RuleSettings, SSL_MODE_FULL_STRICT, SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE,
+        SourceError, V1_RULES, WAF_MANAGED_RULES_ENABLED, WAF_MANAGED_RULES_ENABLED_V1, ZONE_READ,
+        ZONE_SETTINGS_READ, ZONE_WAF_READ,
     },
     test_support::{
         ACCOUNT_ID, FakeCloudflare, GROUP_ADMINS, MEMBER_ANA, MEMBER_BEN, MEMBER_CORA, Page, TOKEN,
@@ -2575,4 +2577,590 @@ async fn duplicate_user_groups_and_group_member_errors_deduplicate_cleanly() {
         assert_eq!(err_obs[0].label, "Rate limited", "{}", rule.id);
     }
     verify_all_portable(&dup_inputs);
+}
+
+fn owasp_ruleset_with_rule_overrides(expression: Option<&str>, override_rules: Value) -> Value {
+    let mut rule = json!({
+        "id": "rule-owasp-1",
+        "action": "execute",
+        "enabled": true,
+        "action_parameters": {
+            "id": CLOUDFLARE_OWASP_RULESET_ID,
+            "overrides": {
+                "rules": override_rules
+            }
+        }
+    });
+    if let Some(expr) = expression {
+        rule["expression"] = json!(expr);
+    }
+    envelope(json!({
+        "id": "ep-waf-owasp",
+        "phase": "http_request_firewall_managed",
+        "version": "1",
+        "last_updated": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "rules": [rule]
+    }))
+}
+
+#[tokio::test]
+async fn owasp_scoring_rule_overrides_reject_log_skip_and_disabled_at_zone_and_account_scope() {
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Zone-level OWASP Core Ruleset with scoring rule 6179ae15870a4bb7b2d480d4843b323c
+    //    overridden to monitor-only `log` (plus extra Cloudflare fields like `score_threshold`),
+    //    whitespace/case-variant `LOG`, `skip`, or `enabled: false` must fail.
+    for (case, override_rules) in [
+        (
+            "log action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "action": "log",
+                "score_threshold": 40
+            }]),
+        ),
+        (
+            "trimmed uppercase log action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID.to_ascii_uppercase(),
+                "action": "  LOG  "
+            }]),
+        ),
+        (
+            "skip action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "action": "skip"
+            }]),
+        ),
+        (
+            "disabled scoring rule",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "enabled": false,
+                "action": "block"
+            }]),
+        ),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("true"),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Failed,
+            "zone OWASP case '{case}' must fail"
+        );
+        let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+            .into_iter()
+            .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+            .unwrap();
+        assert!(
+            waf_check
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(CLOUDFLARE_OWASP_SCORING_RULE_ID)),
+            "zone OWASP failure observation should name scoring rule for '{case}'"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 2. Zone-level OWASP Core Ruleset with scoring rule set to enforcing `managed_challenge`,
+    //    with a different non-scoring rule disabled, or with `"rules": null` passes cleanly.
+    for (case, override_rules) in [
+        (
+            "managed_challenge",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "enabled": true,
+                "action": "managed_challenge"
+            }]),
+        ),
+        (
+            "unrelated individual rule disabled",
+            json!([{
+                "id": "11111111111111111111111111111111",
+                "enabled": false
+            }]),
+        ),
+        ("null override rules list", Value::Null),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("true"),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Passed,
+            "zone OWASP case '{case}' must pass"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 3. Enterprise account-level OWASP Core Ruleset also rejects monitor-only/disabled scoring
+    //    rule overrides and accepts enforcing overrides.
+    let account_waf_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+    let seed_enterprise = |fake: &FakeCloudflare| {
+        fake.set(
+            &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+            vec![Page::ok(envelope(json!({
+                "id": ACCOUNT_ID,
+                "name": "Northwind Ent",
+                "type": "enterprise",
+                "settings": { "enforce_twofactor": true }
+            })))],
+        );
+        fake.set(
+            &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+            vec![Page::ok(paged_envelope(
+                vec![zone_json(
+                    ZONE_PROD_ID,
+                    "northwind.example",
+                    "enterprise",
+                    "Enterprise Website",
+                    false,
+                )],
+                1,
+                50,
+                1,
+                1,
+            ))],
+        );
+        fake.set(
+            &zone_waf_path,
+            vec![Page::cf_error(
+                StatusCode::NOT_FOUND,
+                10003,
+                "could not find entrypoint ruleset",
+            )],
+        );
+    };
+
+    for (case, override_rules, expected) in [
+        (
+            "account OWASP log",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+            Outcome::Failed,
+        ),
+        (
+            "account OWASP disabled",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "enabled": false }]),
+            Outcome::Failed,
+        ),
+        (
+            "account OWASP managed_challenge",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "managed_challenge" }]),
+            Outcome::Passed,
+        ),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        seed_enterprise(&fake);
+        fake.set(
+            &account_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("cf.zone.plan eq \"ENT\""),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id], expected,
+            "enterprise account case '{case}'"
+        );
+        if expected == Outcome::Failed {
+            let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+                .into_iter()
+                .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+                .unwrap();
+            assert!(
+                waf_check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains(CLOUDFLARE_OWASP_SCORING_RULE_ID)),
+                "account OWASP failure observation should name scoring rule for '{case}'"
+            );
+        }
+        verify_all_portable(&collected.receipt.inputs);
+    }
+}
+
+#[tokio::test]
+async fn zone_waf_expression_requires_full_zone_scope_and_never_passes_ent_plan_on_pro_or_business()
+{
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Narrow subset expressions and Enterprise-only plan predicates on a Pro zone must fail.
+    for (case, expr) in [
+        (
+            "uri path subset",
+            "http.request.uri.path starts_with \"/admin\"",
+        ),
+        ("host subset", "http.host eq \"api.northwind.example\""),
+        ("ENT plan predicate on Pro", "cf.zone.plan eq \"ENT\""),
+        ("ne PRO predicate on Pro", "cf.zone.plan ne \"PRO\""),
+        ("other zone name", "cf.zone.name eq \"other.example\""),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(waf_ruleset_json_with_expression(
+                CLOUDFLARE_MANAGED_RULESET_ID,
+                true,
+                None,
+                expr,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Failed,
+            "Pro zone expression case '{case}' must fail"
+        );
+        if case == "uri path subset" {
+            let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+                .into_iter()
+                .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+                .unwrap();
+            assert!(
+                waf_check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains("subset")),
+                "narrow zone expression failure should explain traffic subset scoping"
+            );
+        }
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 2. Business zone with `cf.zone.plan eq "ENT"` must also fail (never falsely pass).
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![zone_json(
+                ZONE_PROD_ID,
+                "northwind.example",
+                "business",
+                "Business Website",
+                false,
+            )],
+            1,
+            50,
+            1,
+            1,
+        ))],
+    );
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. Full-zone expressions (`true`, `(true)`, `cf.zone.name eq "<zone>"`, blank, or omitted)
+    //    pass cleanly.
+    for (case, expr) in [
+        ("true", Some("true")),
+        ("parenthesized true", Some("(true)")),
+        (
+            "matching zone name",
+            Some("cf.zone.name eq \"northwind.example\""),
+        ),
+        ("whitespace-only expression", Some("   ")),
+        ("omitted expression", None),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(expr, json!([])))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Passed,
+            "full-zone expression case '{case}' must pass"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+}
+
+#[tokio::test]
+async fn enterprise_zone_with_non_enforcing_or_scoped_zone_waf_falls_back_to_account_waf() {
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+    let account_waf_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    let seed_enterprise = |fake: &FakeCloudflare| {
+        fake.set(
+            &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+            vec![Page::ok(envelope(json!({
+                "id": ACCOUNT_ID,
+                "name": "Northwind Ent",
+                "type": "enterprise",
+                "settings": { "enforce_twofactor": true }
+            })))],
+        );
+        fake.set(
+            &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+            vec![Page::ok(paged_envelope(
+                vec![zone_json(
+                    ZONE_PROD_ID,
+                    "northwind.example",
+                    "enterprise",
+                    "Enterprise Website",
+                    false,
+                )],
+                1,
+                50,
+                1,
+                1,
+            ))],
+        );
+    };
+
+    // 1. Enterprise zone with log-only OWASP zone rule triggers account fallback and passes when
+    //    account-level WAF enforces.
+    let fake = FakeCloudflare::start().await;
+    seed_enterprise(&fake);
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(owasp_ruleset_with_rule_overrides(
+            Some("true"),
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+        ))],
+    );
+    fake.set(
+        &account_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert!(collected.receipt.inputs.needs_account_waf_fallback());
+    assert_eq!(fake.hits(&account_waf_path), 1);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Enterprise zone with narrowly scoped zone rule also triggers account fallback and passes
+    //    when account-level WAF enforces.
+    let fake = FakeCloudflare::start().await;
+    seed_enterprise(&fake);
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "http.request.uri.path starts_with \"/admin\"",
+        ))],
+    );
+    fake.set(
+        &account_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert!(collected.receipt.inputs.needs_account_waf_fallback());
+    assert_eq!(fake.hits(&account_waf_path), 1);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. Same narrowly scoped Enterprise zone rule with no account-level WAF fails cleanly.
+    fake.set(
+        &account_waf_path,
+        vec![Page::cf_error(
+            StatusCode::NOT_FOUND,
+            10003,
+            "could not find entrypoint ruleset",
+        )],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert!(
+        waf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("subset")),
+        "Enterprise narrow zone expression failure should explain traffic subset scoping"
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn waf_v2_version_bump_preserves_v1_receipt_replay_and_v1_v2_portable_bundles() {
+    assert_eq!(
+        WAF_MANAGED_RULES_ENABLED.version,
+        "cloudflare-waf-managed-rules-enabled@2"
+    );
+    assert_eq!(
+        WAF_MANAGED_RULES_ENABLED_V1.version,
+        "cloudflare-waf-managed-rules-enabled@1"
+    );
+    assert_eq!(V1_RULES, [WAF_MANAGED_RULES_ENABLED_V1]);
+    assert_eq!(CATALOG[9].rule, WAF_MANAGED_RULES_ENABLED);
+    assert_eq!(CATALOG[9].versions.len(), 2);
+    assert_eq!(
+        CATALOG[9].versions[0].version,
+        WAF_MANAGED_RULES_ENABLED.version
+    );
+    assert_eq!(
+        CATALOG[9].versions[1].version,
+        WAF_MANAGED_RULES_ENABLED_V1.version
+    );
+    assert_eq!(RECEIPT_VERSION, "cloudflare-receipt@2");
+    assert_eq!(RECEIPT_VERSION_V1, "cloudflare-receipt@1");
+
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Stored historical `cloudflare-receipt@1` JSON (without `overrideRules`) with a narrow
+    //    zone expression replays as Passed under `@1`, while `@2` evaluates it as Failed.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "http.request.uri.path starts_with \"/admin\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.receipt.receipt_version, RECEIPT_VERSION);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+
+    let mut v1_json = serde_json::to_value(&collected.receipt).unwrap();
+    v1_json["receiptVersion"] = json!(RECEIPT_VERSION_V1);
+    assert!(
+        v1_json["inputs"]["zones"][0]["wafRuleset"]["rules"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("overrideRules")
+            .is_some()
+    );
+    let v1_receipt: Receipt = serde_json::from_value(v1_json).unwrap();
+    let v1_replayed = v1_receipt.replay().expect("v1 receipt must replay");
+    assert_eq!(v1_replayed[WAF_MANAGED_RULES_ENABLED.id], Outcome::Passed);
+    let v2_replayed = collected.receipt.replay().expect("v2 receipt must replay");
+    assert_eq!(v2_replayed[WAF_MANAGED_RULES_ENABLED.id], Outcome::Failed);
+
+    let mut unknown = v1_receipt.clone();
+    unknown.receipt_version = "cloudflare-receipt@99".to_owned();
+    assert_eq!(unknown.replay(), None);
+
+    // 2. Historical `cloudflare-receipt@1` replay for OWASP scoring-rule log override preserves
+    //    `@1` Passed outcome, while `@2` fails; both `@1` and `@2` portable bundles replay cleanly.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(owasp_ruleset_with_rule_overrides(
+            Some("true"),
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    let mut v1_owasp = collected.receipt.clone();
+    v1_owasp.receipt_version = RECEIPT_VERSION_V1.to_owned();
+    assert_eq!(
+        v1_owasp.replay().unwrap()[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+
+    let replayable_rules = || RULES.into_iter().chain(V1_RULES);
+    let v1_check = rules::check_waf_managed_rules_enabled_v1(WORKSPACE, &collected.receipt.inputs);
+    let v1_bundle = portable::export(WORKSPACE, &v1_check).unwrap();
+    assert_eq!(
+        v1_bundle.record["rule"]["version"],
+        WAF_MANAGED_RULES_ENABLED_V1.version
+    );
+    let v1_bytes = serde_json::to_vec(&v1_bundle).unwrap();
+    let v1_digest = digest(&v1_bytes);
+    let v1_verified = portable::verify_judged(
+        &v1_bytes[..],
+        &v1_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
+    assert_eq!(v1_verified.outcome, Outcome::Passed.contract());
+    assert!(
+        portable::verify_judged(&v1_bytes[..], &v1_digest, RULES, &rules::JUDGES).is_err(),
+        "@1 bundle requires V1_RULES for offline replay"
+    );
+
+    let v2_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    let v2_bundle = portable::export(WORKSPACE, &v2_check).unwrap();
+    assert_eq!(
+        v2_bundle.record["rule"]["version"],
+        WAF_MANAGED_RULES_ENABLED.version
+    );
+    let v2_bytes = serde_json::to_vec(&v2_bundle).unwrap();
+    let v2_digest = digest(&v2_bytes);
+    let v2_verified = portable::verify_judged(
+        &v2_bytes[..],
+        &v2_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
+    assert_eq!(v2_verified.outcome, Outcome::Failed.contract());
 }
