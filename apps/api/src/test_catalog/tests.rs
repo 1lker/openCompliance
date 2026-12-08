@@ -2700,6 +2700,26 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
                     );
                 }
             }
+            Control::Count => {
+                assert_eq!(parameter.kind, Kind::Count, "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                let bounds = input
+                    .bounds
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} count control must declare bounds"));
+                let max = bounds
+                    .max
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} count control must declare max"));
+                assert!(bounds.min <= max, "{rule_id}.{key}");
+                assert!(
+                    parameter.accepts(&TestParameterValue::Count { count: bounds.min }),
+                    "{rule_id}.{key} must accept min {}",
+                    bounds.min
+                );
+                assert!(
+                    parameter.accepts(&TestParameterValue::Count { count: max }),
+                    "{rule_id}.{key} must accept max {max}"
+                );
+            }
             Control::Hours => {
                 assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
                 assert!(input.options.is_empty(), "{rule_id}.{key}");

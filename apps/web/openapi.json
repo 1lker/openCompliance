@@ -40239,11 +40239,11 @@
             }
           },
           "400": {
-            "description": "The value does not fit the parameter: another kind, a negative or non-integer count, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list",
+            "description": "The value does not fit the parameter (`invalid_test_setting`: another kind, a negative or non-integer count, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/TestSettingBadRequest"
                 }
               }
             }
@@ -48880,6 +48880,22 @@
           }
         }
       },
+      "AwsNotCheckedPermission": {
+        "type": "object",
+        "required": [
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this opt-in permission has not been checked yet."
+          }
+        }
+      },
       "AwsOperatorRequest": {
         "type": "object",
         "required": [
@@ -49105,6 +49121,7 @@
           "regions",
           "permissions",
           "missing",
+          "notChecked",
           "health"
         ],
         "properties": {
@@ -49122,13 +49139,21 @@
             "items": {
               "type": "string"
             },
-            "description": "Actions the role is missing; empty when every test can read."
+            "description": "Actions the role is missing; empty when every probed test can read."
+          },
+          "notChecked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsNotCheckedPermission"
+            },
+            "description": "Opt-in actions not checked yet because their workspace setting or configured resource\nis unset or unreadable; never listed in `missing`."
           },
           "permissions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AwsPermission"
-            }
+            },
+            "description": "Actions probed during this verification."
           },
           "regions": {
             "type": "array",
@@ -97411,6 +97436,44 @@
           }
         }
       },
+      "TestParameterBounds": {
+        "type": "object",
+        "description": "Inclusive provider-documented numeric bounds for a `days`, `count`, `hours`, or `range` parameter.",
+        "required": [
+          "min"
+        ],
+        "properties": {
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TestParameterControl": {
+        "type": "string",
+        "description": "Semantic input control a client renders for a parameter.",
+        "enum": [
+          "days",
+          "count",
+          "hours",
+          "boolean",
+          "choice",
+          "multi_choice",
+          "support_date_overrides",
+          "names",
+          "range",
+          "label"
+        ]
+      },
       "TestParameterKind": {
         "type": "string",
         "description": "The type of a parameter.",
@@ -97925,6 +97988,17 @@
         ],
         "description": "One value a result was judged with."
       },
+      "TestSettingBadRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TestSettingInvalidError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ],
+        "description": "Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]\n(`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]\n(`invalid_request`) when the request body is malformed or rejected before validation."
+      },
       "TestSettingChange": {
         "oneOf": [
           {
@@ -97992,6 +98066,26 @@
             "$ref": "#/components/schemas/TestParameterValue"
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TestSettingInvalidError": {
+        "type": "object",
+        "description": "Structured refusal body when a setting value does not fit its parameter.",
+        "required": [
+          "error",
+          "parameter",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "parameter": {
             "type": "string"
           }
         }
@@ -98085,6 +98179,7 @@
           "label",
           "description",
           "kind",
+          "control",
           "nameHint",
           "current",
           "default",
@@ -98092,6 +98187,21 @@
           "setAt"
         ],
         "properties": {
+          "bounds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TestParameterBounds",
+                "description": "Inclusive provider-documented numeric bounds for `days`, `hours`, or `range` controls."
+              }
+            ]
+          },
+          "control": {
+            "$ref": "#/components/schemas/TestParameterControl",
+            "description": "Semantic input control the client renders for this parameter."
+          },
           "current": {
             "$ref": "#/components/schemas/TestSettingState",
             "description": "The state runs judge with from now on."
@@ -98122,6 +98232,13 @@
           "nameHint": {
             "type": "string",
             "description": "What one name of a list is, such as \"Google Directory user ID\"; empty for other kinds."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Allowed values for `choice` and `multi_choice` controls."
           },
           "setAt": {
             "type": [

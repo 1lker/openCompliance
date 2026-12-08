@@ -3445,11 +3445,7 @@ async fn device_roster_maps_managed_devices_entra_ids_and_fails_closed() {
     let ids: Vec<&str> = roster.devices.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, ["dev-chrome-4", "dev-ios-3", "dev-mac-2", "dev-win-1"]);
 
-    let win_dev = roster
-        .devices
-        .iter()
-        .find(|d| d.id == "dev-win-1")
-        .unwrap();
+    let win_dev = roster.devices.iter().find(|d| d.id == "dev-win-1").unwrap();
     assert_eq!(win_dev.serial_number.as_deref(), Some("SN-WIN-100"));
     assert_eq!(
         win_dev.hostname.as_deref(),
@@ -3461,11 +3457,7 @@ async fn device_roster_maps_managed_devices_entra_ids_and_fails_closed() {
         open_compliance_connectors::device_roster::Platform::Windows
     );
 
-    let mac_dev = roster
-        .devices
-        .iter()
-        .find(|d| d.id == "dev-mac-2")
-        .unwrap();
+    let mac_dev = roster.devices.iter().find(|d| d.id == "dev-mac-2").unwrap();
     assert_eq!(mac_dev.entra_device_id, None);
     assert_eq!(
         mac_dev.platform,
