@@ -185,6 +185,10 @@ pub(crate) struct Report {
     vercel: OptionalConfiguration,
     cloudflare: OptionalConfiguration,
     netlify: OptionalConfiguration,
+    heroku: OptionalConfiguration,
+    render: OptionalConfiguration,
+    digitalocean: OptionalConfiguration,
+    mongodb_atlas: OptionalConfiguration,
 }
 
 impl Report {
@@ -210,6 +214,10 @@ impl Report {
             && self.vercel.valid()
             && self.cloudflare.valid()
             && self.netlify.valid()
+            && self.heroku.valid()
+            && self.render.valid()
+            && self.digitalocean.valid()
+            && self.mongodb_atlas.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -408,6 +416,47 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
             ),
         };
+    let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::render_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(
+                        crate::digitalocean_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                    OptionalConfiguration::from_result(
+                        crate::mongodb_atlas_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -439,6 +488,10 @@ pub(crate) async fn inspect() -> Report {
         vercel,
         cloudflare,
         netlify,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
     }
 }
 
@@ -573,6 +626,10 @@ mod tests {
             vercel: OptionalConfiguration::Disabled,
             cloudflare: OptionalConfiguration::Disabled,
             netlify: OptionalConfiguration::Disabled,
+            heroku: OptionalConfiguration::Disabled,
+            render: OptionalConfiguration::Disabled,
+            digitalocean: OptionalConfiguration::Disabled,
+            mongodb_atlas: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
@@ -608,6 +665,10 @@ mod tests {
             vercel: OptionalConfiguration::Configured,
             cloudflare: OptionalConfiguration::Configured,
             netlify: OptionalConfiguration::Configured,
+            heroku: OptionalConfiguration::Disabled,
+            render: OptionalConfiguration::Disabled,
+            digitalocean: OptionalConfiguration::Disabled,
+            mongodb_atlas: OptionalConfiguration::Disabled,
         };
         assert!(base().ready());
 
@@ -635,6 +696,86 @@ mod tests {
         ] {
             assert!(!report.ready(), "{field}");
             assert_eq!(serde_json::to_value(&report).unwrap()[field], "invalid");
+        }
+    }
+
+    #[test]
+    fn an_invalid_platform_connector_makes_the_offline_report_not_ready() {
+        let base = Report {
+            access: Access::Valid,
+            authentication: Authentication::OidcConfigured,
+            github: OptionalConfiguration::Disabled,
+            prowler: OptionalConfiguration::Disabled,
+            due_soon_window: OptionalConfiguration::Disabled,
+            notifications: OptionalConfiguration::Disabled,
+            google_workspace: OptionalConfiguration::Disabled,
+            google_cloud: OptionalConfiguration::Disabled,
+            slack: OptionalConfiguration::Disabled,
+            evidence_store: OptionalConfiguration::Disabled,
+            database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
+            entra: OptionalConfiguration::Disabled,
+            okta: OptionalConfiguration::Disabled,
+            rippling: OptionalConfiguration::Disabled,
+            jumpcloud: OptionalConfiguration::Disabled,
+            supabase: OptionalConfiguration::Disabled,
+            vercel: OptionalConfiguration::Disabled,
+            cloudflare: OptionalConfiguration::Disabled,
+            netlify: OptionalConfiguration::Disabled,
+            heroku: OptionalConfiguration::Configured,
+            render: OptionalConfiguration::Configured,
+            digitalocean: OptionalConfiguration::Configured,
+            mongodb_atlas: OptionalConfiguration::Configured,
+        };
+        assert!(base.ready());
+        for (label, key, mutate) in [
+            (
+                "heroku",
+                "heroku",
+                (|r: &mut Report| r.heroku = OptionalConfiguration::Invalid) as fn(&mut Report),
+            ),
+            ("render", "render", |r| {
+                r.render = OptionalConfiguration::Invalid
+            }),
+            ("digitalocean", "digitalocean", |r| {
+                r.digitalocean = OptionalConfiguration::Invalid
+            }),
+            ("mongodb_atlas", "mongodbAtlas", |r| {
+                r.mongodb_atlas = OptionalConfiguration::Invalid
+            }),
+        ] {
+            let mut report = Report {
+                access: Access::Valid,
+                authentication: Authentication::OidcConfigured,
+                github: OptionalConfiguration::Disabled,
+                prowler: OptionalConfiguration::Disabled,
+                due_soon_window: OptionalConfiguration::Disabled,
+                notifications: OptionalConfiguration::Disabled,
+                google_workspace: OptionalConfiguration::Disabled,
+                google_cloud: OptionalConfiguration::Disabled,
+                slack: OptionalConfiguration::Disabled,
+                evidence_store: OptionalConfiguration::Disabled,
+                database: Database::Current,
+                azure: OptionalConfiguration::Disabled,
+                entra: OptionalConfiguration::Disabled,
+                okta: OptionalConfiguration::Disabled,
+                rippling: OptionalConfiguration::Disabled,
+                jumpcloud: OptionalConfiguration::Disabled,
+                supabase: OptionalConfiguration::Disabled,
+                vercel: OptionalConfiguration::Disabled,
+                cloudflare: OptionalConfiguration::Disabled,
+                netlify: OptionalConfiguration::Disabled,
+                heroku: OptionalConfiguration::Configured,
+                render: OptionalConfiguration::Configured,
+                digitalocean: OptionalConfiguration::Configured,
+                mongodb_atlas: OptionalConfiguration::Configured,
+            };
+            mutate(&mut report);
+            assert!(
+                !report.ready(),
+                "{label} invalid must make report not ready"
+            );
+            assert_eq!(serde_json::to_value(&report).unwrap()[key], "invalid");
         }
     }
 

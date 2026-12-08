@@ -62,6 +62,10 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
   if (source?.provider === "vercel") return { label: "Vercel team", identifier: false };
   if (source?.provider === "cloudflare") return { label: "Cloudflare account", identifier: false };
   if (source?.provider === "netlify") return { label: "Netlify team", identifier: false };
+  if (source?.provider === "heroku") return { label: "Heroku account", identifier: false };
+  if (source?.provider === "render") return { label: "Render workspace", identifier: false };
+  if (source?.provider === "digitalocean") return { label: "DigitalOcean team", identifier: false };
+  if (source?.provider === "mongodb_atlas") return { label: "MongoDB Atlas organization", identifier: false };
   return { label: "Repository", identifier: true };
 }
 

@@ -209,5 +209,11 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'vercel_collected', 'vercel_schedule_configured',
     'cloudflare_collected', 'cloudflare_schedule_configured',
     'netlify_collected', 'netlify_schedule_configured',
+    'heroku_connected', 'heroku_disconnected', 'heroku_collected', 'heroku_schedule_configured',
+    'render_connected', 'render_disconnected', 'render_collected', 'render_schedule_configured',
+    'digitalocean_connected', 'digitalocean_disconnected', 'digitalocean_collected',
+    'digitalocean_schedule_configured',
+    'mongodb_atlas_connected', 'mongodb_atlas_disconnected', 'mongodb_atlas_collected',
+    'mongodb_atlas_schedule_configured',
     'prowler_scan_imported', 'prowler_import_settings_updated',
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded'));

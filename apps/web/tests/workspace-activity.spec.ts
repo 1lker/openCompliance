@@ -1005,3 +1005,43 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
     await expect(table).not.toContainText("Unpatched edge routers");
   }
 });
+
+test("labels Heroku, Render, DigitalOcean and MongoDB Atlas activity events without falling back to generic copy", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const platformKinds = [
+    ["heroku_connected", "Heroku connected"],
+    ["heroku_disconnected", "Heroku disconnected"],
+    ["heroku_collected", "Heroku check run"],
+    ["heroku_schedule_configured", "Heroku schedule updated"],
+    ["render_connected", "Render connected"],
+    ["render_disconnected", "Render disconnected"],
+    ["render_collected", "Render check run"],
+    ["render_schedule_configured", "Render schedule updated"],
+    ["digitalocean_connected", "DigitalOcean connected"],
+    ["digitalocean_disconnected", "DigitalOcean disconnected"],
+    ["digitalocean_collected", "DigitalOcean check run"],
+    ["digitalocean_schedule_configured", "DigitalOcean schedule updated"],
+    ["mongodb_atlas_connected", "MongoDB Atlas connected"],
+    ["mongodb_atlas_disconnected", "MongoDB Atlas disconnected"],
+    ["mongodb_atlas_collected", "MongoDB Atlas check run"],
+    ["mongodb_atlas_schedule_configured", "MongoDB Atlas schedule updated"],
+  ] as const;
+  const events = platformKinds.map(([kind], index) => ({
+    ...first,
+    id: String(200 - index),
+    kind,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  }));
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(platformKinds.length);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  for (const [, label] of platformKinds) {
+    await expect(rows.filter({ hasText: label })).toHaveCount(1);
+  }
+});

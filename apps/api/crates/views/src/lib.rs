@@ -27,14 +27,18 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
     limits, oidc_provider, page_cursor, people, route_guard, validation,
 };
+use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
+use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::rippling;
 use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_remediation::remediation_tasks;
+use open_compliance_render::render_connector;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;

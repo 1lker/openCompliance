@@ -85,6 +85,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   vercel: ({ resources }) => count(resources.length, "team", "teams"),
   cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
   netlify: ({ resources }) => count(resources.length, "team", "teams"),
+  heroku: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.heroku.resources),
+  render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
+  digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
+  mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
 };
 
 /** The one line under a connector's name: what it reads. */
