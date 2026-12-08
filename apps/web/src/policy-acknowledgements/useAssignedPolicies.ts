@@ -172,7 +172,7 @@ export function useAssignedPolicies(
             }
           } catch (failure) {
             if (signal.aborted || rejectScope(failure)) return;
-            if (failure instanceof ApiError && failure.status === 404) {
+            if (isNotFoundError(failure)) {
               target.current = undefined;
               request.current = undefined;
               onAssignmentChangeRef.current?.(null, { replace: true });
@@ -188,7 +188,7 @@ export function useAssignedPolicies(
         },
         (failure) => {
           if (!rejectScope(failure)) {
-            setScreen({ kind: failure instanceof ApiError && failure.status === 404 ? "unavailable" : "error" });
+            setScreen({ kind: isNotFoundError(failure) ? "unavailable" : "error" });
           }
         },
       );
@@ -217,7 +217,7 @@ export function useAssignedPolicies(
       },
       (failure) => {
         if (rejectScope(failure)) return;
-        if (failure instanceof ApiError && failure.status === 404) {
+        if (isNotFoundError(failure)) {
           target.current = undefined;
           request.current = undefined;
           onAssignmentChangeRef.current?.(null);
@@ -262,7 +262,7 @@ export function useAssignedPolicies(
         },
         (failure) => {
           if (rejectScope(failure)) return;
-          if (failure instanceof ApiError && failure.status === 404) {
+          if (isNotFoundError(failure)) {
             target.current = undefined;
             request.current = undefined;
             onAssignmentChangeRef.current?.(null, { replace: true });
@@ -328,7 +328,7 @@ export function useAssignedPolicies(
       },
       (failure) => {
         if (rejectScope(failure)) return;
-        if (failure instanceof ApiError && failure.status === 404) setScreen({ kind: "unavailable" });
+        if (isNotFoundError(failure)) setScreen({ kind: "unavailable" });
         else setPaging("error");
       },
       "paging",

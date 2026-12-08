@@ -1,4 +1,4 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse, requestWorkspaceRoleResponse } from "../controls/transport";
@@ -117,14 +117,6 @@ function record(value: unknown): Record<string, unknown> {
   return value;
 }
 
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 2147483647;
-}
-
-function isNonNegativeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isDigest(value: unknown): value is string {
   return typeof value === "string" && SHA256_PATTERN.test(value);
 }
@@ -133,12 +125,8 @@ function isNullableDate(value: unknown): value is string | null {
   return value === null || isControlDate(value);
 }
 
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 function isNullableInt(value: unknown): value is number | null {
-  return value === null || isPositiveInt(value);
+  return value === null || isPositiveSafeInteger(value);
 }
 
 function isNullableMemberId(value: unknown): value is string | null {
@@ -407,7 +395,7 @@ function decodeGroupRef(value: unknown): PolicyAudienceGroupRef {
 
 function decodeExclusionSummary(value: unknown): PolicyDirectoryExclusionSummary {
   const raw = record(value);
-  if (!isProgramRecordId(raw.id) || typeof raw.reason !== "string" || !timestamp(raw.excludedAt)) {
+  if (!isProgramRecordId(raw.id) || typeof raw.reason !== "string" || !isTimestamp(raw.excludedAt)) {
     throw new ControlScopeError();
   }
   return { id: raw.id, reason: raw.reason, excludedAt: raw.excludedAt };
@@ -442,7 +430,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     typeof active !== "boolean" ||
     !isControlDate(joinedOn) ||
     !isNullableDate(leftOn) ||
-    (leftAt !== null && !timestamp(leftAt)) ||
+    (leftAt !== null && !isTimestamp(leftAt)) ||
     !Array.isArray(groups)
   ) {
     throw new ControlScopeError();
@@ -474,7 +462,7 @@ function decodeGroupMember(value: unknown): PolicyAudienceGroupMember {
     !raw.displayName.trim() ||
     !isNullableString(raw.email) ||
     typeof raw.active !== "boolean" ||
-    !timestamp(raw.addedAt)
+    !isTimestamp(raw.addedAt)
   ) {
     throw new ControlScopeError();
   }
@@ -495,9 +483,9 @@ function decodeAudienceGroup(value: unknown): PolicyAudienceGroup {
     typeof raw.name !== "string" ||
     !raw.name.trim() ||
     !isNullableString(raw.description) ||
-    !timestamp(raw.createdAt) ||
+    !isTimestamp(raw.createdAt) ||
     !isValidMemberId(raw.createdByMemberId) ||
-    !isNonNegativeCount(raw.memberCount) ||
+    !isNonNegativeSafeInteger(raw.memberCount) ||
     !Array.isArray(raw.members)
   ) {
     throw new ControlScopeError();
@@ -543,9 +531,9 @@ function decodeDirectoryExclusion(value: unknown): PolicyDirectoryExclusion {
     !isNullableString(policyTitle) ||
     typeof reason !== "string" ||
     typeof active !== "boolean" ||
-    !timestamp(excludedAt) ||
+    !isTimestamp(excludedAt) ||
     !isValidMemberId(excludedByMemberId) ||
-    (endedAt !== null && !timestamp(endedAt)) ||
+    (endedAt !== null && !isTimestamp(endedAt)) ||
     !isNullableMemberId(endedByMemberId)
   ) {
     throw new ControlScopeError();
@@ -657,10 +645,10 @@ export async function syncAudiencePeople(
   });
   if (
     status !== 200 ||
-    !isNonNegativeCount(payload.addedCount) ||
-    !isNonNegativeCount(payload.updatedCount) ||
-    !isNonNegativeCount(payload.joinersPropagatedCount) ||
-    !isNonNegativeCount(payload.leaversClosedCount) ||
+    !isNonNegativeSafeInteger(payload.addedCount) ||
+    !isNonNegativeSafeInteger(payload.updatedCount) ||
+    !isNonNegativeSafeInteger(payload.joinersPropagatedCount) ||
+    !isNonNegativeSafeInteger(payload.leaversClosedCount) ||
     !isNullableString(payload.hrProvider)
   ) {
     throw new ControlScopeError();
@@ -698,7 +686,7 @@ export async function markAudiencePersonLeft(
       signal,
     },
   );
-  if (status !== 200 || !isNonNegativeCount(payload.closedRecipientsCount)) throw new ControlScopeError();
+  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)) throw new ControlScopeError();
   return {
     access,
     closedRecipientsCount: payload.closedRecipientsCount,
@@ -762,8 +750,8 @@ export async function addAudienceGroupMembers(
   );
   if (
     status !== 200 ||
-    !isNonNegativeCount(payload.addedCount) ||
-    !isNonNegativeCount(payload.propagatedRoundsCount)
+    !isNonNegativeSafeInteger(payload.addedCount) ||
+    !isNonNegativeSafeInteger(payload.propagatedRoundsCount)
   ) {
     throw new ControlScopeError();
   }
@@ -822,7 +810,7 @@ export async function createDirectoryExclusion(
     body: JSON.stringify(body),
     signal,
   });
-  if ((status !== 200 && status !== 201) || !isNonNegativeCount(payload.affectedRecipientsCount)) {
+  if ((status !== 200 && status !== 201) || !isNonNegativeSafeInteger(payload.affectedRecipientsCount)) {
     throw new ControlScopeError();
   }
   return {
@@ -853,7 +841,7 @@ export async function endDirectoryExclusion(
       signal,
     },
   );
-  if (status !== 200 || !isNonNegativeCount(payload.affectedRecipientsCount)) throw new ControlScopeError();
+  if (status !== 200 || !isNonNegativeSafeInteger(payload.affectedRecipientsCount)) throw new ControlScopeError();
   return {
     access,
     affectedRecipientsCount: payload.affectedRecipientsCount,
@@ -871,7 +859,7 @@ function decodeDistributionSettings(value: unknown): PolicyDistributionSettings 
   if (
     !isNullableInt(dueDays) ||
     !isNullableInt(renewalIntervalMonths) ||
-    (updatedAt !== null && !timestamp(updatedAt)) ||
+    (updatedAt !== null && !isTimestamp(updatedAt)) ||
     !isNullableMemberId(updatedByMemberId)
   ) {
     throw new ControlScopeError();
@@ -895,7 +883,7 @@ function decodeAudienceRules(value: unknown): PolicyAudienceRules {
   if (!Array.isArray(raw.groups) || !Array.isArray(raw.people)) throw new ControlScopeError();
   const groups = raw.groups.map((item) => {
     const g = record(item);
-    if (!isProgramRecordId(g.id) || typeof g.name !== "string" || !isNonNegativeCount(g.memberCount)) {
+    if (!isProgramRecordId(g.id) || typeof g.name !== "string" || !isNonNegativeSafeInteger(g.memberCount)) {
       throw new ControlScopeError();
     }
     return { id: g.id, name: g.name, memberCount: g.memberCount };
@@ -938,8 +926,8 @@ function decodeRoundSummary(value: unknown): PolicyDistributionRoundSummary {
   if (
     !isProgramRecordId(id) ||
     !isProgramRecordId(policyId) ||
-    !isPositiveInt(revision) ||
-    !isPositiveInt(roundNumber) ||
+    !isPositiveSafeInteger(revision) ||
+    !isPositiveSafeInteger(roundNumber) ||
     typeof trigger !== "string" ||
     !TRIGGERS.has(trigger) ||
     !isDigest(revisionDigest) ||
@@ -947,9 +935,9 @@ function decodeRoundSummary(value: unknown): PolicyDistributionRoundSummary {
     !isControlDate(dueOn) ||
     !isNullableDate(nextRenewalOn) ||
     typeof renewalDue !== "boolean" ||
-    !timestamp(issuedAt) ||
+    !isTimestamp(issuedAt) ||
     !isValidMemberId(issuedByMemberId) ||
-    (closedAt !== null && !timestamp(closedAt))
+    (closedAt !== null && !isTimestamp(closedAt))
   ) {
     throw new ControlScopeError();
   }
@@ -1007,18 +995,18 @@ function decodeDistributionRecipient(value: unknown): PolicyDistributionRecipien
     !isSourceKind(sourceKind) ||
     (sourceGroupId !== null && !isProgramRecordId(sourceGroupId)) ||
     !isNullableString(sourceGroupName) ||
-    !timestamp(addedAt) ||
+    !isTimestamp(addedAt) ||
     typeof addedReason !== "string" ||
     !ADDED_REASONS.has(addedReason) ||
     !isControlDate(dueOn) ||
     (assignmentId !== null && !isProgramRecordId(assignmentId)) ||
     !isPolicyRecipientState(state) ||
-    (acknowledgedAt !== null && !timestamp(acknowledgedAt)) ||
+    (acknowledgedAt !== null && !isTimestamp(acknowledgedAt)) ||
     (acknowledgedRevisionDigest !== null && !isDigest(acknowledgedRevisionDigest)) ||
     !isNullableString(closedReason) ||
-    (closedAt !== null && !timestamp(closedAt)) ||
-    (lastRemindedAt !== null && !timestamp(lastRemindedAt)) ||
-    !isNonNegativeCount(reminderCount)
+    (closedAt !== null && !isTimestamp(closedAt)) ||
+    (lastRemindedAt !== null && !isTimestamp(lastRemindedAt)) ||
+    !isNonNegativeSafeInteger(reminderCount)
   ) {
     throw new ControlScopeError();
   }
@@ -1056,7 +1044,7 @@ function decodeDistributionEvent(value: unknown): PolicyDistributionEvent {
     !EVENT_KINDS.has(kind) ||
     !isNullableString(detail) ||
     !isNullableMemberId(actorMemberId) ||
-    !timestamp(recordedAt)
+    !isTimestamp(recordedAt)
   ) {
     throw new ControlScopeError();
   }
@@ -1083,8 +1071,8 @@ function decodeDistributionOverview(payload: Record<string, unknown>, access: Wo
     !isNullableInt(payload.inForceRevision) ||
     (payload.latestOpenRoundId !== null && !isProgramRecordId(payload.latestOpenRoundId)) ||
     !isNullableDate(payload.renewalDueOn) ||
-    !isNonNegativeCount(payload.legacyAssignmentsCount) ||
-    !isNonNegativeCount(payload.legacyAcknowledgedCount) ||
+    !isNonNegativeSafeInteger(payload.legacyAssignmentsCount) ||
+    !isNonNegativeSafeInteger(payload.legacyAcknowledgedCount) ||
     !Array.isArray(payload.rounds)
   ) {
     throw new ControlScopeError();
@@ -1301,10 +1289,10 @@ export async function remindPolicyRound(
   );
   if (
     status !== 200 ||
-    !isNonNegativeCount(payload.remindedCount) ||
-    !isNonNegativeCount(payload.alreadyRemindedTodayCount) ||
-    !isNonNegativeCount(payload.suppressedCount) ||
-    !isNonNegativeCount(payload.skippedClosedCount)
+    !isNonNegativeSafeInteger(payload.remindedCount) ||
+    !isNonNegativeSafeInteger(payload.alreadyRemindedTodayCount) ||
+    !isNonNegativeSafeInteger(payload.suppressedCount) ||
+    !isNonNegativeSafeInteger(payload.skippedClosedCount)
   ) {
     throw new ControlScopeError();
   }
@@ -1331,15 +1319,7 @@ export async function exportPolicyDistributionRound(
     { method: "GET", cache: "no-store", signal },
   );
   if (!response.ok) {
-    const errorPayload: unknown = await response.json().catch(() => undefined);
-    const code =
-      typeof errorPayload === "object" &&
-      errorPayload !== null &&
-      "error" in errorPayload &&
-      typeof (errorPayload as { error?: unknown }).error === "string"
-        ? (errorPayload as { error: string }).error
-        : undefined;
-    throw code ? new ControlApiError(response.status, code, errorPayload) : new ApiError(response.status);
+    throw await readApiError(response, { includePayload: true });
   }
   const blob = await response.blob();
   const fallback = `policy-${policyId}-round-${roundId}.${format}`;

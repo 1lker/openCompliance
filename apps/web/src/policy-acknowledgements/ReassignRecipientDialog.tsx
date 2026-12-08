@@ -5,7 +5,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -62,7 +64,7 @@ export default function ReassignRecipientDialog({
     setLoadingPeople(true);
     requestRef.current = undefined;
 
-    void listAllActiveAudiencePeople(access, bounded(controller.signal)).then(
+    void listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)).then(
       (loaded) => {
         if (controller.signal.aborted) return;
         setPeople(loaded.filter((person) => person.id !== recipient.personId));
@@ -102,7 +104,7 @@ export default function ReassignRecipientDialog({
     };
     const key = JSON.stringify([policyId, roundId, recipient.id, input]);
     if (requestRef.current?.key !== key) {
-      requestRef.current = { key, id: crypto.randomUUID() };
+      requestRef.current = { key, id: createRequestId() };
     }
     const { id: requestId } = requestRef.current;
 
@@ -117,7 +119,7 @@ export default function ReassignRecipientDialog({
         recipient.id,
         input,
         requestId,
-        bounded(controller.signal),
+        withRequestTimeout(controller.signal),
       );
       requestRef.current = undefined;
       setSubmitting(false);

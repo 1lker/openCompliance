@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -103,7 +104,7 @@ export default function PolicyRosterDrawer({
     setErrorMessage("");
     const requestKey = activeRosterKey;
 
-    void readPolicyRevisionRoster(access, policyId, revision, { asOf: asOfOn }, bounded(controller.signal)).then(
+    void readPolicyRevisionRoster(access, policyId, revision, { asOf: asOfOn }, withRequestTimeout(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
         setLoadedRoster({ key: requestKey, data });
@@ -141,7 +142,7 @@ export default function PolicyRosterDrawer({
         policyId,
         revision,
         { format, asOf: roster.asOfOn, roundId: roster.roundId ?? undefined },
-        bounded(controller.signal),
+        withRequestTimeout(controller.signal),
       );
       triggerBlobDownload(exported.blob, exported.filename);
       toast.done(`Exported revision ${revision} roster as ${format.toUpperCase()}.`);

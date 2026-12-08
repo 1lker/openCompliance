@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
@@ -168,7 +169,7 @@ export default function PolicyLibrary({
 
     let completed = false;
     const controller = new AbortController();
-    void readPolicy(access, requestedId, bounded(controller.signal)).then(
+    void readPolicy(access, requestedId, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
         completed = true;

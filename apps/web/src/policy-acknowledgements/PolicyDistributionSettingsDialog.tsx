@@ -2,7 +2,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { getPolicyDistribution, updatePolicyDistributionSettings } from "./transport";
@@ -51,7 +53,7 @@ export default function PolicyDistributionSettingsDialog({
     setLoading(true);
     setError("");
     requestRef.current = undefined;
-    void getPolicyDistribution(access, policyId, bounded(controller.signal)).then(
+    void getPolicyDistribution(access, policyId, withRequestTimeout(controller.signal)).then(
       (overview) => {
         if (controller.signal.aborted) return;
         setDueDaysText(overview.settings.dueDays !== null ? String(overview.settings.dueDays) : "");
@@ -94,7 +96,7 @@ export default function PolicyDistributionSettingsDialog({
     };
     const key = JSON.stringify([policyId, input]);
     if (requestRef.current?.key !== key) {
-      requestRef.current = { key, id: crypto.randomUUID() };
+      requestRef.current = { key, id: createRequestId() };
     }
     const { id: requestId } = requestRef.current;
 
@@ -102,7 +104,7 @@ export default function PolicyDistributionSettingsDialog({
     setSubmitting(true);
     setError("");
     try {
-      await updatePolicyDistributionSettings(access, policyId, input, requestId, bounded(controller.signal));
+      await updatePolicyDistributionSettings(access, policyId, input, requestId, withRequestTimeout(controller.signal));
       requestRef.current = undefined;
       setSubmitting(false);
       toast.done("Distribution settings saved.");

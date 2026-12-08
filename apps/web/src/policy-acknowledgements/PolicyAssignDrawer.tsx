@@ -7,7 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import type { Policy, PolicyRevision } from "../policies/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -87,9 +89,9 @@ export default function PolicyAssignDrawer({
     requestRef.current = undefined;
 
     void Promise.all([
-      listAudienceGroups(access, bounded(controller.signal)),
-      listAllActiveAudiencePeople(access, bounded(controller.signal)),
-      getPolicyDistribution(access, policy.id, bounded(controller.signal)),
+      listAudienceGroups(access, withRequestTimeout(controller.signal)),
+      listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)),
+      getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)),
     ]).then(
       ([loadedGroups, loadedPeople, loadedOverview]) => {
         if (controller.signal.aborted) return;
@@ -157,7 +159,7 @@ export default function PolicyAssignDrawer({
     };
     const key = JSON.stringify([policy.id, input]);
     if (requestRef.current?.key !== key) {
-      requestRef.current = { key, id: crypto.randomUUID() };
+      requestRef.current = { key, id: createRequestId() };
     }
     const { id: requestId } = requestRef.current;
 
@@ -165,7 +167,7 @@ export default function PolicyAssignDrawer({
     setSubmitting(true);
     setSubmitError("");
     try {
-      const detail = await createPolicyDistributionRound(access, policy.id, input, requestId, bounded(controller.signal));
+      const detail = await createPolicyDistributionRound(access, policy.id, input, requestId, withRequestTimeout(controller.signal));
       requestRef.current = undefined;
       setSubmitting(false);
       toast.done(

@@ -1,7 +1,7 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { ControlApiError, ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
+import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
@@ -314,16 +314,8 @@ const RECIPIENT_STATES: ReadonlySet<string> = new Set<PolicyRecipientState>([
   "not_required",
 ]);
 
-function isNonNegativeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isDigest(value: unknown): value is string {
   return typeof value === "string" && SHA256_PATTERN.test(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
 }
 
 function isSourceKind(value: unknown): value is PolicyRosterSourceKind {
@@ -347,13 +339,13 @@ export function decodeRosterCounts(value: unknown): PolicyRosterCounts {
   const raw = record(value);
   const { acknowledged, excluded, notRequired, overdue, pending, requiredTotal, total } = raw;
   if (
-    !isNonNegativeCount(acknowledged) ||
-    !isNonNegativeCount(excluded) ||
-    !isNonNegativeCount(notRequired) ||
-    !isNonNegativeCount(overdue) ||
-    !isNonNegativeCount(pending) ||
-    !isNonNegativeCount(requiredTotal) ||
-    !isNonNegativeCount(total)
+    !isNonNegativeSafeInteger(acknowledged) ||
+    !isNonNegativeSafeInteger(excluded) ||
+    !isNonNegativeSafeInteger(notRequired) ||
+    !isNonNegativeSafeInteger(overdue) ||
+    !isNonNegativeSafeInteger(pending) ||
+    !isNonNegativeSafeInteger(requiredTotal) ||
+    !isNonNegativeSafeInteger(total)
   ) {
     throw new ControlScopeError();
   }
@@ -377,10 +369,10 @@ function decodeApprovalRecord(value: unknown): PolicyApprovalRecord {
   if (
     (decision !== "approved" && decision !== "changes_requested") ||
     typeof reason !== "string" ||
-    !timestamp(reviewedAt) ||
+    !isTimestamp(reviewedAt) ||
     !isValidMemberId(reviewedByMemberId) ||
     typeof singleOperator !== "boolean" ||
-    (publishedAt !== null && !timestamp(publishedAt)) ||
+    (publishedAt !== null && !isTimestamp(publishedAt)) ||
     (publishedByMemberId !== null && !isValidMemberId(publishedByMemberId)) ||
     typeof approvalRecorded !== "boolean"
   ) {
@@ -421,7 +413,7 @@ function decodeTimelineVersion(value: unknown): PolicyTimelineVersion {
     approval,
   } = raw;
   if (
-    !revisionNumber(revision) ||
+    !isRevisionNumber(revision) ||
     !validTitle(title) ||
     !knownState(state) ||
     !isDigest(revisionDigest) ||
@@ -476,7 +468,7 @@ export async function readPolicyTimeline(
     throw new ControlScopeError();
   }
   const inForceRevisions = payload.inForceRevisions.map((item) => {
-    if (!revisionNumber(item)) throw new ControlScopeError();
+    if (!isRevisionNumber(item)) throw new ControlScopeError();
     return item;
   });
   return {
@@ -512,10 +504,10 @@ function decodeRosterRow(value: unknown): PolicyRosterRow {
     !isNullableString(email) ||
     !isSourceKind(sourceKind) ||
     !isNullableString(sourceGroupName) ||
-    !timestamp(addedAt) ||
+    !isTimestamp(addedAt) ||
     !optionalDate(dueOn) ||
     !isPolicyRecipientState(state) ||
-    (acknowledgedAt !== null && !timestamp(acknowledgedAt)) ||
+    (acknowledgedAt !== null && !isTimestamp(acknowledgedAt)) ||
     (revisionDigest !== null && !isDigest(revisionDigest)) ||
     !isNullableString(reason)
   ) {
@@ -623,15 +615,7 @@ export async function exportPolicyRevisionRoster(
     { method: "GET", cache: "no-store", signal },
   );
   if (!response.ok) {
-    const errorPayload: unknown = await response.json().catch(() => undefined);
-    const code =
-      typeof errorPayload === "object" &&
-      errorPayload !== null &&
-      "error" in errorPayload &&
-      typeof (errorPayload as { error?: unknown }).error === "string"
-        ? (errorPayload as { error: string }).error
-        : undefined;
-    throw code ? new ControlApiError(response.status, code, errorPayload) : new ApiError(response.status);
+    throw await readApiError(response, { includePayload: true });
   }
   const blob = await response.blob();
   const fallback = `policy-${policyId}-r${revision}-roster-${options.asOf ?? "latest"}.${options.format}`;

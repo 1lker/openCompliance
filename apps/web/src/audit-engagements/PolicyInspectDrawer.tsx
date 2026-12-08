@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { withRequestTimeout } from "../requestTimeout";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
@@ -19,8 +20,6 @@ import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  isAuthError,
-  isNotFoundError,
   isPolicyAccessDeniedError,
   pinnedPolicyLabel,
   type TargetDispositionSummary,

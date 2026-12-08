@@ -123,7 +123,7 @@ function isPolicyApprovalRecord(value: unknown): value is PolicyApprovalRecord {
     && isNonEmptyString(value.reviewedByMemberId)
     && isPersonOf(value.reviewedBy, value.reviewedByMemberId)
     && typeof value.singleOperator === "boolean"
-    && (value.publishedAt === null || isTimestamp(value.publishedAt))
+    && isNullableTimestamp(value.publishedAt)
     && (value.publishedByMemberId === null || isNonEmptyString(value.publishedByMemberId))
     && optionalPersonOf(
       value.publishedBy,

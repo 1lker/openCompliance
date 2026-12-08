@@ -9,8 +9,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { listPolicies, type Policy } from "../policies/transport";
+import { isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -20,7 +21,6 @@ import { DueText } from "../ui/status/DueText";
 import { dayBefore, useAsOfDate } from "./assurance";
 import { PeriodAnswerText } from "./EngagementStates";
 import {
-  isAuthError,
   isValidIsoDate,
   periodKey,
   policyRosterRecord,
@@ -35,8 +35,6 @@ import type {
   PolicyTimelineVersion,
   RecordPeriod,
 } from "./types";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
 function asDate(value: string): ISODateString | undefined {
   return isValidIsoDate(value) ? (value as ISODateString) : undefined;
@@ -222,7 +220,7 @@ export default function PolicyRosterPicker({
     policiesRequest.current = controller;
     setLoadingPolicies(true);
     setPoliciesError("");
-    listPolicies(access, before, bounded(controller.signal)).then(
+    listPolicies(access, before, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
         setLoadedPolicies((current) => appendPage(current, page.items, before));
@@ -274,7 +272,7 @@ export default function PolicyRosterPicker({
       ? { asOf: asOfDate }
       : { from: periodFrom, to: dayBefore(periodUntil) };
 
-    fetchPolicyTimeline(access, selectedPolicyId, query, bounded(controller.signal)).then(
+    fetchPolicyTimeline(access, selectedPolicyId, query, withRequestTimeout(controller.signal)).then(
       (response) => {
         if (controller.signal.aborted) return;
         setTimelineVersions(response.versions);
@@ -361,7 +359,7 @@ export default function PolicyRosterPicker({
       selectedPolicyId,
       activeRosterVersion.revision,
       rosterAsOf,
-      bounded(controller.signal),
+      withRequestTimeout(controller.signal),
     ).then(
       (response) => {
         if (controller.signal.aborted) return;

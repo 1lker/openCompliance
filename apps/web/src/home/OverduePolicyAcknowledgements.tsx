@@ -10,9 +10,16 @@ import { sessionScopeKey } from "../data/queryClient";
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
@@ -32,14 +39,6 @@ type PolicyAttentionSummary = {
 const HEADING_ID = "overdue-policy-acknowledgements-heading";
 const NEEDS_ATTENTION_PATH = "/api/workspace/readiness/needs-attention";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function decodeAttentionRow(value: unknown): AttentionRow {
   if (!isRecord(value)) throw new ControlScopeError();
   const { id, label, recordKind, revision, since, ownerMemberId, ownerActive, owner, checkId, evidenceRevisionDigest, scopeEntries } = value;
@@ -48,7 +47,7 @@ function decodeAttentionRow(value: unknown): AttentionRow {
     typeof label !== "string" ||
     !label.trim() ||
     recordKind !== "policy_acknowledgement" ||
-    (revision !== null && (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1)) ||
+    (revision !== null && !isPositiveSafeInteger(revision)) ||
     (since !== null && typeof since !== "string") ||
     (ownerMemberId !== null && !isValidMemberId(ownerMemberId)) ||
     typeof ownerActive !== "boolean" ||
@@ -80,7 +79,7 @@ function decodeAttentionRow(value: unknown): AttentionRow {
 }
 
 function decodeAttentionGroup(value: unknown): AttentionGroup {
-  if (!isRecord(value) || !isCount(value.total) || typeof value.partial !== "boolean" || !Array.isArray(value.rows)) {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || typeof value.partial !== "boolean" || !Array.isArray(value.rows)) {
     throw new ControlScopeError();
   }
   return {
@@ -92,7 +91,7 @@ function decodeAttentionGroup(value: unknown): AttentionGroup {
 
 async function readPolicyAttention(access: WorkspaceAccess, signal: AbortSignal): Promise<PolicyAttentionSummary> {
   const { payload, status } = await requestControlResponse(NEEDS_ATTENTION_PATH, access, { signal });
-  if (status !== 200 || typeof payload.asOf !== "string" || !Number.isFinite(Date.parse(payload.asOf)) || !isRecord(payload.groups)) {
+  if (status !== 200 || !isTimestamp(payload.asOf) || !isRecord(payload.groups)) {
     throw new ControlScopeError();
   }
   const asOfDate = payload.asOf.slice(0, 10);
@@ -123,13 +122,10 @@ export default function OverduePolicyAcknowledgements({
 }) {
   const query = useQuery({
     queryKey: ["needs-attention", "policy-acknowledgements", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => readPolicyAttention(access, bounded(signal)),
+    queryFn: ({ signal }) => readPolicyAttention(access, withRequestTimeout(signal)),
   });
 
-  const authFailure =
-    query.error instanceof ApiError && (query.error.status === 401 || query.error.status === 403)
-      ? query.error
-      : undefined;
+  const authFailure = isAuthError(query.error) ? query.error : undefined;
 
   useEffect(() => {
     if (authFailure) onAccessChange(authFailure);
@@ -137,7 +133,8 @@ export default function OverduePolicyAcknowledgements({
 
   const unavailable =
     query.error instanceof ControlScopeError ||
-    (query.error instanceof ApiError && [401, 403, 404].includes(query.error.status));
+    isAuthError(query.error) ||
+    isNotFoundError(query.error);
   const failed = !unavailable && query.isError;
   const retry = useCallback(() => {
     void query.refetch();

@@ -8,7 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -91,7 +92,7 @@ export default function PolicyTimeline({
           : {};
     const requestKey = activeQueryKey;
 
-    void readPolicyTimeline(access, policy.id, query, bounded(controller.signal)).then(
+    void readPolicyTimeline(access, policy.id, query, withRequestTimeout(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
         setLoadedTimeline({ key: requestKey, data });

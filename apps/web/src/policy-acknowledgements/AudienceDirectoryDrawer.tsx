@@ -14,7 +14,9 @@ import { Token } from "@astryxdesign/core/Token";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -128,7 +130,7 @@ export default function AudienceDirectoryDrawer({
     setLoadError("");
 
     async function readDirectory() {
-      const sig = bounded(controller.signal);
+      const sig = withRequestTimeout(controller.signal);
       const [loadedGroups, loadedExclusions] = await Promise.all([
         listAudienceGroups(access, sig),
         listDirectoryExclusions(access, { policyId }, sig),
@@ -248,7 +250,7 @@ export default function AudienceDirectoryDrawer({
     setActionBusy(true);
     const controller = new AbortController();
     try {
-      const result = await syncAudiencePeople(access, crypto.randomUUID(), bounded(controller.signal));
+      const result = await syncAudiencePeople(access, createRequestId(), withRequestTimeout(controller.signal));
       toast.done(
         `Synced directory: ${result.addedCount} added, ${result.updatedCount} updated, ${result.joinersPropagatedCount} joiners propagated, ${result.leaversClosedCount} leavers closed.`,
       );
@@ -271,7 +273,7 @@ export default function AudienceDirectoryDrawer({
     setActionBusy(true);
     const controller = new AbortController();
     try {
-      await removeAudienceGroupMember(access, group.id, personId, bounded(controller.signal));
+      await removeAudienceGroupMember(access, group.id, personId, withRequestTimeout(controller.signal));
       toast.done(`Removed ${displayName} from ${group.name}.`);
       loadAll();
       onChanged();
@@ -292,7 +294,7 @@ export default function AudienceDirectoryDrawer({
     setActionBusy(true);
     const controller = new AbortController();
     try {
-      const result = await endDirectoryExclusion(access, exclusion.id, crypto.randomUUID(), bounded(controller.signal));
+      const result = await endDirectoryExclusion(access, exclusion.id, createRequestId(), withRequestTimeout(controller.signal));
       toast.done(
         result.affectedRecipientsCount > 0
           ? `Ended exclusion for ${exclusion.personDisplayName} and reopened ${result.affectedRecipientsCount} open ${result.affectedRecipientsCount === 1 ? "entry" : "entries"}.`
@@ -330,8 +332,8 @@ export default function AudienceDirectoryDrawer({
             description: trimmedDesc || null,
             personIds: pickedPersonIds,
           },
-          crypto.randomUUID(),
-          bounded(controller.signal),
+          createRequestId(),
+          withRequestTimeout(controller.signal),
         );
         toast.done(`Created group ${trimmedName}.`);
       } else if (dialog.kind === "add_members") {
@@ -339,8 +341,8 @@ export default function AudienceDirectoryDrawer({
           access,
           dialog.group.id,
           { personIds: pickedPersonIds },
-          crypto.randomUUID(),
-          bounded(controller.signal),
+          createRequestId(),
+          withRequestTimeout(controller.signal),
         );
         toast.done(
           res.propagatedRoundsCount > 0
@@ -357,8 +359,8 @@ export default function AudienceDirectoryDrawer({
             department: personDepartment.trim() || null,
             joinedOn: personJoinedOn ?? null,
           },
-          crypto.randomUUID(),
-          bounded(controller.signal),
+          createRequestId(),
+          withRequestTimeout(controller.signal),
         );
         toast.done(`Added ${trimmedName} to the audience directory.`);
       } else if (dialog.kind === "mark_left") {
@@ -369,8 +371,8 @@ export default function AudienceDirectoryDrawer({
             leftOn: leftOn ?? null,
             reason: leaveReason.trim() || null,
           },
-          crypto.randomUUID(),
-          bounded(controller.signal),
+          createRequestId(),
+          withRequestTimeout(controller.signal),
         );
         toast.done(
           res.closedRecipientsCount > 0
@@ -385,8 +387,8 @@ export default function AudienceDirectoryDrawer({
             policyId: excludeScope === "policy" ? policyId : null,
             reason: excludeReason.trim(),
           },
-          crypto.randomUUID(),
-          bounded(controller.signal),
+          createRequestId(),
+          withRequestTimeout(controller.signal),
         );
         toast.done(
           res.affectedRecipientsCount > 0

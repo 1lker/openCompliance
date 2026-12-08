@@ -276,7 +276,7 @@ export default function PolicyAcknowledgements({
     overviewAbort.current = controller;
     setOverviewStatus("loading");
 
-    void getPolicyDistribution(access, policy.id, bounded(controller.signal)).then(
+    void getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
         setOverview(data);
@@ -332,7 +332,7 @@ export default function PolicyAcknowledgements({
           q: searchQuery.trim() || undefined,
           before,
         },
-        bounded(controller.signal),
+        withRequestTimeout(controller.signal),
       ).then(
         (detail) => {
           if (controller.signal.aborted) return;
@@ -371,7 +371,7 @@ export default function PolicyAcknowledgements({
       if (before) setPagingMore(true);
       else setLegacyStatus("loading");
 
-      void listPolicyAssignments(access, lastPublishedRevision, before, bounded(controller.signal)).then(
+      void listPolicyAssignments(access, lastPublishedRevision, before, withRequestTimeout(controller.signal)).then(
         (page) => {
           if (controller.signal.aborted) return;
           setLegacyAssignments((previous) => (before ? [...previous, ...page.items] : page.items));
@@ -447,8 +447,8 @@ export default function PolicyAcknowledgements({
         policy.id,
         activeRound.id,
         recipientIds,
-        crypto.randomUUID(),
-        bounded(controller.signal),
+        createRequestId(),
+        withRequestTimeout(controller.signal),
       );
       toast.done(
         reminderSummaryMessage(
@@ -480,7 +480,7 @@ export default function PolicyAcknowledgements({
         policy.id,
         activeRound.id,
         format,
-        bounded(controller.signal),
+        withRequestTimeout(controller.signal),
       );
       triggerBlobDownload(exported.blob, exported.filename);
       toast.done(`Exported round ${activeRound.roundNumber} as ${format.toUpperCase()}.`);
@@ -509,8 +509,8 @@ export default function PolicyAcknowledgements({
           dueDays: overview?.settings.dueDays ?? activeRound?.dueDays ?? null,
           renewalIntervalMonths: overview?.settings.renewalIntervalMonths ?? null,
         },
-        crypto.randomUUID(),
-        bounded(controller.signal),
+        createRequestId(),
+        withRequestTimeout(controller.signal),
       );
       setRenewalBusy(false);
       setConfirmRenewal(false);
@@ -554,8 +554,8 @@ export default function PolicyAcknowledgements({
           policyId: policy.id,
           reason: trimmed,
         },
-        crypto.randomUUID(),
-        bounded(controller.signal),
+        createRequestId(),
+        withRequestTimeout(controller.signal),
       );
       setExcludeBusy(false);
       const name = excludeTarget.displayName;
@@ -589,7 +589,7 @@ export default function PolicyAcknowledgements({
     setAddError("");
     setAddRecipientsOpen(true);
     setAddPeopleLoading(true);
-    void listAllActiveAudiencePeople(access, bounded(controller.signal)).then(
+    void listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)).then(
       (people) => {
         if (controller.signal.aborted) return;
         setAddPeople(people);
@@ -622,8 +622,8 @@ export default function PolicyAcknowledgements({
           personIds: addPersonIds,
           dueOn: addDueOn ?? null,
         },
-        crypto.randomUUID(),
-        bounded(controller.signal),
+        createRequestId(),
+        withRequestTimeout(controller.signal),
       );
       setAddBusy(false);
       addPeopleAbort.current?.abort();

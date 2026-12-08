@@ -8,7 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { withRequestTimeout } from "../requestTimeout";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -23,8 +24,6 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  isAuthError,
-  isNotFoundError,
   isPolicyAccessDeniedError,
   pinnedPolicyRosterLabel,
   type TargetDispositionSummary,
