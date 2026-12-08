@@ -152,7 +152,10 @@ async fn owner_count_and_owner_roster_handle_unset_pass_fail_and_single_owner_pl
         Outcome::InsufficientEvidence
     );
     assert_eq!(
-        map[OWNER_ROSTER_APPROVED.id].collection().coverage.reasons(),
+        map[OWNER_ROSTER_APPROVED.id]
+            .collection()
+            .coverage
+            .reasons(),
         &[CoverageReason::SettingNotSet]
     );
     assert!(

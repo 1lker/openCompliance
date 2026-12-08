@@ -3705,10 +3705,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             json!(["setting_not_set"]),
             "{rule_id}: {scope}"
         );
-        assert_eq!(
-            scope["unsetSettings"], expected_json,
-            "{rule_id}: {scope}"
-        );
+        assert_eq!(scope["unsetSettings"], expected_json, "{rule_id}: {scope}");
         let check_id = scope["checkId"].as_str().unwrap().to_owned();
 
         let (status, check_detail) = get(app, &format!("/api/checks/{check_id}"), cookie).await;
@@ -3724,8 +3721,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             expected_json
         );
 
-        let (status, rule_detail) =
-            get(app, &format!("/api/test-catalog/{rule_id}"), cookie).await;
+        let (status, rule_detail) = get(app, &format!("/api/test-catalog/{rule_id}"), cookie).await;
         assert_eq!(status, StatusCode::OK, "{rule_detail}");
         assert_eq!(
             rule_detail["entry"]["scopes"][0]["coverageReasons"],
@@ -3756,17 +3752,17 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
     let mut intune_settings = configured_settings();
     intune_settings.antimalware_policy =
         Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters)
-        .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
-        .with(
-            INCLUDED_OWNER_TYPES.key,
-            SettingValue::Names {
-                names: vec!["company".to_owned()],
-            },
-        )
-        .with(
-            SELECTED_COMPLIANCE_POLICY_IDS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
+            .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+            .with(
+                INCLUDED_OWNER_TYPES.key,
+                SettingValue::Names {
+                    names: vec!["company".to_owned()],
+                },
+            )
+            .with(
+                SELECTED_COMPLIANCE_POLICY_IDS.key,
+                SettingValue::Names { names: Vec::new() },
+            );
     let intune_collected =
         intune::observe_with_fetch(&passing_graph(now), TENANT_ID, &intune_settings).await;
     let intune_config = intune::Config::fixture(
@@ -3801,8 +3797,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
     // Scenario 1b: Fresh workspace with all Intune and Jamf Pro defaults unset never lists
     // optional `Excluded device IDs` or `Excluded computer groups`.
     let fresh_workspace = access::random_token().unwrap();
-    let fresh_operator =
-        sign_in(&pool, &app, &fresh_workspace, "operator", Role::Operator).await;
+    let fresh_operator = sign_in(&pool, &app, &fresh_workspace, "operator", Role::Operator).await;
     let fresh_intune =
         intune::observe_with_fetch(&passing_graph(now), TENANT_ID, &RuleSettings::defaults()).await;
     let fresh_intune_config = intune::Config::fixture(
@@ -3905,8 +3900,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
     // Scenario 2: Confirmed-empty optional `excluded_computer_group_ids` (`State::None`) is never
     // blamed alongside confirmed-empty required `approved_antimalware_applications`.
     let (_jamf_dir, jamf_secret) = secret_file();
-    let jamf_config =
-        jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
+    let jamf_config = jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
     let fv_settings = Settings::defaults(FILEVAULT_PARAMETERS.parameters)
         .with(
             EXCLUDED_COMPUTER_GROUP_IDS.key,
@@ -4069,8 +4063,12 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
     .await;
     assert_eq!(checked, leaver_check_id);
 
-    let (status, review_before) =
-        get(&app, &format!("/api/checks/{leaver_check_id}/review"), &operator).await;
+    let (status, review_before) = get(
+        &app,
+        &format!("/api/checks/{leaver_check_id}/review"),
+        &operator,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{review_before}");
     let initial_digest = review_before["evidenceRevisionDigest"]
         .as_str()
@@ -4096,8 +4094,12 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
     .await;
     assert_eq!(rechecked, leaver_check_id);
 
-    let (status, review_after) =
-        get(&app, &format!("/api/checks/{leaver_check_id}/review"), &operator).await;
+    let (status, review_after) = get(
+        &app,
+        &format!("/api/checks/{leaver_check_id}/review"),
+        &operator,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{review_after}");
     assert_eq!(
         review_after["evidenceRevisionDigest"].as_str().unwrap(),
@@ -4211,8 +4213,7 @@ async fn rippling_intune_jamf_pro_unset_settings_keep_runs_complete() {
     let fake_jamf = FakeJamfPro::start().await;
     fake_jamf.all_passing();
     let (_jamf_dir, jamf_secret) = secret_file();
-    let jamf_config =
-        jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
+    let jamf_config = jamf_pro::Config::fixture(&workspace, fake_jamf.origin.clone(), jamf_secret);
     let jamf_collected = jamf_pro::observe(
         &jamf_config,
         &Settings::defaults(FILEVAULT_PARAMETERS.parameters),

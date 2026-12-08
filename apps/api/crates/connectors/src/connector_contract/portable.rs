@@ -447,11 +447,7 @@ mod tests {
         let wrong_reason = readdressed(&valid, |doc| {
             doc["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
         });
-        assert!(
-            wrong_reason
-                .replay_judged([JUDGED_RULE], &[JUDGE])
-                .is_err()
-        );
+        assert!(wrong_reason.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
 
         // 4. Outcome::Failed carrying blockingSettings is rejected even with SettingNotSet.
         let zero_days = Settings::defaults(&[DAYS]).with(DAYS.key, Value::Days { days: 0 });

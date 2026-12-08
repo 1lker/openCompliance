@@ -1204,8 +1204,8 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
 
     // Partially configured supported_os_releases (Windows configured, active macOS device
     // unconfigured) must attach SettingNotSet and blame only supported_os_releases.
-    let partial_os = EssentialEightSettings::defaults()
-        .with_device_os_settings(30, &["windows:10.0.26300"]);
+    let partial_os =
+        EssentialEightSettings::defaults().with_device_os_settings(30, &["windows:10.0.26300"]);
     let partial_res = essential_eight::run_e8(&fetch, &partial_os).await;
     let device_os = &partial_res[1];
     assert_eq!(device_os.outcome(), Outcome::InsufficientEvidence);

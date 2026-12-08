@@ -966,14 +966,10 @@ async fn pre_pr_connector_checks_keep_identical_evidence_revision_digest_after_u
 
     {
         let mut tx = pool.begin().await.unwrap();
-        let rule_params_rev = crate::check_review::evidence_revision(
-            &state,
-            &mut tx,
-            &member,
-            "post-pr-rule-params",
-        )
-        .await
-        .unwrap();
+        let rule_params_rev =
+            crate::check_review::evidence_revision(&state, &mut tx, &member, "post-pr-rule-params")
+                .await
+                .unwrap();
         assert_eq!(
             rule_params_rev.evidence["source"]["ruleId"],
             "google-workspace.leavers-suspended"

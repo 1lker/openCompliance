@@ -5158,7 +5158,12 @@ async fn unset_essential_eight_settings_record_setting_not_set_and_blocking_sett
             .iter()
             .find(|r| r.collection().rule.id == rule.id)
             .unwrap_or_else(|| panic!("missing result for {}", rule.id));
-        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
         assert_eq!(
             result.collection().coverage.reasons(),
             [CoverageReason::SettingNotSet],

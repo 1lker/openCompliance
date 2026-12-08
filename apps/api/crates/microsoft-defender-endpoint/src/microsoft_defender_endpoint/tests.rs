@@ -2963,6 +2963,11 @@ async fn unset_exclusions_on_excludable_failure_records_setting_not_set_and_keep
         [CoverageReason::SourceUnavailable]
     );
     assert!(missing_check.blocking_settings().is_empty());
-    assert!(!missing_check.collection().coverage.complete_for_connection());
+    assert!(
+        !missing_check
+            .collection()
+            .coverage
+            .complete_for_connection()
+    );
     assert!(!super::run_complete(&missing_roster, &missing_check));
 }

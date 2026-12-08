@@ -3081,7 +3081,10 @@ fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
     failed_with_gap.ssh_keys_error = Some(SourceError::PaginationGap);
     let gap_res = eval(SSH_KEYS_STRONG_ALGORITHMS, &failed_with_gap);
     assert_eq!(gap_res.outcome(), Outcome::Failed);
-    assert_eq!(gap_res.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        gap_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
     assert_eq!(
         gap_res.collection().coverage.reasons(),
         &[CoverageReason::PaginationGap]

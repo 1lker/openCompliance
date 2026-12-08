@@ -5048,7 +5048,12 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
             .iter()
             .find(|r| r.collection().rule.id == rule.id)
             .unwrap_or_else(|| panic!("missing result for {}", rule.id));
-        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
         assert_eq!(
             result.collection().coverage.reasons(),
             [CoverageReason::SettingNotSet],
@@ -5069,7 +5074,12 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
             .unwrap()
             .replay_judged(rules::ALL, &essential_eight_settings::JUDGES)
             .unwrap();
-        assert_eq!(replayed.outcome, Outcome::InsufficientEvidence, "{}", rule.id);
+        assert_eq!(
+            replayed.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
     }
 
     // Secondary unset setting paths: Association without association name, CW parameter without
@@ -5118,7 +5128,12 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
             fake.now_utc,
             done,
         );
-        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
         assert_eq!(
             result.collection().coverage.reasons(),
             [CoverageReason::SettingNotSet],
@@ -5139,7 +5154,12 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
             .unwrap()
             .replay_judged(rules::ALL, &essential_eight_settings::JUDGES)
             .unwrap();
-        assert_eq!(replayed.outcome, Outcome::InsufficientEvidence, "{}", rule.id);
+        assert_eq!(
+            replayed.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
     }
 }
 
@@ -6573,8 +6593,7 @@ mod lease {
         use crate::{
             aws_connector::{
                 essential_eight_settings::{
-                    BACKUP_MAX_JOB_AGE_DAYS, EssentialEightSettings,
-                    PLAN_BACKUP_MIN_RETENTION_DAYS,
+                    BACKUP_MAX_JOB_AGE_DAYS, EssentialEightSettings, PLAN_BACKUP_MIN_RETENTION_DAYS,
                 },
                 rules, run_health,
             },

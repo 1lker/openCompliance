@@ -3191,7 +3191,10 @@ fn unset_scope_parameters_record_setting_not_set_and_distinct_from_unconfirmed_r
     let mut unset_prod_scope = compliant_inputs();
     unset_prod_scope.parameters.production_environment_ids = None;
     unset_prod_scope.parameters.production_service_ids = None;
-    let unset_prod = check_of(&unset_prod_scope, "render-services-deploy-after-ci-or-manual");
+    let unset_prod = check_of(
+        &unset_prod_scope,
+        "render-services-deploy-after-ci-or-manual",
+    );
     assert_eq!(unset_prod.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         unset_prod.collection().coverage.reasons(),

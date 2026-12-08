@@ -1279,9 +1279,8 @@ pub(crate) fn results(
                         result = result.with_settings(settings.clone());
                     }
                     if !blocking_settings.is_empty() {
-                        result = result.with_blocking_settings(
-                            blocking_settings.iter().map(String::as_str),
-                        );
+                        result = result
+                            .with_blocking_settings(blocking_settings.iter().map(String::as_str));
                     }
                     if let Some(judged) = &judged {
                         result = result.with_judged(judged.clone());

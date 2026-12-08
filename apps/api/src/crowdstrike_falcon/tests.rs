@@ -645,8 +645,12 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
     .unwrap();
     assert!(run2_complete);
     let unset_check = unset["latestRun"]["checkId"].as_str().unwrap();
-    let (status, check_detail) =
-        get(&deployment, &format!("/api/checks/{unset_check}"), &operator).await;
+    let (status, check_detail) = get(
+        &deployment,
+        &format!("/api/checks/{unset_check}"),
+        &operator,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{check_detail}");
     assert_eq!(
         check_detail["check"]["source"]["coverageReasons"],

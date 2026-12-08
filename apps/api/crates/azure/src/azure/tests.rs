@@ -10516,8 +10516,8 @@ async fn ian_441_gate2_future_backup_and_restore_timestamps_never_pass_b12() {
 #[tokio::test]
 async fn failed_backup_resilience_with_unset_soft_delete_min_days_omits_setting_not_set() {
     let now = fixed_now();
-    let settings = EssentialEightSettings::defaults()
-        .with_backup_required_redundancy(&["GeoRedundant"]);
+    let settings =
+        EssentialEightSettings::defaults().with_backup_required_redundancy(&["GeoRedundant"]);
     let disabled_dpv = json!([{
         "id": DPV_ID,
         "name": "nw-dpv",
@@ -10587,7 +10587,10 @@ async fn failed_backup_resilience_with_unset_soft_delete_min_days_omits_setting_
         }]),
     );
     let rsv_res = evaluate_all(&rsv_mock, &settings, now).await;
-    let rsv_check = find_rule(&rsv_res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let rsv_check = find_rule(
+        &rsv_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
     assert_eq!(rsv_check.outcome(), Outcome::Failed);
     assert_eq!(
         rsv_check.collection().coverage.state(),
@@ -10617,7 +10620,10 @@ async fn failed_backup_resilience_with_unset_soft_delete_min_days_omits_setting_
         Ok(json!({ "value": disabled_dpv, "nextLink": dpv_url })),
     );
     let gap_res = evaluate_all(&paged_gap_mock, &settings, now).await;
-    let gap_check = find_rule(&gap_res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let gap_check = find_rule(
+        &gap_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
     assert_eq!(gap_check.outcome(), Outcome::Failed);
     assert_eq!(
         gap_check.collection().coverage.state(),

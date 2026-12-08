@@ -284,7 +284,10 @@ impl Coverage {
     pub fn complete_for_connection(&self) -> bool {
         self.state == CoverageState::Complete
             || (!self.reasons.is_empty()
-                && self.reasons.iter().all(|reason| !reason.is_connection_gap()))
+                && self
+                    .reasons
+                    .iter()
+                    .all(|reason| !reason.is_connection_gap()))
     }
 
     /// Removes `CoverageReason::SettingNotSet` when a check settled to a decided outcome

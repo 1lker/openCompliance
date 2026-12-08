@@ -4990,10 +4990,7 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
         ),
         (
             BACKUPDR_PLAN_COVERAGE_AND_JOBS,
-            &[
-                PLAN_MIN_BACKUP_RETENTION_DAYS.key,
-                MAX_BACKUP_AGE_HOURS.key,
-            ],
+            &[PLAN_MIN_BACKUP_RETENTION_DAYS.key, MAX_BACKUP_AGE_HOURS.key],
         ),
         (
             BACKUPDR_RESTORE_OPERATIONS,
@@ -5043,8 +5040,11 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
         assert_eq!(result.blocking_settings(), param_keys, "{}", rule.id);
         for param_key in param_keys {
             assert!(
-                result.observations().iter().any(|obs| obs.detail.contains(param_key)
-                    && obs.detail.contains("Settings page")),
+                result
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains(param_key)
+                        && obs.detail.contains("Settings page")),
                 "{} must mention {param_key} and Settings page: {:?}",
                 rule.id,
                 result.observations()
@@ -5102,7 +5102,10 @@ async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance(
             .reasons()
             .contains(&CoverageReason::UnconfirmedRoster)
     );
-    assert_eq!(vault_res.blocking_settings(), [REQUIRE_BACKUP_VAULT_CMEK.key]);
+    assert_eq!(
+        vault_res.blocking_settings(),
+        [REQUIRE_BACKUP_VAULT_CMEK.key]
+    );
     assert!(
         vault_res
             .observations()
