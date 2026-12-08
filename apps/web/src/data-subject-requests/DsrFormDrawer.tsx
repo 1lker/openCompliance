@@ -10,7 +10,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { type ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -18,9 +20,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   createDataSubjectRequest,
-  DsrApiError,
   dsrErrorMessage,
-  dsrRequestId,
   updateDataSubjectRequest,
 } from "./api";
 import {
@@ -167,7 +167,7 @@ function useScopeChoices(
         }
       } catch (failure: unknown) {
         if (controller.signal.aborted) return;
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           onAccessChange(failure);
           return;
         }
@@ -220,7 +220,7 @@ function DsrFormDrawerBody({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
-  const idempotencyKey = useRef(dsrRequestId());
+  const idempotencyKey = useRef(createRequestId());
   const writeController = useRef<AbortController | null>(null);
   const scope = useScopeChoices(access, isOpen, onAccessChange);
 
@@ -366,7 +366,7 @@ function DsrFormDrawerBody({
         );
 
       if (controller.signal.aborted) return;
-      idempotencyKey.current = dsrRequestId();
+      idempotencyKey.current = createRequestId();
       onSaved(
         response.request,
         isEdit
@@ -375,7 +375,7 @@ function DsrFormDrawerBody({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof DsrApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }

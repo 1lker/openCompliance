@@ -1,3 +1,5 @@
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { vendorMarks, type MarkRef } from "../ui/marks/manifest";
 import {
   listVendors,
@@ -103,13 +105,10 @@ export function soleCountry(vendor: CatalogVendor): string | null {
 }
 
 /** The register's limits as the server keeps them: a text up to `TEXT_MAX` characters, a title up to `TITLE_MAX`. */
-export const TEXT_MAX = 2000;
-export const TITLE_MAX = 160;
+export { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 /** The characters in a text, as the server counts them. */
-export function characterCount(value: string): number {
-  return [...value].length;
-}
+export const characterCount = codePointLength;
 
 /**
  * An https link the register and the catalog's entries take, as the server checks it: written out as `https://` and

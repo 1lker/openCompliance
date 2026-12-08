@@ -5,6 +5,8 @@ import { ControlScopeError, requestControlResponse, type Control } from "../cont
 import type { paths } from "../generated/schema";
 import { isPersonOf, personOf } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { codePointLength, isRecord, isTimestamp } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 import type { Risk } from "./transport";
 
 type Route = paths["/api/program/risks/{id}/treatment-controls"];
@@ -14,32 +16,31 @@ type UnlinkRequest = UnlinkRoute["post"]["requestBody"]["content"]["application/
 export type TreatmentLink = Route["get"]["responses"][200]["content"]["application/json"]["links"][number];
 
 function decodeTreatmentLink(payload: unknown): TreatmentLink {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ControlScopeError();
-  const raw = payload as Record<string, unknown>;
-  const { id, riskRevision, controlId, controlRevision, controlTitle, linkedAt, linkedByMemberId, linkedBy } = raw;
+  if (!isRecord(payload)) throw new ControlScopeError();
+  const { id, riskRevision, controlId, controlRevision, controlTitle, linkedAt, linkedByMemberId, linkedBy } = payload;
   if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || !isRevisionNumber(riskRevision) || !isRevisionNumber(controlRevision)
-    || typeof controlTitle !== "string" || !controlTitle.trim() || [...controlTitle].length > 160 || controlTitle.includes("\0")
-    || typeof linkedAt !== "string" || !Number.isFinite(Date.parse(linkedAt)) || !isValidMemberId(linkedByMemberId)
+    || typeof controlTitle !== "string" || !controlTitle.trim() || codePointLength(controlTitle) > TITLE_MAX || controlTitle.includes("\0")
+    || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)
     || !isPersonOf(linkedBy, linkedByMemberId)) {
     throw new ControlScopeError();
   }
-  const unlinkedAt = raw.unlinkedAt === undefined || raw.unlinkedAt === null ? null : raw.unlinkedAt;
-  const unlinkedByMemberId = raw.unlinkedByMemberId === undefined || raw.unlinkedByMemberId === null
-    ? null : raw.unlinkedByMemberId;
+  const unlinkedAt = payload.unlinkedAt === undefined || payload.unlinkedAt === null ? null : payload.unlinkedAt;
+  const unlinkedByMemberId = payload.unlinkedByMemberId === undefined || payload.unlinkedByMemberId === null
+    ? null : payload.unlinkedByMemberId;
   if ((unlinkedAt === null) !== (unlinkedByMemberId === null)) throw new ControlScopeError();
   if (unlinkedAt === null) {
-    if (raw.unlinkedBy !== undefined && raw.unlinkedBy !== null) throw new ControlScopeError();
+    if (payload.unlinkedBy !== undefined && payload.unlinkedBy !== null) throw new ControlScopeError();
     return {
       id, riskRevision, controlId, controlRevision, controlTitle, linkedAt, linkedByMemberId, linkedBy,
       unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null,
     };
   }
-  if (typeof unlinkedAt !== "string" || !Number.isFinite(Date.parse(unlinkedAt))
+  if (!isTimestamp(unlinkedAt)
     || Date.parse(unlinkedAt) < Date.parse(linkedAt)
     || typeof unlinkedByMemberId !== "string" || !isValidMemberId(unlinkedByMemberId)) {
     throw new ControlScopeError();
   }
-  const unlinkedBy = personOf(raw.unlinkedBy, unlinkedByMemberId);
+  const unlinkedBy = personOf(payload.unlinkedBy, unlinkedByMemberId);
   if (unlinkedBy === undefined) throw new ControlScopeError();
   return {
     id, riskRevision, controlId, controlRevision, controlTitle, linkedAt, linkedByMemberId, linkedBy,

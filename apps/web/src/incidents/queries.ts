@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
 import {
   buildIncidentListParams,
   listIncidents,
@@ -39,8 +40,7 @@ export const incidentKeys = {
 };
 
 function isAuthOrScopeFailure(failure: unknown): boolean {
-  return failure instanceof ControlScopeError
-    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+  return failure instanceof ControlScopeError || isAuthError(failure);
 }
 
 /**

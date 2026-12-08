@@ -1,22 +1,19 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ApiError } from "../../api";
-import { createRequestId } from "../../audit-engagements/helpers";
+import { ApiError } from "../../shared/apiError";
+import { codePointLength, trimProgramText } from "../../shared/decoders";
+import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
+import { createRequestId } from "../../shared/requestId";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
-import { IncidentApiError } from "../transport";
 import type { IncidentSettings, SeverityTierSetting } from "../types";
 
-export const MAX_TITLE_CHARS = 160;
-export const MAX_TEXT_CHARS = 2000;
-export const MAX_LINKED_SELECTIONS = 50;
+export const MAX_TITLE_CHARS = TITLE_MAX;
+export const MAX_TEXT_CHARS = TEXT_MAX;
+export const MAX_LINKED_SELECTIONS = SELECTION_LIST_MAX;
 export const MAX_INT32 = 2_147_483_647;
 
-export function trimText(value: string): string {
-  return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-}
+export const trimText = trimProgramText;
 
-export function charCount(value: string): number {
-  return [...value].length;
-}
+export const charCount = codePointLength;
 
 export function isValidText(value: string, maxChars: number): boolean {
   const trimmed = trimText(value);
@@ -97,7 +94,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function incidentErrorMessage(failure: unknown, fallback = "The change could not be saved. Try again."): string {
-  if (failure instanceof IncidentApiError) {
+  if (failure instanceof ApiError) {
     if (failure.code && Object.hasOwn(ERROR_MESSAGES, failure.code)) {
       return ERROR_MESSAGES[failure.code] as string;
     }
@@ -154,7 +151,7 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof IncidentApiError && failure.status === 409 && failure.code === "request_id_conflict") {
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_conflict") {
         rotateRequestId();
       }
       setError(incidentErrorMessage(failure, fallback));

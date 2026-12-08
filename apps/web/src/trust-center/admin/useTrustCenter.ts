@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../../api";
+import type { WorkspaceAccess } from "../../api";
+import { ApiError, isAuthError } from "../../shared/apiError";
+import { createRequestId } from "../../shared/requestId";
 import { trustCenterKeys } from "../queries";
 import {
   loadTrustCenter,
   publishTrustCenterDocument,
-  TrustCenterApiError,
   TrustCenterScopeError,
   updateTrustCenterSettings,
   withdrawTrustCenterDocument,
@@ -26,8 +27,7 @@ export interface TrustCenterFailure {
 }
 
 function isScopeError(error: unknown): boolean {
-  return error instanceof TrustCenterScopeError
-    || (error instanceof ApiError && (error.status === 401 || error.status === 403));
+  return error instanceof TrustCenterScopeError || isAuthError(error);
 }
 
 function mergeDocument(existing: readonly TrustCenterDocument[], incoming: TrustCenterDocument): TrustCenterDocument[] {
@@ -52,7 +52,7 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 }
 
 function publishFailureMessage(error: unknown): TrustCenterFailure {
-  if (error instanceof TrustCenterApiError) {
+  if (error instanceof ApiError) {
     if (error.code === "document_already_published") {
       return { message: "This document is already published on the Trust Center." };
     }
@@ -70,14 +70,14 @@ function publishFailureMessage(error: unknown): TrustCenterFailure {
 }
 
 function withdrawFailureMessage(error: unknown): TrustCenterFailure {
-  if (error instanceof TrustCenterApiError && error.status === 404) {
+  if (error instanceof ApiError && error.status === 404) {
     return { message: "This publication was already removed or changed. Showing the current list.", changed: true };
   }
   return { message: "Could not withdraw the document. Try again." };
 }
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
-  if (error instanceof TrustCenterApiError && error.code === "invalid_request") {
+  if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: "The Trust Center setting could not be validated. Try again." };
   }
   return { message: "Could not update the Trust Center setting. Try again." };
@@ -120,7 +120,7 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
       const key = JSON.stringify(input);
       const request = pendingPublish.current?.key === key
         ? pendingPublish.current
-        : { key, id: crypto.randomUUID().toLowerCase() };
+        : { key, id: createRequestId() };
       pendingPublish.current = request;
       const controller = new AbortController();
       const document = await publishTrustCenterDocument(access, input, request.id, controller.signal);
@@ -165,7 +165,7 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
     try {
       return await publishMutation.mutateAsync(input);
     } catch (error) {
-      if (error instanceof TrustCenterApiError && error.code === "request_id_reused") {
+      if (error instanceof ApiError && error.code === "request_id_reused") {
         pendingPublish.current = undefined;
       }
       if (rejectScope(error)) return { message: "" };

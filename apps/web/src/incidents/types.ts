@@ -1,6 +1,7 @@
-import { decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord } from "../api";
+import { decodeWorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
+import { isNonNegativeSafeInteger, isRecord, isStringArray, isTimestamp } from "../shared/decoders";
 
 type Schemas = components["schemas"];
 type WriteEnvelopeKeys = "workspaceId" | "memberId" | "requestId";
@@ -176,7 +177,7 @@ function asOptionalString(value: unknown, field: string): string | null {
 }
 
 function asTimestamp(value: unknown, field: string): string {
-  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+  if (!isTimestamp(value)) {
     throw new Error(`Invalid incident ${field}`);
   }
   return value;
@@ -204,7 +205,7 @@ function asOptionalCount(value: unknown, field: string): number | null {
 
 function asStringArray(value: unknown, field: string): string[] {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
+  if (!isStringArray(value)) {
     throw new Error(`Invalid incident ${field}`);
   }
   return value;
