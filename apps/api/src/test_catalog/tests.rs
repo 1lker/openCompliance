@@ -3519,8 +3519,8 @@ fn intune_gitlab_bumped_rules_and_ado_legacy_permissions_stay_replayable_in_cata
         .collect();
     let library = shipped_library();
     assert!(
-        library.version >= 40,
-        "starter library must advance to at least version 40 for bumped @2 rules"
+        library.version >= 41,
+        "starter library must advance to at least version 41 for bumped @2 rules"
     );
 
     for rule_id in BUMPED_RULES {

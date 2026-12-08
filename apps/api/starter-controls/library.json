@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 40,
+  "version": 41,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
