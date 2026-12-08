@@ -35,29 +35,107 @@ const HTTPS_PREFIX: &str = "https://";
 /// Each `(vendor_slug, domains)` entry permits exact domain matches and `.`-prefixed subdomains
 /// of the vendor's own lifecycle site only. Third-party aggregators are never permitted.
 pub const VENDOR_DOMAINS: &[(&str, &[&str])] = &[
+    ("adoptium", &["adoptium.net"]),
     ("almalinux", &["almalinux.org"]),
     ("amazon", &["aws.amazon.com"]),
+    ("apache", &["tomcat.apache.org"]),
     ("apple", &["support.apple.com"]),
     ("canonical", &["ubuntu.com"]),
     ("centos", &["centos.org"]),
     ("debian", &["debian.org"]),
     ("fedora", &["fedoraproject.org"]),
-    ("google", &["cloud.google.com"]),
-    ("microsoft", &["learn.microsoft.com"]),
+    ("flatcar", &["flatcar.org"]),
+    ("golang", &["go.dev"]),
+    (
+        "google",
+        &[
+            "cloud.google.com",
+            "chromiumdash.appspot.com",
+            "source.android.com",
+        ],
+    ),
+    ("microsoft", &["learn.microsoft.com", "dotnet.microsoft.com"]),
+    ("nodejs", &["nodejs.org"]),
     ("opensuse", &["opensuse.org"]),
     ("oracle", &["oracle.com"]),
+    ("php", &["php.net"]),
+    ("python", &["devguide.python.org"]),
     ("redhat", &["redhat.com"]),
     ("rocky", &["rockylinux.org"]),
+    ("ruby", &["ruby-lang.org"]),
     ("suse", &["suse.com"]),
 ];
 
-/// Cloud service scope for a lifecycle catalog entry.
+/// Cloud or directory service scope for a lifecycle catalog entry.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LifecycleService {
     AwsSsm,
     GoogleCloudVm,
     GoogleCloudRuntime,
+    AzureVm,
+    AzureRuntime,
+    EntraDevice,
+    GoogleWorkspaceDevice,
+    GoogleWorkspaceChrome,
+}
+
+impl LifecycleService {
+    /// True for operating-system inventory services that participate in ISM-1407 (N / N-1
+    /// release currency) in addition to ISM-1501 (vendor end-of-support).
+    pub const fn is_os_service(self) -> bool {
+        matches!(
+            self,
+            Self::AwsSsm
+                | Self::GoogleCloudVm
+                | Self::AzureVm
+                | Self::EntraDevice
+                | Self::GoogleWorkspaceDevice
+        )
+    }
+}
+
+/// Release currency of an operating system relative to its vendor's latest (N) and previous
+/// (N-1) releases for Essential Eight ISM-1407 (ML3).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReleaseCurrency {
+    /// Latest vendor release in its release track (N).
+    Latest,
+    /// Immediately preceding vendor release in its release track (N-1).
+    Previous,
+    /// Older than the previous vendor release (N-2 or earlier).
+    Older,
+}
+
+impl ReleaseCurrency {
+    /// Parses a canonical release-currency label (`latest`, `previous`, or `older`, ASCII
+    /// case-insensitive).
+    pub fn parse(raw: &str) -> Option<Self> {
+        if raw.eq_ignore_ascii_case("latest") {
+            Some(Self::Latest)
+        } else if raw.eq_ignore_ascii_case("previous") {
+            Some(Self::Previous)
+        } else if raw.eq_ignore_ascii_case("older") {
+            Some(Self::Older)
+        } else {
+            None
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Latest => "latest",
+            Self::Previous => "previous",
+            Self::Older => "older",
+        }
+    }
+}
+
+impl fmt::Display for ReleaseCurrency {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// How an entry's `version` matches an observed platform or runtime version string.
@@ -83,6 +161,10 @@ pub struct LifecycleEntry {
     pub licenses: Vec<String>,
     pub end_of_support_date: Option<NaiveDate>,
     pub no_published_end_date_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_currency: Option<ReleaseCurrency>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_release_currency_reason: Option<String>,
     pub source_url: String,
     pub date_read: NaiveDate,
 }
@@ -183,6 +265,104 @@ impl LifecycleDecision {
     }
 }
 
+/// Release-currency verdict for one observed OS under Essential Eight ISM-1407 (ML3).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrencyStatus {
+    /// Latest (N) or previous (N-1) vendor release.
+    Current,
+    /// Older than N-1 (N-2 or earlier).
+    Outdated,
+    /// Vendor publishes no fixed N / N-1 major release track (e.g. rolling streams).
+    NoPublishedCurrencyRule,
+    /// Platform/version not present in the catalog.
+    Unknown,
+}
+
+/// Which source decided the N / N-1 release currency of one observed operating system.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum CurrencyProvenance {
+    WorkspaceOverride {
+        key: String,
+        release_currency: ReleaseCurrency,
+    },
+    LifecycleCatalog {
+        catalog_version: String,
+        entry_id: String,
+        release_currency: Option<ReleaseCurrency>,
+        source_url: String,
+        date_read: NaiveDate,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        no_release_currency_reason: Option<String>,
+    },
+    Unmapped {
+        catalog_version: String,
+    },
+}
+
+impl CurrencyProvenance {
+    /// Formats a concise human-readable provenance clause naming whether the versioned lifecycle
+    /// catalog or a workspace override decided the item's ISM-1407 release currency.
+    pub fn summary(&self) -> String {
+        match self {
+            Self::WorkspaceOverride {
+                key,
+                release_currency,
+            } => format!(
+                "workspace override (release_currency_overrides, key {key}, release currency {release_currency})"
+            ),
+            Self::LifecycleCatalog {
+                catalog_version,
+                entry_id,
+                release_currency: Some(currency),
+                ..
+            } => format!(
+                "lifecycle catalog v{catalog_version} ({entry_id}, release currency {currency})"
+            ),
+            Self::LifecycleCatalog {
+                catalog_version,
+                entry_id,
+                release_currency: None,
+                ..
+            } => format!(
+                "lifecycle catalog v{catalog_version} ({entry_id}, no published N/N-1 release rule)"
+            ),
+            Self::Unmapped { catalog_version } => {
+                format!("unmapped in lifecycle catalog v{catalog_version}")
+            }
+        }
+    }
+}
+
+/// Combined N / N-1 release currency status and provenance returned by ISM-1407 evaluators.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurrencyDecision {
+    pub status: CurrencyStatus,
+    pub provenance: CurrencyProvenance,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_license: Option<String>,
+}
+
+impl CurrencyDecision {
+    /// Concise human-readable provenance string for check observations.
+    pub fn provenance_summary(&self) -> String {
+        match &self.matched_license {
+            Some(license) => format!("{} [license: {license}]", self.provenance.summary()),
+            None => self.provenance.summary(),
+        }
+    }
+}
+
+/// Converts a [`ReleaseCurrency`] to its ISM-1407 [`CurrencyStatus`].
+pub const fn status_for_currency(currency: ReleaseCurrency) -> CurrencyStatus {
+    match currency {
+        ReleaseCurrency::Latest | ReleaseCurrency::Previous => CurrencyStatus::Current,
+        ReleaseCurrency::Older => CurrencyStatus::Outdated,
+    }
+}
+
 /// Validation or parse failure for `lifecycle-catalog.json`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CatalogError(String);
@@ -229,6 +409,10 @@ struct RawLifecycleEntry {
     licenses: Vec<String>,
     end_of_support_date: Option<String>,
     no_published_end_date_reason: Option<String>,
+    #[serde(default)]
+    release_currency: Option<ReleaseCurrency>,
+    #[serde(default)]
+    no_release_currency_reason: Option<String>,
     source_url: String,
     date_read: String,
 }
@@ -536,6 +720,56 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
                 "{id}: google-cloud-runtime gke version must start with \"gke:\""
             )));
         }
+        if raw_entry.service == LifecycleService::AzureRuntime
+            && !matches!(raw_entry.platform.as_str(), "app-service" | "aks")
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: azure-runtime platform must be app-service or aks"
+            )));
+        }
+        if raw_entry.service == LifecycleService::AzureRuntime
+            && raw_entry.platform == "aks"
+            && !raw_entry.version.starts_with("aks:")
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: azure-runtime aks version must start with \"aks:\""
+            )));
+        }
+        if raw_entry.service == LifecycleService::EntraDevice
+            && !matches!(
+                raw_entry.platform.as_str(),
+                "windows" | "windows-server" | "macos" | "ios" | "ipados" | "android"
+            )
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: entra-device platform must be windows, windows-server, macos, ios, ipados, or android"
+            )));
+        }
+        if raw_entry.service == LifecycleService::GoogleWorkspaceDevice
+            && !matches!(
+                raw_entry.platform.as_str(),
+                "chromeos" | "android" | "ios" | "ipados"
+            )
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: google-workspace-device platform must be chromeos, android, ios, or ipados"
+            )));
+        }
+        if raw_entry.service == LifecycleService::GoogleWorkspaceChrome {
+            if raw_entry.platform != "chrome" {
+                return Err(CatalogError::new(format!(
+                    "{id}: google-workspace-chrome platform must be chrome"
+                )));
+            }
+            if raw_entry.version.is_empty()
+                || !raw_entry.version.bytes().all(|b| b.is_ascii_digit())
+                || raw_entry.version.parse::<u32>().ok().is_none_or(|n| n == 0)
+            {
+                return Err(CatalogError::new(format!(
+                    "{id}: google-workspace-chrome version must be a positive major version number"
+                )));
+            }
+        }
 
         let mut alias_set = HashSet::new();
         let norm_platform = normalize_identifier(&raw_entry.platform);
@@ -586,6 +820,29 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
             )));
         }
 
+        let no_release_currency_reason = raw_entry
+            .no_release_currency_reason
+            .map(|reason| {
+                check_clean_text(
+                    &reason,
+                    MAX_TEXT_CHARS,
+                    &format!("{id} noReleaseCurrencyReason"),
+                )?;
+                Ok(reason)
+            })
+            .transpose()?;
+        if raw_entry.service.is_os_service() {
+            if raw_entry.release_currency.is_some() == no_release_currency_reason.is_some() {
+                return Err(CatalogError::new(format!(
+                    "{id}: OS service entry must set exactly one of releaseCurrency or noReleaseCurrencyReason"
+                )));
+            }
+        } else if raw_entry.release_currency.is_some() || no_release_currency_reason.is_some() {
+            return Err(CatalogError::new(format!(
+                "{id}: non-OS service entry must not set releaseCurrency or noReleaseCurrencyReason"
+            )));
+        }
+
         let date_read = parse_strict_iso_date(&raw_entry.date_read, &format!("{id} dateRead"))?;
         if date_read > catalog_date {
             return Err(CatalogError::new(format!(
@@ -630,6 +887,8 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
             licenses: raw_entry.licenses,
             end_of_support_date,
             no_published_end_date_reason,
+            release_currency: raw_entry.release_currency,
+            no_release_currency_reason,
             source_url: raw_entry.source_url,
             date_read,
         });
@@ -693,30 +952,30 @@ fn entry_matches_platform(entry: &LifecycleEntry, normalized_platform: &str) -> 
             .any(|alias| normalize_identifier(alias) == normalized_platform)
 }
 
-fn find_exact_override(
-    overrides: &BTreeMap<String, NaiveDate>,
+fn find_exact_override_value<T: Copy>(
+    overrides: &BTreeMap<String, T>,
     canonical_key: &str,
-) -> Option<(String, NaiveDate)> {
-    if let Some(&date) = overrides.get(canonical_key) {
-        return Some((canonical_key.to_owned(), date));
+) -> Option<(String, T)> {
+    if let Some(&value) = overrides.get(canonical_key) {
+        return Some((canonical_key.to_owned(), value));
     }
-    overrides.iter().find_map(|(raw_key, &date)| {
+    overrides.iter().find_map(|(raw_key, &value)| {
         let normalized = normalize_override_key(raw_key);
-        (normalized == canonical_key).then_some((normalized, date))
+        (normalized == canonical_key).then_some((normalized, value))
     })
 }
 
-fn find_platform_override(
-    overrides: &BTreeMap<String, NaiveDate>,
+fn find_platform_override_value<T: Copy>(
+    overrides: &BTreeMap<String, T>,
     normalized_platform: &str,
     normalized_version: &str,
-) -> Option<(String, NaiveDate)> {
+) -> Option<(String, T)> {
     let exact_key = format!("{normalized_platform}:{normalized_version}");
-    if let Some(found) = find_exact_override(overrides, &exact_key) {
+    if let Some(found) = find_exact_override_value(overrides, &exact_key) {
         return Some(found);
     }
-    let mut best: Option<(usize, String, NaiveDate)> = None;
-    for (raw_key, &date) in overrides {
+    let mut best: Option<(usize, String, T)> = None;
+    for (raw_key, &value) in overrides {
         let normalized = normalize_override_key(raw_key);
         let Some((plat, prefix)) = normalized.split_once(':') else {
             continue;
@@ -726,13 +985,28 @@ fn find_platform_override(
             && version_matches(normalized_version, prefix, VersionMatch::Prefix)
             && best.as_ref().is_none_or(|(len, _, _)| prefix.len() > *len)
         {
-            best = Some((prefix.len(), normalized, date));
+            best = Some((prefix.len(), normalized, value));
         }
     }
-    best.map(|(_, key, date)| (key, date))
+    best.map(|(_, key, value)| (key, value))
 }
 
-fn extract_gke_minor(version_part: &str) -> Option<String> {
+fn find_exact_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    canonical_key: &str,
+) -> Option<(String, NaiveDate)> {
+    find_exact_override_value(overrides, canonical_key)
+}
+
+fn find_platform_override(
+    overrides: &BTreeMap<String, NaiveDate>,
+    normalized_platform: &str,
+    normalized_version: &str,
+) -> Option<(String, NaiveDate)> {
+    find_platform_override_value(overrides, normalized_platform, normalized_version)
+}
+
+fn extract_major_minor(version_part: &str, prefix: &str) -> Option<String> {
     let base = version_part.split('-').next().unwrap_or(version_part);
     let mut parts = base.split('.');
     let major = parts.next()?;
@@ -742,10 +1016,482 @@ fn extract_gke_minor(version_part: &str) -> Option<String> {
         && !minor.is_empty()
         && minor.bytes().all(|b| b.is_ascii_digit())
     {
-        Some(format!("gke:{major}.{minor}"))
+        Some(format!("{prefix}:{major}.{minor}"))
     } else {
         None
     }
+}
+
+fn extract_gke_minor(version_part: &str) -> Option<String> {
+    extract_major_minor(version_part, "gke")
+}
+
+fn extract_aks_minor(version_part: &str) -> Option<String> {
+    extract_major_minor(version_part, "aks")
+}
+
+fn normalize_sles_sp_version(raw: &str) -> String {
+    let norm = normalize_identifier(raw);
+    for sep in ["-sp-", " sp ", "-sp", " sp", "_sp"] {
+        if let Some((before, sp)) = norm.split_once(sep) {
+            let major = before
+                .rsplit(|ch: char| !ch.is_ascii_alphanumeric())
+                .find(|part| !part.is_empty())
+                .unwrap_or("");
+            let sp_digits: String = sp
+                .trim()
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            if !major.is_empty()
+                && major.bytes().all(|b| b.is_ascii_digit())
+                && !sp_digits.is_empty()
+            {
+                return format!("{major}.{sp_digits}");
+            }
+        }
+    }
+    norm
+}
+
+fn extract_ubuntu_codename_version(text: &str) -> Option<&'static str> {
+    [
+        ("resolute", "26.04"),
+        ("noble", "24.04"),
+        ("jammy", "22.04"),
+        ("focal", "20.04"),
+        ("bionic", "18.04"),
+        ("xenial", "16.04"),
+    ]
+    .into_iter()
+    .find_map(|(codename, ver)| text.contains(codename).then_some(ver))
+}
+
+fn extract_azure_ubuntu_pro_license(offer: &str, sku: &str) -> Option<String> {
+    let is_pro = offer.contains("ubuntu-pro")
+        || offer.contains("ubuntu_pro")
+        || sku.starts_with("pro-")
+        || sku.contains("-pro-");
+    if !is_pro {
+        return None;
+    }
+    let combined = format!("{offer} {sku}");
+    let compact = first_dotted_version(sku)
+        .or_else(|| first_dotted_version(offer))
+        .or_else(|| extract_ubuntu_codename_version(&combined).map(str::to_owned))?
+        .replace('.', "");
+    matches!(
+        compact.as_str(),
+        "1604" | "1804" | "2004" | "2204" | "2404" | "2604"
+    )
+    .then(|| format!("ubuntu-pro-{compact}-lts"))
+}
+
+fn first_dotted_version(text: &str) -> Option<String> {
+    for raw_token in text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '.' || ch == '_'))
+    {
+        let token = raw_token.replace('_', ".");
+        let trimmed = token.trim_matches('.');
+        let mut parts = trimmed.split('.');
+        let (Some(first), Some(second)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if !first.is_empty()
+            && first.bytes().all(|b| b.is_ascii_digit())
+            && !second.is_empty()
+            && second.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Some(format!("{first}.{second}"));
+        }
+    }
+    None
+}
+
+fn first_major_number(text: &str, allowed: &[&str]) -> Option<String> {
+    for token in text.split(|ch: char| !ch.is_ascii_alphanumeric()) {
+        if let Some(found) = allowed.iter().find(|&&v| token == v) {
+            return Some((*found).to_owned());
+        }
+        // Handle tokens like "9lvm" or "ol94" or "8gen2" carefully: only accept explicit "ol<major><minor>"
+        if let Some(after_ol) = token.strip_prefix("ol")
+            && after_ol.len() >= 2
+            && after_ol.bytes().all(|b| b.is_ascii_digit())
+        {
+            for &cand in allowed {
+                if after_ol.starts_with(cand) {
+                    return Some(cand.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_windows_server_year(text: &str) -> Option<&'static str> {
+    if text.contains("2025") {
+        Some("2025")
+    } else if text.contains("2022") {
+        Some("2022")
+    } else if text.contains("2019") {
+        Some("2019")
+    } else if text.contains("2016") {
+        Some("2016")
+    } else if text.contains("2012 r2") || text.contains("2012-r2") || text.contains("2012r2") {
+        Some("2012 r2")
+    } else if text.contains("2012") {
+        Some("2012")
+    } else {
+        None
+    }
+}
+
+fn extract_windows_client_feature(text: &str) -> Option<&'static str> {
+    [
+        "26h2", "26h1", "25h2", "24h2", "23h2", "22h2", "21h2", "21h1", "20h2",
+    ]
+    .into_iter()
+    .find(|&ver| text.contains(ver))
+}
+
+/// Extracted Azure VM lookup candidates: `(platform, version)` pairs plus optional license token
+/// (e.g. `ubuntu-pro-2204-lts`) when an Azure Marketplace Ubuntu Pro image is identified.
+pub(crate) struct AzureVmTarget {
+    pub pairs: Vec<(String, String)>,
+    pub raw_override_keys: Vec<String>,
+    pub license: Option<String>,
+}
+
+/// Normalizes an Azure VM's `instanceView` (`osName`, `osVersion`) or deallocated fallback
+/// `storageProfile.imageReference` (`offer`, `sku`) into canonical `(platform, version)` lookup
+/// candidates for `LifecycleService::AzureVm`.
+pub(crate) fn extract_azure_vm_target(
+    os_name: &str,
+    os_version: &str,
+    image_offer: &str,
+    image_sku: &str,
+) -> AzureVmTarget {
+    let name = normalize_identifier(os_name);
+    let version = normalize_identifier(os_version);
+    let offer = normalize_identifier(image_offer);
+    let sku = normalize_identifier(image_sku);
+
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    let mut raw_override_keys: Vec<String> = Vec::new();
+    let mut license: Option<String> = None;
+
+    let mut push_pair = |plat: &str, ver: &str| {
+        let p = normalize_identifier(plat);
+        let v = normalize_identifier(ver);
+        if !p.is_empty() && !v.is_empty() {
+            let pair = (p, v);
+            if !pairs.contains(&pair) {
+                pairs.push(pair);
+            }
+        }
+    };
+
+    if !name.is_empty() {
+        if !version.is_empty() {
+            raw_override_keys.push(format!("{name}:{version}"));
+            raw_override_keys.push(format!("{name} {version}"));
+        }
+        raw_override_keys.push(name.clone());
+
+        if name.contains("windows server") || name.contains("windowsserver") {
+            if !version.is_empty() {
+                push_pair("windows server", &version);
+            }
+            if let Some(year) = extract_windows_server_year(&name)
+                .or_else(|| extract_windows_server_year(&version))
+            {
+                push_pair("windows server", year);
+            }
+        } else if name.contains("windows 11") || name.contains("windows11") {
+            if !version.is_empty() {
+                push_pair("windows 11", &version);
+            }
+            if let Some(feat) = extract_windows_client_feature(&name)
+                .or_else(|| extract_windows_client_feature(&version))
+            {
+                push_pair("windows 11", feat);
+            }
+        } else if name.contains("windows 10") || name.contains("windows10") {
+            if !version.is_empty() {
+                push_pair("windows 10", &version);
+            }
+            if let Some(feat) = extract_windows_client_feature(&name)
+                .or_else(|| extract_windows_client_feature(&version))
+            {
+                push_pair("windows 10", feat);
+            }
+        } else if name.contains("ubuntu") {
+            if !version.is_empty() {
+                push_pair("ubuntu", &version);
+            }
+            if let Some(ver) = first_dotted_version(&name) {
+                push_pair("ubuntu", &ver);
+            }
+            license = extract_azure_ubuntu_pro_license(&offer, &sku);
+        } else if name.contains("red hat") || name == "rhel" || name.starts_with("rhel ") {
+            if !version.is_empty() {
+                push_pair("rhel", &version);
+            } else if let Some(ver) = first_dotted_version(&name)
+                .or_else(|| first_major_number(&name, &["10", "9", "8", "7"]))
+            {
+                push_pair("rhel", &ver);
+            }
+        } else if name.contains("sles") || name.contains("suse linux enterprise") {
+            let norm_ver = if !version.is_empty() {
+                normalize_sles_sp_version(&version)
+            } else {
+                normalize_sles_sp_version(&name)
+            };
+            if !version.is_empty() {
+                push_pair("sles", &norm_ver);
+                push_pair("sles", &version);
+            } else if let Some(ver) = first_dotted_version(&norm_ver)
+                .or_else(|| first_major_number(&norm_ver, &["16", "15", "12"]))
+            {
+                push_pair("sles", &ver);
+            }
+        } else if name.contains("opensuse") {
+            if !version.is_empty() {
+                push_pair("opensuse-leap", &version);
+            } else if let Some(ver) = first_dotted_version(&name) {
+                push_pair("opensuse-leap", &ver);
+            }
+        } else if name.contains("debian") {
+            if !version.is_empty() {
+                push_pair("debian", &version);
+            } else if let Some(ver) = first_major_number(&name, &["13", "12", "11", "10"]) {
+                push_pair("debian", &ver);
+            }
+        } else if name.contains("rocky") {
+            if !version.is_empty() {
+                push_pair("rocky linux", &version);
+            } else if let Some(ver) = first_dotted_version(&name)
+                .or_else(|| first_major_number(&name, &["10", "9", "8"]))
+            {
+                push_pair("rocky linux", &ver);
+            }
+        } else if name.contains("alma") {
+            if !version.is_empty() {
+                push_pair("almalinux", &version);
+            } else if let Some(ver) = first_dotted_version(&name)
+                .or_else(|| first_major_number(&name, &["10", "9", "8"]))
+            {
+                push_pair("almalinux", &ver);
+            }
+        } else if name.contains("oracle") {
+            if !version.is_empty() {
+                push_pair("oracle linux", &version);
+            } else if let Some(ver) = first_dotted_version(&name)
+                .or_else(|| first_major_number(&name, &["10", "9", "8", "7"]))
+            {
+                push_pair("oracle linux", &ver);
+            }
+        } else if name.contains("centos stream") {
+            if !version.is_empty() {
+                push_pair("centos stream", &version);
+            } else if let Some(ver) = first_major_number(&name, &["10", "9", "8"]) {
+                push_pair("centos stream", &ver);
+            }
+        } else if name.contains("centos") {
+            if !version.is_empty() {
+                push_pair("centos", &version);
+            } else if let Some(ver) = first_major_number(&name, &["8", "7"]) {
+                push_pair("centos", &ver);
+            }
+        } else if name.contains("azure linux") || name.contains("mariner") {
+            if !version.is_empty() {
+                push_pair("azure linux", &version);
+            } else if let Some(ver) = first_dotted_version(&name) {
+                push_pair("azure linux", &ver);
+            }
+        } else if name.contains("flatcar") {
+            push_pair("flatcar", "stable");
+        } else if !version.is_empty() {
+            push_pair(&name, &version);
+        }
+    } else if !offer.is_empty() || !sku.is_empty() {
+        let combined = format!("{offer} {sku}").trim().to_owned();
+        if !offer.is_empty() && !sku.is_empty() {
+            raw_override_keys.push(format!("{offer}:{sku}"));
+            raw_override_keys.push(combined.clone());
+        }
+        if !sku.is_empty() {
+            raw_override_keys.push(sku.clone());
+        }
+
+        if offer.contains("windowsserver") || offer.contains("windows-server") {
+            if let Some(year) = extract_windows_server_year(&sku)
+                .or_else(|| extract_windows_server_year(&offer))
+            {
+                push_pair("windows server", year);
+                raw_override_keys.push(format!("windows server {year}"));
+            }
+        } else if offer.contains("windows-11") || offer.contains("windows11") {
+            if let Some(feat) = extract_windows_client_feature(&sku)
+                .or_else(|| extract_windows_client_feature(&offer))
+            {
+                push_pair("windows 11", feat);
+                raw_override_keys.push(format!("windows 11 {feat}"));
+            }
+        } else if offer.contains("windows-10") || offer.contains("windows10") {
+            if let Some(feat) = extract_windows_client_feature(&sku)
+                .or_else(|| extract_windows_client_feature(&offer))
+            {
+                push_pair("windows 10", feat);
+                raw_override_keys.push(format!("windows 10 {feat}"));
+            }
+        } else if offer.contains("ubuntu") {
+            if let Some(ver) = first_dotted_version(&sku)
+                .or_else(|| first_dotted_version(&offer))
+                .or_else(|| extract_ubuntu_codename_version(&combined).map(str::to_owned))
+            {
+                push_pair("ubuntu", &ver);
+                raw_override_keys.push(format!("ubuntu {ver}"));
+            }
+            license = extract_azure_ubuntu_pro_license(&offer, &sku);
+        } else if offer == "rhel" || offer.starts_with("rhel-") || offer.contains("red-hat") {
+            if let Some(ver) = first_dotted_version(&sku)
+                .or_else(|| first_major_number(&sku, &["10", "9", "8", "7"]))
+                .or_else(|| first_major_number(&offer, &["10", "9", "8", "7"]))
+            {
+                push_pair("rhel", &ver);
+                raw_override_keys.push(format!("rhel {ver}"));
+            }
+        } else if offer.contains("sles") || offer.contains("suse") {
+            let norm = normalize_sles_sp_version(&combined);
+            if let Some(ver) = first_dotted_version(&norm)
+                .or_else(|| first_major_number(&norm, &["16", "15", "12"]))
+            {
+                push_pair("sles", &ver);
+                raw_override_keys.push(format!("sles {ver}"));
+            }
+        } else if offer.contains("opensuse") {
+            if let Some(ver) = first_dotted_version(&combined) {
+                push_pair("opensuse-leap", &ver);
+            }
+        } else if offer.contains("debian") {
+            if let Some(ver) = first_major_number(&sku, &["13", "12", "11", "10"])
+                .or_else(|| first_major_number(&offer, &["13", "12", "11", "10"]))
+            {
+                push_pair("debian", &ver);
+                raw_override_keys.push(format!("debian {ver}"));
+            }
+        } else if offer.contains("rocky") {
+            if let Some(ver) = first_dotted_version(&sku)
+                .or_else(|| first_major_number(&sku, &["10", "9", "8"]))
+                .or_else(|| first_major_number(&offer, &["10", "9", "8"]))
+            {
+                push_pair("rocky linux", &ver);
+            }
+        } else if offer.contains("alma") {
+            if let Some(ver) = first_dotted_version(&sku)
+                .or_else(|| first_major_number(&sku, &["10", "9", "8"]))
+                .or_else(|| first_major_number(&offer, &["10", "9", "8"]))
+            {
+                push_pair("almalinux", &ver);
+            }
+        } else if offer.contains("oracle") {
+            if let Some(ver) = first_dotted_version(&sku)
+                .or_else(|| first_major_number(&sku, &["10", "9", "8", "7"]))
+                .or_else(|| first_major_number(&offer, &["10", "9", "8", "7"]))
+            {
+                push_pair("oracle linux", &ver);
+            }
+        } else if offer.contains("centos") {
+            if combined.contains("stream") {
+                if let Some(ver) = first_major_number(&combined, &["10", "9", "8"]) {
+                    push_pair("centos stream", &ver);
+                }
+            } else if let Some(ver) = first_major_number(&combined, &["8", "7"]) {
+                push_pair("centos", &ver);
+            }
+        } else if offer.contains("azure-linux") || offer.contains("mariner") {
+            if let Some(ver) = first_dotted_version(&combined)
+                .or_else(|| first_major_number(&combined, &["3", "2"]).map(|m| format!("{m}.0")))
+            {
+                push_pair("azure linux", &ver);
+            }
+        } else if offer.contains("flatcar") {
+            push_pair("flatcar", "stable");
+        }
+    }
+
+    AzureVmTarget {
+        pairs,
+        raw_override_keys,
+        license,
+    }
+}
+
+/// Normalizes an Azure App Service runtime identifier into candidate lookup keys so Linux
+/// `linuxFxVersion` (`node|22-lts`, `node|22`, `dotnetcore|10.0`, `python|3.12`) and Windows
+/// SiteConfig forms (`node:~22`, `node:22-lts`, `dotnet:v8.0`, `java:1.8`) match catalog entries
+/// consistently.
+fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut push = |key: String| {
+        if !key.is_empty() && !keys.contains(&key) {
+            keys.push(key);
+        }
+    };
+    push(raw_id.to_owned());
+    // Strip Windows App Service leading tilde on Node versions (e.g. `node:~22` -> `node:22`).
+    if let Some(rest) = raw_id.strip_prefix("node:~") {
+        push(format!("node:{rest}"));
+        push(format!("node|{rest}-lts"));
+        push(format!("node|{rest}"));
+    } else if let Some(rest) = raw_id.strip_prefix("node:") {
+        let base = rest.strip_suffix("-lts").unwrap_or(rest);
+        push(format!("node|{base}-lts"));
+        push(format!("node|{base}"));
+    } else if let Some(rest) = raw_id.strip_prefix("node|") {
+        let base = rest.strip_suffix("-lts").unwrap_or(rest);
+        if base != rest {
+            push(format!("node|{base}"));
+        } else {
+            push(format!("node|{base}-lts"));
+        }
+    } else if let Some(rest) = raw_id.strip_prefix("dotnet|") {
+        push(format!("dotnetcore|{rest}"));
+    } else if let Some(rest) = raw_id.strip_prefix("dotnet:v") {
+        // Windows `netFrameworkVersion` reports `v6.0`, `v8.0`, `v10.0` for modern .NET and
+        // `v4.0` / `v4.8` / `v3.5` for .NET Framework.
+        push(format!("dotnet:{rest}"));
+        if matches!(rest, "6.0" | "7.0" | "8.0" | "9.0" | "10.0" | "11.0") {
+            push(format!("dotnetcore|{rest}"));
+        }
+    } else if let Some(rest) = raw_id.strip_prefix("dotnet:") {
+        push(format!("dotnet:v{rest}"));
+        if matches!(rest, "6.0" | "7.0" | "8.0" | "9.0" | "10.0" | "11.0") {
+            push(format!("dotnetcore|{rest}"));
+        }
+    } else if let Some(rest) = raw_id.strip_prefix("powershell|") {
+        push(format!("powershell:{rest}"));
+    } else if let Some(rest) = raw_id.strip_prefix("python:") {
+        push(format!("python|{rest}"));
+    } else if let Some(rest) = raw_id.strip_prefix("php:") {
+        push(format!("php|{rest}"));
+    } else if let Some(rest) = raw_id.strip_prefix("java:") {
+        if rest == "1.8" || rest == "8" {
+            push("java|8-jre8".to_owned());
+            push("java:8".to_owned());
+        } else {
+            let major = rest.split('.').next().unwrap_or(rest);
+            push(format!("java|{major}-java{major}"));
+            push(format!("java:{major}"));
+        }
+    }
+    keys
+}
+
+fn is_azure_custom_container_runtime(raw_id: &str) -> bool {
+    raw_id.starts_with("docker|")
+        || raw_id.starts_with("compose|")
+        || raw_id.starts_with("sitecontainers")
 }
 
 impl LifecycleCatalog {
@@ -799,6 +1545,54 @@ impl LifecycleCatalog {
             provenance: DecisionProvenance::WorkspaceOverride {
                 key,
                 end_of_support_date,
+            },
+            matched_license,
+        }
+    }
+
+    fn currency_decision_from_entry(
+        &self,
+        entry: &LifecycleEntry,
+        matched_license: Option<String>,
+    ) -> CurrencyDecision {
+        let status = match entry.release_currency {
+            Some(currency) => status_for_currency(currency),
+            None => CurrencyStatus::NoPublishedCurrencyRule,
+        };
+        CurrencyDecision {
+            status,
+            provenance: CurrencyProvenance::LifecycleCatalog {
+                catalog_version: self.catalog_version.clone(),
+                entry_id: entry.id.clone(),
+                release_currency: entry.release_currency,
+                source_url: entry.source_url.clone(),
+                date_read: entry.date_read,
+                no_release_currency_reason: entry.no_release_currency_reason.clone(),
+            },
+            matched_license,
+        }
+    }
+
+    fn unmapped_currency_decision(&self) -> CurrencyDecision {
+        CurrencyDecision {
+            status: CurrencyStatus::Unknown,
+            provenance: CurrencyProvenance::Unmapped {
+                catalog_version: self.catalog_version.clone(),
+            },
+            matched_license: None,
+        }
+    }
+
+    fn override_currency_decision(
+        key: String,
+        release_currency: ReleaseCurrency,
+        matched_license: Option<String>,
+    ) -> CurrencyDecision {
+        CurrencyDecision {
+            status: status_for_currency(release_currency),
+            provenance: CurrencyProvenance::WorkspaceOverride {
+                key,
+                release_currency,
             },
             matched_license,
         }
@@ -864,8 +1658,14 @@ impl LifecycleCatalog {
         )
     }
 
+    fn find_azure_runtime_entry(&self, service: &str, runtime_id: &str) -> Option<&LifecycleEntry> {
+        self.find_best_entry(LifecycleService::AzureRuntime, service, runtime_id, |_| {
+            true
+        })
+    }
+
     /// Evaluates one AWS Systems Manager managed server (`PlatformName`, `PlatformVersion`)
-    /// against workspace `overrides` first and the shipped `aws-ssm` catalog second.
+    /// against workspace `overrides` first and the shipped `aws-ssm` catalog second (ISM-1501).
     pub fn evaluate_aws_ssm(
         &self,
         platform_name: &str,
@@ -887,9 +1687,32 @@ impl LifecycleCatalog {
         }
     }
 
+    /// Evaluates one AWS Systems Manager managed server (`PlatformName`, `PlatformVersion`) for
+    /// N / N-1 release currency against workspace `overrides` first and the shipped `aws-ssm`
+    /// catalog second (ISM-1407, ML3).
+    pub fn evaluate_aws_ssm_currency(
+        &self,
+        platform_name: &str,
+        platform_version: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> CurrencyDecision {
+        let name = normalize_identifier(platform_name);
+        let version = normalize_identifier(platform_version);
+        if name.is_empty() || version.is_empty() {
+            return self.unmapped_currency_decision();
+        }
+        if let Some((key, currency)) = find_platform_override_value(overrides, &name, &version) {
+            return Self::override_currency_decision(key, currency, None);
+        }
+        match self.find_best_entry(LifecycleService::AwsSsm, &name, &version, |_| true) {
+            Some(entry) => self.currency_decision_from_entry(entry, None),
+            None => self.unmapped_currency_decision(),
+        }
+    }
+
     /// Evaluates one Google Cloud Compute Engine VM (`osInfo.shortName`, `osInfo.version`, and
     /// boot-disk license URLs or tokens) against workspace `overrides` first and the shipped
-    /// `google-cloud-vm` catalog second.
+    /// `google-cloud-vm` catalog second (ISM-1501).
     ///
     /// Both `osInfo.shortName` and `osInfo.version` are required: an empty or blank version never
     /// matches a dated, license-qualified entry or workspace override from the immutable boot-disk
@@ -962,9 +1785,71 @@ impl LifecycleCatalog {
         self.unmapped_decision()
     }
 
+    /// Evaluates one Google Cloud Compute Engine VM (`osInfo.shortName`, `osInfo.version`, and
+    /// boot-disk license URLs or tokens) for N / N-1 release currency against workspace
+    /// `overrides` first and the shipped `google-cloud-vm` catalog second (ISM-1407, ML3).
+    pub fn evaluate_gcp_vm_currency(
+        &self,
+        short_name: &str,
+        version: &str,
+        boot_disk_licenses: &[String],
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> CurrencyDecision {
+        let short = normalize_identifier(short_name);
+        let ver = normalize_identifier(version);
+        if short.is_empty() || ver.is_empty() {
+            return self.unmapped_currency_decision();
+        }
+        let licenses: Vec<String> = boot_disk_licenses
+            .iter()
+            .filter_map(|raw| normalize_license_token(raw))
+            .collect();
+
+        for license in &licenses {
+            if let Some((key, currency)) = find_exact_override_value(overrides, license) {
+                return Self::override_currency_decision(key, currency, Some(license.clone()));
+            }
+        }
+        if let Some((key, currency)) = find_platform_override_value(overrides, &short, &ver) {
+            return Self::override_currency_decision(key, currency, None);
+        }
+
+        if !licenses.is_empty()
+            && let Some(entry) = self.find_gcp_vm_licensed(&short, &ver, &licenses)
+        {
+            let matched = entry
+                .licenses
+                .iter()
+                .find(|lic| licenses.contains(lic))
+                .cloned();
+            return self.currency_decision_from_entry(entry, matched);
+        }
+
+        if let Some(entry) = self.find_gcp_vm_standard(&short, &ver) {
+            return self.currency_decision_from_entry(entry, None);
+        }
+
+        if !licenses.is_empty() {
+            for entry in &self.entries {
+                if entry.service != LifecycleService::GoogleCloudVm
+                    || entry.licenses.is_empty()
+                    || entry.release_currency.is_some()
+                    || !entry_matches_platform(entry, &short)
+                {
+                    continue;
+                }
+                if let Some(matched) = entry.licenses.iter().find(|lic| licenses.contains(lic)) {
+                    return self.currency_decision_from_entry(entry, Some(matched.clone()));
+                }
+            }
+        }
+
+        self.unmapped_currency_decision()
+    }
+
     /// Evaluates one Google Cloud managed runtime (`runtime_service` in `"cloud-functions"`,
     /// `"app-engine"`, or `"gke"`, plus `runtime_id`) against workspace `overrides` first and the
-    /// shipped `google-cloud-runtime` catalog second.
+    /// shipped `google-cloud-runtime` catalog second (ISM-1905).
     ///
     /// Service-qualified overrides (`<service>:<runtime>`) take precedence over unqualified
     /// overrides (`<runtime>`), and catalog lookup scopes strictly to `runtime_service` so
@@ -1021,6 +1906,310 @@ impl LifecycleCatalog {
         }
 
         match self.find_runtime_entry(&service, &raw_id) {
+            Some(entry) => self.decision_from_entry(entry, run_date, None),
+            None => self.unmapped_decision(),
+        }
+    }
+
+    fn find_azure_vm_entry(&self, target: &AzureVmTarget) -> Option<(&LifecycleEntry, Option<String>)> {
+        if let Some(ref lic) = target.license {
+            for (plat, ver) in &target.pairs {
+                if let Some(entry) = self.find_best_entry(
+                    LifecycleService::AzureVm,
+                    plat,
+                    ver,
+                    |entry| !entry.licenses.is_empty() && entry.licenses.contains(lic),
+                ) {
+                    return Some((entry, Some(lic.clone())));
+                }
+            }
+        }
+        for (plat, ver) in &target.pairs {
+            if let Some(entry) = self.find_best_entry(
+                LifecycleService::AzureVm,
+                plat,
+                ver,
+                |entry| entry.licenses.is_empty(),
+            ) {
+                return Some((entry, None));
+            }
+        }
+        None
+    }
+
+    /// Evaluates one Azure virtual machine (`instanceView` `osName`/`osVersion` or deallocated
+    /// `storageProfile.imageReference` `offer`/`sku`) against workspace `overrides` first and the
+    /// shipped `azure-vm` catalog second (ISM-1501).
+    pub fn evaluate_azure_vm(
+        &self,
+        os_name: &str,
+        os_version: &str,
+        image_offer: &str,
+        image_sku: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let target = extract_azure_vm_target(os_name, os_version, image_offer, image_sku);
+        if target.pairs.is_empty() && target.raw_override_keys.is_empty() {
+            return self.unmapped_decision();
+        }
+        if let Some(ref lic) = target.license
+            && let Some((key, date)) = find_exact_override(overrides, lic)
+        {
+            return Self::override_decision(key, date, run_date, Some(lic.clone()));
+        }
+        for (plat, ver) in &target.pairs {
+            if let Some((key, date)) = find_platform_override(overrides, plat, ver) {
+                return Self::override_decision(key, date, run_date, None);
+            }
+        }
+        for raw in &target.raw_override_keys {
+            if let Some((key, date)) = find_exact_override(overrides, raw) {
+                return Self::override_decision(key, date, run_date, None);
+            }
+        }
+        match self.find_azure_vm_entry(&target) {
+            Some((entry, lic)) => self.decision_from_entry(entry, run_date, lic),
+            None => self.unmapped_decision(),
+        }
+    }
+
+    /// Evaluates one Azure virtual machine for N / N-1 release currency against workspace
+    /// `overrides` first and the shipped `azure-vm` catalog second (ISM-1407, ML3).
+    pub fn evaluate_azure_vm_currency(
+        &self,
+        os_name: &str,
+        os_version: &str,
+        image_offer: &str,
+        image_sku: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> CurrencyDecision {
+        let target = extract_azure_vm_target(os_name, os_version, image_offer, image_sku);
+        if target.pairs.is_empty() && target.raw_override_keys.is_empty() {
+            return self.unmapped_currency_decision();
+        }
+        if let Some(ref lic) = target.license
+            && let Some((key, currency)) = find_exact_override_value(overrides, lic)
+        {
+            return Self::override_currency_decision(key, currency, Some(lic.clone()));
+        }
+        for (plat, ver) in &target.pairs {
+            if let Some((key, currency)) = find_platform_override_value(overrides, plat, ver) {
+                return Self::override_currency_decision(key, currency, None);
+            }
+        }
+        for raw in &target.raw_override_keys {
+            if let Some((key, currency)) = find_exact_override_value(overrides, raw) {
+                return Self::override_currency_decision(key, currency, None);
+            }
+        }
+        match self.find_azure_vm_entry(&target) {
+            Some((entry, lic)) => self.currency_decision_from_entry(entry, lic),
+            None => self.unmapped_currency_decision(),
+        }
+    }
+
+    /// Evaluates one Azure managed online-service runtime (`runtime_service` in `"app-service"`
+    /// or `"aks"`, plus `runtime_id`) against workspace `overrides` first and the shipped
+    /// `azure-runtime` catalog second (ISM-1905).
+    pub fn evaluate_azure_runtime(
+        &self,
+        runtime_service: &str,
+        runtime_id: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let service = normalize_identifier(runtime_service);
+        let raw_id = normalize_identifier(runtime_id);
+        if service.is_empty() || raw_id.is_empty() {
+            return self.unmapped_decision();
+        }
+
+        if service == "aks" {
+            let ver_part = raw_id.strip_prefix("aks:").unwrap_or(&raw_id).trim();
+            if ver_part.is_empty() {
+                return self.unmapped_decision();
+            }
+            let full_key = format!("aks:{ver_part}");
+            let minor_key = extract_aks_minor(ver_part);
+
+            if let Some((key, date)) = find_exact_override(overrides, &full_key) {
+                return Self::override_decision(key, date, run_date, None);
+            }
+            if let Some(ref minor) = minor_key
+                && let Some((key, date)) = find_exact_override(overrides, minor)
+            {
+                return Self::override_decision(key, date, run_date, None);
+            }
+            if let Some((key, date)) = find_exact_override(overrides, ver_part) {
+                return Self::override_decision(key, date, run_date, None);
+            }
+            if let Some(ref minor) = minor_key
+                && let Some(bare) = minor.strip_prefix("aks:")
+                && let Some((key, date)) = find_exact_override(overrides, bare)
+            {
+                return Self::override_decision(key, date, run_date, None);
+            }
+
+            if let Some(entry) = self.find_azure_runtime_entry("aks", &full_key) {
+                return self.decision_from_entry(entry, run_date, None);
+            }
+            if let Some(ref minor) = minor_key
+                && let Some(entry) = self.find_azure_runtime_entry("aks", minor)
+            {
+                return self.decision_from_entry(entry, run_date, None);
+            }
+            return self.unmapped_decision();
+        }
+
+        if service == "app-service" {
+            let candidates = azure_app_service_lookup_keys(&raw_id);
+            for cand in &candidates {
+                let qualified = format!("app-service:{cand}");
+                if let Some((key, date)) = find_exact_override(overrides, &qualified) {
+                    return Self::override_decision(key, date, run_date, None);
+                }
+            }
+            for cand in &candidates {
+                if let Some((key, date)) = find_exact_override(overrides, cand) {
+                    return Self::override_decision(key, date, run_date, None);
+                }
+            }
+            if is_azure_custom_container_runtime(&raw_id) {
+                return self.unmapped_decision();
+            }
+            for cand in &candidates {
+                if let Some(entry) = self.find_azure_runtime_entry("app-service", cand) {
+                    return self.decision_from_entry(entry, run_date, None);
+                }
+            }
+        }
+
+        self.unmapped_decision()
+    }
+
+    /// Evaluates one Microsoft Entra ID directory device (`platform` and `version` in canonical
+    /// form such as `windows` + `10.0.26300.10075` or `macos` + `27.2.1`) against workspace
+    /// `overrides` first and the shipped `entra-device` catalog second (ISM-1501).
+    pub fn evaluate_entra_device(
+        &self,
+        platform: &str,
+        version: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return self.unmapped_decision();
+        }
+        if let Some((key, date)) = find_platform_override(overrides, &plat, &ver) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        match self.find_best_entry(LifecycleService::EntraDevice, &plat, &ver, |_| true) {
+            Some(entry) => self.decision_from_entry(entry, run_date, None),
+            None => self.unmapped_decision(),
+        }
+    }
+
+    /// Evaluates one Microsoft Entra ID directory device for N / N-1 release currency against
+    /// workspace `overrides` first and the shipped `entra-device` catalog second (ISM-1407, ML3).
+    pub fn evaluate_entra_device_currency(
+        &self,
+        platform: &str,
+        version: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> CurrencyDecision {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return self.unmapped_currency_decision();
+        }
+        if let Some((key, currency)) = find_platform_override_value(overrides, &plat, &ver) {
+            return Self::override_currency_decision(key, currency, None);
+        }
+        match self.find_best_entry(LifecycleService::EntraDevice, &plat, &ver, |_| true) {
+            Some(entry) => self.currency_decision_from_entry(entry, None),
+            None => self.unmapped_currency_decision(),
+        }
+    }
+
+    /// Evaluates one Google Workspace managed device (`platform` in `chromeos`, `android`, `ios`,
+    /// or `ipados`, plus version such as `159.0` or `17`) against workspace `overrides` first and
+    /// the shipped `google-workspace-device` catalog second (ISM-1501).
+    pub fn evaluate_gws_device(
+        &self,
+        platform: &str,
+        version: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return self.unmapped_decision();
+        }
+        if let Some((key, date)) = find_platform_override(overrides, &plat, &ver) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        match self.find_best_entry(LifecycleService::GoogleWorkspaceDevice, &plat, &ver, |_| {
+            true
+        }) {
+            Some(entry) => self.decision_from_entry(entry, run_date, None),
+            None => self.unmapped_decision(),
+        }
+    }
+
+    /// Evaluates one Google Workspace managed device for N / N-1 release currency against workspace
+    /// `overrides` first and the shipped `google-workspace-device` catalog second (ISM-1407, ML3).
+    pub fn evaluate_gws_device_currency(
+        &self,
+        platform: &str,
+        version: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> CurrencyDecision {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return self.unmapped_currency_decision();
+        }
+        if let Some((key, currency)) = find_platform_override_value(overrides, &plat, &ver) {
+            return Self::override_currency_decision(key, currency, None);
+        }
+        match self.find_best_entry(LifecycleService::GoogleWorkspaceDevice, &plat, &ver, |_| {
+            true
+        }) {
+            Some(entry) => self.currency_decision_from_entry(entry, None),
+            None => self.unmapped_currency_decision(),
+        }
+    }
+
+    /// Evaluates one Google Workspace managed Chrome browser major version against workspace
+    /// `overrides` (`chrome:<major>=<YYYY-MM-DD>` or `<major>=<YYYY-MM-DD>`) first and the
+    /// shipped `google-workspace-chrome` catalog second (ISM-1704).
+    pub fn evaluate_gws_chrome(
+        &self,
+        major: u32,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> LifecycleDecision {
+        if major == 0 {
+            return self.unmapped_decision();
+        }
+        let major_str = major.to_string();
+        let qualified_key = format!("chrome:{major_str}");
+        if let Some((key, date)) = find_exact_override(overrides, &qualified_key) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        if let Some((key, date)) = find_exact_override(overrides, &major_str) {
+            return Self::override_decision(key, date, run_date, None);
+        }
+        match self.find_best_entry(
+            LifecycleService::GoogleWorkspaceChrome,
+            "chrome",
+            &major_str,
+            |_| true,
+        ) {
             Some(entry) => self.decision_from_entry(entry, run_date, None),
             None => self.unmapped_decision(),
         }

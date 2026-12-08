@@ -4,8 +4,9 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 
 use super::{
-    DecisionProvenance, FORMAT_VERSION, LifecycleService, SHIPPED, SupportStatus, VENDOR_DOMAINS,
-    allowed_domains_for_vendor, parse, parse_https_host, require_valid, shipped, status_for_date,
+    CurrencyProvenance, CurrencyStatus, DecisionProvenance, FORMAT_VERSION, LifecycleService,
+    ReleaseCurrency, SHIPPED, SupportStatus, VENDOR_DOMAINS, allowed_domains_for_vendor, parse,
+    parse_https_host, require_valid, shipped, status_for_currency, status_for_date,
 };
 
 fn date(year: i32, month: u32, day: u32) -> NaiveDate {
@@ -30,6 +31,8 @@ fn minimal_catalog_json() -> Value {
                 "licenses": [],
                 "endOfSupportDate": "2029-05-31",
                 "noPublishedEndDateReason": null,
+                "releaseCurrency": "previous",
+                "noReleaseCurrencyReason": null,
                 "sourceUrl": "https://ubuntu.com/about/release-cycle",
                 "dateRead": "2026-12-07"
             }
@@ -46,30 +49,28 @@ fn shipped_catalog_passes_require_valid() {
     require_valid().expect("shipped lifecycle catalog must be valid");
     let catalog = shipped();
     assert_eq!(catalog.format_version, FORMAT_VERSION);
-    assert_eq!(catalog.catalog_version, "2026-12-07.1");
+    assert_eq!(catalog.catalog_version, "2026-12-08.1");
     assert!(!catalog.note.contains('\u{2014}'));
-    assert!(
-        catalog
-            .entries
-            .iter()
-            .any(|e| e.service == LifecycleService::AwsSsm)
-    );
-    assert!(
-        catalog
-            .entries
-            .iter()
-            .any(|e| e.service == LifecycleService::GoogleCloudVm)
-    );
-    assert!(
-        catalog
-            .entries
-            .iter()
-            .any(|e| e.service == LifecycleService::GoogleCloudRuntime)
-    );
+    for service in [
+        LifecycleService::AwsSsm,
+        LifecycleService::GoogleCloudVm,
+        LifecycleService::GoogleCloudRuntime,
+        LifecycleService::AzureVm,
+        LifecycleService::AzureRuntime,
+        LifecycleService::EntraDevice,
+        LifecycleService::GoogleWorkspaceDevice,
+        LifecycleService::GoogleWorkspaceChrome,
+    ] {
+        assert!(
+            catalog.entries.iter().any(|e| e.service == service),
+            "shipped catalog must contain entries for {service:?}"
+        );
+    }
     let al2023 = catalog
         .entry("aws-ssm-amazon-linux-2023")
         .expect("AL2023 entry present");
     assert_eq!(al2023.end_of_support_date, Some(date(2029, 6, 30)));
+    assert_eq!(al2023.release_currency, Some(ReleaseCurrency::Latest));
 }
 
 #[test]
@@ -258,6 +259,7 @@ fn rejects_future_date_read_invalid_dates_em_dashes_and_duplicates() {
     bad_gke["entries"][0]["vendor"] = json!("google");
     bad_gke["entries"][0]["platform"] = json!("gke");
     bad_gke["entries"][0]["version"] = json!("1.35");
+    bad_gke["entries"][0]["releaseCurrency"] = Value::Null;
     bad_gke["entries"][0]["sourceUrl"] =
         json!("https://cloud.google.com/kubernetes-engine/docs/release-schedule");
     let gke_err = parse_json(&bad_gke).expect_err("gke version without gke: prefix must fail");
@@ -283,6 +285,8 @@ fn prefix_version_match_requires_dot_or_hyphen_boundary() {
                 "licenses": [],
                 "endOfSupportDate": "2025-01-01",
                 "noPublishedEndDateReason": null,
+                "releaseCurrency": "older",
+                "noReleaseCurrencyReason": null,
                 "sourceUrl": "https://ubuntu.com/about/release-cycle",
                 "dateRead": "2026-12-07"
             },
@@ -298,6 +302,8 @@ fn prefix_version_match_requires_dot_or_hyphen_boundary() {
                 "licenses": [],
                 "endOfSupportDate": "2030-01-01",
                 "noPublishedEndDateReason": null,
+                "releaseCurrency": "latest",
+                "noReleaseCurrencyReason": null,
                 "sourceUrl": "https://ubuntu.com/about/release-cycle",
                 "dateRead": "2026-12-07"
             }
@@ -404,7 +410,7 @@ fn evaluate_aws_ssm_catalog_boundaries_overrides_no_date_and_unknown() {
     assert!(
         past_eos
             .provenance_summary()
-            .contains("lifecycle catalog v2026-12-07.1")
+            .contains("lifecycle catalog v2026-12-08.1")
     );
     assert!(
         past_eos
@@ -483,7 +489,7 @@ fn evaluate_aws_ssm_catalog_boundaries_overrides_no_date_and_unknown() {
     assert_eq!(
         unknown.provenance,
         DecisionProvenance::Unmapped {
-            catalog_version: "2026-12-07.1".to_owned(),
+            catalog_version: "2026-12-08.1".to_owned(),
         }
     );
 }
@@ -812,4 +818,676 @@ fn evaluate_gcp_vm_blank_version_never_matches_dated_licensed_entry() {
         &empty,
     );
     assert_eq!(fedora_coreos.status, SupportStatus::NoPublishedEndDate);
+}
+
+#[test]
+fn rejects_release_currency_and_new_service_schema_violations() {
+    // OS entry with both releaseCurrency and noReleaseCurrencyReason fails.
+    let mut both = minimal_catalog_json();
+    both["entries"][0]["releaseCurrency"] = json!("latest");
+    both["entries"][0]["noReleaseCurrencyReason"] = json!("Not applicable.");
+    assert!(parse_json(&both).is_err());
+
+    // OS entry with neither releaseCurrency nor noReleaseCurrencyReason fails.
+    let mut neither = minimal_catalog_json();
+    neither["entries"][0]["releaseCurrency"] = Value::Null;
+    neither["entries"][0]["noReleaseCurrencyReason"] = Value::Null;
+    assert!(parse_json(&neither).is_err());
+
+    // Non-OS runtime entry with releaseCurrency fails.
+    let mut runtime_currency = minimal_catalog_json();
+    runtime_currency["entries"][0]["id"] = json!("azure-aks-1-35-bad");
+    runtime_currency["entries"][0]["service"] = json!("azure-runtime");
+    runtime_currency["entries"][0]["vendor"] = json!("microsoft");
+    runtime_currency["entries"][0]["platform"] = json!("aks");
+    runtime_currency["entries"][0]["version"] = json!("aks:1.35");
+    runtime_currency["entries"][0]["sourceUrl"] =
+        json!("https://learn.microsoft.com/en-us/azure/aks/supported-kubernetes-versions");
+    assert!(parse_json(&runtime_currency).is_err());
+
+    // Azure runtime AKS missing `aks:` prefix fails.
+    let mut bad_aks = runtime_currency.clone();
+    bad_aks["entries"][0]["releaseCurrency"] = Value::Null;
+    bad_aks["entries"][0]["version"] = json!("1.35");
+    assert!(parse_json(&bad_aks).is_err());
+
+    // Azure runtime invalid platform fails.
+    let mut bad_azure_rt_plat = runtime_currency.clone();
+    bad_azure_rt_plat["entries"][0]["releaseCurrency"] = Value::Null;
+    bad_azure_rt_plat["entries"][0]["platform"] = json!("container-apps");
+    assert!(parse_json(&bad_azure_rt_plat).is_err());
+
+    // Entra device invalid platform fails.
+    let mut bad_entra = minimal_catalog_json();
+    bad_entra["entries"][0]["service"] = json!("entra-device");
+    bad_entra["entries"][0]["platform"] = json!("linux");
+    assert!(parse_json(&bad_entra).is_err());
+
+    // Google Workspace device invalid platform fails.
+    let mut bad_gws_dev = minimal_catalog_json();
+    bad_gws_dev["entries"][0]["service"] = json!("google-workspace-device");
+    bad_gws_dev["entries"][0]["platform"] = json!("windows");
+    assert!(parse_json(&bad_gws_dev).is_err());
+
+    // Google Workspace Chrome non-numeric version or wrong platform fails.
+    let mut bad_chrome = minimal_catalog_json();
+    bad_chrome["entries"][0]["service"] = json!("google-workspace-chrome");
+    bad_chrome["entries"][0]["vendor"] = json!("google");
+    bad_chrome["entries"][0]["platform"] = json!("chrome");
+    bad_chrome["entries"][0]["version"] = json!("159.0");
+    bad_chrome["entries"][0]["releaseCurrency"] = Value::Null;
+    bad_chrome["entries"][0]["sourceUrl"] =
+        json!("https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=160");
+    assert!(parse_json(&bad_chrome).is_err());
+}
+
+#[test]
+fn evaluate_azure_vm_instance_view_image_fallback_ubuntu_pro_and_overrides() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // Running VMs via instanceView osName + osVersion.
+    let win2022 = catalog.evaluate_azure_vm(
+        "Windows Server 2022 Datacenter",
+        "10.0.20348.2849",
+        "",
+        "",
+        run_date,
+        &empty,
+    );
+    assert_eq!(win2022.status, SupportStatus::Supported);
+
+    let win2012r2 = catalog.evaluate_azure_vm(
+        "Windows Server 2012 R2 Datacenter",
+        "6.3.9600",
+        "",
+        "",
+        run_date,
+        &empty,
+    );
+    assert_eq!(win2012r2.status, SupportStatus::Unsupported);
+
+    // Running Ubuntu 20.04 Standard is EOL on 2026-12-08, while Ubuntu Pro 20.04 is supported
+    // through 2030-05-31.
+    let ubuntu_std = catalog.evaluate_azure_vm(
+        "ubuntu",
+        "20.04",
+        "0001-com-ubuntu-server-focal",
+        "20_04-lts-gen2",
+        run_date,
+        &empty,
+    );
+    assert_eq!(ubuntu_std.status, SupportStatus::Unsupported);
+    assert!(ubuntu_std.matched_license.is_none());
+
+    let ubuntu_pro = catalog.evaluate_azure_vm(
+        "ubuntu",
+        "20.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        run_date,
+        &empty,
+    );
+    assert_eq!(ubuntu_pro.status, SupportStatus::Supported);
+    assert_eq!(
+        ubuntu_pro.matched_license.as_deref(),
+        Some("ubuntu-pro-2004-lts")
+    );
+
+    // Stale 20.04 Pro Marketplace image after an in-place upgrade to 24.04 does NOT inherit 20.04 Pro.
+    let upgraded_2404 = catalog.evaluate_azure_vm(
+        "ubuntu",
+        "24.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        date(2030, 1, 1),
+        &empty,
+    );
+    assert_eq!(upgraded_2404.status, SupportStatus::Unsupported);
+    assert!(upgraded_2404.matched_license.is_none());
+
+    // Deallocated VMs fall back to imageReference offer + sku.
+    let dealloc_win = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "WindowsServer",
+        "2025-datacenter-azure-edition",
+        run_date,
+        &empty,
+    );
+    assert_eq!(dealloc_win.status, SupportStatus::Supported);
+
+    let dealloc_sles_sp6 =
+        catalog.evaluate_azure_vm("", "", "sles-15-sp6-basic", "gen2", run_date, &empty);
+    assert_eq!(dealloc_sles_sp6.status, SupportStatus::Unsupported);
+
+    let dealloc_sles_sp7 =
+        catalog.evaluate_azure_vm("", "", "sles-15-sp7-basic", "gen2", run_date, &empty);
+    assert_eq!(dealloc_sles_sp7.status, SupportStatus::Supported);
+
+    let dealloc_pro_codename = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "0001-com-ubuntu-pro-jammy",
+        "pro-gen2",
+        date(2028, 1, 1),
+        &empty,
+    );
+    assert_eq!(dealloc_pro_codename.status, SupportStatus::Supported);
+    assert_eq!(
+        dealloc_pro_codename.matched_license.as_deref(),
+        Some("ubuntu-pro-2204-lts")
+    );
+
+    // Rolling / no fixed end date (Azure Linux 3.0 & Flatcar).
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("Azure Linux", "3.0", "", "", run_date, &empty)
+            .status,
+        SupportStatus::NoPublishedEndDate
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("", "", "flatcar-container-linux", "stable", run_date, &empty)
+            .status,
+        SupportStatus::NoPublishedEndDate
+    );
+
+    // Custom VM image without catalog match stays Unknown unless overridden.
+    let custom = catalog.evaluate_azure_vm("", "", "custom-corp-os", "v1", run_date, &empty);
+    assert_eq!(custom.status, SupportStatus::Unknown);
+
+    let mut overrides = BTreeMap::new();
+    overrides.insert("custom-corp-os:v1".to_owned(), date(2029, 1, 1));
+    let overridden = catalog.evaluate_azure_vm("", "", "custom-corp-os", "v1", run_date, &overrides);
+    assert_eq!(overridden.status, SupportStatus::Supported);
+    assert!(matches!(
+        overridden.provenance,
+        DecisionProvenance::WorkspaceOverride { .. }
+    ));
+}
+
+#[test]
+fn evaluate_azure_runtime_app_service_aks_containers_and_overrides() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // AKS versions: 1.35 supported (2027-03-31), 1.34 EOL (2026-11-30), 1.38 TBD NoPublishedEndDate.
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("aks", "1.35.2", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("aks", "aks:1.34.1", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("aks", "1.38.0", run_date, &empty)
+            .status,
+        SupportStatus::NoPublishedEndDate
+    );
+
+    // AKS LTS workspace override.
+    let mut aks_ovr = BTreeMap::new();
+    aks_ovr.insert("aks:1.34".to_owned(), date(2027, 11, 30));
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("aks", "1.34.1", run_date, &aks_ovr)
+            .status,
+        SupportStatus::Supported
+    );
+
+    // App Service Linux & Windows runtimes.
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "DOTNETCORE|10.0", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "DOTNET|10.0", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "DOTNETCORE|8.0", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "dotnet:v4.8", run_date, &empty)
+            .status,
+        SupportStatus::NoPublishedEndDate
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "NODE|22-lts", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "node:~20", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "PYTHON|3.12", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "python:3.10", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "TOMCAT|8.5-java11", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "TOMCAT|10.1-java21", run_date, &empty)
+            .status,
+        SupportStatus::NoPublishedEndDate
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "JBOSSEAP|7-java11", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "JBOSSEAP|8-java21", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+
+    // Custom container images stay Unknown unless explicitly overridden.
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "DOCKER|myregistry.azurecr.io/app:1", run_date, &empty)
+            .status,
+        SupportStatus::Unknown
+    );
+    let mut docker_ovr = BTreeMap::new();
+    docker_ovr.insert(
+        "docker|myregistry.azurecr.io/app:1".to_owned(),
+        date(2028, 1, 1),
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_runtime("app-service", "DOCKER|myregistry.azurecr.io/app:1", run_date, &docker_ovr)
+            .status,
+        SupportStatus::Supported
+    );
+}
+
+#[test]
+fn evaluate_entra_device_windows_apple_android_linux_and_overrides() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // Windows 11 26H2 & 25H2 supported; 24H2 Home/Pro EOL (2026-10-13); Windows 10 22H2 EOL.
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows", "10.0.26300.1234", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows", "10.0.26200.555", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows", "10.0.26100.4000", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows", "10.0.19045.5131", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+
+    // Enterprise/Education override for Windows 11 24H2 (2027-10-12).
+    let mut ent_ovr = BTreeMap::new();
+    ent_ovr.insert("windows:10.0.26100".to_owned(), date(2027, 10, 12));
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows", "10.0.26100.4000", run_date, &ent_ovr)
+            .status,
+        SupportStatus::Supported
+    );
+
+    // Windows Server 2019 supported (2029-01-09); 2012 R2 EOL.
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows-server", "10.0.17763.6532", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("windows-server", "6.3.9600", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+
+    // Apple & Android publish no fixed EOS dates.
+    for (plat, ver) in [
+        ("macos", "27.1"),
+        ("ios", "26.2"),
+        ("ipados", "27.0"),
+        ("android", "17.0"),
+    ] {
+        assert_eq!(
+            catalog
+                .evaluate_entra_device(plat, ver, run_date, &empty)
+                .status,
+            SupportStatus::NoPublishedEndDate,
+            "{plat}:{ver} must be NoPublishedEndDate"
+        );
+    }
+
+    // Generic Entra Linux is never mapped to kernel.org dates (stays Unknown).
+    assert_eq!(
+        catalog
+            .evaluate_entra_device("linux", "6.8.0", run_date, &empty)
+            .status,
+        SupportStatus::Unknown
+    );
+}
+
+#[test]
+fn evaluate_gws_device_and_chrome_catalog_and_overrides() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // ChromeOS M159 (Stable), M158 (EOS today inclusive), M150 (LTS through 2027-03-23) supported;
+    // M157 & M144 (past LTS) unsupported.
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "159.0.7200.1", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "158.0", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "150.0", run_date, &empty)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "157.0", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "144.0", run_date, &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+
+    // Android/iOS/iPadOS have no published EOS dates.
+    for (plat, ver) in [("android", "17"), ("ios", "27.1"), ("ipados", "26.4")] {
+        assert_eq!(
+            catalog
+                .evaluate_gws_device(plat, ver, run_date, &empty)
+                .status,
+            SupportStatus::NoPublishedEndDate
+        );
+    }
+
+    // Chrome browser: M159 (Stable), M158 (inclusive today), M156 (Extended Stable), M160 (Beta)
+    // supported; M157 & M155 unsupported; 0 Unknown.
+    assert_eq!(
+        catalog.evaluate_gws_chrome(159, run_date, &empty).status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog.evaluate_gws_chrome(158, run_date, &empty).status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog.evaluate_gws_chrome(156, run_date, &empty).status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog.evaluate_gws_chrome(160, run_date, &empty).status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog.evaluate_gws_chrome(157, run_date, &empty).status,
+        SupportStatus::Unsupported
+    );
+    assert_eq!(
+        catalog.evaluate_gws_chrome(0, run_date, &empty).status,
+        SupportStatus::Unknown
+    );
+
+    let mut chrome_ovr = BTreeMap::new();
+    chrome_ovr.insert("chrome:157".to_owned(), date(2027, 2, 1));
+    assert_eq!(
+        catalog.evaluate_gws_chrome(157, run_date, &chrome_ovr).status,
+        SupportStatus::Supported
+    );
+}
+
+#[test]
+fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five_os_services() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_currency = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    assert_eq!(
+        status_for_currency(ReleaseCurrency::Latest),
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        status_for_currency(ReleaseCurrency::Previous),
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        status_for_currency(ReleaseCurrency::Older),
+        CurrencyStatus::Outdated
+    );
+
+    // 1. AWS SSM: Windows Server 2019 & Ubuntu 22.04 are vendor-supported (ISM-1501 PASS)
+    //    but older than N / N-1 (ISM-1407 FAIL).
+    assert_eq!(
+        catalog
+            .evaluate_aws_ssm("Ubuntu", "22.04", run_date, &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_aws_ssm_currency("Ubuntu", "22.04", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_aws_ssm_currency("Ubuntu", "24.04", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_aws_ssm_currency("Bottlerocket OS", "1.25.0", &empty_currency)
+            .status,
+        CurrencyStatus::NoPublishedCurrencyRule
+    );
+
+    // 2. GCP VM: Ubuntu Pro 22.04 is vendor-supported until 2032 (ISM-1501 PASS)
+    //    yet older than N / N-1 (ISM-1407 FAIL).
+    let pro_2204 = vec![
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts".to_owned(),
+    ];
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm("ubuntu", "22.04", &pro_2204, run_date, &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("ubuntu", "22.04", &pro_2204, &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("cos", "129", &[], &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("cos", "125", &[], &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gcp_vm_currency("fedora-coreos", "stable", &[], &empty_currency)
+            .status,
+        CurrencyStatus::NoPublishedCurrencyRule
+    );
+
+    // 3. Azure VM: SLES 15 SP7 (EOS 2031-07-31) is supported (ISM-1501 PASS) but Older than
+    //    SLES 16.1 (Latest) / 16.0 (Previous) (ISM-1407 FAIL).
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm("", "", "sles-15-sp7-basic", "gen2", run_date, &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("", "", "sles-15-sp7-basic", "gen2", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("Windows Server 2025", "10.0.26100", "", "", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("", "", "flatcar-container-linux", "stable", &empty_currency)
+            .status,
+        CurrencyStatus::NoPublishedCurrencyRule
+    );
+
+    // 4. Entra ID: macOS 27 & 26 / Android 17 & 16 are Current (even without EOS dates!),
+    //    whereas macOS 15 / Android 15 / Windows Server 2019 are Outdated.
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("macos", "27.1", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("macos", "26.4", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("macos", "15.7", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("android", "16.0", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("android", "15.0", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_entra_device_currency("windows-server", "10.0.17763", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+
+    // 5. Google Workspace: ChromeOS M150 LTS is supported (EOS 2027-03-23 -> ISM-1501 PASS)
+    //    but older than Stable N/N-1 M159/M158 (ISM-1407 FAIL unless overridden).
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "150.0", run_date, &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device_currency("chromeos", "150.0", &empty_currency)
+            .status,
+        CurrencyStatus::Outdated
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device_currency("chromeos", "158.0", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+
+    // Workspace release_currency_overrides take precedence over the shipped catalog.
+    let mut ovr = BTreeMap::new();
+    ovr.insert("chromeos:150".to_owned(), ReleaseCurrency::Previous);
+    let overridden = catalog.evaluate_gws_device_currency("chromeos", "150.0", &ovr);
+    assert_eq!(overridden.status, CurrencyStatus::Current);
+    assert_eq!(
+        overridden.provenance,
+        CurrencyProvenance::WorkspaceOverride {
+            key: "chromeos:150".to_owned(),
+            release_currency: ReleaseCurrency::Previous,
+        }
+    );
+    assert!(
+        overridden
+            .provenance_summary()
+            .contains("release_currency_overrides")
+    );
 }
