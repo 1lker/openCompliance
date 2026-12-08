@@ -1298,16 +1298,16 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
 
   // 1. 409 on evidence-candidates -> Retry recovers; 404 and 409 on check review surface inline errors
   const form = await openFilledCreateForm(page);
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
 
   candidatesStatus = 200;
   await form.getByRole("button", { name: "Retry", exact: true }).click();
   await form.getByRole("checkbox", { name: fullScanFinding902.checkTitle, exact: true }).check();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: `Could not select ${fullScanFinding902.checkTitle}.` })).toBeVisible();
 
   reviewStatus = 409;
   await form.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: `Could not select ${fullScanFinding902.checkTitle}.` })).toBeVisible();
 
   // 2. 401 on evidence-candidates triggers session revalidation
   candidatesStatus = 401;

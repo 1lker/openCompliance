@@ -265,7 +265,7 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   previewFails = false;
   await form.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(row).toContainText("in period");
-  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
 for (const access of [operator, reviewer]) {

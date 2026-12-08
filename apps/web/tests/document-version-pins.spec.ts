@@ -637,6 +637,11 @@ async function mockEngagementForEvidence(
   policies: (typeof changePolicy)[] = [changePolicy],
 ) {
   await mockSession(page, operator);
+  await mockPeriodPreview(page, {
+    ...Object.fromEntries(pins.map((entry) => [entry.id, { date: entry.evidenceOn, kind: "evidence_dated" }])),
+    ...Object.fromEntries(policies.map((entry) => [entry.id, { date: "2026-08-01", kind: "in_force" }])),
+    [olderPolicy.id]: { date: "2026-08-01", kind: "in_force" },
+  });
   await routeEvidenceCandidates(page, operator, [
     ...pins.map(pinToCandidate),
     ...policies.map(policyCandidate),
@@ -665,8 +670,8 @@ async function browseDocuments(page: Page) {
 test("on a point-in-time engagement the drawer offers a document dated before the as-of date", { tag: "@matrix" }, async ({ page }) => {
   const pointInTime = { ...engagement, assuranceType: "soc2_type1", asOfOn: "2026-10-01", periodFrom: "2026-10-01", periodUntil: "2026-10-02" };
   const previews: Array<Record<string, unknown>> = [];
-  await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" }, [changePolicy.id]: { date: "2026-03-01", kind: "in_force" } }, previews);
   await mockEngagementForEvidence(page, pointInTime);
+  await mockPeriodPreview(page, { [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" }, [changePolicy.id]: { date: "2026-03-01", kind: "in_force" } }, previews);
   const writes: components["schemas"]["AddEngagementEvidence"][] = [];
   await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
     writes.push(route.request().postDataJSON());
@@ -841,12 +846,12 @@ test("policies the workspace no longer answers for are not offered a Retry that 
 });
 
 test("a version the engagement holds cannot be chosen again, and adding what it already held is not reported as added", { tag: "@matrix" }, async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement, () => ({ documentVersions: [selected] }), [pin, otherPin]);
   await mockPeriodPreview(page, {
     [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" },
     [otherPin.id]: { date: otherPin.evidenceOn, kind: "evidence_dated" },
     [changePolicy.id]: { date: "2026-03-01", kind: "in_force" },
   });
-  await mockEngagementForEvidence(page, engagement, () => ({ documentVersions: [selected] }), [pin, otherPin]);
   let answer = 200;
   await page.route("**/api/audit-engagements/audit-1/evidence", (route) => route.fulfill({ status: answer, json: engagement }));
 
@@ -870,17 +875,17 @@ test("a version the engagement holds cannot be chosen again, and adding what it 
 });
 
 test("the limit counts each held policy once and the vendors the engagement holds", { tag: "@matrix" }, async ({ page }) => {
-  await mockPeriodPreview(page, {
-    [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" },
-    [changePolicy.id]: { date: "2026-03-01", kind: "in_force" },
-    [olderPolicy.id]: { date: "2026-03-01", kind: "in_force" },
-  });
   // 48 vendors and one policy with two revisions in force: 49 of the 50 records.
   const vendorIds = Array.from({ length: 48 }, (_, index) => String(101 + index));
   const revisions = [1, 2].map((revision) => ({
     policyId: changePolicy.id, revision, title: changePolicy.title, effectiveFrom: revision === 1 ? "2026-01-01" : "2026-03-01",
   }));
   await mockEngagementForEvidence(page, engagement, () => ({ vendorIds, policies: revisions }), [pin], [changePolicy, olderPolicy]);
+  await mockPeriodPreview(page, {
+    [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" },
+    [changePolicy.id]: { date: "2026-03-01", kind: "in_force" },
+    [olderPolicy.id]: { date: "2026-03-01", kind: "in_force" },
+  });
 
   await page.goto("/?view=engagements&engagement=audit-1");
   const { drawer, row } = await browseDocuments(page);
@@ -920,7 +925,18 @@ test("adding evidence to an engagement that is gone closes the drawer and reads 
 
 test("Add evidence uses the unified record picker with type filter, held-item protection, refusal markers and token tray", { tag: "@matrix" }, async ({ page }) => {
   const heldPolicy = { policyId: changePolicy.id, revision: 2, title: changePolicy.title, effectiveFrom: "2026-03-01" };
-  const heldRisk = { riskId: "19", revision: 1, title: "Held legacy access risk", likelihood: "high", impact: "high", treatmentStrategy: "mitigate" };
+  const heldRisk = {
+    id: "19",
+    title: "Held legacy access risk",
+    riskStatement: "Legacy accounts lack automated deprovisioning.",
+    revision: 1,
+    ownerMemberId: operator.memberId,
+    owner: { id: operator.memberId, displayName: "Priya Shah" },
+    likelihood: "high",
+    impact: "high",
+    treatment: { strategy: "mitigate", rationale: "Migrate accounts onto central SSO." },
+    acceptance: null,
+  } satisfies components["schemas"]["SelectedRisk"];
   const siblingHeldPin = documentVersionCandidate({
     controlId: "13",
     controlTitle: "Privileged access control",
@@ -946,10 +962,11 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     pinnedAt: "2026-10-16T09:00:00Z",
   });
   const addableRisk = riskCandidate({ id: "21", title: "Third-party key compromise", revisedAt: "2026-09-20T10:00:00Z" });
-  const heldRiskCandidate = riskCandidate({ id: heldRisk.riskId, title: heldRisk.title, revisedAt: "2026-09-19T10:00:00Z" });
+  const heldRiskCandidate = riskCandidate({ id: heldRisk.id, title: heldRisk.title, revisedAt: "2026-09-19T10:00:00Z" });
   const addableAudit = internalAuditCandidate({ id: "61", title: "Q3 internal access audit", revisedAt: "2026-09-22T10:00:00Z" });
 
   await mockSession(page, operator);
+  await routeAssuranceChoices(page, operator);
   await mockPeriodPreview(page, {
     [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" },
     "49": { date: pin.evidenceOn, kind: "evidence_dated" },

@@ -27,7 +27,7 @@ type MockCheckLike = {
   status: CheckStatus;
   source?: { provider?: string } | null;
   provider?: string;
-  selfReported?: SelfReportedSource;
+  selfReported?: SelfReportedSource | null;
 };
 
 /** Converts a mock check object into an `EvidenceCandidate` for `GET /api/audit-engagements/evidence-candidates`. */

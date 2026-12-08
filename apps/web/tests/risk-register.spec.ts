@@ -867,5 +867,5 @@ test("risk scope picker searches past page 1 on the server and submits both page
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(1);
-  expect([...writes[0]!.scopeEntryIds].sort()).toEqual([firstEntry.id, targetEntry.id].sort());
+  expect([...(writes[0]?.scopeEntryIds ?? [])].sort()).toEqual([firstEntry.id, targetEntry.id].sort());
 });

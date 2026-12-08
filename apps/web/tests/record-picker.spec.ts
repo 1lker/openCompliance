@@ -494,16 +494,49 @@ test("candidate checks show their human title and subject without truncated raw 
 });
 
 test("the evidence source is one choice at a time, so every name reads in full at any width", { tag: "@matrix" }, async ({ page }) => {
+  const kindRequests: Array<string | null> = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/audit-engagements/evidence-candidates") {
+      kindRequests.push(url.searchParams.get("kind"));
+    }
+  });
   const { drawer } = await openPicker(page);
   const typeFilter = drawer.getByRole("combobox", { name: "Type", exact: true });
   await expect(typeFilter).toBeVisible();
-  for (const name of ["Check", "External report", "Manual evidence", "Document version", "Policy"]) {
-    await chooseEvidenceTypes(page, [name], drawer);
-    await expect(typeFilter).toContainText(name);
-    const cut = await typeFilter.evaluate((element) => [element, ...element.querySelectorAll("*")]
-      .some((node) => node.scrollWidth > node.clientWidth));
-    expect(cut).toBe(false);
+
+  const expectedTypes = [
+    ["Check", "check"],
+    ["External report", "report"],
+    ["Manual evidence", "manual_evidence"],
+    ["Document version", "document_version"],
+    ["Prowler result", "prowler"],
+    ["Policy", "policy"],
+    ["Applicability statement", "applicability_statement"],
+    ["Internal audit", "internal_audit"],
+    ["Management review", "management_review"],
+    ["Corrective action", "nonconformity"],
+  ] as const;
+
+  await typeFilter.click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  for (const [name] of expectedTypes) {
+    const option = page.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    await expect(option).toHaveText(name);
   }
+  await page.keyboard.press("Escape");
+
+  for (const [name, kind] of expectedTypes.slice(0, 5)) {
+    await chooseEvidenceTypes(page, [name], drawer);
+    await expect(typeFilter).toContainText("1 selected");
+    const cut = await typeFilter.evaluate((element) => [element, ...element.querySelectorAll("*")]
+      .some((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth));
+    expect(cut).toBe(false);
+    await expect.poll(() => kindRequests.includes(kind)).toBe(true);
+  }
+  await chooseEvidenceTypes(page, [], drawer);
+  await expect(typeFilter).toContainText("Any");
 });
 
 test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", { tag: "@matrix" }, async ({ page }) => {

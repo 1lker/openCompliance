@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { MANAGEMENT_REVIEW_INPUTS } from "../src/internal-audits/constants";
+import type {
+  InternalAuditStatus,
+  ManagementReviewStatus,
+  NonconformityStatus,
+  Severity,
+} from "../src/internal-audits/types";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
 import {
@@ -1068,7 +1074,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       id: auditItem.id,
       title: auditItem.title,
       revision: auditItem.revision,
-      status: auditItem.status,
+      status: auditItem.status as InternalAuditStatus,
       plannedDate: auditItem.plannedDate,
       auditDate: auditItem.auditDate,
       revisedAt: auditItem.revisedAt,
@@ -1077,7 +1083,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       id: reviewItem.id,
       title: reviewItem.title,
       revision: reviewItem.revision,
-      status: reviewItem.status,
+      status: reviewItem.status as ManagementReviewStatus,
       reviewDate: reviewItem.reviewDate,
       revisedAt: reviewItem.revisedAt,
     }),
@@ -1085,8 +1091,8 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       id: ncItem.id,
       title: ncItem.title,
       revision: ncItem.revision,
-      status: ncItem.status,
-      severity: ncItem.severity,
+      status: ncItem.status as NonconformityStatus,
+      severity: ncItem.severity as Severity,
       discoveredOn: ncItem.discoveredOn,
       dueOn: ncItem.dueOn,
       revisedAt: ncItem.revisedAt,
