@@ -8,22 +8,25 @@ use std::{
 use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 
 use super::{
-    ADMIN_COUNT, ADMINS_MFA, ALL_MEMBERS_MFA, COLLECTOR_VERSION,
+    ADMIN_COUNT, ADMIN_COUNT_V1, ADMINS_MFA, ALL_MEMBERS_MFA, COLLECTOR_VERSION,
     CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED, CUSTOM_DOMAINS_VERIFIED,
     DEFAULT_KV_PERSISTENCE_MODES, DEFAULT_MAX_CREDENTIAL_AGE_DAYS, DEFAULT_MAX_SNAPSHOT_AGE_HOURS,
     DEFAULT_MIN_KEY_VALUE_MAJOR_VERSION, DEFAULT_MIN_POSTGRES_MAJOR_VERSION,
     DISKS_SNAPSHOTS_RECENT, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS, ENVIRONMENT_NETWORK_ISOLATION,
     Inputs, KEY_VALUE_IP_ALLOWLIST_RESTRICTED, KEY_VALUE_PERSISTENCE_ENABLED,
-    KEY_VALUE_SUPPORTED_ENGINE, LEAVERS_REMOVED, LOG_STREAM_CONFIGURED, MEMBERS_ALLOWED_DOMAINS,
-    MEMBERS_LINKED_TO_PEOPLE, NO_INACTIVE_MEMBERS, ORG_AUDIT_LOGS_ACTIVE, Owner, OwnerLogStream,
-    POSTGRES_CREDENTIAL_ROTATION, POSTGRES_HIGH_AVAILABILITY, POSTGRES_IP_ALLOWLIST_RESTRICTED,
-    POSTGRES_PITR_AVAILABLE, POSTGRES_STORAGE_AUTOSCALING, POSTGRES_SUPPORTED_VERSION,
+    KEY_VALUE_SUPPORTED_ENGINE, LEAVERS_REMOVED, LEAVERS_REMOVED_V1, LOG_STREAM_CONFIGURED,
+    MEMBERS_ALLOWED_DOMAINS, MEMBERS_ALLOWED_DOMAINS_V1, MEMBERS_LINKED_TO_PEOPLE,
+    MEMBERS_LINKED_TO_PEOPLE_V1, NO_INACTIVE_MEMBERS, NO_INACTIVE_MEMBERS_V1,
+    ORG_AUDIT_LOGS_ACTIVE, Owner, OwnerLogStream, POSTGRES_CREDENTIAL_ROTATION,
+    POSTGRES_HIGH_AVAILABILITY, POSTGRES_IP_ALLOWLIST_RESTRICTED, POSTGRES_PITR_AVAILABLE,
+    POSTGRES_STORAGE_AUTOSCALING, POSTGRES_STORAGE_AUTOSCALING_V1, POSTGRES_SUPPORTED_VERSION,
     PRODUCTION_ENVIRONMENTS_PROTECTED, PUBLIC_SERVICES_APPROVED, Parameters, Plan,
-    RENDER_AUDIT_LOG_MAX_RETENTION_DAYS, RENDER_PITR_MAX_RETENTION_DAYS, RULES,
+    RENDER_AUDIT_LOG_MAX_RETENTION_DAYS, RENDER_PITR_MAX_RETENTION_DAYS, RULES, RuleAssessment,
     SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ, SCOPE_KEY_VALUE_READ, SCOPE_ORG_AUDIT_KEY,
     SCOPE_POSTGRES_READ, SCOPE_PROJECTS_READ, SCOPE_SERVICES_READ, SCOPE_WORKSPACES_READ,
     SERVICES_DEPLOY_AFTER_CI_OR_MANUAL, STATIC_SITES_HSTS_HEADER, SourceError, TARGET_DEFAULT,
-    TeamMember, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED, WORKSPACE_AUDIT_LOGS_ACTIVE, coverage_reason,
+    TeamMember, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1,
+    WORKSPACE_AUDIT_LOGS_ACTIVE, coverage_reason,
 };
 use crate::{
     connector_contract::{
@@ -39,29 +42,108 @@ const SOURCE_API: &str = "Render Public API v1";
 const MAX_LEN_WORKSPACE_ID: &str =
     "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct EvalVersions {
+    pub(super) leavers_removed_v1: bool,
+    pub(super) admin_count_v1: bool,
+    pub(super) members_linked_to_people_v1: bool,
+    pub(super) members_allowed_domains_v1: bool,
+    pub(super) no_inactive_members_v1: bool,
+    pub(super) web_services_ip_allowlist_v1: bool,
+    pub(super) postgres_storage_autoscaling_v1: bool,
+}
+
+impl EvalVersions {
+    pub(super) const fn current() -> Self {
+        Self {
+            leavers_removed_v1: false,
+            admin_count_v1: false,
+            members_linked_to_people_v1: false,
+            members_allowed_domains_v1: false,
+            no_inactive_members_v1: false,
+            web_services_ip_allowlist_v1: false,
+            postgres_storage_autoscaling_v1: false,
+        }
+    }
+
+    pub(super) fn from_assessments(assessments: &[RuleAssessment]) -> Self {
+        let is_v1 = |v1_rule: RuleIdentity| {
+            assessments
+                .iter()
+                .find(|entry| entry.rule_id == v1_rule.id)
+                .is_some_and(|entry| entry.rule_version == v1_rule.version)
+        };
+        Self {
+            leavers_removed_v1: is_v1(LEAVERS_REMOVED_V1),
+            admin_count_v1: is_v1(ADMIN_COUNT_V1),
+            members_linked_to_people_v1: is_v1(MEMBERS_LINKED_TO_PEOPLE_V1),
+            members_allowed_domains_v1: is_v1(MEMBERS_ALLOWED_DOMAINS_V1),
+            no_inactive_members_v1: is_v1(NO_INACTIVE_MEMBERS_V1),
+            web_services_ip_allowlist_v1: is_v1(WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1),
+            postgres_storage_autoscaling_v1: is_v1(POSTGRES_STORAGE_AUTOSCALING_V1),
+        }
+    }
+
+    fn select_rule(self, rule: RuleIdentity) -> RuleIdentity {
+        match rule.id {
+            id if id == LEAVERS_REMOVED.id && self.leavers_removed_v1 => LEAVERS_REMOVED_V1,
+            id if id == ADMIN_COUNT.id && self.admin_count_v1 => ADMIN_COUNT_V1,
+            id if id == MEMBERS_LINKED_TO_PEOPLE.id && self.members_linked_to_people_v1 => {
+                MEMBERS_LINKED_TO_PEOPLE_V1
+            }
+            id if id == MEMBERS_ALLOWED_DOMAINS.id && self.members_allowed_domains_v1 => {
+                MEMBERS_ALLOWED_DOMAINS_V1
+            }
+            id if id == NO_INACTIVE_MEMBERS.id && self.no_inactive_members_v1 => {
+                NO_INACTIVE_MEMBERS_V1
+            }
+            id if id == WEB_SERVICES_IP_ALLOWLIST_RESTRICTED.id
+                && self.web_services_ip_allowlist_v1 =>
+            {
+                WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1
+            }
+            id if id == POSTGRES_STORAGE_AUTOSCALING.id
+                && self.postgres_storage_autoscaling_v1 =>
+            {
+                POSTGRES_STORAGE_AUTOSCALING_V1
+            }
+            _ => rule,
+        }
+    }
+}
+
 pub(super) fn evaluate_all(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    evaluate_all_with_versions(inputs, started_at, finished_at, EvalVersions::current())
+}
+
+pub(super) fn evaluate_all_with_versions(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    versions: EvalVersions,
 ) -> Vec<CheckResult> {
     let ctx = Context::new(inputs, started_at, finished_at);
     if ctx.inputs.owner_not_found {
         return RULES
             .iter()
             .copied()
-            .map(|rule| ctx.owner_not_found_result(rule))
+            .map(|rule| ctx.owner_not_found_result(versions.select_rule(rule)))
             .collect();
     }
     vec![
         eval_admins_mfa(&ctx),
         eval_all_members_mfa(&ctx),
-        eval_leavers_removed(&ctx),
+        eval_leavers_removed(&ctx, versions.leavers_removed_v1),
         eval_workspace_audit_logs_active(&ctx),
         eval_org_audit_logs_active(&ctx),
-        eval_admin_count(&ctx),
-        eval_members_linked_to_people(&ctx),
-        eval_members_allowed_domains(&ctx),
-        eval_no_inactive_members(&ctx),
+        eval_admin_count(&ctx, versions.admin_count_v1),
+        eval_members_linked_to_people(&ctx, versions.members_linked_to_people_v1),
+        eval_members_allowed_domains(&ctx, versions.members_allowed_domains_v1),
+        eval_no_inactive_members(&ctx, versions.no_inactive_members_v1),
         eval_postgres_ip_allowlist(&ctx),
         eval_key_value_ip_allowlist(&ctx),
         eval_postgres_pitr(&ctx),
@@ -76,11 +158,11 @@ pub(super) fn evaluate_all(
         eval_env_groups_scoped(&ctx),
         eval_key_value_supported_engine(&ctx),
         eval_services_deploy_after_ci(&ctx),
-        eval_web_services_ip_allowlist(&ctx),
+        eval_web_services_ip_allowlist(&ctx, versions.web_services_ip_allowlist_v1),
         eval_custom_domain_subdomain_disabled(&ctx),
         eval_static_sites_hsts(&ctx),
         eval_key_value_persistence(&ctx),
-        eval_postgres_storage_autoscaling(&ctx),
+        eval_postgres_storage_autoscaling(&ctx, versions.postgres_storage_autoscaling_v1),
         eval_postgres_credential_rotation(&ctx),
     ]
 }
@@ -531,7 +613,18 @@ fn parse_ipv6_cidr(raw: &str) -> Option<(u128, u8)> {
     (prefix <= 128).then_some((u128::from(ip), prefix))
 }
 
-fn is_unrestricted_cidr(raw: &str) -> bool {
+/// Historical `@1` unrestricted CIDR predicate (IPv4 `/0` only), preserved for `@1` rules
+/// (`render-postgres-ip-allowlist-restricted@1`, `render-key-value-ip-allowlist-restricted@1`,
+/// and `@1` replay of `render-web-services-ip-allowlist-restricted@1`).
+fn is_unrestricted_cidr_v1(raw: &str) -> bool {
+    match parse_ipv4_cidr(raw) {
+        Some((_, prefix)) => prefix == 0,
+        None => raw.trim() == "0.0.0.0/0",
+    }
+}
+
+/// `@2` unrestricted CIDR predicate matching both IPv4 `/0` and IPv6 `::/0`.
+fn is_unrestricted_cidr_v2(raw: &str) -> bool {
     if let Some((_, prefix)) = parse_ipv4_cidr(raw) {
         return prefix == 0;
     }
@@ -655,7 +748,7 @@ fn check_cidr_list(
     for entry in entries {
         let trimmed = entry.cidr_block.trim();
         let parsed = parse_ipv4_cidr(trimmed);
-        let too_broad = is_unrestricted_cidr(trimmed)
+        let too_broad = is_unrestricted_cidr_v1(trimmed)
             || min_prefix.is_some_and(|min| parsed.is_none_or(|(_, p)| p < min));
         let unapproved = approved_cidrs.is_some_and(|approved| {
             !approved
@@ -1124,14 +1217,19 @@ fn leaver_due(end: NaiveDate, grace_days: u32, today: NaiveDate) -> bool {
         .is_some_and(|last| last < today)
 }
 
-fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
+fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        LEAVERS_REMOVED_V1
+    } else {
+        LEAVERS_REMOVED
+    };
     let mut facts = ctx.facts();
     let owner = match ctx.owner() {
         Ok(owner) => owner,
         Err(error) => {
             facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
             return ctx.finish(
-                LEAVERS_REMOVED,
+                rule,
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
@@ -1139,7 +1237,23 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if ctx.inputs.plan == Plan::Hobby
+    if v1 {
+        if is_personal_workspace(owner) {
+            facts.push(
+                "plan-gate",
+                "Single-user Hobby workspace",
+                "Multi-member Render workspaces require a Pro, Scale, or Enterprise plan; single-user Hobby workspaces cannot be evaluated against a team roster.".to_owned(),
+                "Render GET /v1/owners",
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            );
+        }
+    } else if ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
     {
         facts.push(
@@ -1153,7 +1267,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners",
         );
         return ctx.finish(
-            LEAVERS_REMOVED,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -1172,7 +1286,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            LEAVERS_REMOVED,
+            rule,
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -1188,7 +1302,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            LEAVERS_REMOVED,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -1210,7 +1324,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance HR roster",
         );
         return ctx.finish(
-            LEAVERS_REMOVED,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -1229,7 +1343,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            LEAVERS_REMOVED,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
@@ -1406,7 +1520,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         Outcome::NotApplicable
     };
     ctx.finish(
-        LEAVERS_REMOVED,
+        rule,
         coverage,
         outcome,
         facts,
@@ -1727,14 +1841,15 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 6: render-admin-count
 // =============================================================================
-fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
+fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 { ADMIN_COUNT_V1 } else { ADMIN_COUNT };
     let mut facts = ctx.facts();
     let owner = match ctx.owner() {
         Ok(owner) => owner,
         Err(error) => {
             facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
             return ctx.finish(
-                ADMIN_COUNT,
+                rule,
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
@@ -1742,7 +1857,24 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if ctx.inputs.plan == Plan::Hobby
+    if v1 {
+        if is_personal_workspace(owner) {
+            facts.push(
+                "plan-gate",
+                "Single-user Hobby workspace",
+                "Multi-member admin count bounds apply to team workspaces on Pro, Scale, or Enterprise."
+                    .to_owned(),
+                "Render GET /v1/owners",
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            );
+        }
+    } else if ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
     {
         facts.push(
@@ -1756,7 +1888,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners",
         );
         return ctx.finish(
-            ADMIN_COUNT,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -1775,7 +1907,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            ADMIN_COUNT,
+            rule,
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -1793,7 +1925,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            ADMIN_COUNT,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -1811,7 +1943,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            ADMIN_COUNT,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
@@ -1828,7 +1960,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            ADMIN_COUNT,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
@@ -1907,7 +2039,7 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
         Outcome::Passed
     };
     ctx.finish(
-        ADMIN_COUNT,
+        rule,
         coverage,
         outcome,
         facts,
@@ -1921,14 +2053,19 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 7: render-members-linked-to-people
 // =============================================================================
-fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
+fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        MEMBERS_LINKED_TO_PEOPLE_V1
+    } else {
+        MEMBERS_LINKED_TO_PEOPLE
+    };
     let mut facts = ctx.facts();
     let owner = match ctx.owner() {
         Ok(owner) => owner,
         Err(error) => {
             facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
             return ctx.finish(
-                MEMBERS_LINKED_TO_PEOPLE,
+                rule,
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
@@ -1936,7 +2073,23 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if ctx.inputs.plan == Plan::Hobby
+    if v1 {
+        if is_personal_workspace(owner) {
+            facts.push(
+                "plan-gate",
+                "Single-user Hobby workspace",
+                "Multi-member team rosters require Pro, Scale, or Enterprise.".to_owned(),
+                "Render GET /v1/owners",
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            );
+        }
+    } else if ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
     {
         facts.push(
@@ -1950,7 +2103,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners",
         );
         return ctx.finish(
-            MEMBERS_LINKED_TO_PEOPLE,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -1969,7 +2122,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            MEMBERS_LINKED_TO_PEOPLE,
+            rule,
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -1999,7 +2152,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            MEMBERS_LINKED_TO_PEOPLE,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -2017,7 +2170,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance HR roster",
         );
         return ctx.finish(
-            MEMBERS_LINKED_TO_PEOPLE,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -2112,7 +2265,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
         Outcome::Passed
     };
     ctx.finish(
-        MEMBERS_LINKED_TO_PEOPLE,
+        rule,
         coverage,
         outcome,
         facts,
@@ -2127,14 +2280,19 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 8: render-members-allowed-domains
 // =============================================================================
-fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
+fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        MEMBERS_ALLOWED_DOMAINS_V1
+    } else {
+        MEMBERS_ALLOWED_DOMAINS
+    };
     let mut facts = ctx.facts();
     let owner = match ctx.owner() {
         Ok(owner) => owner,
         Err(error) => {
             facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
             return ctx.finish(
-                MEMBERS_ALLOWED_DOMAINS,
+                rule,
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
@@ -2142,7 +2300,24 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if ctx.inputs.plan == Plan::Hobby
+    if v1 {
+        if is_personal_workspace(owner) {
+            facts.push(
+                "plan-gate",
+                "Single-user Hobby workspace",
+                "Multi-member email domain restrictions require Pro, Scale, or Enterprise."
+                    .to_owned(),
+                "Render GET /v1/owners",
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            );
+        }
+    } else if ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
     {
         facts.push(
@@ -2156,7 +2331,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners",
         );
         return ctx.finish(
-            MEMBERS_ALLOWED_DOMAINS,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -2175,7 +2350,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            MEMBERS_ALLOWED_DOMAINS,
+            rule,
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -2205,7 +2380,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            MEMBERS_ALLOWED_DOMAINS,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -2225,7 +2400,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            MEMBERS_ALLOWED_DOMAINS,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
@@ -2297,7 +2472,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
         Outcome::Passed
     };
     ctx.finish(
-        MEMBERS_ALLOWED_DOMAINS,
+        rule,
         coverage,
         outcome,
         facts,
@@ -2312,14 +2487,19 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 9: render-no-inactive-members
 // =============================================================================
-fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
+fn eval_no_inactive_members(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        NO_INACTIVE_MEMBERS_V1
+    } else {
+        NO_INACTIVE_MEMBERS
+    };
     let mut facts = ctx.facts();
     let owner = match ctx.owner() {
         Ok(owner) => owner,
         Err(error) => {
             facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
             return ctx.finish(
-                NO_INACTIVE_MEMBERS,
+                rule,
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
@@ -2327,7 +2507,23 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if ctx.inputs.plan == Plan::Hobby
+    if v1 {
+        if is_personal_workspace(owner) {
+            facts.push(
+                "plan-gate",
+                "Single-user Hobby workspace",
+                "Multi-member team rosters require Pro, Scale, or Enterprise.".to_owned(),
+                "Render GET /v1/owners",
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            );
+        }
+    } else if ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
     {
         facts.push(
@@ -2341,7 +2537,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners",
         );
         return ctx.finish(
-            NO_INACTIVE_MEMBERS,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -2360,7 +2556,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            NO_INACTIVE_MEMBERS,
+            rule,
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -2378,7 +2574,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
-            NO_INACTIVE_MEMBERS,
+            rule,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
@@ -2435,7 +2631,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
         Outcome::Passed
     };
     ctx.finish(
-        NO_INACTIVE_MEMBERS,
+        rule,
         coverage,
         outcome,
         facts,
@@ -4735,12 +4931,41 @@ impl LevelInboundState {
     }
 }
 
+fn level_restricts_inbound_v1(list: Option<&[super::CidrEntry]>) -> bool {
+    match list {
+        None => false,
+        Some(entries) => !entries
+            .iter()
+            .any(|entry| is_unrestricted_cidr_v1(&entry.cidr_block)),
+    }
+}
+
+fn has_non_default_web_ip_rules_v1(inputs: &Inputs) -> bool {
+    let owner_has = inputs
+        .owner
+        .as_ref()
+        .is_some_and(|o| level_restricts_inbound_v1(o.ip_allow_list.as_deref()));
+    let env_has = inputs
+        .environments
+        .iter()
+        .any(|e| level_restricts_inbound_v1(e.ip_allow_list.as_deref()));
+    let svc_has = inputs.services.iter().any(|s| {
+        (s.service_type.eq_ignore_ascii_case("web_service")
+            || s.service_type.eq_ignore_ascii_case("static_site"))
+            && level_restricts_inbound_v1(s.ip_allow_list.as_deref())
+    });
+    owner_has || env_has || svc_has
+}
+
 fn level_inbound_state(list: Option<&[super::CidrEntry]>) -> LevelInboundState {
     match list {
         None => LevelInboundState::Omitted,
         Some([]) => LevelInboundState::RestrictedEmpty,
         Some(entries) => {
-            if entries.iter().any(|e| is_unrestricted_cidr(&e.cidr_block)) {
+            if entries
+                .iter()
+                .any(|e| is_unrestricted_cidr_v2(&e.cidr_block))
+            {
                 LevelInboundState::Unrestricted
             } else if entries.iter().all(|e| is_valid_cidr(&e.cidr_block)) {
                 LevelInboundState::RestrictedExplicit
@@ -4767,7 +4992,12 @@ fn has_non_default_web_ip_rules(inputs: &Inputs) -> bool {
     owner_has || env_has || svc_has
 }
 
-fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
+fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1
+    } else {
+        WEB_SERVICES_IP_ALLOWLIST_RESTRICTED
+    };
     let mut facts = ctx.facts();
     if matches!(ctx.inputs.plan, Plan::Hobby | Plan::Pro)
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
@@ -4782,7 +5012,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             SOURCE_API,
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(false, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -4793,7 +5023,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     if let Some(error) = ctx.inputs.owner_error {
         facts.gap("owner-error", SCOPE_WORKSPACES_READ, error, SOURCE_API);
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(false, coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -4808,7 +5038,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/environments",
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(!ctx.inputs.environments.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -4823,7 +5053,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/services",
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(!ctx.inputs.services.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -4854,7 +5084,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
@@ -4884,11 +5114,104 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             "Open Compliance Render parameters",
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
             "No active Render web services matched configured restriction scope.".to_owned(),
+        );
+    }
+    let env_map: BTreeMap<&str, &super::Environment> = ctx
+        .inputs
+        .environments
+        .iter()
+        .map(|env| (env.id.as_str(), env))
+        .collect();
+    if v1 {
+        let owner_restricts = ctx
+            .inputs
+            .owner
+            .as_ref()
+            .is_some_and(|o| level_restricts_inbound_v1(o.ip_allow_list.as_deref()));
+        let mut unrestricted: usize = 0;
+        for svc in &in_scope {
+            let env_restricts = svc
+                .environment_id
+                .as_deref()
+                .and_then(|id| env_map.get(id))
+                .is_some_and(|env| level_restricts_inbound_v1(env.ip_allow_list.as_deref()));
+            let svc_restricts = level_restricts_inbound_v1(svc.ip_allow_list.as_deref());
+            if owner_restricts || env_restricts || svc_restricts {
+                facts.push_pass(
+                    format!("svc-{}", svc.id),
+                    "Inbound IP allow list enforced",
+                    format!(
+                        "{} ({}) is restricted by logical AND (workspace: {owner_restricts}, environment: {env_restricts}, service: {svc_restricts}).",
+                        svc.name, svc.id
+                    ),
+                    "Render GET /v1/services",
+                );
+            } else {
+                unrestricted = unrestricted.saturating_add(1);
+                facts.push_fail(
+                    format!("svc-{}", svc.id),
+                    "Unrestricted inbound IP allow list",
+                    format!(
+                        "{} ({}) effectively allows 0.0.0.0/0 across workspace, environment, and service IP rules.",
+                        svc.name, svc.id
+                    ),
+                    "Render GET /v1/services",
+                );
+            }
+        }
+        facts.push(
+            "summary",
+            "Web inbound IP allow list summary",
+            format!(
+                "Checked {} designated restricted web/static services: {unrestricted} effectively allow 0.0.0.0/0.",
+                in_scope.len()
+            ),
+            "Render GET /v1/services",
+        );
+        if unrestricted == 0 {
+            return ctx.finish(
+                rule,
+                Coverage::complete(),
+                Outcome::Passed,
+                facts,
+                format!(
+                    "All {} designated restricted Render web/static services enforce inbound IP allow lists.",
+                    in_scope.len()
+                ),
+            );
+        }
+        let scale_confirmed =
+            ctx.inputs.plan.is_scale_or_higher() || has_non_default_web_ip_rules_v1(ctx.inputs);
+        if !scale_confirmed {
+            facts.push(
+                "plan-unconfirmed",
+                "Scale/Enterprise plan unconfirmed",
+                "Workspace plan is not confirmed as Scale or Enterprise, and no non-default web/environment/workspace IP allow list rules were observed.".to_owned(),
+                SOURCE_API,
+            );
+            return ctx.finish(
+                rule,
+                Coverage::interrupted(true, CoverageReason::OutOfLicence),
+                Outcome::InsufficientEvidence,
+                facts,
+                "Scale or Enterprise plan entitlement could not be confirmed for web inbound IP rules."
+                    .to_owned(),
+            );
+        }
+        return ctx.finish(
+            rule,
+            Coverage::complete(),
+            Outcome::Failed,
+            facts,
+            format!(
+                "{unrestricted} of {} designated restricted Render web/static services effectively permit 0.0.0.0/0.",
+                in_scope.len()
+            ),
         );
     }
     let scale_confirmed =
@@ -4900,12 +5223,6 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         .map_or(LevelInboundState::Omitted, |o| {
             level_inbound_state(o.ip_allow_list.as_deref())
         });
-    let env_map: BTreeMap<&str, &super::Environment> = ctx
-        .inputs
-        .environments
-        .iter()
-        .map(|env| (env.id.as_str(), env))
-        .collect();
     let level_restricts = |state: LevelInboundState| -> bool {
         state == LevelInboundState::RestrictedExplicit
             || (scale_confirmed && state == LevelInboundState::RestrictedEmpty)
@@ -4999,7 +5316,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     );
     if unrestricted == 0 && undecided == 0 {
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::complete(),
             Outcome::Passed,
             facts,
@@ -5017,7 +5334,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             SOURCE_API,
         );
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
@@ -5032,7 +5349,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     };
     if unrestricted > 0 {
         return ctx.finish(
-            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            rule,
             coverage,
             Outcome::Failed,
             facts,
@@ -5043,7 +5360,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         );
     }
     ctx.finish(
-        WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+        rule,
         coverage,
         Outcome::InsufficientEvidence,
         facts,
@@ -5538,7 +5855,12 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 28: render-postgres-storage-autoscaling
 // =============================================================================
-fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
+fn eval_postgres_storage_autoscaling(ctx: &Context<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        POSTGRES_STORAGE_AUTOSCALING_V1
+    } else {
+        POSTGRES_STORAGE_AUTOSCALING
+    };
     let mut facts = ctx.facts();
     if let Some(error) = ctx.inputs.postgres_error {
         facts.gap(
@@ -5548,7 +5870,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
             "Render GET /v1/postgres",
         );
         return ctx.finish(
-            POSTGRES_STORAGE_AUTOSCALING,
+            rule,
             Coverage::interrupted(!ctx.inputs.postgres.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
@@ -5567,7 +5889,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
         .inputs
         .postgres
         .iter()
-        .filter(|pg| pg.is_active() && pg.is_primary() && !excluded.contains(pg.id.as_str()))
+        .filter(|pg| pg.is_active() && (v1 || pg.is_primary()) && !excluded.contains(pg.id.as_str()))
         .collect();
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
@@ -5633,11 +5955,12 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
             }
         }
     }
+    let scope_label = if v1 { "active" } else { "active primary" };
     facts.push(
         "summary",
         "Postgres storage autoscaling summary",
         format!(
-            "Checked {} active primary Postgres instances: {failed} disabled on flexible plans, {plan_gated} plan-gated, {unknown} unknown.",
+            "Checked {} {scope_label} Postgres instances: {failed} disabled on flexible plans, {plan_gated} plan-gated, {unknown} unknown.",
             in_scope.len()
         ),
         "Render GET /v1/postgres",
@@ -5650,12 +5973,12 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
         Outcome::Passed
     };
     ctx.finish(
-        POSTGRES_STORAGE_AUTOSCALING,
+        rule,
         coverage,
         outcome,
         facts,
         format!(
-            "Checked storage autoscaling on {} active primary Render Postgres instances ({failed} disabled, {plan_gated} plan-gated).",
+            "Checked storage autoscaling on {} {scope_label} Render Postgres instances ({failed} disabled, {plan_gated} plan-gated).",
             in_scope.len()
         ),
     )

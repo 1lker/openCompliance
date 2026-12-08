@@ -172,7 +172,7 @@ pub(crate) const ALL_MEMBERS_MFA: RuleIdentity = identity(
 
 pub(crate) const LEAVERS_REMOVED: RuleIdentity = identity(
     "render-leavers-removed",
-    "render-leavers-removed@1",
+    "render-leavers-removed@2",
     "render-leavers-removed",
     &[SCOPE_WORKSPACES_READ],
     "Every person recorded as having left is removed or inactive in Render",
@@ -199,7 +199,7 @@ pub(crate) const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
 
 pub(crate) const ADMIN_COUNT: RuleIdentity = identity(
     "render-admin-count",
-    "render-admin-count@1",
+    "render-admin-count@2",
     "render-admin-count",
     &[SCOPE_WORKSPACES_READ],
     "The number of Render workspace administrators stays within the operator's bounds",
@@ -208,7 +208,7 @@ pub(crate) const ADMIN_COUNT: RuleIdentity = identity(
 
 pub(crate) const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
     "render-members-linked-to-people",
-    "render-members-linked-to-people@1",
+    "render-members-linked-to-people@2",
     "render-members-people",
     &[SCOPE_WORKSPACES_READ],
     "Every active Render workspace member belongs to a known person or an approved external account",
@@ -217,7 +217,7 @@ pub(crate) const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
 
 pub(crate) const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
     "render-members-allowed-domains",
-    "render-members-allowed-domains@1",
+    "render-members-allowed-domains@2",
     "render-members-domains",
     &[SCOPE_WORKSPACES_READ],
     "Only accounts from approved email domains hold access to the Render workspace",
@@ -226,7 +226,7 @@ pub(crate) const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
 
 pub(crate) const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
     "render-no-inactive-members",
-    "render-no-inactive-members@1",
+    "render-no-inactive-members@2",
     "render-no-inactive-members",
     &[SCOPE_WORKSPACES_READ],
     "No Render workspace member remains in an inactive state",
@@ -361,7 +361,7 @@ pub(crate) const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
 
 pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "render-web-services-ip-allowlist-restricted",
-    "render-web-services-ip-allowlist-restricted@1",
+    "render-web-services-ip-allowlist-restricted@2",
     "render-web-ip-allowlist",
     &[
         SCOPE_SERVICES_READ,
@@ -369,7 +369,7 @@ pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
         SCOPE_WORKSPACES_READ,
     ],
     "Designated internal or restricted Render web services and static sites enforce inbound IP allow lists",
-    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
+    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0 or ::/0.",
 );
 
 pub(crate) const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
@@ -401,11 +401,11 @@ pub(crate) const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
 
 pub(crate) const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
     "render-postgres-storage-autoscaling",
-    "render-postgres-storage-autoscaling@1",
+    "render-postgres-storage-autoscaling@2",
     "render-pg-autoscaling",
     &[SCOPE_POSTGRES_READ],
     "Flexible paid Render Postgres databases enable storage autoscaling to prevent storage-exhaustion suspension",
-    "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
+    "Every active primary in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
 );
 
 pub(crate) const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
@@ -416,6 +416,85 @@ pub(crate) const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
     "Render-managed Postgres credentials are rotated regularly and stale non-default users are removed",
     "Every active Render Postgres database's default Render-managed credential must be rotated within the age limit and retired zero-connection non-default credentials must be removed.",
 );
+
+pub(crate) const LEAVERS_REMOVED_V1: RuleIdentity = identity(
+    "render-leavers-removed",
+    "render-leavers-removed@1",
+    "render-leavers-removed",
+    &[SCOPE_WORKSPACES_READ],
+    "Every person recorded as having left is removed or inactive in Render",
+    "Every person the workspace HR people roster records as having left must be removed from or inactive in Render once the operator's grace days after their end date pass.",
+);
+
+pub(crate) const ADMIN_COUNT_V1: RuleIdentity = identity(
+    "render-admin-count",
+    "render-admin-count@1",
+    "render-admin-count",
+    &[SCOPE_WORKSPACES_READ],
+    "The number of Render workspace administrators stays within the operator's bounds",
+    "The number of active Render workspace administrators must stay within the operator's minimum and maximum bounds.",
+);
+
+pub(crate) const MEMBERS_LINKED_TO_PEOPLE_V1: RuleIdentity = identity(
+    "render-members-linked-to-people",
+    "render-members-linked-to-people@1",
+    "render-members-people",
+    &[SCOPE_WORKSPACES_READ],
+    "Every active Render workspace member belongs to a known person or an approved external account",
+    "Every active Render workspace member must match an active person on the shared HR people roster or an explicitly approved external account.",
+);
+
+pub(crate) const MEMBERS_ALLOWED_DOMAINS_V1: RuleIdentity = identity(
+    "render-members-allowed-domains",
+    "render-members-allowed-domains@1",
+    "render-members-domains",
+    &[SCOPE_WORKSPACES_READ],
+    "Only accounts from approved email domains hold access to the Render workspace",
+    "Every active Render workspace member must use an approved organisational email domain or appear in the approved external accounts list.",
+);
+
+pub(crate) const NO_INACTIVE_MEMBERS_V1: RuleIdentity = identity(
+    "render-no-inactive-members",
+    "render-no-inactive-members@1",
+    "render-no-inactive-members",
+    &[SCOPE_WORKSPACES_READ],
+    "No Render workspace member remains in an inactive state",
+    "No member in the Render workspace member roster should remain in an inactive state.",
+);
+
+pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1: RuleIdentity = identity(
+    "render-web-services-ip-allowlist-restricted",
+    "render-web-services-ip-allowlist-restricted@1",
+    "render-web-ip-allowlist",
+    &[
+        SCOPE_SERVICES_READ,
+        SCOPE_PROJECTS_READ,
+        SCOPE_WORKSPACES_READ,
+    ],
+    "Designated internal or restricted Render web services and static sites enforce inbound IP allow lists",
+    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
+);
+
+pub(crate) const POSTGRES_STORAGE_AUTOSCALING_V1: RuleIdentity = identity(
+    "render-postgres-storage-autoscaling",
+    "render-postgres-storage-autoscaling@1",
+    "render-pg-autoscaling",
+    &[SCOPE_POSTGRES_READ],
+    "Flexible paid Render Postgres databases enable storage autoscaling to prevent storage-exhaustion suspension",
+    "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
+);
+
+/// Historical `@1` rule identities for the 7 Render rules bumped to `@2`, preserved verbatim
+/// so earlier `@1` receipts and portable bundles remain replayable offline.
+pub const V1_RULES: &[RuleIdentity] = &[
+    LEAVERS_REMOVED_V1,
+    ADMIN_COUNT_V1,
+    MEMBERS_LINKED_TO_PEOPLE_V1,
+    MEMBERS_ALLOWED_DOMAINS_V1,
+    NO_INACTIVE_MEMBERS_V1,
+    WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1,
+    POSTGRES_STORAGE_AUTOSCALING_V1,
+];
 
 /// All 29 shipped Render compliance rules (excludes `render-env-vars-secret-hygiene-opt-in`).
 pub const RULES: &[RuleIdentity] = &[
@@ -1543,8 +1622,12 @@ pub struct Receipt {
 impl Receipt {
     /// Builds a receipt by evaluating all 29 Render rules deterministically from `inputs`.
     pub(crate) fn new(inputs: Inputs) -> Self {
+        Self::build_with_versions(inputs, eval::EvalVersions::current())
+    }
+
+    fn build_with_versions(inputs: Inputs, versions: eval::EvalVersions) -> Self {
         let observed_at = inputs.observed_at;
-        let checks = evaluate_all(&inputs, observed_at, observed_at);
+        let checks = eval::evaluate_all_with_versions(&inputs, observed_at, observed_at, versions);
         let assessments = checks
             .iter()
             .map(|check| RuleAssessment {
@@ -1563,9 +1646,11 @@ impl Receipt {
         }
     }
 
-    /// Re-evaluates every rule purely from the recorded inputs, ignoring any stored assessments.
+    /// Re-evaluates every rule purely from the recorded inputs using the rule version (`@1` vs
+    /// `@2`) recorded in each stored assessment, ignoring stored verdicts and summaries.
     pub fn replay(&self) -> Self {
-        Self::new(self.inputs.clone())
+        let versions = eval::EvalVersions::from_assessments(&self.assessments);
+        Self::build_with_versions(self.inputs.clone(), versions)
     }
 }
 

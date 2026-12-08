@@ -622,6 +622,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(netlify::ALL)
     .chain(heroku_connector::rules::RULES.iter().copied())
     .chain(render_connector::rules::RULES.iter().copied())
+    .chain(render_connector::rules::V1_RULES.iter().copied())
     .chain(digitalocean_connector::rules::RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
     .chain(ado::RULES)
