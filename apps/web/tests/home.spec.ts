@@ -1012,3 +1012,138 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   await expect(queue(page).getByRole("row").filter({ hasText: waiting.title })).toHaveCount(0);
   expect(verifications).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
+
+test("omits setup work items from Needs attention for program management while keeping them for members without the setup checklist", async ({ page }) => {
+  const complianceManager: WorkspaceAccess = {
+    ...operator,
+    memberId: "priya-manager",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const adminAndOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "alex-admin-owner",
+    presets: ["administrator", "control_owner"],
+    capabilities: [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "contribution", reach: "own_controls" },
+    ],
+  };
+
+  const setupStep = item({ kind: "setup_step", primaryAction: "complete_setup", id: "frameworks_active", title: "Activate a framework" });
+  const setupPolicy = item({ kind: "setup_policy", primaryAction: "publish_policy", id: "14", title: "Information security policy" });
+  const setupEvidence = item({
+    kind: "setup_evidence",
+    primaryAction: "collect_evidence",
+    id: "41",
+    parentId: "701",
+    title: "Quarterly access review log",
+  });
+  const connectorStep = item({
+    kind: "setup_step",
+    primaryAction: "complete_setup",
+    id: "connectors_working",
+    parentId: "none",
+    title: "Connect a source",
+  });
+  const failedCheck = myWork.groups.waiting.items[0]!;
+
+  // 1. Program management sees only non-setup items in Needs attention with an honest total.
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: group([failedCheck]),
+        noDate: group([setupStep, setupPolicy, setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: failedCheck.title })).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: setupStep.title })).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: setupPolicy.title })).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: setupEvidence.title })).toHaveCount(0);
+
+  // 2. When only setup rows are returned for program management, Needs attention shows its empty state.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([setupStep, setupPolicy, setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText("Nothing is waiting for you")).toBeVisible();
+  await expect(queue(page).getByRole("row")).toHaveCount(0);
+
+  // 3. A control owner without program management sees setup_evidence directly in Needs attention.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, controlOwner);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: controlOwner,
+      asked: ["control_review", "evidence_request", "remediation_task", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  const evidenceRow = queue(page).getByRole("row").filter({ hasText: setupEvidence.title });
+  await expect(evidenceRow.getByRole("link", { name: "Collect evidence", exact: true }))
+    .toHaveAttribute("href", "/controls/701?tab=evidence");
+
+  // 4. An administrator + control owner without program management sees connectors_working on Home.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, adminAndOwner);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: adminAndOwner,
+      asked: ["connector_attention", "setup_step", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([connectorStep]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  const connectorRow = queue(page).getByRole("row").filter({ hasText: connectorStep.title });
+  await expect(connectorRow.getByRole("cell").last().getByRole("link", { name: "Connect a source", exact: true }))
+    .toHaveAttribute("href", "/connectors");
+});

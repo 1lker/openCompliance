@@ -136,12 +136,7 @@ async fn activate_soc2(app: &Router, workspace: &str, actor: (&str, &str)) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-async fn upload_document(
-    app: &Router,
-    workspace: &str,
-    actor: (&str, &str),
-    name: &str,
-) -> String {
+async fn upload_document(app: &Router, workspace: &str, actor: (&str, &str), name: &str) -> String {
     let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
     let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
     let response = app
@@ -749,7 +744,10 @@ async fn soc2_starter_setup_evidence_and_policy_move_on_bulk_owner_reassignment(
             .map(|item| item["id"].as_str().unwrap().to_owned())
             .collect();
     assert!(!manager1_policies_after_pub.contains(published_carrier));
-    assert_eq!(manager1_policies_after_pub.len(), required_policies.len() - 1);
+    assert_eq!(
+        manager1_policies_after_pub.len(),
+        required_policies.len() - 1
+    );
 
     // 3. IAN-147 Acceptance 4 end-to-end: bulk-reassign 10 of Alice's controls to Carol.
     let mut by_control: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -793,14 +791,16 @@ async fn soc2_starter_setup_evidence_and_policy_move_on_bulk_owner_reassignment(
     assert_eq!(bulk_ev["updated"].as_array().unwrap().len(), 10);
     assert_eq!(bulk_ev["skipped"], json!([]));
 
-    let alice_remaining_ids: BTreeSet<String> =
-        setup_items_of_kind(&app, &alice, "setup_evidence")
-            .await
-            .into_iter()
-            .map(|item| item["id"].as_str().unwrap().to_owned())
-            .collect();
+    let alice_remaining_ids: BTreeSet<String> = setup_items_of_kind(&app, &alice, "setup_evidence")
+        .await
+        .into_iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect();
     for moved in &moved_evidence_ids {
-        assert!(!alice_remaining_ids.contains(moved), "still on Alice: {moved}");
+        assert!(
+            !alice_remaining_ids.contains(moved),
+            "still on Alice: {moved}"
+        );
     }
     let carol_items = setup_items_of_kind(&app, &carol, "setup_evidence").await;
     let carol_ids: BTreeSet<String> = carol_items
@@ -891,7 +891,10 @@ async fn setup_evidence_pages_past_thirty_items_and_due_work_excludes_setup() {
     let control_id = created_ctrl["control"]["id"].as_str().unwrap().to_owned();
     let (status, mapped) = call(
         &app,
-        &format!("/api/framework-packs/shipped/{}/{}/mappings", SOC2.0, SOC2.1),
+        &format!(
+            "/api/framework-packs/shipped/{}/{}/mappings",
+            SOC2.0, SOC2.1
+        ),
         Some(&manager),
         Some(json!({
             "workspaceId": workspace,

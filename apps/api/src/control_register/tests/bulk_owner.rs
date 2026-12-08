@@ -114,16 +114,10 @@ async fn bulk_reassign_owner_revises_ten_controls_and_skips_unchanged() {
         &[Preset::ComplianceManager],
     )
     .await;
+    let admin = sign_in_presets(&pool, &app, &workspace, "admin", &[Preset::Administrator]).await;
     let _alice = sign_in_presets(&pool, &app, &workspace, "alice", &[Preset::ControlOwner]).await;
     let _carol = sign_in_presets(&pool, &app, &workspace, "carol", &[Preset::ControlOwner]).await;
-    let _bob = sign_in_presets(
-        &pool,
-        &app,
-        &workspace,
-        "bob",
-        &[Preset::ComplianceManager],
-    )
-    .await;
+    let _bob = sign_in_presets(&pool, &app, &workspace, "bob", &[Preset::ComplianceManager]).await;
     let _departing =
         sign_in_presets(&pool, &app, &workspace, "departing", &[Preset::Contributor]).await;
 
@@ -181,7 +175,7 @@ async fn bulk_reassign_owner_revises_ten_controls_and_skips_unchanged() {
         assert_eq!(changes[0]["after"]["id"], "carol");
     }
 
-    let (status, activity) = call(&app, "/api/workspace/activity", Some(&manager), None).await;
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK, "{activity}");
     let revised_events: Vec<&Value> = activity["events"]
         .as_array()
@@ -226,7 +220,10 @@ async fn bulk_reassign_owner_revises_ten_controls_and_skips_unchanged() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{mixed}");
-    assert_eq!(mixed["updated"], json!([{"id": extra_alice, "revision": 2}]));
+    assert_eq!(
+        mixed["updated"],
+        json!([{"id": extra_alice, "revision": 2}])
+    );
     assert_eq!(
         mixed["skipped"],
         json!([{"id": already_carol, "reason": "unchanged"}])
@@ -359,11 +356,23 @@ async fn bulk_reassign_owner_is_idempotent_and_rejects_invalid_batches() {
         ),
         (
             "zero-id",
-            bulk_body(&workspace, "manager", "bad-zero", &["0".to_owned()], "carol"),
+            bulk_body(
+                &workspace,
+                "manager",
+                "bad-zero",
+                &["0".to_owned()],
+                "carol",
+            ),
         ),
         (
             "negative-id",
-            bulk_body(&workspace, "manager", "bad-neg", &["-1".to_owned()], "carol"),
+            bulk_body(
+                &workspace,
+                "manager",
+                "bad-neg",
+                &["-1".to_owned()],
+                "carol",
+            ),
         ),
         (
             "bad-request-id",

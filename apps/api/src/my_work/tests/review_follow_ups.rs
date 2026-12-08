@@ -1,5 +1,5 @@
-use super::*;
 use super::github_installation::{app_with_github, record_github_check, test_rsa_key};
+use super::*;
 use crate::{
     control_register::tests::sign_in_for,
     github_tests::rules::{BRANCH_PROTECTED, ORGANIZATION_RULES},

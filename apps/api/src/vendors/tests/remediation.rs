@@ -614,10 +614,7 @@ async fn upload_fix_document(
         .unwrap();
     let status = response.status();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&body).unwrap_or(Value::Null),
-    )
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
 async fn my_work_task_items(app: &Router, cookie: &str, task_id: &str) -> Vec<(String, Value)> {
@@ -776,7 +773,13 @@ async fn vendor_finding_fix_replaces_sends_back_verifies_and_moves_through_my_wo
     assert_eq!(status, StatusCode::OK, "{replaced}");
     assert_eq!(replaced["status"], "fixed");
     assert_eq!(replaced["fixDocument"]["id"], doc2["document"]["id"]);
-    assert_eq!(replaced["history"].as_array().unwrap().len(), 2);
+    let replaced_kinds: Vec<&str> = replaced["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(replaced_kinds, ["assigned", "fixed", "fixed"]);
     assert_eq!(
         my_work_task_items(&fx.app, &fx.operator, &id).await.len(),
         1
@@ -868,7 +871,10 @@ async fn vendor_finding_fix_replaces_sends_back_verifies_and_moves_through_my_wo
         .await;
     assert_eq!(
         (status, refused),
-        (StatusCode::CONFLICT, json!({"error": "remediation_conflict"}))
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "remediation_conflict"})
+        )
     );
 }
 

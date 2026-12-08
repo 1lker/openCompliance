@@ -1660,3 +1660,236 @@ test("keeps an open follow-up resolution draft and retry requestId attached to i
   expect(resolveAttempts[0]?.requestId).toEqual(expect.stringMatching(validIdPattern));
   expect(resolveAttempts[1]?.requestId).toBe(resolveAttempts[0]?.requestId);
 });
+
+test("deep-linking an open follow-up auto-opens the reply composer once, respects Cancel, submits response, and clears followUp when switching checks", async ({ page }) => {
+  const otherCheck: Check = {
+    ...evidenceV1,
+    id: "check-43",
+    title: "Branch protection enforcement",
+    checkedAt: checkedAtV2,
+  };
+  let reviewState: ReviewResponse = {
+    ...emptyReview(operatorAccess, digestV1, evidenceV1),
+    followUps: [
+      {
+        id: "2",
+        status: "open",
+        observationId: "observation-1",
+        prompt: "Attach the deployment approval ticket for release 42.",
+        requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
+        requestedAt: "2026-10-16T09:10:00.000000Z",
+        evidenceRevisionDigest: digestV1,
+        responses: [],
+        resolvedByMemberId: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+      {
+        id: "1",
+        status: "responded",
+        observationId: null,
+        prompt: "Earlier answered clarification.",
+        requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
+        requestedAt: "2026-10-16T08:00:00.000000Z",
+        evidenceRevisionDigest: digestV1,
+        responses: [
+          {
+            id: "1",
+            authorMemberId: operatorAccess.memberId,
+            author: operatorPerson,
+            note: "Already answered.",
+            sourceReference: null,
+            recordedAt: "2026-10-16T08:30:00.000000Z",
+          },
+        ],
+        resolvedByMemberId: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+    ],
+  };
+  const responseAttempts: Array<Record<string, unknown>> = [];
+
+  await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
+  await mockSession(page, operatorAccess, [evidenceV1, otherCheck]);
+  await page.route(reviewPath, (route) => route.fulfill({ json: reviewState }));
+  await page.route("**/api/checks/check-43/review", (route) => route.fulfill({
+    json: emptyReview(operatorAccess, digestV2, otherCheck),
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: { access: operatorAccess, checkId: "check-42", evidenceRevisionDigest: digestV1, eligible: false, exception: null, earlier: [] },
+  }));
+  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(`${followUpsPath}/2/responses`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    responseAttempts.push(body);
+    reviewState = {
+      ...reviewState,
+      followUps: reviewState.followUps.map((item) => (
+        item.id === "2"
+          ? {
+              ...item,
+              status: "responded",
+              responses: [
+                {
+                  id: "1",
+                  authorMemberId: operatorAccess.memberId,
+                  author: operatorPerson,
+                  note: body.note as string,
+                  sourceReference: (body.sourceReference as string | null) ?? null,
+                  recordedAt: "2026-10-16T10:00:00.000000Z",
+                },
+              ],
+            }
+          : item
+      )),
+    };
+    await route.fulfill({ json: reviewState });
+  });
+
+  await page.goto("/evidence?check=check-42&followUp=2");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  const targetCard = reviewRegion.locator("#review-follow-up-2");
+  const composer = targetCard.getByLabel("Operator response");
+  await expect(composer).toBeVisible();
+  await expect(composer).toBeFocused();
+  await expect(reviewRegion.locator("#review-follow-up-1").getByLabel("Operator response")).toHaveCount(0);
+
+  // Manual Cancel closes the reply form and the deep-link effect must not re-open it.
+  await targetCard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(targetCard.getByRole("button", { name: "Respond to follow-up", exact: true })).toBeVisible();
+  await page.waitForTimeout(100);
+  await expect(composer).toHaveCount(0);
+
+  // Operator re-opens manually and posts the response.
+  await targetCard.getByRole("button", { name: "Respond to follow-up", exact: true }).click();
+  await targetCard.getByLabel("Operator response").fill("Approved in CHG-8842.");
+  await targetCard.getByRole("button", { name: "Post response", exact: true }).click();
+  await expect(targetCard.getByText("Approved in CHG-8842.", { exact: true })).toBeVisible();
+  expect(responseAttempts).toHaveLength(1);
+  expect(responseAttempts[0]).toMatchObject({
+    workspaceId: operatorAccess.workspaceId,
+    memberId: operatorAccess.memberId,
+    note: "Approved in CHG-8842.",
+  });
+
+  // Switching to another check clears `followUp` from the URL.
+  await page.getByRole("button", { name: new RegExp(otherCheck.title) }).click();
+  await expect(page).toHaveURL(/\/evidence\?check=check-43$/);
+  expect(new URL(page.url()).searchParams.get("followUp")).toBeNull();
+});
+
+test("deep-linking a non-open follow-up or viewing without response capability focuses the thread card without opening a reply composer", async ({ page }) => {
+  const controlOwnerAccess: WorkspaceAccess = {
+    ...operatorAccess,
+    memberId: "owner-only",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const followUps: ReviewResponse["followUps"] = [
+    {
+      id: "1",
+      status: "responded",
+      observationId: null,
+      prompt: "Responded thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T08:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [
+        {
+          id: "1",
+          authorMemberId: operatorAccess.memberId,
+          author: operatorPerson,
+          note: "Provided earlier.",
+          sourceReference: null,
+          recordedAt: "2026-10-16T08:15:00.000000Z",
+        },
+      ],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+    {
+      id: "2",
+      status: "open",
+      observationId: null,
+      prompt: "Open thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T09:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+    {
+      id: "3",
+      status: "resolved",
+      observationId: null,
+      prompt: "Resolved thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T07:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [],
+      resolvedByMemberId: reviewerAccess.memberId,
+      resolvedBy: reviewerPerson,
+      resolvedAt: "2026-10-16T07:30:00.000000Z",
+      resolutionNote: "Confirmed.",
+    },
+    {
+      id: "4",
+      status: "superseded",
+      observationId: null,
+      prompt: "Superseded thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-15T15:00:00.000000Z",
+      evidenceRevisionDigest: digestV2,
+      responses: [],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+  ];
+
+  const cases: Array<[access: WorkspaceAccess, followUpId: string]> = [
+    [operatorAccess, "1"],
+    [operatorAccess, "3"],
+    [operatorAccess, "4"],
+    [reviewerAccess, "2"],
+    [controlOwnerAccess, "2"],
+  ];
+
+  for (const [access, followUpId] of cases) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
+    await mockSession(page, access, [evidenceV1]);
+    await page.route(reviewPath, (route) => route.fulfill({
+      json: { ...emptyReview(access, digestV1, evidenceV1), followUps },
+    }));
+    await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+      json: { access, checkId: "check-42", evidenceRevisionDigest: digestV1, eligible: false, exception: null, earlier: [] },
+    }));
+    await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+    await page.goto(`/evidence?check=check-42&followUp=${followUpId}`);
+    const card = page.locator(`#review-follow-up-${followUpId}`);
+    await expect(card, `${access.memberId}: followUp=${followUpId}`).toBeFocused();
+    await expect(page.getByLabel("Operator response"), `${access.memberId}: followUp=${followUpId}`).toHaveCount(0);
+  }
+});
