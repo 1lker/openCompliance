@@ -2,8 +2,8 @@
 //! Graph v1.0 [`Snapshot`] and the workspace's resolved [`test_settings::Settings`]:
 //!
 //! 1. `microsoft-intune.disk-encryption` (`@1`)
-//! 2. `microsoft-intune.antimalware-policy` (`@1`)
-//! 3. `microsoft-intune.defender-protection-state` (`@1`)
+//! 2. `microsoft-intune.antimalware-policy` (`@2`; `@1` replayable)
+//! 3. `microsoft-intune.defender-protection-state` (`@2`; `@1` replayable)
 //!
 //! Every run stores a [`Receipt`] with all observed inputs and operator parameters, and each
 //! recorded [`CheckResult`] carries its recorded settings and compact judged inputs so both
@@ -24,14 +24,16 @@ use utoipa::ToSchema;
 
 pub use self::{
     antimalware::{
-        ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwareDeviceResult,
-        AntimalwarePolicyAssessment, AntimalwarePolicyParameters, AntimalwareStanding,
-        CATALOG_ANTIMALWARE_POLICY, JUDGE as ANTIMALWARE_POLICY_JUDGE,
+        ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, ANTIMALWARE_POLICY_V1,
+        AntimalwareDeviceResult, AntimalwarePolicyAssessment, AntimalwarePolicyParameters,
+        AntimalwareStanding, CATALOG_ANTIMALWARE_POLICY, JUDGE as ANTIMALWARE_POLICY_JUDGE,
+        JUDGE_V1 as ANTIMALWARE_POLICY_JUDGE_V1,
     },
     defender::{
         CATALOG_DEFENDER_PROTECTION_STATE, DEFENDER_PROTECTION_PARAMETERS,
-        DEFENDER_PROTECTION_STATE, DefenderDeviceResult, DefenderProtectionAssessment,
-        DefenderProtectionParameters, DefenderStanding, JUDGE as DEFENDER_PROTECTION_JUDGE,
+        DEFENDER_PROTECTION_STATE, DEFENDER_PROTECTION_STATE_V1, DefenderDeviceResult,
+        DefenderProtectionAssessment, DefenderProtectionParameters, DefenderStanding,
+        JUDGE as DEFENDER_PROTECTION_JUDGE, JUDGE_V1 as DEFENDER_PROTECTION_JUDGE_V1,
     },
     disk_encryption::{
         CATALOG_DISK_ENCRYPTION, DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS,
@@ -66,7 +68,9 @@ pub(crate) const SOURCE: &str = "Microsoft Graph v1.0 (Intune)";
 pub(crate) const SETTINGS_SOURCE: &str = "Open Compliance test settings";
 
 /// Receipt schema version for offline replay compatibility.
-pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@1";
+pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@2";
+/// Historical `@1` receipt schema version retained for offline replay compatibility.
+pub const RECEIPT_V1_VERSION: &str = "microsoft-intune.receipt@1";
 
 /// Research parameter names surfaced in missing-parameter observations.
 pub const MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME: &str = "maxDaysSinceLastSync";
@@ -105,6 +109,9 @@ pub const RULES: [RuleIdentity; 3] = [
     DEFENDER_PROTECTION_STATE,
 ];
 
+/// Historical `@1` Microsoft Intune rule identities retained for offline portable replay.
+pub const V1_RULES: [RuleIdentity; 2] = [ANTIMALWARE_POLICY_V1, DEFENDER_PROTECTION_STATE_V1];
+
 /// Every shipped Microsoft Intune catalog rule.
 pub const CATALOG: [CatalogRule; 3] = [
     CATALOG_DISK_ENCRYPTION,
@@ -119,11 +126,13 @@ pub const PARAMETERS: [RuleParameters; 3] = [
     DEFENDER_PROTECTION_PARAMETERS,
 ];
 
-/// Offline replay judges for all three shipped Intune rules.
-pub const JUDGES: [Judge; 3] = [
+/// Offline replay judges for all shipped and historical replayable Intune rule versions.
+pub const JUDGES: [Judge; 5] = [
     DISK_ENCRYPTION_JUDGE,
     ANTIMALWARE_POLICY_JUDGE,
     DEFENDER_PROTECTION_JUDGE,
+    ANTIMALWARE_POLICY_JUDGE_V1,
+    DEFENDER_PROTECTION_JUDGE_V1,
 ];
 
 /// Maximum whole days since a managed device last synced (or reported status) to Intune.
@@ -182,12 +191,14 @@ pub const EXCLUDED_DEVICE_IDS: Parameter = Parameter {
 };
 
 /// Intune compliance policy IDs the operator selects to prove Windows anti-malware compliance.
-/// Graph v1.0 returns no Defender or antivirus properties on `windows10CompliancePolicy` (beta
-/// only), so the operator selects the policies and confirms they enable those settings.
+/// Graph v1.0 does not return the full policy boolean schema on `windows10CompliancePolicy`
+/// (beta only), so `@2` verifies `@odata.type == "#microsoft.graph.windows10CompliancePolicy"`
+/// and at least one verified active anti-malware or antivirus setting in
+/// `deviceSettingStateSummaries` alongside per-device `deviceStatuses`.
 pub const SELECTED_COMPLIANCE_POLICY_IDS: Parameter = Parameter {
     key: "selected_compliance_policy_ids",
     label: "Selected anti-malware compliance policies",
-    description: "Microsoft Intune compliance policy IDs proving Windows anti-malware, real-time protection, and current signatures (Graph v1.0 reports per-device status only; confirm each selected policy enables those settings).",
+    description: "Microsoft Intune Windows 10/11 compliance policy IDs (#microsoft.graph.windows10CompliancePolicy) that evaluate at least one active anti-malware or antivirus setting in deviceSettingStateSummaries (defenderEnabled, rtpEnabled, signatureOutOfDate, or antivirusRequired) and report per-device compliance statuses.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_intune_id,
@@ -384,14 +395,22 @@ impl Receipt {
     /// Replays the receipt offline: recomputes all three rule assessments solely from the stored
     /// inputs and recorded parameters. Returns `None` for an unknown receipt version.
     pub fn replay(&self) -> Option<ReplayOutcomes> {
-        if self.receipt_version != RECEIPT_VERSION {
+        let (disk, antimalware, defender) = if self.receipt_version == RECEIPT_VERSION {
+            (
+                disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome,
+                antimalware::assess(&self.inputs, &self.parameters.antimalware_policy).outcome,
+                defender::assess(&self.inputs, &self.parameters.defender_protection_state).outcome,
+            )
+        } else if self.receipt_version == RECEIPT_V1_VERSION {
+            (
+                disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome,
+                antimalware::assess_v1(&self.inputs, &self.parameters.antimalware_policy).outcome,
+                defender::assess_v1(&self.inputs, &self.parameters.defender_protection_state)
+                    .outcome,
+            )
+        } else {
             return None;
-        }
-        let disk = disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome;
-        let antimalware =
-            antimalware::assess(&self.inputs, &self.parameters.antimalware_policy).outcome;
-        let defender =
-            defender::assess(&self.inputs, &self.parameters.defender_protection_state).outcome;
+        };
         Some(ReplayOutcomes {
             overall: overall_outcome(disk, antimalware, defender),
             disk_encryption: disk,

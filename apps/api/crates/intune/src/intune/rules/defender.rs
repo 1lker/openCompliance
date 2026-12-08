@@ -1,10 +1,12 @@
-//! Rule 3 (`IAN-221`): `microsoft-intune.defender-protection-state@1`.
+//! Rule 3 (`IAN-221`): `microsoft-intune.defender-protection-state@2` (with `@1` replay retained).
 //!
 //! Checks that every managed Windows computer in scope in standalone Intune reports Microsoft
 //! Defender protection enabled (`malwareProtectionEnabled`), real-time protection enabled
 //! (`realTimeProtectionEnabled`), tamper protection enabled (`tamperProtectionEnabled`),
-//! signatures up to date (`signatureUpdateOverdue == false`), and a fresh `lastReportedDateTime`
-//! within the operator's window.
+//! signatures up to date (`signatureUpdateOverdue == false`), a recognized
+//! `windowsDefenderProductStatus` (`productStatus`) with no critical failure flags, and a fresh
+//! `lastReportedDateTime` within the operator's window. `quickScanOverdue` is recorded for context
+//! only.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,18 +31,30 @@ use crate::{
     intune::{
         collect::{ManagedDevice, Snapshot, SourceError, WindowsProtectionState},
         constants::{
-            GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
-            is_config_manager_agent,
+            GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, ProductStatusVerdict,
+            assess_defender_product_status, classify_graph_os, is_config_manager_agent,
         },
     },
     test_settings::{RuleParameters, Settings},
 };
 
-pub const RULE_VERSION: &str = "microsoft-intune.defender-protection-state@1";
+pub const RULE_VERSION: &str = "microsoft-intune.defender-protection-state@2";
+pub const RULE_V1_VERSION: &str = "microsoft-intune.defender-protection-state@1";
 
 pub const DEFENDER_PROTECTION_STATE: RuleIdentity = RuleIdentity {
     id: "microsoft-intune.defender-protection-state",
     version: RULE_VERSION,
+    provider: Provider::Intune,
+    permissions: &[MANAGED_DEVICES_READ],
+    check_prefix: "intune-defender-protection",
+    record_addressed: true,
+    title: "Microsoft Defender protection state on Intune Windows devices",
+    statement: "Every managed Windows computer in scope in Microsoft Intune must report Microsoft Defender malware protection on, real-time protection on, tamper protection on, signatures current, a recognized windowsDefenderProductStatus with no critical failure flags, and a recent protection state report within the operator's window.",
+};
+
+pub const DEFENDER_PROTECTION_STATE_V1: RuleIdentity = RuleIdentity {
+    id: "microsoft-intune.defender-protection-state",
+    version: RULE_V1_VERSION,
     provider: Provider::Intune,
     permissions: &[MANAGED_DEVICES_READ],
     check_prefix: "intune-defender-protection",
@@ -52,14 +66,23 @@ pub const DEFENDER_PROTECTION_STATE: RuleIdentity = RuleIdentity {
 pub const CATALOG_DEFENDER_PROTECTION_STATE: CatalogRule = CatalogRule {
     rule: DEFENDER_PROTECTION_STATE,
     resource_scope: "Managed Windows computers of one standalone Microsoft Intune tenant in the operator's owner types, minus excluded devices.",
-    how_to_fix: "Turn Microsoft Defender Antivirus, real-time protection, and tamper protection on via Intune policy and resolve overdue security intelligence updates. When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window and Owner types in scope in this test's Settings section (devices running a third-party anti-malware agent that replaces Defender stay undecided here).",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Lists managed devices and reads windowsProtectionState per managed Windows computer over Microsoft Graph v1.0, checking malwareProtectionEnabled, realTimeProtectionEnabled, tamperProtectionEnabled, signatureUpdateOverdue, and lastReportedDateTime.",
-        passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, and lastReportedDateTime within the operator's last-sync window.",
-        fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, or signatureUpdateOverdue = true within the operator's last-sync window.",
-        insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, no Windows computers are in scope, or any Windows computer in scope has an empty windowsProtectionState, null protection flags, stale/missing/invalid lastReportedDateTime, or unknown owner type/platform.",
-    }],
+    how_to_fix: "Turn Microsoft Defender Antivirus, real-time protection, and tamper protection on via Intune policy, resolve overdue security intelligence updates, and remediate any critical windowsDefenderProductStatus errors (such as serviceNotRunning, platformOutOfDate, productExpired, or threatRemediationFailedCritically). When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window and Owner types in scope in this test's Settings section (devices running a third-party anti-malware agent that replaces Defender stay undecided here).",
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Lists managed devices and reads windowsProtectionState per managed Windows computer over Microsoft Graph v1.0, checking malwareProtectionEnabled, realTimeProtectionEnabled, tamperProtectionEnabled, signatureUpdateOverdue, productStatus (windowsDefenderProductStatus flag names and bitmasks), and lastReportedDateTime. quickScanOverdue is recorded for context only and does not affect pass/fail.",
+            passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, a recognized productStatus with no critical failure flags (such as noStatus or noStatusFlagsSet), and lastReportedDateTime within the operator's last-sync window.",
+            fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, signatureUpdateOverdue = true, or a critical windowsDefenderProductStatus flag (serviceNotRunning, serviceStartedWithoutMalwareProtection, avSignaturesOutOfDate, asSignaturesOutOfDate, productExpired, threatRemediationFailedCritically, platformOutOfDate, or signatureOrPlatformEndOfLifeIsPastOrIsImpending) within the operator's last-sync window.",
+            insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, no Windows computers are in scope, or any Windows computer in scope has an empty windowsProtectionState, null protection flags, null/empty/unrecognized productStatus, stale/missing/invalid lastReportedDateTime, or unknown owner type/platform.",
+        },
+        RuleVersion {
+            version: RULE_V1_VERSION,
+            checks: "Lists managed devices and reads windowsProtectionState per managed Windows computer over Microsoft Graph v1.0, checking malwareProtectionEnabled, realTimeProtectionEnabled, tamperProtectionEnabled, signatureUpdateOverdue, and lastReportedDateTime.",
+            passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, and lastReportedDateTime within the operator's last-sync window.",
+            fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, or signatureUpdateOverdue = true within the operator's last-sync window.",
+            insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, no Windows computers are in scope, or any Windows computer in scope has an empty windowsProtectionState, null protection flags, stale/missing/invalid lastReportedDateTime, or unknown owner type/platform.",
+        },
+    ],
 };
 
 pub const DEFENDER_PROTECTION_PARAMETERS: RuleParameters = RuleParameters {
@@ -74,6 +97,12 @@ pub const DEFENDER_PROTECTION_PARAMETERS: RuleParameters = RuleParameters {
 pub const JUDGE: Judge = Judge {
     rule_id: DEFENDER_PROTECTION_STATE.id,
     rule_version: DEFENDER_PROTECTION_STATE.version,
+    judge: judge_defender_protection,
+};
+
+pub const JUDGE_V1: Judge = Judge {
+    rule_id: DEFENDER_PROTECTION_STATE_V1.id,
+    rule_version: DEFENDER_PROTECTION_STATE_V1.version,
     judge: judge_defender_protection,
 };
 
@@ -228,6 +257,7 @@ fn evaluate_device(
     parameters: &DefenderProtectionParameters,
     excluded: &BTreeSet<String>,
     observed_at: DateTime<Utc>,
+    check_product_status: bool,
 ) -> (DefenderStanding, String) {
     if excluded.contains(&device.id) {
         return (
@@ -349,18 +379,26 @@ fn evaluate_device(
         );
     }
 
-    let mut failures = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
     if state.malware_protection_enabled == Some(false) {
-        failures.push("malwareProtectionEnabled=false");
+        failures.push("malwareProtectionEnabled=false".to_owned());
     }
     if state.real_time_protection_enabled == Some(false) {
-        failures.push("realTimeProtectionEnabled=false");
+        failures.push("realTimeProtectionEnabled=false".to_owned());
     }
     if state.tamper_protection_enabled == Some(false) {
-        failures.push("tamperProtectionEnabled=false");
+        failures.push("tamperProtectionEnabled=false".to_owned());
     }
     if state.signature_update_overdue == Some(true) {
-        failures.push("signatureUpdateOverdue=true");
+        failures.push("signatureUpdateOverdue=true".to_owned());
+    }
+    let product_status_verdict = if check_product_status {
+        assess_defender_product_status(state.product_status.as_deref())
+    } else {
+        ProductStatusVerdict::Healthy
+    };
+    if let ProductStatusVerdict::Critical(ref flags) = product_status_verdict {
+        failures.push(format!("productStatus={}", flags.join("|")));
     }
     if !failures.is_empty() {
         return (
@@ -368,28 +406,63 @@ fn evaluate_device(
             format!("Defender protection check failed: {}.", failures.join(", ")),
         );
     }
-    if state.malware_protection_enabled.is_none()
+    let missing_booleans = state.malware_protection_enabled.is_none()
         || state.real_time_protection_enabled.is_none()
         || state.tamper_protection_enabled.is_none()
-        || state.signature_update_overdue.is_none()
-    {
-        return (
-            DefenderStanding::ProtectionFieldsUnknown,
-            "One or more required windowsProtectionState fields are null, so protection cannot be confirmed."
-                .to_owned(),
-        );
+        || state.signature_update_overdue.is_none();
+    let product_status_unknown = matches!(product_status_verdict, ProductStatusVerdict::Unknown);
+    if missing_booleans || product_status_unknown {
+        let reason = if product_status_unknown && !missing_booleans {
+            match state
+                .product_status
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                Some(raw) => format!(
+                    "windowsProtectionState reported an unrecognized productStatus ('{raw}'), so protection cannot be confirmed."
+                ),
+                None => "windowsProtectionState productStatus is missing or empty, so protection cannot be confirmed."
+                    .to_owned(),
+            }
+        } else {
+            "One or more required windowsProtectionState fields are null or unrecognized, so protection cannot be confirmed."
+                .to_owned()
+        };
+        return (DefenderStanding::ProtectionFieldsUnknown, reason);
     }
     (
         DefenderStanding::Protected,
-        "Defender malware protection, real-time protection, and tamper protection are enabled with current signatures."
-            .to_owned(),
+        if check_product_status {
+            "Defender malware protection, real-time protection, and tamper protection are enabled with current signatures and healthy productStatus."
+                .to_owned()
+        } else {
+            "Defender malware protection, real-time protection, and tamper protection are enabled with current signatures."
+                .to_owned()
+        },
     )
 }
 
-/// Evaluates `microsoft-intune.defender-protection-state` purely from `inputs` and `parameters`.
+/// Evaluates `microsoft-intune.defender-protection-state@2` purely from `inputs` and `parameters`.
 pub fn assess(
     inputs: &Snapshot,
     parameters: &DefenderProtectionParameters,
+) -> DefenderProtectionAssessment {
+    assess_with(inputs, parameters, true)
+}
+
+/// Replays historical `microsoft-intune.defender-protection-state@1` receipt assessments.
+pub(crate) fn assess_v1(
+    inputs: &Snapshot,
+    parameters: &DefenderProtectionParameters,
+) -> DefenderProtectionAssessment {
+    assess_with(inputs, parameters, false)
+}
+
+fn assess_with(
+    inputs: &Snapshot,
+    parameters: &DefenderProtectionParameters,
+    check_product_status: bool,
 ) -> DefenderProtectionAssessment {
     let mut coverage = Coverage::complete();
     if let Some(error) = inputs.managed_devices_error {
@@ -422,6 +495,7 @@ pub fn assess(
                 parameters,
                 &excluded,
                 inputs.observed_at,
+                check_product_status,
             );
             DefenderDeviceResult {
                 id: device.id.clone(),
@@ -487,9 +561,15 @@ pub fn assess(
     } else if unprotected > 0 {
         (
             Outcome::Failed,
-            format!(
-                "{unprotected} of {in_scope} managed Windows computers in scope report Defender protection off or overdue signatures."
-            ),
+            if check_product_status {
+                format!(
+                    "{unprotected} of {in_scope} managed Windows computers in scope report Defender protection off, overdue signatures, or critical productStatus failure flags."
+                )
+            } else {
+                format!(
+                    "{unprotected} of {in_scope} managed Windows computers in scope report Defender protection off or overdue signatures."
+                )
+            },
         )
     } else if coverage.state() != CoverageState::Complete {
         (
@@ -512,9 +592,15 @@ pub fn assess(
     } else {
         (
             Outcome::Passed,
-            format!(
-                "All {protected} managed Windows computers in scope report Defender protection, real-time protection, tamper protection, and current signatures."
-            ),
+            if check_product_status {
+                format!(
+                    "All {protected} managed Windows computers in scope report Defender protection, real-time protection, tamper protection, current signatures, and healthy productStatus."
+                )
+            } else {
+                format!(
+                    "All {protected} managed Windows computers in scope report Defender protection, real-time protection, tamper protection, and current signatures."
+                )
+            },
         )
     };
 
@@ -599,14 +685,18 @@ impl DefenderProtectionJudged {
                 continue;
             }
             let reported = state.last_reported_date_time.expect("checked above");
+            let product_status_verdict =
+                assess_defender_product_status(state.product_status.as_deref());
             let failed = state.malware_protection_enabled == Some(false)
                 || state.real_time_protection_enabled == Some(false)
                 || state.tamper_protection_enabled == Some(false)
-                || state.signature_update_overdue == Some(true);
+                || state.signature_update_overdue == Some(true)
+                || matches!(product_status_verdict, ProductStatusVerdict::Critical(_));
             let complete = state.malware_protection_enabled.is_some()
                 && state.real_time_protection_enabled.is_some()
                 && state.tamper_protection_enabled.is_some()
-                && state.signature_update_overdue.is_some();
+                && state.signature_update_overdue.is_some()
+                && matches!(product_status_verdict, ProductStatusVerdict::Healthy);
             if failed {
                 let _ = checked_increment(&mut bucket.unprotected);
                 bucket.newest_unprotected_report_at = Some(

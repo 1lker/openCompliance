@@ -128,6 +128,41 @@ pub fn compliance_policy_json(id: &str, display_name: &str) -> Value {
     })
 }
 
+pub fn antimalware_setting_summaries_json() -> Vec<Value> {
+    vec![
+        json!({
+            "id": format!("{POLICY_WIN_AV}_defender"),
+            "settingName": "Windows10CompliancePolicy.DefenderEnabled",
+            "compliantDeviceCount": 1,
+            "nonCompliantDeviceCount": 0,
+            "errorDeviceCount": 0,
+            "conflictDeviceCount": 0,
+            "unknownDeviceCount": 0,
+            "notApplicableDeviceCount": 0,
+        }),
+        json!({
+            "id": format!("{POLICY_WIN_AV}_rtp"),
+            "settingName": "Windows10CompliancePolicy.RtpEnabled",
+            "compliantDeviceCount": 1,
+            "nonCompliantDeviceCount": 0,
+            "errorDeviceCount": 0,
+            "conflictDeviceCount": 0,
+            "unknownDeviceCount": 0,
+            "notApplicableDeviceCount": 0,
+        }),
+        json!({
+            "id": format!("{POLICY_WIN_AV}_sig"),
+            "settingName": "Windows10CompliancePolicy.SignatureOutOfDate",
+            "compliantDeviceCount": 1,
+            "nonCompliantDeviceCount": 0,
+            "errorDeviceCount": 0,
+            "conflictDeviceCount": 0,
+            "unknownDeviceCount": 0,
+            "notApplicableDeviceCount": 0,
+        }),
+    ]
+}
+
 pub fn policy_status_json(
     device_id: &str,
     device_name: &str,
@@ -293,7 +328,7 @@ pub fn passing_graph(now: DateTime<Utc>) -> FakeGraph {
                 Some(recent),
             )],
         )
-        .with_policy_summaries(POLICY_WIN_AV, vec![])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_protection_state(
             DEV_WIN_OK,
             protection_state_json(

@@ -13,6 +13,7 @@ use open_compliance_entra::entra::{
     Credentials,
     source::{Fetch, SourceError as GraphError},
 };
+use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -20,34 +21,39 @@ use tokio::time::Instant;
 use super::{
     Config, Failure,
     collect::{
-        SourceError, compliance_policies_url, decode_graph_response, managed_devices_url,
-        parse_windows_protection_state, policy_device_statuses_url, policy_setting_summaries_url,
-        windows_protection_state_url,
+        IntuneGraph, SourceError, compliance_policies_url, decode_graph_response,
+        managed_devices_url, parse_windows_protection_state, policy_device_statuses_url,
+        policy_setting_summaries_url, retry_after, windows_protection_state_url,
     },
     constants::{
-        CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
+        CONFIGURATION_READ, CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS, GraphOs, MANAGED_DEVICES_READ,
+        OwnerType, Platform, ProductStatusVerdict, assess_defender_product_status,
+        classify_graph_os, is_antimalware_setting_name, is_windows10_compliance_policy,
     },
     observe_with_fetch, observe_with_fetch_until,
     rules::{
-        self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwarePolicyParameters,
-        AntimalwareStanding, DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE,
+        self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, ANTIMALWARE_POLICY_V1,
+        AntimalwarePolicyParameters, AntimalwareStanding, CATALOG_DISK_ENCRYPTION,
+        DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE, DEFENDER_PROTECTION_STATE_V1,
         DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS, DefenderProtectionParameters,
         DefenderStanding, DiskEncryptionParameters, DiskEncryptionStanding, EXCLUDED_DEVICE_IDS,
-        INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome, RULES,
-        RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS, granted_permissions,
+        INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome,
+        RECEIPT_V1_VERSION, RULES, Receipt, RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS, V1_RULES,
+        granted_permissions,
     },
     run_health,
     test_support::{
         CLIENT_ID, DEV_LAB_EXCLUDED, DEV_MAC_OK, DEV_WIN_NULL_ENC, DEV_WIN_OK, DEV_WIN_STALE,
         DEV_WIN_UNENCRYPTED, FAKE_FILEVAULT_KEY, FAKE_RECOVERY_KEY, FakeGraph, POLICY_WIN_AV,
-        TENANT_ID, compliance_policy_json, configured_settings, managed_device_json, passing_graph,
-        policy_status_json, protection_state_json,
+        TENANT_ID, antimalware_setting_summaries_json, compliance_policy_json, configured_settings,
+        managed_device_json, passing_graph, policy_status_json, protection_state_json,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Outcome as ContractOutcome, Target, health::HealthState, portable,
     },
     test_settings::{Settings, Value as SettingValue},
 };
@@ -256,6 +262,7 @@ async fn one_unencrypted_device_fails_disk_encryption_and_replays() {
             ),
         ])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![
@@ -333,6 +340,7 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -378,6 +386,7 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -428,6 +437,7 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(POLICY_WIN_AV, vec![])
         .with_protection_state(DEV_WIN_STALE, json!({}));
     let collected_sentinel =
@@ -458,6 +468,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -500,6 +511,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -547,6 +559,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(POLICY_WIN_AV, vec![])
         .with_protection_state(
             DEV_WIN_OK,
@@ -658,6 +671,7 @@ async fn defender_protection_state_fails_when_any_protection_is_off_and_undecide
                 "company",
             )])
             .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
             .with_policy_statuses(
                 POLICY_WIN_AV,
                 vec![policy_status_json(
@@ -700,6 +714,7 @@ async fn defender_protection_state_fails_when_any_protection_is_off_and_undecide
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -904,6 +919,7 @@ async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insuffici
             }),
         )
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -943,6 +959,7 @@ async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insuffici
         )
         .err(page2_url, GraphError::Unavailable)
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -996,6 +1013,7 @@ async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insuffici
         )
         .err(page2_url, GraphError::Unavailable)
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(POLICY_WIN_AV, vec![])
         .with_protection_state(DEV_WIN_UNENCRYPTED, json!({}));
     let res_partial_fail =
@@ -1191,12 +1209,44 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
         None
     );
 
-    // Overflowing counts in AntimalwarePolicyJudged are rejected.
-    let am_judge = JUDGES
+    // Overflowing counts in AntimalwarePolicyJudged (@2 and @1) are rejected.
+    let am_judge_v2 = JUDGES
         .iter()
-        .find(|judge| judge.rule_id == ANTIMALWARE_POLICY.id)
+        .find(|judge| {
+            judge.rule_id == ANTIMALWARE_POLICY.id && judge.rule_version == ANTIMALWARE_POLICY.version
+        })
         .unwrap();
-    let overflow_am = json!({
+    let am_judge_v1 = JUDGES
+        .iter()
+        .find(|judge| {
+            judge.rule_id == ANTIMALWARE_POLICY_V1.id
+                && judge.rule_version == ANTIMALWARE_POLICY_V1.version
+        })
+        .unwrap();
+    let overflow_am_v2 = json!({
+        "selectedPolicyIds": [POLICY_WIN_AV],
+        "excludedDeviceIds": [DEV_LAB_EXCLUDED],
+        "missingPolicyIds": [],
+        "unverifiedPolicyIds": [],
+        "allPolicyStatusesComplete": true,
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "compliant": u32::MAX,
+            "oldestCompliantAt": (now - Duration::hours(1)).to_rfc3339(),
+            "nonCompliant": 0,
+            "newestNonCompliantAt": null,
+            "undecided": 1
+        }]
+    });
+    assert_eq!(
+        (am_judge_v2.judge)(&portable::Judged {
+            settings: settings.antimalware_policy.clone(),
+            judged: &overflow_am_v2,
+            finished_at: now,
+        }),
+        None
+    );
+    let overflow_am_v1 = json!({
         "selectedPolicyIds": [POLICY_WIN_AV],
         "excludedDeviceIds": [DEV_LAB_EXCLUDED],
         "missingPolicyIds": [],
@@ -1211,18 +1261,28 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
         }]
     });
     assert_eq!(
-        (am_judge.judge)(&portable::Judged {
+        (am_judge_v1.judge)(&portable::Judged {
             settings: settings.antimalware_policy.clone(),
-            judged: &overflow_am,
+            judged: &overflow_am_v1,
             finished_at: now,
         }),
         None
     );
 
-    // Overflowing counts in DefenderProtectionJudged are rejected.
-    let def_judge = JUDGES
+    // Overflowing counts in DefenderProtectionJudged (@2 and @1) are rejected.
+    let def_judge_v2 = JUDGES
         .iter()
-        .find(|judge| judge.rule_id == DEFENDER_PROTECTION_STATE.id)
+        .find(|judge| {
+            judge.rule_id == DEFENDER_PROTECTION_STATE.id
+                && judge.rule_version == DEFENDER_PROTECTION_STATE.version
+        })
+        .unwrap();
+    let def_judge_v1 = JUDGES
+        .iter()
+        .find(|judge| {
+            judge.rule_id == DEFENDER_PROTECTION_STATE_V1.id
+                && judge.rule_version == DEFENDER_PROTECTION_STATE_V1.version
+        })
         .unwrap();
     let overflow_def = json!({
         "excludedDeviceIds": [DEV_LAB_EXCLUDED],
@@ -1235,16 +1295,18 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
             "undecided": 1
         }]
     });
-    assert_eq!(
-        (def_judge.judge)(&portable::Judged {
-            settings: settings.defender_protection_state.clone(),
-            judged: &overflow_def,
-            finished_at: now,
-        }),
-        None
-    );
+    for def_judge in [def_judge_v2, def_judge_v1] {
+        assert_eq!(
+            (def_judge.judge)(&portable::Judged {
+                settings: settings.defender_protection_state.clone(),
+                judged: &overflow_def,
+                finished_at: now,
+            }),
+            None
+        );
+    }
 
-    // Non-conforming settings (unnormalized uppercase names) are rejected.
+    // Non-conforming settings (unnormalized uppercase names) are rejected on both @2 and @1.
     let bad_settings = Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters)
         .with(
             SELECTED_COMPLIANCE_POLICY_IDS.key,
@@ -1260,7 +1322,30 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
             },
         );
     assert!(!bad_settings.conforms(ANTIMALWARE_POLICY_PARAMETERS.parameters));
-    let valid_am = json!({
+    let valid_am_v2 = json!({
+        "selectedPolicyIds": [POLICY_WIN_AV],
+        "excludedDeviceIds": [],
+        "missingPolicyIds": [],
+        "unverifiedPolicyIds": [],
+        "allPolicyStatusesComplete": true,
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "compliant": 1,
+            "oldestCompliantAt": (now - Duration::hours(1)).to_rfc3339(),
+            "nonCompliant": 0,
+            "newestNonCompliantAt": null,
+            "undecided": 0
+        }]
+    });
+    assert_eq!(
+        (am_judge_v2.judge)(&portable::Judged {
+            settings: bad_settings.clone(),
+            judged: &valid_am_v2,
+            finished_at: now,
+        }),
+        None
+    );
+    let valid_am_v1 = json!({
         "selectedPolicyIds": [POLICY_WIN_AV],
         "excludedDeviceIds": [],
         "missingPolicyIds": [],
@@ -1275,15 +1360,15 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
         }]
     });
     assert_eq!(
-        (am_judge.judge)(&portable::Judged {
+        (am_judge_v1.judge)(&portable::Judged {
             settings: bad_settings,
-            judged: &valid_am,
+            judged: &valid_am_v1,
             finished_at: now,
         }),
         None
     );
 
-    // Sanity check: valid Defender judged payload returns Passed.
+    // Sanity check: valid Defender judged payload returns Passed on both @2 and @1.
     let valid_def = json!({
         "excludedDeviceIds": [DEV_LAB_EXCLUDED],
         "windowsByOwner": [{
@@ -1295,14 +1380,16 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
             "undecided": 0
         }]
     });
-    assert_eq!(
-        (def_judge.judge)(&portable::Judged {
-            settings: settings.defender_protection_state,
-            judged: &valid_def,
-            finished_at: now,
-        }),
-        Some(ContractOutcome::Passed)
-    );
+    for def_judge in [def_judge_v2, def_judge_v1] {
+        assert_eq!(
+            (def_judge.judge)(&portable::Judged {
+                settings: settings.defender_protection_state.clone(),
+                judged: &valid_def,
+                finished_at: now,
+            }),
+            Some(ContractOutcome::Passed)
+        );
+    }
     assert_eq!(
         DEFENDER_PROTECTION_PARAMETERS.rule_id,
         DEFENDER_PROTECTION_STATE.id
@@ -1342,6 +1429,7 @@ async fn large_device_fleet_trims_observations_to_fit_portable_export_and_replay
     let graph = FakeGraph::new()
         .with_managed_devices(devices)
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -1467,6 +1555,7 @@ async fn antimalware_policy_matches_documented_status_id_shapes_and_fails_closed
             ),
         ])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![
@@ -1567,6 +1656,7 @@ async fn antimalware_policy_matches_documented_status_id_shapes_and_fails_closed
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![json!({
@@ -1634,6 +1724,7 @@ async fn antimalware_policy_matches_documented_status_id_shapes_and_fails_closed
     let null_upn_opaque = FakeGraph::new()
         .with_managed_devices(vec![null_upn_dev])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![json!({
@@ -1695,6 +1786,7 @@ async fn antimalware_policy_matches_documented_status_id_shapes_and_fails_closed
             ),
         ])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![
@@ -1822,6 +1914,7 @@ async fn windows_protection_state_skips_out_of_scope_windows_devices() {
             ),
         ])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -1914,6 +2007,7 @@ async fn windows_protection_state_per_device_error_on_second_device_is_source_un
             ),
         ])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![
@@ -2045,7 +2139,8 @@ async fn deadline_cutoff_stops_collection_within_budget_with_partial_coverage_na
     let mut devices = Vec::new();
     let mut statuses = Vec::new();
     let mut inner = FakeGraph::new()
-        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json());
     for index in 0..10 {
         let id = format!("dev-win-{index:02}");
         let name = format!("LAPTOP-{index:02}");
@@ -2179,7 +2274,8 @@ async fn deadline_cutoff_stops_collection_within_budget_with_partial_coverage_na
             }),
         )
         .ok(page2_url, json!({ "value": [] }))
-        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json());
     let page_protection_calls = Arc::new(AtomicUsize::new(0));
     let page_total_calls = Arc::new(AtomicUsize::new(0));
     let slow_paged = SlowProtectionGraph {
@@ -2269,6 +2365,7 @@ async fn non_computer_os_values_are_out_of_scope_while_blank_or_unrecognized_sta
     ];
     let mut inner = FakeGraph::new()
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![policy_status_json(
@@ -2383,6 +2480,7 @@ async fn non_computer_os_values_are_out_of_scope_while_blank_or_unrecognized_sta
                 ),
             ])
             .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
             .with_policy_statuses(
                 POLICY_WIN_AV,
                 vec![policy_status_json(
@@ -2655,6 +2753,7 @@ async fn graph_401_alignment_and_compliance_status_wording() {
             "company",
         )])
         .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_policy_statuses(
             POLICY_WIN_AV,
             vec![
@@ -2726,7 +2825,8 @@ async fn windows_protection_state_early_stop_on_429_records_every_unread_device(
     let mut devices = Vec::new();
     let mut statuses = Vec::new();
     let mut inner = FakeGraph::new()
-        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json());
 
     for index in 1..=8 {
         let id = format!("dev-win-{index:02}");
@@ -2996,7 +3096,8 @@ async fn windows_protection_state_early_stop_on_403_and_401_records_every_unread
     let mut devices_403 = Vec::new();
     let mut statuses_403 = Vec::new();
     let mut inner_403 = FakeGraph::new()
-        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json());
     for index in 1..=5 {
         let id = format!("dev-win-{index:02}");
         let name = format!("LAPTOP-403-{index:02}");
@@ -3208,7 +3309,8 @@ async fn windows_protection_state_early_stop_on_403_and_401_records_every_unread
     let mut devices_401 = Vec::new();
     let mut statuses_401 = Vec::new();
     let mut inner_401 = FakeGraph::new()
-        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json());
     for index in 1..=4 {
         let id = format!("dev-win-{index:02}");
         let name = format!("LAPTOP-401-{index:02}");
@@ -3492,4 +3594,943 @@ async fn device_roster_maps_managed_devices_entra_ids_and_fails_closed() {
     let bad_owner_roster = rules::device_roster(&bad_owner.receipt.inputs);
     assert!(!bad_owner_roster.complete);
     assert!(bad_owner_roster.devices.is_empty());
+}
+
+#[tokio::test]
+async fn antimalware_policy_rejects_non_windows_and_non_antimalware_policies() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // Unit-level checks on policy @odata.type and setting-name classification.
+    assert!(is_windows10_compliance_policy(Some(
+        "#microsoft.graph.windows10CompliancePolicy"
+    )));
+    assert!(!is_windows10_compliance_policy(Some(
+        "#microsoft.graph.macOSCompliancePolicy"
+    )));
+    assert!(!is_windows10_compliance_policy(None));
+    for valid in [
+        "Windows10CompliancePolicy.DefenderEnabled",
+        "DefenderEnabled",
+        "Windows10CompliancePolicy.RtpEnabled",
+        "Windows10CompliancePolicy.SignatureOutOfDate",
+        "Windows10CompliancePolicy.AntivirusRequired",
+        "Require Microsoft Defender Antimalware",
+        "Require real-time protection",
+        "Require Microsoft Defender Antimalware security intelligence up-to-date",
+        "Require Antivirus",
+        "Antivirus",
+    ] {
+        assert!(
+            is_antimalware_setting_name(Some(valid)),
+            "expected active anti-malware setting for {valid}"
+        );
+    }
+    for rejected in [
+        "",
+        "Windows10CompliancePolicy.DefenderVersion",
+        "Windows10CompliancePolicy.AntiSpywareRequired",
+        "Windows10CompliancePolicy.EarlyLaunchAntiMalwareDriverEnabled",
+        "Windows10CompliancePolicy.BitLockerEnabled",
+        "Windows10CompliancePolicy.PasswordRequired",
+        "Windows10CompliancePolicy.FirewallRequired",
+        "Windows10CompliancePolicy.StorageRequireEncryption",
+    ] {
+        assert!(
+            !is_antimalware_setting_name(Some(rejected)),
+            "did not expect anti-malware match for {rejected}"
+        );
+    }
+
+    let make_win_device = || {
+        managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )
+    };
+    let make_protection = || {
+        protection_state_json(
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(recent),
+        )
+    };
+
+    // (a) Non-Windows policy (@odata.type macOS) with compliant AND nonCompliant rows stays
+    // InsufficientEvidence (never Passed and never bogus Failed), both live and on @2 replay.
+    for status in ["compliant", "nonCompliant"] {
+        let mac_policy = FakeGraph::new()
+            .with_managed_devices(vec![make_win_device()])
+            .with_compliance_policies(vec![json!({
+                "id": POLICY_WIN_AV,
+                "displayName": "macOS Policy",
+                "@odata.type": "#microsoft.graph.macOSCompliancePolicy",
+            })])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    status,
+                    Some(recent),
+                )],
+            )
+            .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
+            .with_protection_state(DEV_WIN_OK, make_protection());
+        let collected = observe_with_fetch(&mac_policy, TENANT_ID, &settings).await;
+        assert_eq!(
+            collected.receipt.antimalware_policy.outcome,
+            Outcome::InsufficientEvidence,
+            "non-Windows policy with status={status} must be InsufficientEvidence"
+        );
+        assert_eq!(collected.receipt.antimalware_policy.non_compliant, 0);
+        let checks = rules::results(
+            "acme",
+            &collected.receipt,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert!(
+            checks
+                .antimalware_policy
+                .observations()
+                .iter()
+                .any(|obs| obs.key == format!("policy-not-windows-{POLICY_WIN_AV}"))
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // (b) Windows policy with only non-antimalware settings or empty summaries ->
+    // InsufficientEvidence (never Passed), both live and on @2 replay.
+    for summaries in [
+        vec![],
+        vec![json!({ "id": "s1", "settingName": "Windows10CompliancePolicy.BitLockerEnabled" })],
+        vec![json!({ "id": "s2", "settingName": "Windows10CompliancePolicy.EarlyLaunchAntiMalwareDriverEnabled" })],
+        vec![json!({ "id": "s3", "settingName": "Windows10CompliancePolicy.DefenderVersion" })],
+        vec![json!({ "id": "s4", "settingName": "Windows10CompliancePolicy.AntiSpywareRequired" })],
+    ] {
+        let graph = FakeGraph::new()
+            .with_managed_devices(vec![make_win_device()])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win Policy")])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_policy_summaries(POLICY_WIN_AV, summaries)
+            .with_protection_state(DEV_WIN_OK, make_protection());
+        let collected = observe_with_fetch(&graph, TENANT_ID, &settings).await;
+        assert_eq!(
+            collected.receipt.antimalware_policy.outcome,
+            Outcome::InsufficientEvidence
+        );
+        let checks = rules::results(
+            "acme",
+            &collected.receipt,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert!(
+            checks
+                .antimalware_policy
+                .observations()
+                .iter()
+                .any(|obs| obs.key == format!("policy-missing-antimalware-settings-{POLICY_WIN_AV}"))
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // (c) Windows policy whose deviceSettingStateSummaries call failed (Unavailable) with a
+    // nonCompliant row must return InsufficientEvidence (never false Failed), live and on replay.
+    let summary_err_graph = FakeGraph::new()
+        .with_managed_devices(vec![make_win_device()])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win Policy")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "nonCompliant",
+                Some(recent),
+            )],
+        )
+        .err(
+            policy_setting_summaries_url(POLICY_WIN_AV),
+            GraphError::Unavailable,
+        )
+        .with_protection_state(DEV_WIN_OK, make_protection());
+    let res_err = observe_with_fetch(&summary_err_graph, TENANT_ID, &settings).await;
+    assert_eq!(
+        res_err.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(res_err.receipt.antimalware_policy.non_compliant, 0);
+    assert_all_replay("acme", &res_err);
+
+    // (d) Windows policy with verified active anti-malware/antivirus setting summaries passes.
+    for setting_name in [
+        "Windows10CompliancePolicy.DefenderEnabled",
+        "Require Microsoft Defender Antimalware",
+        "AntivirusRequired",
+        "Require real-time protection",
+    ] {
+        let pass_graph = FakeGraph::new()
+            .with_managed_devices(vec![make_win_device()])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_policy_summaries(
+                POLICY_WIN_AV,
+                vec![json!({
+                    "id": "sum-1",
+                    "settingName": setting_name,
+                    "compliantDeviceCount": 1,
+                })],
+            )
+            .with_protection_state(DEV_WIN_OK, make_protection());
+        let collected = observe_with_fetch(&pass_graph, TENANT_ID, &settings).await;
+        assert_eq!(
+            collected.receipt.antimalware_policy.outcome,
+            Outcome::Passed,
+            "expected Passed for verified setting {setting_name}"
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // (e) @2 replay judge rejects tampered unverifiedPolicyIds (non-subset, duplicates, unsorted,
+    // and overlap with missingPolicyIds), and forces InsufficientEvidence when unverified is set.
+    let am_judge_v2 = JUDGES
+        .iter()
+        .find(|judge| {
+            judge.rule_id == ANTIMALWARE_POLICY.id && judge.rule_version == ANTIMALWARE_POLICY.version
+        })
+        .unwrap();
+    let two_policy_settings = Settings::defaults(ANTIMALWARE_POLICY_PARAMETERS.parameters)
+        .with(
+            SELECTED_COMPLIANCE_POLICY_IDS.key,
+            SettingValue::Names {
+                names: vec!["pol-a".to_owned(), "pol-b".to_owned()],
+            },
+        )
+        .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+        .with(
+            INCLUDED_OWNER_TYPES.key,
+            SettingValue::Names {
+                names: vec!["company".to_owned()],
+            },
+        );
+    let make_judged_v2 = |missing: Value, unverified: Value| {
+        json!({
+            "selectedPolicyIds": ["pol-a", "pol-b"],
+            "excludedDeviceIds": [],
+            "missingPolicyIds": missing,
+            "unverifiedPolicyIds": unverified,
+            "allPolicyStatusesComplete": true,
+            "windowsByOwner": [{
+                "ownerType": "company",
+                "compliant": 1,
+                "oldestCompliantAt": recent.to_rfc3339(),
+                "nonCompliant": 0,
+                "newestNonCompliantAt": null,
+                "undecided": 0
+            }]
+        })
+    };
+    assert_eq!(
+        (am_judge_v2.judge)(&portable::Judged {
+            settings: two_policy_settings.clone(),
+            judged: &make_judged_v2(json!([]), json!(["pol-b"])),
+            finished_at: now,
+        }),
+        Some(ContractOutcome::InsufficientEvidence)
+    );
+    for invalid_payload in [
+        // Overlap between missingPolicyIds and unverifiedPolicyIds
+        make_judged_v2(json!(["pol-a"]), json!(["pol-a"])),
+        // Unverified ID not in selectedPolicyIds
+        make_judged_v2(json!([]), json!(["pol-unknown"])),
+        // Duplicate unverified ID
+        make_judged_v2(json!([]), json!(["pol-a", "pol-a"])),
+        // Unsorted unverified IDs
+        make_judged_v2(json!([]), json!(["pol-b", "pol-a"])),
+    ] {
+        assert_eq!(
+            (am_judge_v2.judge)(&portable::Judged {
+                settings: two_policy_settings.clone(),
+                judged: &invalid_payload,
+                finished_at: now,
+            }),
+            None
+        );
+    }
+
+    // (f) Historical @1 portable bundle (via crate-local RULES + V1_RULES) and historical @1
+    // receipt still replay cleanly offline.
+    let v1_judged = json!({
+        "selectedPolicyIds": [POLICY_WIN_AV],
+        "excludedDeviceIds": [DEV_LAB_EXCLUDED],
+        "missingPolicyIds": [],
+        "allPolicyStatusesComplete": true,
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "compliant": 1,
+            "oldestCompliantAt": recent.to_rfc3339(),
+            "nonCompliant": 0,
+            "newestNonCompliantAt": null,
+            "undecided": 0
+        }]
+    });
+    let v1_check = CheckResult::new(
+        Collection {
+            rule: ANTIMALWARE_POLICY_V1,
+            target: Target {
+                id: TENANT_ID.to_owned(),
+                name: format!("Microsoft Intune tenant {TENANT_ID}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec![
+                    "deviceCompliancePolicies".to_owned(),
+                    "managedDevices".to_owned(),
+                ],
+                window_from: None,
+                as_of: now,
+                collector_version: "microsoft-intune-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        ContractOutcome::Passed,
+        vec![Observation {
+            key: "summary".to_owned(),
+            label: "Historical @1 summary".to_owned(),
+            detail: "1 of 1 Windows computers compliant.".to_owned(),
+            source: "Microsoft Graph v1.0 (Intune)".to_owned(),
+            observed_at: now,
+        }],
+        "Historical @1 anti-malware policy check.".to_owned(),
+    )
+    .with_judged(v1_judged)
+    .with_settings(settings.antimalware_policy.clone());
+    let v1_bundle = portable::export("acme", &v1_check).unwrap();
+    let v1_verified = v1_bundle
+        .replay_judged(RULES.into_iter().chain(V1_RULES), &JUDGES)
+        .expect("historical @1 antimalware portable bundle must replay offline");
+    assert_eq!(v1_verified.outcome, ContractOutcome::Passed);
+
+    // Historical @1 receipt with empty setting_summaries replays to Passed under @1 while @2
+    // evaluates the same snapshot to InsufficientEvidence.
+    let empty_summary_graph = FakeGraph::new()
+        .with_managed_devices(vec![make_win_device()])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_policy_summaries(POLICY_WIN_AV, vec![])
+        .with_protection_state(DEV_WIN_OK, make_protection());
+    let collected_empty = observe_with_fetch(&empty_summary_graph, TENANT_ID, &settings).await;
+    assert_eq!(
+        collected_empty.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    let mut v1_receipt: Receipt = collected_empty.receipt.clone();
+    v1_receipt.receipt_version = RECEIPT_V1_VERSION.to_owned();
+    let replayed_v1 = v1_receipt
+        .replay()
+        .expect("historical @1 receipt must replay");
+    assert_eq!(replayed_v1.antimalware_policy, Outcome::Passed);
+}
+
+#[derive(Clone)]
+struct ScriptedHttpResponse {
+    status: axum::http::StatusCode,
+    retry_after: Option<String>,
+    body: Value,
+}
+
+async fn start_scripted_http_server(
+    responses: Vec<ScriptedHttpResponse>,
+) -> (String, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+    use axum::{
+        extract::State,
+        handler::Handler,
+        http::header,
+        response::{IntoResponse, Response},
+    };
+
+    #[derive(Clone)]
+    struct ScriptedState {
+        responses: Arc<Vec<ScriptedHttpResponse>>,
+        hits: Arc<AtomicUsize>,
+    }
+
+    async fn handle(State(state): State<ScriptedState>) -> Response {
+        let index = state.hits.fetch_add(1, Ordering::SeqCst);
+        let scripted = state
+            .responses
+            .get(index)
+            .or_else(|| state.responses.last())
+            .cloned()
+            .unwrap();
+        let mut response = (scripted.status, axum::Json(scripted.body)).into_response();
+        if let Some(value) = scripted.retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, value.parse().unwrap());
+        }
+        response
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let state = ScriptedState {
+        responses: Arc::new(responses),
+        hits: hits.clone(),
+    };
+    let app = handle.with_state(state);
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, app.into_make_service()).await;
+    });
+    (origin, hits, task)
+}
+
+#[tokio::test]
+async fn intune_graph_retries_http_429_with_retry_after_and_exponential_backoff() {
+    // Unit tests for RFC 9110 Retry-After parsing (delay-seconds, HTTP-date, past date, invalid).
+    let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        retry_after("5", fixed_now),
+        Some(std::time::Duration::from_secs(5))
+    );
+    assert_eq!(retry_after("0", fixed_now), Some(std::time::Duration::ZERO));
+    assert_eq!(
+        retry_after("Tue, 08 Dec 2026 10:00:07 GMT", fixed_now),
+        Some(std::time::Duration::from_secs(7))
+    );
+    assert_eq!(
+        retry_after("Tue, 08 Dec 2026 09:59:00 GMT", fixed_now),
+        Some(std::time::Duration::ZERO)
+    );
+    assert_eq!(retry_after("not-a-valid-header", fixed_now), None);
+    assert_eq!(retry_after("", fixed_now), None);
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+
+    // (a1) Transient 429 with Retry-After: 0 falls back to backoff_unit and recovers to 200.
+    let (origin, hits, task) = start_scripted_http_server(vec![
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+            retry_after: Some("0".to_owned()),
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        },
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::OK,
+            retry_after: None,
+            body: json!({ "value": [] }),
+        },
+    ])
+    .await;
+    let graph = IntuneGraph::new(
+        client.clone(),
+        "tok".to_owned(),
+        Instant::now() + std::time::Duration::from_secs(5),
+    )
+    .with_origin(&origin)
+    .with_backoff_unit(std::time::Duration::from_millis(1));
+    let res = graph
+        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
+        .await;
+    assert_eq!(res, Ok(json!({ "value": [] })));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    task.abort();
+
+    // (a2) Transient 429 with HTTP-date Retry-After recovers to 200.
+    let future_http_date = (Utc::now() + Duration::seconds(1))
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    let (origin, hits, task) = start_scripted_http_server(vec![
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+            retry_after: Some(future_http_date),
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        },
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::OK,
+            retry_after: None,
+            body: json!({ "value": [] }),
+        },
+    ])
+    .await;
+    let graph = IntuneGraph::new(
+        client.clone(),
+        "tok".to_owned(),
+        Instant::now() + std::time::Duration::from_secs(5),
+    )
+    .with_origin(&origin)
+    .with_backoff_unit(std::time::Duration::from_millis(1));
+    let res = graph
+        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
+        .await;
+    assert_eq!(res, Ok(json!({ "value": [] })));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    task.abort();
+
+    // (b) Transient 429s without Retry-After use exponential backoff and recover to 200.
+    let (origin, hits, task) = start_scripted_http_server(vec![
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+            retry_after: None,
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        },
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+            retry_after: None,
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        },
+        ScriptedHttpResponse {
+            status: axum::http::StatusCode::OK,
+            retry_after: None,
+            body: json!({ "value": [] }),
+        },
+    ])
+    .await;
+    let graph = IntuneGraph::new(
+        client.clone(),
+        "tok".to_owned(),
+        Instant::now() + std::time::Duration::from_secs(5),
+    )
+    .with_origin(&origin)
+    .with_backoff_unit(std::time::Duration::from_millis(1));
+    let res = graph
+        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
+        .await;
+    assert_eq!(res, Ok(json!({ "value": [] })));
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    task.abort();
+
+    // (c) BACKOFF_DOUBLINGS + 2 consecutive 429s stop with GraphError::RateLimited after
+    // exactly BACKOFF_DOUBLINGS + 2 attempts.
+    let (origin, hits, task) = start_scripted_http_server(vec![ScriptedHttpResponse {
+        status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+        retry_after: None,
+        body: json!({ "error": { "code": "TooManyRequests" } }),
+    }])
+    .await;
+    let graph = IntuneGraph::new(
+        client.clone(),
+        "tok".to_owned(),
+        Instant::now() + std::time::Duration::from_secs(5),
+    )
+    .with_origin(&origin)
+    .with_backoff_unit(std::time::Duration::from_millis(1));
+    let res = graph
+        .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
+        .await;
+    assert_eq!(res, Err(GraphError::RateLimited));
+    assert_eq!(hits.load(Ordering::SeqCst), BACKOFF_DOUBLINGS as usize + 2);
+    task.abort();
+
+    // (d) Retry-After: 3600 (and far-future HTTP-date) exceeding remaining deadline fail
+    // immediately with GraphError::RateLimited after 1 attempt.
+    let far_http_date = (Utc::now() + Duration::hours(1))
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    for retry_header in ["3600".to_owned(), far_http_date] {
+        let (origin, hits, task) = start_scripted_http_server(vec![ScriptedHttpResponse {
+            status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+            retry_after: Some(retry_header),
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        }])
+        .await;
+        let started = Instant::now();
+        let graph = IntuneGraph::new(
+            client.clone(),
+            "tok".to_owned(),
+            Instant::now() + std::time::Duration::from_secs(5),
+        )
+        .with_origin(&origin)
+        .with_backoff_unit(std::time::Duration::from_millis(1));
+        let res = graph
+            .get(format!("{origin}/v1.0/deviceManagement/managedDevices"))
+            .await;
+        assert_eq!(res, Err(GraphError::RateLimited));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        task.abort();
+    }
+}
+
+#[tokio::test]
+async fn defender_protection_state_fails_on_critical_product_status_flags() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    let run_with_product_status = |product_status: Value, reported_at: DateTime<Utc>| {
+        let mut protection = protection_state_json(
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(reported_at),
+        );
+        protection["productStatus"] = product_status;
+        let graph = FakeGraph::new()
+            .with_managed_devices(vec![managed_device_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "SN-WIN-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            )])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_protection_state(DEV_WIN_OK, protection);
+        let settings = settings.clone();
+        async move { observe_with_fetch(&graph, TENANT_ID, &settings).await }
+    };
+
+    // Every one of the 8 critical windowsDefenderProductStatus flags fails the device even when
+    // all 4 booleans are healthy.
+    for (_, flag_name) in CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS {
+        let collected = run_with_product_status(json!(flag_name), recent).await;
+        assert_eq!(
+            collected.receipt.defender_protection_state.outcome,
+            Outcome::Failed,
+            "critical flag {flag_name} must fail"
+        );
+        assert_eq!(
+            collected.receipt.defender_protection_state.devices[0].standing,
+            DefenderStanding::ProtectionOff,
+            "critical flag {flag_name} must mark ProtectionOff"
+        );
+        assert!(
+            collected.receipt.defender_protection_state.devices[0]
+                .reason
+                .contains(flag_name)
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // Comma-separated flag combinations (case-insensitive) and numeric bitmasks (string and JSON
+    // number) fail the device.
+    for critical_value in [
+        json!("systemInitiatedScanInProgress, avSignaturesOutOfDate"),
+        json!("SYSTEMINITIATEDSCANINPROGRESS, SERVICENOTRUNNING"),
+        json!("1"),
+        json!("33"),
+        json!(1),
+        json!(33),
+        json!(1_048_576),
+    ] {
+        let collected = run_with_product_status(critical_value.clone(), recent).await;
+        assert_eq!(
+            collected.receipt.defender_protection_state.outcome,
+            Outcome::Failed,
+            "expected Failed for productStatus={critical_value}"
+        );
+        assert_eq!(
+            collected.receipt.defender_protection_state.devices[0].standing,
+            DefenderStanding::ProtectionOff
+        );
+        assert_all_replay("acme", &collected);
+    }
+    assert_eq!(
+        assess_defender_product_status(Some("33")),
+        ProductStatusVerdict::Critical(vec!["avSignaturesOutOfDate", "serviceNotRunning"])
+    );
+
+    // Healthy status values (including documented non-critical flags and JSON numbers) pass.
+    for healthy_value in [
+        json!("noStatus"),
+        json!("0"),
+        json!(0),
+        json!("noStatusFlagsSet"),
+        json!("524288"),
+        json!(524_288),
+        json!("systemInitiatedScanInProgress"),
+        json!("512"),
+    ] {
+        let collected = run_with_product_status(healthy_value.clone(), recent).await;
+        assert_eq!(
+            collected.receipt.defender_protection_state.outcome,
+            Outcome::Passed,
+            "expected Passed for productStatus={healthy_value}"
+        );
+        assert_eq!(
+            collected.receipt.defender_protection_state.devices[0].standing,
+            DefenderStanding::Protected
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // Null, empty, unrecognized tokens, and unknown high bitmasks fail closed to
+    // InsufficientEvidence (ProtectionFieldsUnknown).
+    for unknown_value in [
+        Value::Null,
+        json!(""),
+        json!("unknownFutureFlag"),
+        json!("33554432"),
+        json!(33_554_432),
+    ] {
+        let collected = run_with_product_status(unknown_value.clone(), recent).await;
+        assert_eq!(
+            collected.receipt.defender_protection_state.outcome,
+            Outcome::InsufficientEvidence,
+            "expected InsufficientEvidence for productStatus={unknown_value}"
+        );
+        assert_eq!(
+            collected.receipt.defender_protection_state.devices[0].standing,
+            DefenderStanding::ProtectionFieldsUnknown
+        );
+        assert_all_replay("acme", &collected);
+    }
+
+    // Stale lastReportedDateTime still returns ReportStale before checking productStatus.
+    let stale = now - Duration::days(15);
+    let collected_stale = run_with_product_status(json!("serviceNotRunning"), stale).await;
+    assert_eq!(
+        collected_stale.receipt.defender_protection_state.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected_stale.receipt.defender_protection_state.devices[0].standing,
+        DefenderStanding::ReportStale
+    );
+    assert_all_replay("acme", &collected_stale);
+
+    // Historical @1 receipt replays cleanly (passing when productStatus was critical/null under
+    // @1's 4-boolean rules), and historical @1 portable bundle replays via crate-local
+    // RULES.into_iter().chain(V1_RULES).
+    let collected_critical = run_with_product_status(json!("serviceNotRunning"), recent).await;
+    assert_eq!(
+        collected_critical.receipt.defender_protection_state.outcome,
+        Outcome::Failed
+    );
+    let mut v1_receipt: Receipt = collected_critical.receipt.clone();
+    v1_receipt.receipt_version = RECEIPT_V1_VERSION.to_owned();
+    let replayed_v1 = v1_receipt
+        .replay()
+        .expect("historical @1 defender receipt must replay");
+    assert_eq!(replayed_v1.defender_protection_state, Outcome::Passed);
+
+    let v1_judged = json!({
+        "excludedDeviceIds": [DEV_LAB_EXCLUDED],
+        "windowsByOwner": [{
+            "ownerType": "company",
+            "protected": 1,
+            "oldestProtectedReportAt": recent.to_rfc3339(),
+            "unprotected": 0,
+            "newestUnprotectedReportAt": null,
+            "undecided": 0
+        }]
+    });
+    let v1_check = CheckResult::new(
+        Collection {
+            rule: DEFENDER_PROTECTION_STATE_V1,
+            target: Target {
+                id: TENANT_ID.to_owned(),
+                name: format!("Microsoft Intune tenant {TENANT_ID}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec![
+                    "managedDevices".to_owned(),
+                    "windowsProtectionState".to_owned(),
+                ],
+                window_from: None,
+                as_of: now,
+                collector_version: "microsoft-intune-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        ContractOutcome::Passed,
+        vec![Observation {
+            key: "summary".to_owned(),
+            label: "Historical @1 Defender summary".to_owned(),
+            detail: "1 of 1 Windows computers protected.".to_owned(),
+            source: "Microsoft Graph v1.0 (Intune)".to_owned(),
+            observed_at: now,
+        }],
+        "Historical @1 Defender protection state check.".to_owned(),
+    )
+    .with_judged(v1_judged)
+    .with_settings(settings.defender_protection_state.clone());
+    let v1_bundle = portable::export("acme", &v1_check).unwrap();
+    let v1_verified = v1_bundle
+        .replay_judged(RULES.into_iter().chain(V1_RULES), &JUDGES)
+        .expect("historical @1 Defender portable bundle must replay offline");
+    assert_eq!(v1_verified.outcome, ContractOutcome::Passed);
+}
+
+#[tokio::test]
+async fn disk_encryption_evaluates_all_six_platforms_and_statement_avoids_mechanism_overclaim() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+
+    let all_platforms: Vec<String> = Platform::ALL
+        .iter()
+        .map(|platform| platform.as_str().to_owned())
+        .collect();
+    let mut settings = configured_settings();
+    settings.disk_encryption = settings.disk_encryption.with(
+        INCLUDED_PLATFORMS.key,
+        SettingValue::Names {
+            names: all_platforms,
+        },
+    );
+
+    let fleet_specs = [
+        ("dev-win", "Windows", "10.0.22631"),
+        ("dev-mac", "macOS", "15.2"),
+        ("dev-ios", "iOS", "18.1"),
+        ("dev-ipad", "iPadOS", "18.1"),
+        ("dev-android", "Android", "15"),
+        ("dev-linux", "Linux", "24.04"),
+    ];
+
+    let build_graph = |unencrypted_id: Option<&str>| {
+        let devices: Vec<Value> = fleet_specs
+            .iter()
+            .map(|(id, os, version)| {
+                managed_device_json(
+                    id,
+                    id,
+                    id,
+                    os,
+                    version,
+                    Some(unencrypted_id != Some(*id)),
+                    "user@northwind.example",
+                    Some(recent),
+                    "company",
+                )
+            })
+            .collect();
+        FakeGraph::new()
+            .with_managed_devices(devices)
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    "dev-win",
+                    "dev-win",
+                    "user@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_protection_state(
+                "dev-win",
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            )
+    };
+
+    // All 6 platforms encrypted -> Passed.
+    let all_encrypted = observe_with_fetch(&build_graph(None), TENANT_ID, &settings).await;
+    assert_eq!(all_encrypted.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(all_encrypted.receipt.disk_encryption.in_scope, 6);
+    assert_eq!(all_encrypted.receipt.disk_encryption.encrypted, 6);
+    assert_eq!(all_encrypted.receipt.disk_encryption.not_encrypted, 0);
+    assert_all_replay("acme", &all_encrypted);
+
+    // Every individual platform reporting isEncrypted = false fails disk encryption.
+    for (id, _, _) in fleet_specs {
+        let one_unencrypted = observe_with_fetch(&build_graph(Some(id)), TENANT_ID, &settings).await;
+        assert_eq!(
+            one_unencrypted.receipt.disk_encryption.outcome,
+            Outcome::Failed,
+            "expected Failed when {id} has isEncrypted=false"
+        );
+        assert_eq!(one_unencrypted.receipt.disk_encryption.not_encrypted, 1);
+        let failing = one_unencrypted
+            .receipt
+            .disk_encryption
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .unwrap();
+        assert_eq!(failing.standing, DiskEncryptionStanding::NotEncrypted);
+        assert_all_replay("acme", &one_unencrypted);
+    }
+
+    // Rule statement and catalog disclosure reference managedDevice.isEncrypted across all six
+    // platforms and do not claim BitLocker/FileVault-only proof.
+    assert!(DISK_ENCRYPTION.statement.contains("managedDevice.isEncrypted"));
+    assert!(
+        !DISK_ENCRYPTION
+            .statement
+            .contains("(BitLocker on Windows, FileVault on macOS)")
+    );
+    assert!(
+        CATALOG_DISK_ENCRYPTION.versions[0]
+            .checks
+            .contains("managedDevice.isEncrypted")
+    );
+    for platform in Platform::ALL {
+        assert!(
+            DISK_ENCRYPTION.statement.contains(platform.as_str()),
+            "expected platform '{}' in DISK_ENCRYPTION.statement",
+            platform.as_str()
+        );
+    }
 }
