@@ -280,6 +280,22 @@ test("an unconfigured connection says it is not set up and lists the permissions
   await expectAccessible(page);
 });
 
+test("an unconfigured connection describes the whole connector rather than naming one test", async ({ page }) => {
+  const firstTestTitle = "Distinct single-test title";
+  await openConnection(page, {
+    ...notConfigured,
+    test: { ...notConfigured.test, title: firstTestTitle },
+  });
+  const header = pageHeader(page);
+  await expect(header).not.toContainText(firstTestTitle);
+  await expect(header).not.toContainText("Administrator MFA");
+  const group = page.getByRole("group", { name: "Microsoft Entra ID" });
+  await expectNotSetUp(group, { isOperator: true });
+  await expect(group).not.toContainText(firstTestTitle);
+  await expect(group).not.toContainText("Administrator MFA");
+  await expect(group).toContainText(/Microsoft Entra ID/i);
+});
+
 test("shows each selected account by name with its roles, capability and enforcement kept apart", { tag: "@narrow" }, async ({ page }) => {
   const { reads } = await openConnection(page, configured);
   const table = accountsTable(page);

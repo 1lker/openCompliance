@@ -94,7 +94,7 @@ function NotConfigured({ connection, access, headingId }: {
       <NotSetUp
         capability="Microsoft Entra ID"
         labelledBy={headingId}
-        consequence={`The ${connection.test.title} test does not run until the server has Microsoft Entra ID settings for this workspace.`}
+        consequence="Microsoft Entra ID tests do not run until the server has Microsoft Entra ID settings for this workspace."
         access={access}
       />
       <EntraPermissions
