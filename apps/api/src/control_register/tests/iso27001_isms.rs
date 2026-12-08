@@ -363,8 +363,14 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{noop_put}");
-    let (status, after_noop) =
-        req_json(&app, Method::GET, &format!("{ISO_SOA}/{v1_id}"), &editor, None).await;
+    let (status, after_noop) = req_json(
+        &app,
+        Method::GET,
+        &format!("{ISO_SOA}/{v1_id}"),
+        &editor,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{after_noop}");
     assert_eq!(after_noop["version"]["revision"], 1);
     assert_eq!(after_noop["version"]["updatedByMemberId"], "editor");
@@ -718,14 +724,8 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(status, StatusCode::OK);
 
     // Post-edit create replay: original P1 -> 200; edited P2, new P3, or seed cross-endpoint -> 409.
-    let (status, create_post_edit_ok) = req_json(
-        &app,
-        Method::POST,
-        ISO_SOA,
-        &editor,
-        Some(create_v2_body),
-    )
-    .await;
+    let (status, create_post_edit_ok) =
+        req_json(&app, Method::POST, ISO_SOA, &editor, Some(create_v2_body)).await;
     assert_eq!(status, StatusCode::OK, "{create_post_edit_ok}");
     assert_eq!(create_post_edit_ok["version"]["id"], v2_id);
     assert_eq!(
@@ -1933,14 +1933,8 @@ async fn iso27001_isms_readiness_connects_clauses_4_to_10() {
             "ownerMemberId": "operator"
         }),
     ] {
-        let (status, obj_reused) = req_json(
-            &app,
-            Method::POST,
-            ISO_OBJECTIVES,
-            &operator,
-            Some(bad_obj),
-        )
-        .await;
+        let (status, obj_reused) =
+            req_json(&app, Method::POST, ISO_OBJECTIVES, &operator, Some(bad_obj)).await;
         assert_eq!(status, StatusCode::CONFLICT, "{obj_reused}");
         assert_eq!(obj_reused["error"], "request_id_reused");
     }
@@ -2352,7 +2346,8 @@ async fn iso27001_traceability_chain_end_to_end() {
             if applicability == "excluded" {
                 ctrl_body["applicabilityRationale"] = json!("Excluded for traceability test.");
             }
-            let (s, ctrl) = req_json(&app, Method::POST, CONTROLS, &operator, Some(ctrl_body)).await;
+            let (s, ctrl) =
+                req_json(&app, Method::POST, CONTROLS, &operator, Some(ctrl_body)).await;
             assert_eq!(s, StatusCode::CREATED, "{ctrl}");
             let cid = ctrl["control"]["id"].as_str().unwrap().to_owned();
 
@@ -2776,7 +2771,10 @@ async fn iso27001_traceability_chain_end_to_end() {
             .collect()
     }
 
-    assert_eq!(trace_gaps(find_trace(&r_nolink_id)), vec!["no_linked_control"]);
+    assert_eq!(
+        trace_gaps(find_trace(&r_nolink_id)),
+        vec!["no_linked_control"]
+    );
 
     let bad_refs_row = find_trace(&r_bad_refs);
     assert_eq!(bad_refs_row["controls"][0]["annexACodes"], json!([]));
@@ -2964,7 +2962,10 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{failed_chk_ctrl}");
-    let failed_chk_ctrl_id = failed_chk_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let failed_chk_ctrl_id = failed_chk_ctrl["control"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let failed_chk_ctrl_i64: i64 = failed_chk_ctrl_id.parse().unwrap();
     assert_eq!(
         req_json(
@@ -3252,7 +3253,8 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{blank_soa}");
-    let (status, no_pack_isms) = req_json(&app, Method::GET, ISO_READINESS, &op_no_pack, None).await;
+    let (status, no_pack_isms) =
+        req_json(&app, Method::GET, ISO_READINESS, &op_no_pack, None).await;
     assert_eq!(status, StatusCode::OK, "{no_pack_isms}");
     assert_eq!(no_pack_isms["packActivated"], false);
     let no_pack_unlinked = no_pack_isms["gaps"]

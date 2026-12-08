@@ -39510,6 +39510,16 @@
               }
             }
           },
+          "422": {
+            "description": "Snapshot payload exceeds the 8 MiB export bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Risk assessment snapshot could not be recorded",
             "content": {
@@ -53880,7 +53890,7 @@
           "itemsToReview": {
             "type": "integer",
             "format": "int64",
-            "description": "Selected checks and reports with no disposition yet."
+            "description": "Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk\nassessment snapshots with no disposition yet."
           },
           "lifecycle": {
             "oneOf": [
@@ -53920,7 +53930,7 @@
           "reviewItems": {
             "type": "integer",
             "format": "int64",
-            "description": "Selected checks and reports that take a reviewer disposition."
+            "description": "Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk\nassessment snapshots that take a reviewer disposition."
           },
           "revokedAt": {
             "type": [
@@ -103157,7 +103167,7 @@
       },
       "ReviewSummary": {
         "type": "object",
-        "description": "The selected checks and external reports by the latest disposition the audit team recorded on\neach: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none\nyet). Other kinds carry no disposition, so they are not counted.",
+        "description": "The selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk\nassessment snapshots by the latest disposition the audit team recorded on each: `accepted`,\n`flagged` (follow-up requested or exception noted) or `waitingForReview` (none yet). Other\nkinds carry no disposition, so they are not counted.",
         "required": [
           "accepted",
           "flagged",
@@ -108272,20 +108282,16 @@
       },
       "SuggestedExclusion": {
         "type": "object",
-        "description": "Operator-reviewable exclusion suggestion attached during `seed-from-adopted`.\nEntries ALWAYS start `applicable = true` until an operator explicitly confirms exclusion.",
+        "description": "Operator-reviewable exclusion suggestion attached during `seed-from-adopted`.\nEntries ALWAYS start `applicable = true` with a blank justification until an operator\nexplicitly confirms exclusion and writes the workspace's own justification.",
         "required": [
           "starterControlId",
-          "rationale",
-          "flipTrigger"
+          "starterControlTitle"
         ],
         "properties": {
-          "flipTrigger": {
-            "type": "string"
-          },
-          "rationale": {
-            "type": "string"
-          },
           "starterControlId": {
+            "type": "string"
+          },
+          "starterControlTitle": {
             "type": "string"
           }
         }

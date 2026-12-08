@@ -870,9 +870,11 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     let handoff = crate::handoff_package::test_support::unpack(&zip_bytes);
     let manifest =
         serde_json::to_value(crate::handoff_package::test_support::manifest(&zip_bytes)).unwrap();
-    assert!(manifest["sections"].as_array().unwrap().iter().any(|sec| {
-        sec["name"] == "statementOfApplicability" && sec["status"] == "included"
-    }));
+    assert!(
+        manifest["sections"].as_array().unwrap().iter().any(|sec| {
+            sec["name"] == "statementOfApplicability" && sec["status"] == "included"
+        })
+    );
     assert_eq!(handoff["iso27001Soa"]["formatVersion"], 1);
     assert_eq!(handoff["iso27001Soa"]["version"]["id"], v1_id);
     let handoff_entries = handoff["iso27001Soa"]["entries"].as_array().unwrap();

@@ -8411,7 +8411,8 @@ export interface components {
             invitedByDisplayName: string | null;
             /**
              * Format: int64
-             * @description Selected checks and reports with no disposition yet.
+             * @description Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+             *     assessment snapshots with no disposition yet.
              */
             itemsToReview: number;
             lifecycle?: null | components["schemas"]["Lifecycle"];
@@ -8430,7 +8431,8 @@ export interface components {
             removedReviewers: number;
             /**
              * Format: int64
-             * @description Selected checks and reports that take a reviewer disposition.
+             * @description Selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+             *     assessment snapshots that take a reviewer disposition.
              */
             reviewItems: number;
             /** Format: date-time */
@@ -21606,9 +21608,10 @@ export interface components {
          */
         ReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /**
-         * @description The selected checks and external reports by the latest disposition the audit team recorded on
-         *     each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
-         *     yet). Other kinds carry no disposition, so they are not counted.
+         * @description The selected checks, external reports, ISO 27001 Statements of Applicability, and frozen risk
+         *     assessment snapshots by the latest disposition the audit team recorded on each: `accepted`,
+         *     `flagged` (follow-up requested or exception noted) or `waitingForReview` (none yet). Other
+         *     kinds carry no disposition, so they are not counted.
          */
         ReviewSummary: {
             /** Format: int64 */
@@ -23090,12 +23093,12 @@ export interface components {
         };
         /**
          * @description Operator-reviewable exclusion suggestion attached during `seed-from-adopted`.
-         *     Entries ALWAYS start `applicable = true` until an operator explicitly confirms exclusion.
+         *     Entries ALWAYS start `applicable = true` with a blank justification until an operator
+         *     explicitly confirms exclusion and writes the workspace's own justification.
          */
         SuggestedExclusion: {
-            flipTrigger: string;
-            rationale: string;
             starterControlId: string;
+            starterControlTitle: string;
         };
         /** @description Summary of one recorded check in a Supabase run. */
         SupabaseCheckSummary: {
@@ -56812,6 +56815,15 @@ export interface operations {
             };
             /** @description Request ID reused with different title or notes */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot payload exceeds the 8 MiB export bound */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
