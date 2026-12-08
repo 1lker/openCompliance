@@ -36425,11 +36425,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor for paginating `rounds`; use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Distribution settings, audience rules, and round summaries for the policy",
+            "description": "Distribution settings, audience rules, and paginated round summaries for the policy",
             "content": {
               "application/json": {
                 "schema": {
@@ -36439,7 +36448,7 @@
             }
           },
           "400": {
-            "description": "Invalid policy ID",
+            "description": "Invalid policy ID or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -36660,6 +36669,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "historyBefore",
+            "in": "query",
+            "description": "Cursor for paginating `snapshotHistory`; use `nextHistoryBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -36869,7 +36887,7 @@
         },
         "responses": {
           "200": {
-            "description": "Additional direct recipients added to open round",
+            "description": "Additional direct recipients added to open round (or replayed for an identical requestId)",
             "content": {
               "application/json": {
                 "schema": {
@@ -36919,7 +36937,7 @@
             }
           },
           "409": {
-            "description": "Round is closed or policy is retired",
+            "description": "Round is closed, policy is retired, revision is not in force, or requestId was reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -38895,11 +38913,20 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Workspace-wide and policy-specific directory exclusions",
+            "description": "Up to 30 workspace-wide and policy-specific directory exclusions",
             "content": {
               "application/json": {
                 "schema": {
@@ -38909,7 +38936,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter",
+            "description": "Invalid filter or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -38977,6 +39004,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Original exclusion returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryExclusionResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Exclusion recorded and open unacknowledged round entries marked excluded",
             "content": {
@@ -39028,7 +39065,7 @@
             }
           },
           "409": {
-            "description": "Active exclusion already exists for this scope",
+            "description": "Active exclusion already exists for this scope or requestId reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -39080,7 +39117,7 @@
         },
         "responses": {
           "200": {
-            "description": "Exclusion ended and eligible open round recipients reopened",
+            "description": "Exclusion ended and eligible open round recipients reopened (or replayed for an identical requestId)",
             "content": {
               "application/json": {
                 "schema": {
@@ -39129,6 +39166,16 @@
               }
             }
           },
+          "409": {
+            "description": "requestId reused with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Exclusion could not be ended",
             "content": {
@@ -39149,13 +39196,34 @@
           "control_register::policies::audience"
         ],
         "operationId": "listPolicyAudienceGroups",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Active audience groups with their current members",
+            "description": "Up to 30 active audience groups with their current members",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PolicyAudienceGroupsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -39219,6 +39287,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Original audience group returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Audience group created",
             "content": {
@@ -39270,7 +39348,7 @@
             }
           },
           "409": {
-            "description": "Active group with this name already exists",
+            "description": "Active group with this name already exists or requestId reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -39322,7 +39400,7 @@
         },
         "responses": {
           "200": {
-            "description": "Members added to group and propagated to open rounds of targeted in-force policies",
+            "description": "Members added to group and propagated to open rounds of targeted in-force policies (or replayed for an identical requestId)",
             "content": {
               "application/json": {
                 "schema": {
@@ -39363,6 +39441,16 @@
           },
           "404": {
             "description": "Group or referenced person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId reused with a different payload",
             "content": {
               "application/json": {
                 "schema": {
@@ -39591,6 +39679,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Original directory person returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryPersonResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Directory person added",
             "content": {
@@ -39642,7 +39740,7 @@
             }
           },
           "409": {
-            "description": "Duplicate external reference",
+            "description": "Duplicate external reference or requestId reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -39775,7 +39873,7 @@
         },
         "responses": {
           "200": {
-            "description": "Person marked left and open unacknowledged rounds closed as not_required",
+            "description": "Person marked left and open unacknowledged rounds closed as not_required (or replayed for an identical requestId)",
             "content": {
               "application/json": {
                 "schema": {
@@ -39785,7 +39883,7 @@
             }
           },
           "400": {
-            "description": "Invalid leaver request",
+            "description": "Invalid leaver request or future leftOn date",
             "content": {
               "application/json": {
                 "schema": {
@@ -39816,6 +39914,16 @@
           },
           "404": {
             "description": "Directory person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId reused with a different payload",
             "content": {
               "application/json": {
                 "schema": {
@@ -63425,7 +63533,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Due window in days (`1..=365`). Used when `dueOn` is omitted."
+            "description": "Due window in days (`>= 1`). Used when `dueOn` is omitted."
           },
           "dueOn": {
             "type": [
@@ -63462,7 +63570,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Optional periodic renewal cadence in months (`1..=60`)."
+            "description": "Optional periodic renewal cadence in months (`>= 1`)."
           },
           "requestId": {
             "type": "string"
@@ -92691,7 +92799,8 @@
         "type": "object",
         "required": [
           "access",
-          "groups"
+          "groups",
+          "nextBefore"
         ],
         "properties": {
           "access": {
@@ -92702,6 +92811,12 @@
             "items": {
               "$ref": "#/components/schemas/PolicyAudienceGroup"
             }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -93158,7 +93273,8 @@
         "type": "object",
         "required": [
           "access",
-          "exclusions"
+          "exclusions",
+          "nextBefore"
         ],
         "properties": {
           "access": {
@@ -93169,6 +93285,12 @@
             "items": {
               "$ref": "#/components/schemas/PolicyDirectoryExclusion"
             }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -93456,6 +93578,7 @@
           "settings",
           "audienceRules",
           "rounds",
+          "nextBefore",
           "latestOpenRoundId",
           "latestOpenCounts",
           "renewalDueOn",
@@ -93499,6 +93622,12 @@
           "legacyAssignmentsCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "policyId": {
             "type": "string"
@@ -93650,7 +93779,9 @@
           "counts",
           "recipients",
           "nextBefore",
-          "snapshotHistory"
+          "snapshotHistory",
+          "nextHistoryBefore",
+          "snapshotHistoryTotal"
         ],
         "properties": {
           "access": {
@@ -93660,6 +93791,12 @@
             "$ref": "#/components/schemas/PolicyRosterCounts"
           },
           "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextHistoryBefore": {
             "type": [
               "string",
               "null"
@@ -93685,6 +93822,10 @@
             "items": {
               "$ref": "#/components/schemas/PolicyDistributionEvent"
             }
+          },
+          "snapshotHistoryTotal": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -110771,7 +110912,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Number of calendar days after issue until acknowledgement is due (`1..=365`)."
+            "description": "Number of calendar days after issue until acknowledgement is due (`>= 1`)."
           },
           "groupIds": {
             "type": [
@@ -110812,7 +110953,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Optional periodic renewal cadence in months (`1..=60`)."
+            "description": "Optional periodic renewal cadence in months (`>= 1`)."
           },
           "requestId": {
             "type": "string"

@@ -11171,7 +11171,7 @@ export interface components {
         CreatePolicyDistributionRound: {
             /**
              * Format: int32
-             * @description Due window in days (`1..=365`). Used when `dueOn` is omitted.
+             * @description Due window in days (`>= 1`). Used when `dueOn` is omitted.
              */
             dueDays?: number | null;
             /**
@@ -11185,7 +11185,7 @@ export interface components {
             personIds?: string[];
             /**
              * Format: int32
-             * @description Optional periodic renewal cadence in months (`1..=60`).
+             * @description Optional periodic renewal cadence in months (`>= 1`).
              */
             renewalIntervalMonths?: number | null;
             requestId: string;
@@ -18902,6 +18902,7 @@ export interface components {
         PolicyAudienceGroupsResponse: {
             access: components["schemas"]["Member"];
             groups: components["schemas"]["PolicyAudienceGroup"][];
+            nextBefore: string | null;
         };
         PolicyAudienceRuleGroup: {
             id: string;
@@ -19023,6 +19024,7 @@ export interface components {
         PolicyDirectoryExclusionsResponse: {
             access: components["schemas"]["Member"];
             exclusions: components["schemas"]["PolicyDirectoryExclusion"][];
+            nextBefore: string | null;
         };
         PolicyDirectoryLeaverResponse: {
             access: components["schemas"]["Member"];
@@ -19102,6 +19104,7 @@ export interface components {
             legacyAcknowledgedCount: number;
             /** Format: int64 */
             legacyAssignmentsCount: number;
+            nextBefore: string | null;
             policyId: string;
             /** Format: date */
             renewalDueOn: string | null;
@@ -19139,11 +19142,14 @@ export interface components {
             access: components["schemas"]["Member"];
             counts: components["schemas"]["PolicyRosterCounts"];
             nextBefore: string | null;
+            nextHistoryBefore: string | null;
             policyId: string;
             policyTitle: string;
             recipients: components["schemas"]["PolicyDistributionRecipient"][];
             round: components["schemas"]["PolicyDistributionRoundSummary"];
             snapshotHistory: components["schemas"]["PolicyDistributionEvent"][];
+            /** Format: int64 */
+            snapshotHistoryTotal: number;
         };
         PolicyDistributionRoundSummary: {
             /** Format: date-time */
@@ -23967,7 +23973,7 @@ export interface components {
         UpdatePolicyDistributionSettings: {
             /**
              * Format: int32
-             * @description Number of calendar days after issue until acknowledgement is due (`1..=365`).
+             * @description Number of calendar days after issue until acknowledgement is due (`>= 1`).
              */
             dueDays?: number | null;
             /** @description When present, replaces the policy's active targeted audience groups. */
@@ -23979,7 +23985,7 @@ export interface components {
             personIds?: string[] | null;
             /**
              * Format: int32
-             * @description Optional periodic renewal cadence in months (`1..=60`).
+             * @description Optional periodic renewal cadence in months (`>= 1`).
              */
             renewalIntervalMonths?: number | null;
             requestId: string;
@@ -54281,7 +54287,10 @@ export interface operations {
     };
     getPolicyDistribution: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Cursor for paginating `rounds`; use `nextBefore` from the preceding page. */
+                before?: string;
+            };
             header?: never;
             path: {
                 /** @description Policy ID */
@@ -54291,7 +54300,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Distribution settings, audience rules, and round summaries for the policy */
+            /** @description Distribution settings, audience rules, and paginated round summaries for the policy */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -54300,7 +54309,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyDistributionOverview"];
                 };
             };
-            /** @description Invalid policy ID */
+            /** @description Invalid policy ID or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -54443,6 +54452,8 @@ export interface operations {
                 status?: "pending" | "acknowledged" | "overdue" | "excluded" | "not_required";
                 q?: string;
                 before?: string;
+                /** @description Cursor for paginating `snapshotHistory`; use `nextHistoryBefore` from the preceding page. */
+                historyBefore?: string;
             };
             header?: never;
             path: {
@@ -54601,7 +54612,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Additional direct recipients added to open round */
+            /** @description Additional direct recipients added to open round (or replayed for an identical requestId) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -54646,7 +54657,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Round is closed or policy is retired */
+            /** @description Round is closed, policy is retired, revision is not in force, or requestId was reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56127,6 +56138,8 @@ export interface operations {
                 policyId?: string;
                 /** @description When true, returns only currently active (`endedAt IS NULL`) exclusions. */
                 activeOnly?: boolean;
+                /** @description Use `nextBefore` from the preceding page. */
+                before?: string;
             };
             header?: never;
             path?: never;
@@ -56134,7 +56147,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace-wide and policy-specific directory exclusions */
+            /** @description Up to 30 workspace-wide and policy-specific directory exclusions */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56143,7 +56156,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyDirectoryExclusionsResponse"];
                 };
             };
-            /** @description Invalid filter */
+            /** @description Invalid filter or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -56203,6 +56216,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Original exclusion returned for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryExclusionResponse"];
+                };
+            };
             /** @description Exclusion recorded and open unacknowledged round entries marked excluded */
             201: {
                 headers: {
@@ -56248,7 +56270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Active exclusion already exists for this scope */
+            /** @description Active exclusion already exists for this scope or requestId reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56284,7 +56306,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Exclusion ended and eligible open round recipients reopened */
+            /** @description Exclusion ended and eligible open round recipients reopened (or replayed for an identical requestId) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56329,6 +56351,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description requestId reused with a different payload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Exclusion could not be ended */
             500: {
                 headers: {
@@ -56342,20 +56373,32 @@ export interface operations {
     };
     listPolicyAudienceGroups: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Use `nextBefore` from the preceding page. */
+                before?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Active audience groups with their current members */
+            /** @description Up to 30 active audience groups with their current members */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyAudienceGroupsResponse"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -56409,6 +56452,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Original audience group returned for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyAudienceGroupResponse"];
+                };
+            };
             /** @description Audience group created */
             201: {
                 headers: {
@@ -56454,7 +56506,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Active group with this name already exists */
+            /** @description Active group with this name already exists or requestId reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56490,7 +56542,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Members added to group and propagated to open rounds of targeted in-force policies */
+            /** @description Members added to group and propagated to open rounds of targeted in-force policies (or replayed for an identical requestId) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56528,6 +56580,15 @@ export interface operations {
             };
             /** @description Group or referenced person unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId reused with a different payload */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -56701,6 +56762,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Original directory person returned for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryPersonResponse"];
+                };
+            };
             /** @description Directory person added */
             201: {
                 headers: {
@@ -56746,7 +56816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Duplicate external reference */
+            /** @description Duplicate external reference or requestId reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56851,7 +56921,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Person marked left and open unacknowledged rounds closed as not_required */
+            /** @description Person marked left and open unacknowledged rounds closed as not_required (or replayed for an identical requestId) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56860,7 +56930,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyDirectoryLeaverResponse"];
                 };
             };
-            /** @description Invalid leaver request */
+            /** @description Invalid leaver request or future leftOn date */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -56889,6 +56959,15 @@ export interface operations {
             };
             /** @description Directory person unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId reused with a different payload */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
