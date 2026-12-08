@@ -1,16 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import type { MigrationLimitSettings } from "./labels";
 import { migrationKeys } from "./queries";
 import {
   deleteMigrationUpload,
   getMigrationReport,
   listMigrations,
-  MigrationApiError,
-  newMigrationRequestId,
   previewMigration,
   runMigration,
   stageMigrationUpload,
@@ -408,7 +408,7 @@ export function useMigrationRehearsal(
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
   const activeOperation = useRef<AbortController | null>(null);
-  const requestIdRef = useRef<string>(newMigrationRequestId());
+  const requestIdRef = useRef<string>(createRequestId());
   const stagedUploadRef = useRef<StagedUpload | null>(null);
   const settingsRef = useRef<MigrationLimitSettings | undefined>(settings);
   settingsRef.current = settings;
@@ -430,7 +430,7 @@ export function useMigrationRehearsal(
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    requestIdRef.current = newMigrationRequestId();
+    requestIdRef.current = createRequestId();
     updateUploadProgress(null);
     return () => {
       activeOperation.current?.abort();
@@ -495,7 +495,7 @@ export function useMigrationRehearsal(
   ): Promise<{ source: MigrationArchiveSource; reusedStaged: boolean }> => {
     const { maxChunkBytes, maxStagedArchiveBytes } = await resolveChunkLimits(signal);
     if (maxStagedArchiveBytes !== null && file.size > maxStagedArchiveBytes) {
-      throw new MigrationApiError(413, "archive_too_large");
+      throw new ApiError(413, "archive_too_large");
     }
     if (file.size <= maxChunkBytes) {
       return { source: { kind: "file", file }, reusedStaged: false };
@@ -556,7 +556,7 @@ export function useMigrationRehearsal(
         } catch (failure) {
           if (
             prepared.reusedStaged
-            && failure instanceof MigrationApiError
+            && failure instanceof ApiError
             && failure.status === 404
             && !signal.aborted
           ) {
@@ -578,7 +578,7 @@ export function useMigrationRehearsal(
       }
     },
     onSuccess: () => {
-      requestIdRef.current = newMigrationRequestId();
+      requestIdRef.current = createRequestId();
     },
     onError: (failure) => {
       if (isAbortFailure(failure)) return;
@@ -587,7 +587,7 @@ export function useMigrationRehearsal(
         onAccessChange(failure instanceof ApiError ? failure : undefined);
         return;
       }
-      if (failure instanceof MigrationApiError && failure.status === 404) {
+      if (failure instanceof ApiError && failure.status === 404) {
         stagedUploadRef.current = null;
       }
     },
@@ -622,7 +622,7 @@ export function useMigrationRehearsal(
     },
     onSuccess: ({ report }) => {
       clearStagedUpload();
-      requestIdRef.current = newMigrationRequestId();
+      requestIdRef.current = createRequestId();
       queryClient.setQueryData(migrationKeys.report(access, report.import.id), report);
       void queryClient.invalidateQueries({ queryKey: migrationKeys.list(access), exact: true });
     },
@@ -633,11 +633,11 @@ export function useMigrationRehearsal(
         onAccessChange(failure instanceof ApiError ? failure : undefined);
         return;
       }
-      if (failure instanceof MigrationApiError && failure.status === 404) {
+      if (failure instanceof ApiError && failure.status === 404) {
         stagedUploadRef.current = null;
       }
-      if (failure instanceof MigrationApiError && (failure.code === "request_id_reused" || failure.code === "archive_digest_mismatch")) {
-        requestIdRef.current = newMigrationRequestId();
+      if (failure instanceof ApiError && (failure.code === "request_id_reused" || failure.code === "archive_digest_mismatch")) {
+        requestIdRef.current = createRequestId();
       }
     },
   });
@@ -652,7 +652,7 @@ export function useMigrationRehearsal(
   }, [clearStagedUpload, updateUploadProgress]);
 
   const resetRequestId = useCallback(() => {
-    requestIdRef.current = newMigrationRequestId();
+    requestIdRef.current = createRequestId();
   }, []);
 
   return {

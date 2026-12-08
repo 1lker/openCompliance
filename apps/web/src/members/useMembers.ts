@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
-import { withRequestTimeout } from "../requestTimeout";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { memberKeys } from "./queries";
 import {
   addMember, changeRole, deactivateMember, listMembers, reissueCode,
@@ -135,7 +137,7 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
     if (!signal || signal.aborted || busyRef.current) return { message: "" };
     busyRef.current = true;
     setBusy(true);
-    const request = pendingRequest.current?.key === key ? pendingRequest.current : { key, id: crypto.randomUUID() };
+    const request = pendingRequest.current?.key === key ? pendingRequest.current : { key, id: createRequestId() };
     pendingRequest.current = request;
     try {
       const change = await run(withRequestTimeout(signal), request.id);
@@ -144,7 +146,7 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
       return change;
     } catch (error) {
       if (signal.aborted) return { message: "" };
-      const code = error instanceof ControlApiError ? error.code : undefined;
+      const code = apiErrorCode(error);
       if (code === "request_id_reused") pendingRequest.current = undefined;
       if (error instanceof ApiError && error.status === 404) {
         queryClient.removeQueries({

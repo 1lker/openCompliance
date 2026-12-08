@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tans
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { withRequestTimeout } from "../requestTimeout";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type CursorPagedQueryStatus = "loading" | "ready" | "error" | "unavailable";
 

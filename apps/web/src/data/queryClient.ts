@@ -1,6 +1,9 @@
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { sessionScopeKey } from "../shared/access";
+
+export { sessionScopeKey };
 
 /** The answers that usually pass on their own: the API restarting behind a proxy, or a gateway timing out. */
 const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
@@ -19,16 +22,6 @@ export function createWorkspaceQueryClient() {
   return new QueryClient({
     defaultOptions: { queries: { retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error) } },
   });
-}
-
-/**
- * The session scope every query key includes, so cached data never crosses workspaces, members,
- * roles or presets: a member whose presets change reads again with what they now hold.
- */
-export function sessionScopeKey(access: WorkspaceAccess) {
-  const presets = (access.presets ?? []).join(",");
-  const capabilities = (access.capabilities ?? []).map((grant) => `${grant.capability}:${grant.reach}`).join(",");
-  return [access.workspaceId, access.memberId, access.role, presets, capabilities] as const;
 }
 
 /**

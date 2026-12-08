@@ -13,7 +13,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listAssignmentMembers, type AssignmentMember, type AssignmentRole, type MemberPage } from "../../assignment-members/transport";
-import { withRequestTimeout } from "../../requestTimeout";
+import { withRequestTimeout } from "../../shared/timeouts";
 import { roleLabels } from "../../workspace-nav";
 import { UNKNOWN_MEMBER_LABEL, UNNAMED_PERSON_LABEL, type PersonRecord } from "../Person";
 

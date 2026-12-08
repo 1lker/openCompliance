@@ -1,6 +1,8 @@
-import { ApiError, decodeWorkspaceAccess, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { sameAccess } from "../workspace-session/selectors";
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { isRecord, isTimestamp } from "../shared/decoders";
 
 export type SetupProbe = components["schemas"]["Probe"];
 export type SetupCheckResult = Omit<components["schemas"]["SetupCheck"], "access"> & { access: WorkspaceAccess };
@@ -35,7 +37,7 @@ function decodeProbe(value: unknown): SetupProbe {
   if (!isRecord(value) || typeof value.id !== "string" || !probeIds.has(value.id)
     || typeof value.status !== "string" || !probeStatuses.has(value.status)
     || typeof value.code !== "string" || (value.hint !== undefined && typeof value.hint !== "string")
-    || (value.expiresAt !== undefined && (typeof value.expiresAt !== "string" || !Number.isFinite(Date.parse(value.expiresAt))))) {
+    || (value.expiresAt !== undefined && !isTimestamp(value.expiresAt))) {
     throw new Error("Invalid setup check probe");
   }
   return {
@@ -67,7 +69,7 @@ export async function loadSetupCheck(access: WorkspaceAccess, signal: AbortSigna
     throw new SetupCheckScopeError();
   }
   if (!sameAccess(access, responseAccess)) throw new SetupCheckScopeError();
-  if (typeof payload.checkedAt !== "string" || !Number.isFinite(Date.parse(payload.checkedAt))
+  if (!isTimestamp(payload.checkedAt)
     || typeof payload.ready !== "boolean" || !Array.isArray(payload.probes)
     || typeof payload.nextStep !== "string" || !nextSteps.has(payload.nextStep)) {
     throw new Error("Invalid setup check");

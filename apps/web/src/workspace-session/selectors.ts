@@ -1,10 +1,13 @@
 import type { MouseEvent } from "react";
-import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
+import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
-import { sessionScopeKey } from "../data/queryClient";
 import { hrefForViewSearch, isProcessingActivityRecordPath, viewForPath, viewSearchForLocation } from "../routes/paths";
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
 import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
+
+export { sameAccess };
 
 export function parseView(search: string): WorkspaceView {
   const requestedView = new URLSearchParams(search).get("view");
@@ -171,13 +174,6 @@ export function accessFailure(error: unknown): WorkspaceState {
   if (error instanceof ApiError && error.status === 401) return { kind: "sign_in" };
   if (error instanceof ApiError && error.status === 403) return { kind: "denied" };
   return { kind: "error" };
-}
-
-/** The same session scope: workspace, member, role and presets, as `sessionScopeKey` names it. */
-export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
-  const before = sessionScopeKey(current);
-  const after = sessionScopeKey(next);
-  return before.every((part, index) => part === after[index]);
 }
 
 export function resolveInternalNavigationTarget(

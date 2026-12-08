@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
-import { withRequestTimeout } from "../requestTimeout";
+import { withRequestTimeout } from "../shared/timeouts";
 import { loadMyWork } from "./transport";
 
 /** Query keys for the signed-in member's My work queue, scoped to the current session. */

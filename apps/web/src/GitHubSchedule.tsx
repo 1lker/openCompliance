@@ -22,7 +22,10 @@ import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "./ui/status/CoverageText";
 import { LifecycleText } from "./ui/status/LifecycleText";
 import { reachesSection } from "./workspace-session/capabilities";
-import { sameAccess } from "./workspace-session/selectors";
+import { sameAccess } from "./shared/access";
+import { isAuthError } from "./shared/apiError";
+import { isRecord, isTimestamp } from "./shared/decoders";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 
 const schedulePath = "/api/connectors/github/schedule";
 
@@ -31,14 +34,6 @@ type Run = components["schemas"]["ScheduleRun"];
 type Summary = components["schemas"]["ScheduleResponse"];
 type Update = components["schemas"]["ScheduleRequest"];
 type Action = "save" | "disable" | "older" | "latest";
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
 
 function isSchedule(value: unknown): value is Schedule {
   return (
@@ -108,10 +103,6 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
 
 function sameScope(summary: Summary, workspaceId: string, memberId: string) {
   return summary.workspaceId === workspaceId && summary.memberId === memberId;
-}
-
-function isAccessError(failure: unknown): failure is ApiError {
-  return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
 }
 
 /** A complete run covered its window; an incomplete one that still recorded checks covered part of it. */
@@ -206,7 +197,7 @@ export default function GitHubSchedule({
       const token = {};
       revalidation.current = token;
       try {
-        const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+        const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
         if (signal.aborted) return true;
         if (!sameAccess(sessionRef.current, session)) {
           onAccessChange();
@@ -242,7 +233,7 @@ export default function GitHubSchedule({
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    const requestSignal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]);
+    const requestSignal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
     void readSummary(requestSignal).then(
       (next) => {
@@ -256,7 +247,7 @@ export default function GitHubSchedule({
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        if (isAccessError(failure)) {
+        if (isAuthError(failure)) {
           void revalidateAccess(failure, controller.signal, "initial");
         } else {
           setInitialError(true);
@@ -284,7 +275,7 @@ export default function GitHubSchedule({
     setBusy(action);
     setError("");
     try {
-      const next = await readSummary(AbortSignal.any([signal, AbortSignal.timeout(10_000)]), before, update);
+      const next = await readSummary(withRequestTimeout(signal), before, update);
       if (signal.aborted) return;
       if (!sameScope(next, workspaceId, memberId)) {
         onAccessChange();
@@ -299,7 +290,7 @@ export default function GitHubSchedule({
       }
     } catch (failure) {
       if (signal.aborted) return;
-      if (isAccessError(failure)) {
+      if (isAuthError(failure)) {
         if ((await revalidateAccess(failure, signal, "action")) || signal.aborted) return;
       }
       setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
