@@ -701,14 +701,24 @@ async fn collect_cloud_functions_detail(
 
     let mut backing_services = Vec::new();
     let mut fallback_region_services: HashMap<String, Listing> = HashMap::new();
+    let mut seen_backing_fns = BTreeSet::new();
     for function in &cloud_functions_v2.items {
         if !is_http_function_v2(function) || !is_gen2_function(function) {
             continue;
         }
         let raw_fn_name = function["name"].as_str().unwrap_or_default();
-        let fn_name = valid_nested_resource(raw_fn_name, project, &["locations", "functions"])
-            .unwrap_or(raw_fn_name)
-            .to_owned();
+        let valid_fn_name =
+            valid_nested_resource(raw_fn_name, project, &["locations", "functions"]);
+        // The listing can return the same function more than once, across overlapping pages or
+        // under its project ID and its project number. Read its backing service once, as the
+        // policy reads above do, so a second read that fails never sits beside a first that
+        // succeeded.
+        if let Some(name) = valid_fn_name
+            && !seen_backing_fns.insert(project.relative_resource_path(name).unwrap_or(name))
+        {
+            continue;
+        }
+        let fn_name = valid_fn_name.unwrap_or(raw_fn_name).to_owned();
         let raw_svc = function["serviceConfig"]["service"]
             .as_str()
             .unwrap_or_default();
