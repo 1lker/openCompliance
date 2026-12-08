@@ -754,8 +754,9 @@ test(
     await rosterDispDrawer.getByLabel("Disposition rationale").fill("Roster counts verified against HR snapshot.");
     await rosterDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(rosterDrawer).toBeVisible();
+    await expect(notifications(page).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
-    await rosterDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+    await rosterDrawer.getByRole("button", { name: "Open follow-up", exact: true }).press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(1);
     const rosterFollowUp = page.getByRole("dialog", { name: "Open follow-up question" });
     await rosterFollowUp.getByLabel("Follow-up prompt").fill("Explain Elena Rostova's overdue reminder status.");
