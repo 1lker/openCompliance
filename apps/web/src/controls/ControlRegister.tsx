@@ -508,7 +508,7 @@ export default function ControlRegister({
     </SelectionToolbarFrame>
   ) : undefined;
 
-  const toolbar = !narrow && selectionToolbar ? selectionToolbar : filterBar;
+  const toolbar = !narrow && selectionToolbar ? undefined : filterBar;
 
   const staleBanner = staleSince ? (
     <Banner
@@ -610,6 +610,7 @@ export default function ControlRegister({
     <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
       {controls.length > 0 ? (
         <ContentStack>
+          {!narrow && selectionToolbar}
           <RegisterTable
             kind="records"
             aria-label="Control definitions"
