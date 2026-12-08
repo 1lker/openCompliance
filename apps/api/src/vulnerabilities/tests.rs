@@ -22,10 +22,8 @@ use crate::{
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 fn build_app(pool: PgPool, due_soon: Option<u16>) -> Router {

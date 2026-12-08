@@ -733,7 +733,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
     let fake = FakeCloudflare::start().await;
     let harness = Harness::new(&fake);
     fake.seed_free_zone();
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -769,7 +771,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             Some("log"),
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -787,7 +791,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             None,
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -805,7 +811,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -878,7 +886,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Passed
@@ -895,7 +905,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "Authentication error",
         )],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -977,7 +989,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=2&per_page=50"),
         vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.members_error,
         Some(SourceError::PaginationGap)
@@ -1013,7 +1027,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
             }))),
         ],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[ACCOUNT_2FA_ENFORCED.id],
         Outcome::Passed
@@ -1026,7 +1042,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
         &format!("/client/v4/accounts/{ACCOUNT_ID}"),
         vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.account_error,
         Some(SourceError::RateLimited)
@@ -1275,7 +1293,9 @@ async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitl
             }
         ])))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(
@@ -1314,7 +1334,9 @@ async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitl
             }
         ])))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.zones[0].entitlements.is_empty());
     assert_eq!(
@@ -1420,7 +1442,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -1437,7 +1461,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -1510,7 +1536,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(
@@ -1532,7 +1560,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.name eq \"staging.northwind.example\" and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -1552,7 +1582,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "(cf.zone.name in {\"staging.northwind.example\" \"prod.northwind.example\"}) and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Passed
@@ -1572,7 +1604,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "(http.request.uri.path starts_with \"/admin\") and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -1773,7 +1807,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         ],
         true,
     );
-    let collected = harness.collect(&fake, &settings, Some(&undecided_and_not_due)).await;
+    let collected = harness
+        .collect(&fake, &settings, Some(&undecided_and_not_due))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1857,7 +1893,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
             1,
         ))],
     );
-    let collected = harness.collect(&fake_all_missing, &settings, Some(&cleo_roster)).await;
+    let collected = harness
+        .collect(&fake_all_missing, &settings, Some(&cleo_roster))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1984,7 +2022,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         ],
         true,
     );
-    let collected = harness.collect(&fake, &settings, Some(&hr_collision_roster)).await;
+    let collected = harness
+        .collect(&fake, &settings, Some(&hr_collision_roster))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -2097,7 +2137,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
             }
         }))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(collected.receipt.outcomes[ADMINS_2FA.id], Outcome::Passed);
@@ -2131,7 +2173,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
         &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
         vec![Page::ok(json!({ "success": true, "errors": [] }))],
     );
-    let collected = harness.collect(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &RuleSettings::defaults(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.audit_logs_error,
         Some(SourceError::InvalidResponse)
@@ -2154,7 +2198,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
         &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
         vec![Page::ok(json!({ "success": true, "errors": [] }))],
     );
-    let collected = harness.collect(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &RuleSettings::defaults(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.zones_error,
         Some(SourceError::InvalidResponse)
@@ -2180,7 +2226,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
         collected.health.reason,
@@ -2232,7 +2280,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_READ, Some(false))));
     let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
@@ -2268,7 +2318,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             )],
         );
     }
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_SETTINGS_READ, Some(false))));
     assert_eq!(
@@ -2384,7 +2436,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             2,
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(fake.hits(&members_p1), 1);
     assert_eq!(fake.hits(&members_p2), 1);
     assert_eq!(fake.hits(&groups_p1), 1);
@@ -2414,7 +2468,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             3,
         ))],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.members_error,
         Some(SourceError::PaginationGap)
@@ -2468,7 +2524,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
                 .header("ratelimit", "\"default\";r=50;t=0, \"burst\";r=0;t=999"),
         ],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.account_error,
         Some(SourceError::RateLimited)
@@ -2491,7 +2549,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
             }))),
         ],
     );
-    let collected = harness.collect(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(fake.hits(&format!("/client/v4/accounts/{ACCOUNT_ID}")), 2);
     assert_eq!(
         collected.receipt.outcomes[ACCOUNT_2FA_ENFORCED.id],
@@ -2512,7 +2572,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
     zero_days.audit_logs_active = Settings::defaults(PARAMETERS[3].parameters)
         .with(REQUIRE_EVENTS_IN_DAYS.key, SettingValue::Days { days: 0 })
         .into_vec();
-    let collected = harness.collect(&fake, &zero_days, Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &zero_days, Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::InsufficientEvidence

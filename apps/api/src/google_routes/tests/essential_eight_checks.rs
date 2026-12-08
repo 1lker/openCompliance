@@ -103,10 +103,9 @@ fn compliant_ou_policies(ou_id: &str) -> Vec<Value> {
 }
 
 async fn setup() -> Setup {
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL",
-    )
-    .await;
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

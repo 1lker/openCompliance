@@ -5,10 +5,8 @@ use super::*;
 const RISKS: &str = "/api/program/risks";
 
 async fn database() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 fn signed_app(pool: &PgPool) -> Router {

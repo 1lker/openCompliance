@@ -495,11 +495,11 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                 let mut route_failures = Vec::new();
                 if let Requirement::Token(_) = route.requirement {
                     // A token route reads only an API token: no session, of any member, opens it.
-                    for (who, cookie) in std::iter::once(("nobody", None)).chain(
-                        sessions.iter().map(|(member, cookie)| {
-                            (member.member_id.as_str(), Some(cookie.as_str()))
-                        }),
-                    ) {
+                    for (who, cookie) in
+                        std::iter::once(("nobody", None)).chain(sessions.iter().map(
+                            |(member, cookie)| (member.member_id.as_str(), Some(cookie.as_str())),
+                        ))
+                    {
                         let answer = call(app, route, cookie).await;
                         if answer.status != StatusCode::UNAUTHORIZED
                             || answer.body["error"] != "api_token_required"
@@ -569,10 +569,8 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
 }
 
 async fn capture_pool() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 #[tokio::test]

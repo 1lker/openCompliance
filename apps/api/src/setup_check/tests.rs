@@ -378,10 +378,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_secret = "setup-check-entra-secret-sentinel";
     let rippling_token = "setup-check-rippling-token-sentinel";
     let jumpcloud_api_key = "setup-check-jumpcloud-api-key-sentinel";
-    let okta_key_pem =
-        std::str::from_utf8(crate::test_support::rsa_private_key_pem())
-            .unwrap()
-            .to_owned();
+    let okta_key_pem = std::str::from_utf8(crate::test_support::rsa_private_key_pem())
+        .unwrap()
+        .to_owned();
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");

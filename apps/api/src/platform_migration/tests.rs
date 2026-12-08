@@ -49,10 +49,8 @@ fn sha256_prefixed(bytes: &[u8]) -> String {
 }
 
 async fn db_pool() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 fn temp_store() -> (tempfile::TempDir, EvidenceStore) {

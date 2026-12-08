@@ -754,10 +754,8 @@ async fn no_probe_output_or_log_line_contains_a_key_secret_or_token() {
 // ---- Database-backed probes ----
 
 async fn scratch_pool() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 async fn workspace_with(pool: &PgPool, role: &str) -> String {

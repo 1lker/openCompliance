@@ -32,10 +32,8 @@ const STATUS: &str = "/api/v1/status";
 const ACTIVITY: &str = "/api/workspace/activity";
 
 pub(crate) async fn database() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 pub(crate) fn state(pool: &PgPool, public_demo: bool) -> AppState {

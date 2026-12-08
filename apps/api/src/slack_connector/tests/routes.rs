@@ -58,10 +58,8 @@ async fn as_route<F: Future>(state: &AppState, future: F) -> F::Output {
 }
 
 async fn database() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> HeaderMap {

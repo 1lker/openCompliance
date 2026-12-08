@@ -9,10 +9,8 @@ const MINE: &str = "/api/policy-acknowledgements";
 const DUE: &str = "/api/program/policies/review-due";
 
 async fn database() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 fn router(pool: &PgPool) -> Router {

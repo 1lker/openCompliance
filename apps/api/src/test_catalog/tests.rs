@@ -71,10 +71,8 @@ fn time(value: &str) -> DateTime<Utc> {
 }
 
 pub(crate) async fn database() -> PgPool {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
 }
 
 /// A GitHub connection serving `workspace`; nothing in these tests calls GitHub.

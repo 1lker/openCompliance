@@ -372,10 +372,9 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bundled_failed_example_requires_explicit_example_mode_for_exception_actions() {
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL",
-    )
-    .await;
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL")
+            .await;
     crate::approval_example::seed(&pool, None).await.unwrap();
     let workspace = crate::access::WORKSPACE;
     let mut state = AppState {
