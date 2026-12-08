@@ -237,7 +237,7 @@ export function ChangeRecordPeek({
             )}
 
             {blockedSelfApproval && (
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 You requested this change. Another approver must approve it.
               </Text>
             )}

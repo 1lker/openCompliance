@@ -46,12 +46,12 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
   }
 
   return (
-    <HStack gap={3} wrap="wrap" vAlign="center" justify="between" role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar">
-      <HStack gap={3} wrap="wrap" vAlign="center" className="oc-filter-bar-controls">
+    <HStack gap={3} wrap="wrap" vAlign="end" justify="between" role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar">
+      <HStack gap={3} wrap="wrap" vAlign="end" className="oc-filter-bar-controls">
         {children}
       </HStack>
       {(countNode || endContent) && (
-        <HStack gap={3} wrap="wrap" vAlign="center">
+        <HStack gap={3} wrap="wrap" vAlign="center" className="oc-filter-bar-end">
           {countNode}
           {endContent}
         </HStack>

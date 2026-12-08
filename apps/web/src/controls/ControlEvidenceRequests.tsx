@@ -442,7 +442,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
                 {renderReviewDecision(request.review)}
                 {request.review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
               </InlineRow>
-              <WrittenText as="p" type="supporting">{request.review.reason}</WrittenText>
+              <WrittenText as="p" color="secondary">{request.review.reason}</WrittenText>
               {request.review.reviewedBy ? (
                 <Person person={request.review.reviewedBy} secondary={`Reviewed ${formatDateTime(request.review.reviewedAt)}`} inline />
               ) : (

@@ -593,7 +593,7 @@ export function BreachAssessmentDrawer({
       />
 
       <Facts
-        placement="peek"
+        placement="stack"
         items={[
           {
             label: "72-hour statutory deadline (GDPR Art. 33(1))",

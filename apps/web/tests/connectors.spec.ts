@@ -1221,3 +1221,43 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });
+
+test("loading connector cells stay decorative without unnamed status live regions", async ({ page }) => {
+  let releaseOwnReads!: () => void;
+  const ownReadsHeld = new Promise<void>((resolve) => { releaseOwnReads = resolve; });
+  await mockSession(page, operator);
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  await page.route(googleCloudPath, async (route) => {
+    await ownReadsHeld;
+    return route.fulfill({ json: ownDefaults.googleCloud });
+  });
+  await page.route(slackPath, async (route) => {
+    await ownReadsHeld;
+    return route.fulfill({ json: ownDefaults.slack });
+  });
+  await page.route(emailDomainsPath, async (route) => {
+    await ownReadsHeld;
+    return route.fulfill({ json: ownDefaults.emailDomains });
+  });
+
+  await page.goto("/?view=connectors");
+  const table = page.getByRole("table", { name: "Connectors" });
+  const googleCloudRow = table.getByRole("row").filter({ hasText: "Google Cloud" });
+  const slackRow = table.getByRole("row").filter({ hasText: "Slack" });
+  const emailDomainsRow = table.getByRole("row").filter({ hasText: "Email domains" });
+  await expect(googleCloudRow).toBeVisible();
+  await expect(slackRow).toBeVisible();
+  await expect(emailDomainsRow).toBeVisible();
+
+  try {
+    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow]) {
+      await expect(loadingRow.getByRole("status")).toHaveCount(0);
+      await expect(loadingRow.locator('[aria-busy="true"]')).toHaveCount(0);
+    }
+    await expect(table.locator('[aria-busy="true"]')).toHaveCount(0);
+  } finally {
+    releaseOwnReads();
+  }
+
+  await expect(googleCloudRow).toContainText("Not connected");
+});

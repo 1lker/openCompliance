@@ -1,5 +1,5 @@
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Children, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 
 export type FactItem = {
@@ -11,12 +11,27 @@ export type FactsProps = {
   /**
    * `"page"` (default): multi-column vertical MetadataList with top labels ([T:table-page:899-903]), no frame.
    * `"peek"`: single-column MetadataList with start labels at width 96 ([T:incident-console:461]), stacking below 640 px.
+   * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
+   * and wide multi-line detail facts.
    */
-  placement?: "page" | "peek";
+  placement?: "page" | "peek" | "stack";
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
 };
+
+function countFactChildren(nodes: ReactNode): number {
+  let count = 0;
+  Children.forEach(nodes, (child) => {
+    if (child === null || child === undefined || typeof child === "boolean" || child === "") return;
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      count += countFactChildren(child.props.children);
+      return;
+    }
+    count += 1;
+  });
+  return count;
+}
 
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`).
@@ -51,8 +66,23 @@ export function Facts({
     );
   }
 
-  const itemCount = items ? items.length : Children.toArray(children).length;
-  const pageColumns = narrow ? "single" : (!isCompact && itemCount >= 2 && itemCount <= 5 ? itemCount : "multi");
+  if (placement === "stack") {
+    return (
+      <MetadataList
+        columns="single"
+        orientation="vertical"
+        label={{ position: "top" }}
+        aria-label={ariaLabel}
+      >
+        {content}
+      </MetadataList>
+    );
+  }
+
+  const itemCount = items ? items.length : countFactChildren(children);
+  const pageColumns = narrow || itemCount <= 1
+    ? "single"
+    : (!isCompact && itemCount <= 5 ? itemCount : "multi");
 
   return (
     <MetadataList

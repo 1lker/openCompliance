@@ -30,14 +30,14 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
         <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
       </Facts>
-      {covering.singleOperator && <Text as="p" type="supporting">{NO_INDEPENDENT_APPROVER}</Text>}
+      {covering.singleOperator && <Text as="p" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
       {covering.reasonCode && (
         <TightStack>
           <Text type="label">Reason</Text>
@@ -96,7 +96,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
     <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
         <Heading level={3} accessibilityLevel={4} id={headingId}>Later runs it covered</Heading>
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Each later failed run of the same rule and target, recorded when it arrived.
         </Text>
       </TightStack>

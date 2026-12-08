@@ -42,9 +42,9 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
         <Text type="supporting" color="secondary">on <DateText value={pin.pinnedAt} withTime /></Text>
       </InlineRow>
       {pin.newerVersionExists && (
-        <InlineRow>
+        <InlineRow wrap="nowrap" fill="end">
           <Icon icon="info" size="sm" color="secondary" />
-          <Text type="supporting">Version {pin.latestVersion} is newer. Operators can pin it; this pin stays on version {pin.version}.</Text>
+          <Text color="secondary">Version {pin.latestVersion} is newer. Operators can pin it; this pin stays on version {pin.version}.</Text>
         </InlineRow>
       )}
     </TightStack>

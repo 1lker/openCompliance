@@ -41,13 +41,13 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
   };
 }
 
-/** Opens the dialog that changes the owner, from the Ownership menu, and returns it. */
+/** Opens the dialog that changes the owner, from the Ownership menu, and returns its form. */
 async function openOwnerChange(page: Page, remediation: Locator) {
   await remediation.getByRole("button", { name: "Ownership actions" }).click();
   await page.getByRole("menuitem", { name: "Reassign owner" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reassign owner" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  const form = page.getByRole("form", { name: "Remediation ownership" });
+  await expect(form).toBeVisible();
+  return form;
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };

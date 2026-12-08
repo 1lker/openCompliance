@@ -320,7 +320,7 @@ export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccess
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} onClose={onClose}
       onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
       </Text>
       {tiering.questions.map((question) => (
@@ -354,7 +354,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
           approvedOn, conditions: conditions.trim() || null, dpaExemptionReason: needsReason ? reason.trim() : null,
         }, signal), () => onSaved(`${vendor.name} approved.`));
       }}>
-      <Text type="supporting" color="secondary">You are recorded as the approver.</Text>
+      <Text color="secondary">You are recorded as the approver.</Text>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
       <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={2000} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
@@ -491,7 +491,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
       ) : (
         <>
           {rule && required.length > 0 && (
-            <Text type="supporting" color="secondary">
+            <Text color="secondary">
               {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
             </Text>
           )}

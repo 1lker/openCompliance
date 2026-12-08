@@ -453,7 +453,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`}
             {" "}can also be mapped to {updateFrameworks.join(" and ")}.
           </Text>
-          <Text type="supporting">Each one gets a new revision with the added mappings. Its text stays as it is.</Text>
+          <Text color="secondary">Each one gets a new revision with the added mappings. Its text stays as it is.</Text>
           <Actions>
             <Button label="Review mappings" variant="secondary" isDisabled={busy}
               onClick={() => { setReviewingMappings(true); setError(""); }} />
@@ -469,9 +469,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             <Button label="Clear" variant="ghost" size="sm" isDisabled={busy}
               onClick={() => { setEntryIds([]); changed(); }} />
           </InlineRow>
-          <Text type="supporting">{library.note}</Text>
+          <Text color="secondary">{library.note}</Text>
           {entryId === undefined && adoptedCount > 0 && (
-            <Text type="supporting">
+            <Text color="secondary">
               {adoptedCount === 1 ? "1 starter control is already in this workspace and is not offered again."
                 : `${adoptedCount} starter controls are already in this workspace and are not offered again.`}
             </Text>
@@ -491,7 +491,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                 <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
                   description={(
                     <TightStack>
-                      <Text type="supporting">{entry.objective}</Text>
+                      <Text color="secondary">{entry.objective}</Text>
                       <Text type="supporting">
                         {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
                           entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}

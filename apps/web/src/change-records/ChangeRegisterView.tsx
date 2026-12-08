@@ -26,7 +26,6 @@ import {
   PageHeaderMenu,
   Region,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -634,7 +633,7 @@ export default function ChangeRegisterView({
       >
         <ContentStack>
           {narrow ? (
-            <TightStack>
+            <FilterBar label="Filter changes">
               <TextInput
                 label="Search changes"
                 placeholder="Title, ticket or system"
@@ -650,11 +649,11 @@ export default function ChangeRegisterView({
                   </Text>
                 )}
               >
-                <ContentStack>
+                <FilterBar>
                   {secondaryFilters}
-                </ContentStack>
+                </FilterBar>
               </Collapsible>
-            </TightStack>
+            </FilterBar>
           ) : (
             <FilterBar label="Filter changes">
               <TextInput

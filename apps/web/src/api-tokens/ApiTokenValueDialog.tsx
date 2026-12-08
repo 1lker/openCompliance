@@ -29,7 +29,7 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
   return (
     <InfoDialog
       title="New API token"
-      subtitle={token.name}
+      subtitle={<bdi>{token.name}</bdi>}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
@@ -50,7 +50,7 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
           copyButtonRef={copyButton}
         />
       </SecretCard>
-      <Text as="p" type="supporting">
+      <Text as="p" color="secondary">
         Send it as <Code size="inherit">Authorization: Bearer</Code>. It stops working at the start
         of <DateText value={token.expiresAt} /> (UTC). Keep it where the script reads its secrets, never in its code.
       </Text>

@@ -135,7 +135,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         {error && <Banner status="error" role="alert" title={error}
           endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
         {candidates && window.populationCount > 0 && !options.length && (
-          <Text as="p" type="supporting" color="secondary">None of the window’s checks were selected in this engagement.</Text>
+          <Text as="p" color="secondary">None of the window’s checks were selected in this engagement.</Text>
         )}
         {options.length > 0 && (
           <Rows kind="log" aria-label="Window sample candidates">

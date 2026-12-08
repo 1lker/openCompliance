@@ -143,7 +143,7 @@ function VerificationResult({ result }: { result: AzureVerification }) {
                       reason={missing.length > 0 ? `Missing ${missing.join(", ")}` : access.reason}
                     />
                     {subscription.access === "readable" && !subscription.permissionsRead && (
-                      <Text type="supporting">Its permissions could not be read, so they were not compared.</Text>
+                      <Text color="secondary">Its permissions could not be read, so they were not compared.</Text>
                     )}
                   </TightStack>
                 }

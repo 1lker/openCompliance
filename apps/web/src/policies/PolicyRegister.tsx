@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMemo, useState, type Ref } from "react";
+import { useId, useMemo, useState, type Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import {
@@ -11,9 +11,9 @@ import {
   FilterBar,
   InlineFacts,
   InlineRow,
-  ItemLines,
   RegisterTable,
   TableRowButton,
+  TightStack,
 } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
@@ -32,6 +32,7 @@ function OpenPolicy({ policy, disabled, onOpen, buttonRef }: {
   return (
     <TableRowButton
       label={policy.title}
+      isDisabled={disabled}
       buttonRef={buttonRef}
       onClick={() => { if (!disabled) onOpen(policy); }}
     >
@@ -64,27 +65,36 @@ function priorInForceText(policy: Policy): string | null {
 function StackedPolicyRow({ policy, disabled, onOpen, buttonRef }: {
   policy: Policy; disabled: boolean; onOpen: (policy: Policy) => void; buttonRef: Ref<HTMLButtonElement>;
 }) {
+  const detailsId = useId();
   const priorInForce = priorInForceText(policy);
   const hasReviewDate = policy.inForceRevision !== null && policy.nextReviewOn !== null;
   const missingReviewDate = policy.inForceRevision !== null && policy.nextReviewOn === null;
   return (
-    <ItemLines
-      lead={<OpenPolicy policy={policy} disabled={disabled} onOpen={onOpen} buttonRef={buttonRef} />}
-      supporting={(
-        <InlineFacts
-          items={[
-            <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
-            priorInForce,
-            missingReviewDate ? "No review date" : false,
-          ]}
-        />
-      )}
+    <TableRowButton
+      label={policy.title}
+      aria-label={policy.title}
+      aria-describedby={detailsId}
+      isDisabled={disabled}
+      buttonRef={buttonRef}
+      onClick={() => { if (!disabled) onOpen(policy); }}
     >
-      <InlineRow>
-        <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
-        {hasReviewDate && <PolicyNextReview policy={policy} prefix="Next review" />}
-      </InlineRow>
-    </ItemLines>
+      <TightStack as="span">
+        <WrittenText as="span" type="label" weight="semibold" dir="auto">{policy.title}</WrittenText>
+        <TightStack as="span" id={detailsId}>
+          <InlineRow as="span">
+            <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
+            {hasReviewDate && <PolicyNextReview policy={policy} prefix="Next review" />}
+          </InlineRow>
+          <InlineFacts
+            items={[
+              <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+              priorInForce,
+              missingReviewDate ? "No review date" : false,
+            ]}
+          />
+        </TightStack>
+      </TightStack>
+    </TableRowButton>
   );
 }
 

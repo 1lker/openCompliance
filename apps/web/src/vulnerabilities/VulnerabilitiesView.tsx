@@ -410,11 +410,10 @@ export default function VulnerabilitiesView({
     ...(operator ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(64),
+      width: pixel(96),
       renderCell: (item: Vulnerability) => (
         <MoreMenu
           label={`More actions for ${item.title}`}
-          size="sm"
           alignment="end"
           items={rowMenuItems(item)}
         />

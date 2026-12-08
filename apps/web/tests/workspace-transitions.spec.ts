@@ -431,7 +431,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const compact = viewportWidth < 1024;
-  const narrowDetail = viewportWidth < 768;
+  const narrowDetail = viewportWidth < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const startLeakWatch = (targetSearch: string, terms: string[]) => page.evaluate(({ expectedSearch, forbidden }) => {
     const leaks: string[] = [];

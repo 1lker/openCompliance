@@ -330,7 +330,7 @@ export default function ProcessingActivityExportDialog({
         )}
       </FormLayout>
 
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         This export organises recorded processing activities for review and does not determine legal compliance.
       </Text>
 

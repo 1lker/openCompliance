@@ -172,7 +172,7 @@ export function DsrDetailRetentionSection({
             <Text color="secondary">No audit events recorded yet.</Text>
           ) : (
             <ContentStack>
-              <Rows aria-label="Request audit trail">
+              <Rows kind="log" aria-label="Request audit trail">
                 {events.map((event) => (
                   <AuditEventRow key={event.id} event={event} />
                 ))}

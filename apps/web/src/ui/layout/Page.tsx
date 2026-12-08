@@ -28,6 +28,7 @@ const FOCUSABLE_SELECTOR = [
   "textarea:not([disabled])",
   "summary",
   "[contenteditable='true']",
+  "[contenteditable='']",
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
@@ -73,7 +74,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Capped column (record/connection/settings=960, form=640): >=1024 capped | 640-1023 fills | <640 fills (`Layout contentWidth`)
- * - Facts, TileGrid, CardGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
+ * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) | <1024 stacked with Divider (`useIsCompact` in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
  */
@@ -104,10 +105,10 @@ export function Page({
   const isNarrow = useIsNarrow();
   const isAutoHeight = isNarrow && contentRole !== "main";
   const isRecord = type === "record";
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    const scrollEl = bodyEl?.closest<HTMLElement>(".astryx-layout-content") ?? null;
     if (!bodyEl || !scrollEl || type === "split" || isAutoHeight) {
       scrollEl?.removeAttribute("tabindex");
       return;
@@ -123,7 +124,12 @@ export function Page({
     };
     syncFocusable();
     const mutationObserver = typeof MutationObserver !== "undefined" ? new MutationObserver(syncFocusable) : null;
-    mutationObserver?.observe(scrollEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "hidden"] });
+    mutationObserver?.observe(scrollEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "tabindex", "href", "hidden", "contenteditable", "type"],
+    });
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncFocusable) : null;
     resizeObserver?.observe(scrollEl);
     resizeObserver?.observe(bodyEl);
@@ -131,7 +137,7 @@ export function Page({
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [bodyEl, type, isAutoHeight]);
+  }, [bodyEl, scrollEl, type, isAutoHeight]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
@@ -144,7 +150,7 @@ export function Page({
   const hasTabs = Boolean(tabs);
 
   const headerSlot = showHeader ? (
-    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasTabs ? 0 : undefined}>
+    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasTabs && !toolbar ? 0 : undefined}>
       <VStack gap={4}>
         <PageHeader
           title={resolvedTitle}
@@ -159,8 +165,8 @@ export function Page({
           headingRef={headingRef}
           areaRefs={areaRefs}
         />
-        {toolbar}
         {tabs}
+        {toolbar}
       </VStack>
     </LayoutHeader>
   ) : undefined;
@@ -168,7 +174,7 @@ export function Page({
   const contentSlot = type === "split" ? (
     children
   ) : (
-    <LayoutContent padding={6} isScrollable={!isAutoHeight} role={contentRole}>
+    <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
         {shell?.banners}
         {notice}

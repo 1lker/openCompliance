@@ -49,7 +49,7 @@ function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
           </MetadataListItem>
         )}
       </Facts>
-      {decision?.singleOperator && <Text as="p" type="supporting">{riskSingleOperatorText(acceptance)}</Text>}
+      {decision?.singleOperator && <Text as="p" color="secondary">{riskSingleOperatorText(acceptance)}</Text>}
       <TightStack>
         <Text type="label">Proposal rationale</Text>
         <WrittenText as="p">{acceptance.reason}</WrittenText>

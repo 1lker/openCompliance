@@ -39,13 +39,13 @@ export default function ProwlerEvidenceMetadata({
         items={[
           controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`,
           `Revision ${evidence.controlRevision}`,
-          <>AWS account <MachineText><bdi>{evidence.accountId}</bdi></MachineText></>,
+          <>AWS account <MachineText type="supporting" color="secondary"><bdi>{evidence.accountId}</bdi></MachineText></>,
           <>Observed <CheckTimestamp value={evidence.observedAt} /></>,
           <>Recorded <CheckTimestamp value={evidence.recordedAt} /></>,
         ]}
       />
       {showDisclaimer && (
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
         </Text>
       )}

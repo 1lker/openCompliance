@@ -42,7 +42,7 @@ function AssignmentDetail({ detail, model }: { detail: AssignedPolicy; model: Re
       {assignment.acknowledgedAt === null && (confirming ? (
         <ContentStack as="section" aria-labelledby="confirm-policy-acknowledgement">
           <Heading level={3} id="confirm-policy-acknowledgement" tabIndex={-1} ref={confirmHeading}>Confirm acknowledgement</Heading>
-          <Text as="p" type="supporting" color="secondary">Record that you read revision {policy.revision}.</Text>
+          <Text as="p" color="secondary">Record that you read revision {policy.revision}.</Text>
           <Actions>
             <Button label="Confirm acknowledgement" variant="primary" isLoading={model.saving} onClick={model.acknowledge} />
             <Button label="Cancel" variant="ghost" isDisabled={model.saving} onClick={() => {
