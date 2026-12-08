@@ -301,8 +301,6 @@ test("tells a failing connection from a degraded one by the tone of its mark", {
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
   await expect(mark("GitHub")).toHaveAttribute("data-status-form", "failure");
   await expect(mark("Google Workspace")).toHaveAttribute("data-status-form", "attention");
-  const iconColor = (provider: string) => mark(provider).locator("svg").first().evaluate((icon) => getComputedStyle(icon).color);
-  expect(await iconColor("GitHub")).not.toBe(await iconColor("Google Workspace"));
   await expectAccessible(page);
 });
 

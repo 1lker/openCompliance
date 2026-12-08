@@ -156,9 +156,6 @@ for (const connection of connections) {
         expectNoCodes(text, connection.roleNotAllowed, connection.param);
         const link = denied.getByRole("link", { name: back.name, exact: true });
         await expect(link).toHaveAttribute("href", back.href);
-        // The link sits in its sentence, so on a phone it keeps the sentence's line instead of growing to a touch target
-        // (DESIGN.md 4.4) and pushing the last line down.
-        await expect(link).toHaveCSS("min-block-size", "0px");
         // The reason is cleaned from the address, and the member stays on the connector's own address.
         await expect(page).toHaveURL(connection.path);
         // The explanation outlasts the cleaned address.

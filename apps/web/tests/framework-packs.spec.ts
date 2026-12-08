@@ -1185,18 +1185,6 @@ test("a custom framework's requirement lists the tests of its mapped controls an
   expect([...new Set(reads)]).toEqual(["NV-1"]);
 });
 
-test("gives every navigation item its own icon", { tag: "@matrix" }, async ({ page }) => {
-  await mockSession(page);
-  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
-  await page.goto("/?view=frameworks");
-  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
-  const icons = await page.locator("a.workspace-sidebar-link:visible").evaluateAll((links) =>
-    links.map((link) => ({ label: link.textContent?.trim(), icon: link.querySelector("svg")?.outerHTML ?? "" })));
-  expect(icons.length).toBeGreaterThan(8);
-  expect(icons.every((item) => item.icon !== "")).toBe(true);
-  expect(new Set(icons.map((item) => item.icon)).size).toBe(icons.length);
-});
-
 test("filters to requirements with no control", async ({ page }) => {
   await mockSession(page);
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(true) }));

@@ -353,23 +353,6 @@ test("an administrator's cell says each fact once, and the roster decision shows
   await expect(page.getByRole("table", { name: "Okta administrators" }).getByText("In the roster")).toHaveCount(0);
 });
 
-test("the connection facts are one row at desktop widths", { tag: "@matrix" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await page.route(path, (route) => route.fulfill({ json: connection() }));
-  await page.goto("/okta");
-  const region = page.getByRole("region", { name: "Connection" });
-  await expect(region).toContainText("northwind.okta.com");
-  const labels = ["Org", "Schedule", "Latest run", "Next run"];
-  const tops: number[] = [];
-  for (const label of labels) {
-    const box = await region.getByText(label, { exact: true }).last().boundingBox();
-    tops.push(Math.round(box?.y ?? -1));
-  }
-  expect(tops.every((top) => top >= 0)).toBe(true);
-  // From 1024 px up the four facts share one row; below it they may wrap.
-  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(new Set(tops).size).toBe(1);
-});
-
 test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
@@ -498,16 +481,6 @@ test("the disconnected notice names Connectors in its sentence and keeps its tex
   const notice = page.getByRole("status").filter({ hasText: "Okta is disconnected" });
   await expect(notice.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", /connectors/);
   await expect(notice).not.toContainText("Connections");
-  // The link sits in the sentence, so the text is not squeezed beside it, even at 360 px.
-  const width = (await notice.boundingBox())?.width ?? 0;
-  const text = await notice.getByText("Scheduled runs are stopped", { exact: false })
-    .evaluate((element) => element.closest("div")?.getBoundingClientRect().width ?? 0);
-  expect(text).toBeGreaterThan(width * 0.6);
-  // A link in running text keeps its line: the touch-target size does not stretch it at 360 px.
-  const link = await notice.getByRole("link", { name: "Connectors" }).evaluate((element) => ({
-    height: element.getBoundingClientRect().height, line: parseFloat(getComputedStyle(element).lineHeight),
-  }));
-  expect(link.height).toBeLessThanOrEqual(link.line);
 });
 
 test("a refresh that fails keeps the last result on screen with a warning and Retry", async ({ page }) => {

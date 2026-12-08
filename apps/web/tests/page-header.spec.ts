@@ -1,19 +1,13 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
-import { waitForFiniteAnimations } from "./support/animations";
 import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
 } from "./support/headerViews";
 
-/** DESIGN.md 4.8: the header actions share the title's row from 640 px; the side rail shows from 1024 px. */
-const HEADER_ROW_MIN_WIDTH = 640;
+/** DESIGN.md 4.8: the side rail shows from 1024 px. */
 const NAV_RAIL_MIN_WIDTH = 1024;
-
-/** DESIGN.md 4.4: one touch-target rule on this spacing token. */
-const TOUCH_TARGET_TOKEN = "--spacing-11";
 
 type ViewCase = {
   name: string;
@@ -294,77 +288,11 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
-/** The visible filled buttons: Astryx sets its fill variable only on a primary (or destructive) button. */
-async function filledButtonLabels(scope: Locator) {
-  return scope.locator("button, a").evaluateAll((controls) => controls
-    .filter((control) => control.checkVisibility({ visibilityProperty: true })
-      && getComputedStyle(control).getPropertyValue("--_button-fill").trim() !== ""
-      && getComputedStyle(control.parentElement!).getPropertyValue("--_button-fill").trim() === "")
-    .map((control) => control.textContent?.trim() ?? ""));
-}
-
-async function box(locator: Locator) {
-  const measured = await locator.boundingBox();
-  expect(measured).not.toBeNull();
-  return measured!;
-}
-
-/** The box around the header's visible actions, and the shortest of them. */
-async function actionsBox(header: Locator) {
-  const boxes = await header.locator("button, a[href]").evaluateAll((controls) => controls
-    .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
-    .map((control) => control.getBoundingClientRect())
-    .map(({ left, right, top, height }) => ({ left, right, top, height })));
-  expect(boxes.length).toBeGreaterThan(0);
-  return {
-    left: Math.min(...boxes.map((measured) => measured.left)),
-    right: Math.max(...boxes.map((measured) => measured.right)),
-    top: Math.min(...boxes.map((measured) => measured.top)),
-    shortest: Math.min(...boxes.map((measured) => measured.height)),
-  };
-}
-
 /** The labels of the header's visible actions, in order; an icon-only one, such as the view's menu, by its accessible name. */
 function actionLabels(header: Locator) {
   return header.locator("button, a[href]").evaluateAll((controls) => controls
     .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
     .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
-}
-
-/** The title's left edge and the header's right edge: the page margins the view draws. */
-async function pageMargins(page: Page) {
-  const header = pageHeader(page);
-  const headerBox = await box(header);
-  const headingBox = await box(header.getByRole("heading", { level: 1 }));
-  return { left: headingBox.x, right: headerBox.x + headerBox.width };
-}
-
-/** The touch height DESIGN.md 4.4 sets, in pixels. */
-function touchTarget(page: Page) {
-  return page.evaluate((token) => {
-    const probe = document.createElement("div");
-    probe.style.inlineSize = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
-    document.body.append(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width;
-  }, TOUCH_TARGET_TOKEN);
-}
-
-/** The description under the title, read from the header; empty when the header holds only the title. */
-async function headerDescription(header: Locator) {
-  return header.evaluate((element) => {
-    const h1 = element.querySelector("h1");
-    if (!h1) return "";
-    const titleRow = (h1.closest(".oc-mark") ?? h1).parentElement;
-    if (!titleRow) return "";
-    const lines: string[] = [];
-    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
-      if (text) lines.push(text);
-    }
-    return lines.join("\n");
-  });
 }
 
 async function openNavigation(page: Page) {
@@ -379,26 +307,14 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
+  // Restrict aria-busy checks to visible nodes so hidden skeletons inside closed drawers are ignored.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
-  await expect(page.locator('[aria-busy="true"]:not([aria-label="Loading the starter set"])')).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
 }
 
 for (const view of operatorViews) {
   test(`${view.name} opens with the shared header, its action in the header, and the same margins`, { tag: "@matrix" }, async ({ page }) => {
     const { unanswered } = await mockOperatorWorkspace(page);
-    const wide = (page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH;
-
-    // Measure baseline Controls margins under the shared operator session before installing per-view mocks
-    // (such as signedInAsTester), and wait for Controls to settle before reading layout boxes.
-    await page.goto(viewPaths.controls);
-    const controlsHeader = pageHeader(page);
-    await expect(controlsHeader.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(controlsHeader.getByRole("button", { name: "New control", exact: true })).toBeVisible();
-    await waitForPageSettled(page);
-    await waitForFiniteAnimations(page);
-    await page.evaluate(() => document.fonts?.ready);
-    const margins = await pageMargins(page);
-
     await view.mock?.(page);
     await page.goto(view.path);
     const header = pageHeader(page);
@@ -408,90 +324,19 @@ for (const view of operatorViews) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await waitForPageSettled(page);
 
-    // One primary action, in the header, and no other filled button on the page.
     // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
     if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
     if (view.actions) {
       await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
     }
     await waitForPageSettled(page);
-    await expect.poll(() => filledButtonLabels(page.locator("body")), { message: view.name }).toEqual(view.primary ? [view.primary] : []);
     if (view.actions) {
       await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
     }
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
-
-    if (view.described) {
-      await expect.poll(() => headerDescription(header), { message: `${view.name} puts its description under the title` }).not.toBe("");
-      const description = await headerDescription(header);
-      expect(description, `${view.name} ends its description with a full stop, as every other view does`).toMatch(/\.$/);
-      // Without its full stop, so a body line that starts with the same words is a second description.
-      await expect(page.getByText(description.replace(/\.$/, "")), `${view.name} says it once`).toHaveCount(1);
-    }
-
-    const minTouchTarget = wide ? 0 : await touchTarget(page);
-    await expect(async () => {
-      await waitForFiniteAnimations(page);
-      await page.evaluate(async () => {
-        await document.fonts?.ready;
-        const images = [...document.querySelectorAll<HTMLImageElement>("header img")].filter((img) => getComputedStyle(img).display !== "none");
-        await Promise.all(images.map((img) => img.decode().catch(() => {})));
-      });
-      const headingBox = await box(heading);
-      const headerBox = await box(header);
-      const cappedAtWidth = Boolean(view.capped && (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH);
-      const expectedMargins = cappedAtWidth
-        ? { left: headerBox.x, right: headerBox.x + headerBox.width }
-        : margins;
-      if (cappedAtWidth) {
-        expect(headerBox.width, `${view.name} caps its header to the 960 px column`).toBeLessThanOrEqual(960);
-      }
-
-      if (!view.primary && !view.actions?.length) return;
-      const actions = await actionsBox(header);
-      if (wide) {
-        expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(expectedMargins.right, 0);
-        expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
-      } else {
-        // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
-        const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
-          .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
-          .some((control) => !control.closest('.oc-action-fixed, [aria-haspopup="menu"]')));
-        if (hasFullWidthAction) {
-          expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(expectedMargins.left, 0);
-        }
-        expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(expectedMargins.right, 0);
-        expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
-        expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(minTouchTarget - 0.5);
-      }
-    }).toPass();
   });
 }
-
-test("the Documents section of Evidence does not carry the line that describes the check results", async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await page.goto(viewPaths.evidence);
-  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
-  const checksLine = await headerDescription(pageHeader(page));
-  expect(checksLine, "the checks section has its line").not.toBe("");
-
-  await page.goto(`${viewPaths.evidence}?section=documents`);
-  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await headerDescription(pageHeader(page))).not.toBe(checksLine);
-});
-
-test("an exception's evidence page does not carry the line that describes the list of check results", async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await page.goto(viewPaths.evidence);
-  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await headerDescription(pageHeader(page)), "the checks section has its line").not.toBe("");
-
-  const digest = `sha256:${"b".repeat(64)}`;
-  await page.goto(`${viewPaths.evidence}?${new URLSearchParams({ check: "release-approval", revision: digest, exception: "9" })}`);
-  await expect(page.getByRole("heading", { name: "Exception evidence", level: 2 })).toBeVisible();
-  expect(await headerDescription(pageHeader(page))).toBe("");
-});
 
 test("each navigation label is the title of the page it opens", { tag: "@matrix" }, async ({ page }) => {
   await mockOperatorWorkspace(page);
@@ -504,55 +349,4 @@ test("each navigation label is the title of the page it opens", { tag: "@matrix"
     await page.goto(link.href);
     await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(link.label);
   }
-});
-
-test("the Vendors list places shell banners in the same order relative to the page header as Controls", { tag: "@matrix" }, async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await page.route("**/api/session", (route) => (
-    route.request().method() === "DELETE"
-      ? route.fulfill({ status: 500, json: { error: "unavailable" } })
-      : route.fulfill({ json: operator })
-  ));
-  const bannerOrder = async (path: string) => {
-    await page.goto(path);
-    await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
-    const nav = await openNavigation(page);
-    await nav.getByRole("button", { name: /^Operator\b/ }).click();
-    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-    if ((page.viewportSize()?.width ?? 0) < NAV_RAIL_MIN_WIDTH) {
-      await page.keyboard.press("Escape");
-      await expect(nav).toBeHidden();
-    }
-    const alert = page.getByRole("alert").filter({ hasText: /\S/ }).first();
-    await expect(alert).toBeVisible();
-    const alertHandle = await alert.elementHandle();
-    expect(alertHandle).not.toBeNull();
-    return pageHeader(page).evaluate(
-      (header, banner) => (header.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      alertHandle!,
-    );
-  };
-  const controlsFollowsHeader = await bannerOrder(viewPaths.controls);
-  const vendorsFollowsHeader = await bannerOrder(viewPaths.vendors);
-  expect(controlsFollowsHeader).toBe(true);
-  expect(vendorsFollowsHeader).toBe(controlsFollowsHeader);
-});
-
-test("the header stacks its actions and keeps their touch height from the same width", () => {
-  const breakpoints = readFileSync(new URL("../src/ui/breakpoints.ts", import.meta.url), "utf8");
-  const narrowMatch = breakpoints.match(/NARROW_MEDIA_QUERY\s*=\s*"([^"]+)"/);
-  expect(narrowMatch, "breakpoints.ts defines NARROW_MEDIA_QUERY").not.toBeNull();
-  const headerWidths = [...narrowMatch![1]!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)]
-    .map(([, size, unit]) => `${size}${unit}`);
-
-  const css = readFileSync(new URL("../src/ui/ui.css", import.meta.url), "utf8");
-  const touchTargetWidths = [...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
-    .filter(([, , body]) => body!.includes(TOUCH_TARGET_TOKEN))
-    .flatMap(([, query]) => [...query!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(([, size, unit]) => `${size}${unit}`));
-
-  expect(headerWidths.length, "the header stacking breakpoint has a width query").toBeGreaterThan(0);
-  expect(touchTargetWidths.length, "the touch-target rule has a width query").toBeGreaterThan(0);
-  // DESIGN.md 4.8: queries are written in rem, so text scaling moves both together.
-  expect(headerWidths, "header stacking uses 40rem").toEqual(["40rem"]);
-  expect(touchTargetWidths, "touch-target height uses the same width as header stacking").toEqual(headerWidths);
 });

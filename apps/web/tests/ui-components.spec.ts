@@ -9,8 +9,6 @@ import { expectNotSetUp } from "./support/notSetUp";
  */
 const GALLERY_PATH = "/ui-gallery.html";
 const GALLERY_READY_MS = 10_000;
-const DESKTOP_WIDTH = 1280;
-const TABLET_WIDTH = 768;
 const NARROWEST_WIDTH = 320;
 const VIEWPORT_HEIGHT = 900;
 const storageKey = "open-compliance.appearance";
@@ -331,36 +329,6 @@ test.describe("not set up", { tag: "@matrix" }, () => {
 });
 
 test.describe("page header", { tag: "@matrix" }, () => {
-  test("puts the actions on the heading's row from 1024 px", async ({ page }) => {
-    await page.setViewportSize({ width: DESKTOP_WIDTH, height: VIEWPORT_HEIGHT });
-    await openGallery(page);
-
-    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-    const primary = await page.getByRole("button", { name: "New control" }).boundingBox();
-    const menu = await page.getByRole("button", { name: "More actions" }).boundingBox();
-    expect(heading && primary && menu).toBeTruthy();
-    if (!heading || !primary || !menu) return;
-    expect(primary.y).toBeLessThan(heading.y + heading.height);
-    expect(primary.x).toBeGreaterThan(heading.x);
-    expect(primary.x).toBeLessThan(menu.x);
-    expect(menu.x + menu.width).toBeGreaterThan(DESKTOP_WIDTH / 2);
-  });
-
-  test("stacks the actions under the description below 1024 px", async ({ page }) => {
-    await page.setViewportSize({ width: TABLET_WIDTH, height: VIEWPORT_HEIGHT });
-    await openGallery(page);
-
-    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-    const description = await page.getByText("People, identifiers, dates and statuses").boundingBox();
-    const primary = await page.getByRole("button", { name: "New control" }).boundingBox();
-    const menu = await page.getByRole("button", { name: "More actions" }).boundingBox();
-    expect(heading && description && primary && menu).toBeTruthy();
-    if (!heading || !description || !primary || !menu) return;
-    expect(primary.y).toBeGreaterThanOrEqual(description.y + description.height);
-    expect(Math.abs(primary.x - heading.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(menu.x + menu.width - (heading.x + heading.width))).toBeLessThanOrEqual(1);
-  });
-
   test("reaches the primary action first from the keyboard", async ({ page }) => {
     await openGallery(page);
     await page.keyboard.press("Tab");

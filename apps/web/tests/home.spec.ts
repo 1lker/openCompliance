@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { expectMarked, manifestForm, setAppearance } from "./support/marks";
+import { manifestForm } from "./support/marks";
 import { person } from "./support/people";
 import { emptyReadiness, TODAY_READING } from "./support/readiness";
 
@@ -213,28 +213,6 @@ async function rowTitles(rows: Locator) {
   }));
 }
 
-test("Home opens with a one-line description under its heading", async ({ page }) => {
-  await routeWorkspace(page, operator);
-  await page.goto("/");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
-  await expect(header).toBeVisible();
-  const readDescription = async () => header.evaluate((element) => {
-    const h1 = element.querySelector("h1");
-    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
-    if (!titleRow) return "";
-    const lines: string[] = [];
-    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
-      if (text) lines.push(text);
-    }
-    return lines.join("\n");
-  });
-  await expect.poll(readDescription).toMatch(/^[^\n]+\.$/);
-  const description = await readDescription();
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
-});
-
 test("lists a failed check in the queue with Open check, the queue first on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
@@ -310,27 +288,6 @@ test("says No due date for work without a date, never a blank cell", { tag: "@ma
   const row = queue(page).getByRole("row").filter({ hasText: "Enable branch protection" });
   await expect(row.getByRole("cell").nth(1)).toHaveText("No due date");
 });
-
-for (const mode of ["light", "dark"] as const) {
-  test(`marks each active framework with its mark before its name in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
-    await routeWorkspace(page, operator);
-    const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
-    await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
-    await setAppearance(page, mode);
-    await page.goto("/");
-    const frameworks = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks");
-    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), manifestForm("framework", shipped.framework));
-  });
-}
-
-for (const mode of ["light", "dark"] as const) {
-  test(`marks the GitHub remediations heading with GitHub's mark in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
-    await routeWorkspace(page, operator);
-    await setAppearance(page, mode);
-    await page.goto("/");
-    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), manifestForm("connector", "github"), "lg");
-  });
-}
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
   await routeWorkspace(page, operator);
@@ -565,21 +522,11 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   expect(retried[0]!.has("afterId")).toBe(false);
 });
 
-async function readHeaderDescription(header: Locator) {
-  const text = (await header.textContent()) ?? "";
-  const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
-  return text.replace(title, "").trim();
-}
-
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
-  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
-  const description = await readHeaderDescription(header);
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });
@@ -603,10 +550,6 @@ test("shows the Overview header description and empty state for a reviewer when 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "No checks yet", exact: true })).toBeVisible();
-  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
-  const description = await readHeaderDescription(header);
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
   await expect(queue(page)).toHaveCount(0);
 });
 

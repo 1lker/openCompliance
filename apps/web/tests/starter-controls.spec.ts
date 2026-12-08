@@ -121,6 +121,8 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await page.goto("/?view=frameworks");
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
+  // Wait past WorkspacePending's skeleton so FrameworksScreen (and useStarterFlow) is mounted before clicking.
+  await expect(page.getByRole("table")).toBeVisible();
   await shot(page, "frameworks");
   const opener = header.getByRole("button", { name: "Add starter controls" });
   await opener.click();
@@ -128,10 +130,11 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(drawer).toBeVisible();
 
   const frameworks = drawer.getByRole("group", { name: "Frameworks" });
-  await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security" })).toBeChecked();
-  await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
-  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).not.toBeChecked();
-  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).toBeEnabled();
+  // Exact accessible names ensure framework marks stay decorative and never pollute the checkbox label.
+  await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security", exact: true })).toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001", exact: true })).toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).not.toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).toBeEnabled();
   await shot(page, "step-frameworks");
   await drawer.getByRole("button", { name: "Continue" }).click();
 

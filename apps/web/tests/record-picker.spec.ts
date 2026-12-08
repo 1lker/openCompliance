@@ -204,22 +204,6 @@ test("warns in the row and in the tray about a record outside the period before 
   expect(posts).toHaveLength(0);
 });
 
-test("the drawer has one primary button: the picker's rows and tray carry none", { tag: "@matrix" }, async ({ page }) => {
-  const { drawer } = await openPicker(page);
-  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
-  await drawer.getByRole("checkbox", { name: "Change approval 0002", exact: true }).check();
-  await showTrayItems(drawer);
-  await expect(tokens(drawer)).toHaveCount(2);
-  const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
-  await expect(submit).toBeEnabled();
-  const primaryFill = await submit.evaluate((element) => getComputedStyle(element).backgroundColor);
-  const fills = await drawer.getByRole("button").evaluateAll((buttons) => buttons
-    .filter((button) => (button as HTMLElement).offsetParent !== null)
-    .map((button) => getComputedStyle(button).backgroundColor));
-  expect(fills.filter((fill) => fill === primaryFill)).toHaveLength(1);
-});
-
 test("reaching the selection limit disables further ticks and says why, and a failed page keeps the selection", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);

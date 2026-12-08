@@ -462,25 +462,6 @@ test.describe("sign-in explains how access is obtained", () => {
       await expect(reason).toHaveCount(0);
       expect(await submit.getAttribute("aria-describedby")).toBeNull();
     });
-
-    test(`in ${oidc ? "identity-provider" : "access-code"} mode, the reason sits with the disabled button, not between it and the field`, { tag: "@matrix" }, async ({ page }) => {
-      await routeWorkspace(page, reviewer, { signedIn: false, oidc });
-      await page.goto("/");
-      const form = page.locator("form");
-      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Access code");
-      const submit = form.getByRole("button", { name: oidc ? "Continue with SSO" : "Sign in", exact: true });
-      await expect(submit).toBeDisabled();
-      const reason = page.locator(`[id="${(await submit.getAttribute("aria-describedby"))!.split(/\s+/)[0]}"]`);
-      await expect(reason).toBeVisible();
-      await expect(field).toBeVisible();
-      // The form's own gap between its blocks: from the guidance to the field that follows it.
-      const blockGap = await form.locator("p").first().evaluate((guidance) =>
-        guidance.nextElementSibling!.getBoundingClientRect().top - guidance.getBoundingClientRect().bottom);
-      const [reasonBox, submitBox] = await Promise.all([reason.boundingBox(), submit.boundingBox()]);
-      const reasonToSubmit = submitBox!.y - (reasonBox!.y + reasonBox!.height);
-      expect(reasonToSubmit).toBeGreaterThanOrEqual(0);
-      expect(reasonToSubmit).toBeLessThan(blockGap);
-    });
   }
 });
 

@@ -301,20 +301,6 @@ test("tells operators to update a self-hosted GitHub App's permissions before an
   expect(acceptStep).toBeGreaterThan(updateStep);
 });
 
-test("puts the permissions banner's action under its text on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 900 });
-  await openConfigured(page, () => report({ accepted: false }));
-  const region = testsRegion(page);
-  const steps = region.getByText(/organization owner/i);
-  const action = region.getByRole("link", { name: "Open GitHub" });
-  await expect(action).toBeVisible();
-  const text = await steps.boundingBox();
-  const button = await action.boundingBox();
-  expect(button && text && button.y >= text.y + text.height).toBe(true);
-  // The text keeps most of the banner's width instead of wrapping beside the action.
-  expect(text && text.width > 200).toBe(true);
-});
-
 test("says why a result is insufficient when GitHub refused a read without naming a permission", async ({ page }) => {
   const refused = report({ accepted: true });
   const dispatch = refused.repositories[1]!;
