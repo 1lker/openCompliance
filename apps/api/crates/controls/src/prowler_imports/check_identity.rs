@@ -114,18 +114,17 @@ fn build_check_result_with_rule_override(
     let (rule_id, rule_version, title, statement) = if let Some((legacy_id, legacy_version)) =
         legacy_rule
     {
-        let (title, statement) = match test_catalog::replayable_rules()
-            .find(|rule| rule.version == legacy_version)
-        {
-            Some(rule) => (rule.title.to_owned(), rule.statement.to_owned()),
-            None => (
-                bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
-                format!(
-                    "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
-                    input.prowler_check_id
+        let (title, statement) =
+            match test_catalog::replayable_rules().find(|rule| rule.version == legacy_version) {
+                Some(rule) => (rule.title.to_owned(), rule.statement.to_owned()),
+                None => (
+                    bound_display_text(input.check_title, MAX_TARGET_NAME_CHARS),
+                    format!(
+                        "Prowler AWS check {} imported from a Prowler JSON-OCSF report.",
+                        input.prowler_check_id
+                    ),
                 ),
-            ),
-        };
+            };
         (
             legacy_id.to_owned(),
             legacy_version.to_owned(),
@@ -296,8 +295,8 @@ pub(crate) fn legacy_pre_ian549_identity_for_parsed(
     finding: &ParsedFinding,
 ) -> Result<Option<(ReportedVerdict, String)>, serde_json::Error> {
     let legacy_f22 = catalog::legacy_f22_catalog_rule(&finding.prowler_check_id);
-    let legacy_muted = finding.scanner_suppressed
-        && matches!(finding.raw_status_code.as_str(), "PASS" | "MANUAL");
+    let legacy_muted =
+        finding.scanner_suppressed && matches!(finding.raw_status_code.as_str(), "PASS" | "MANUAL");
     if legacy_f22.is_none() && !legacy_muted {
         return Ok(None);
     }

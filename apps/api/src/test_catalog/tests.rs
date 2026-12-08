@@ -641,7 +641,10 @@ fn render_and_mongodb_atlas_v2_rules_keep_v1_catalog_history_and_replay_support(
             "mongodb-atlas-org-session-timeouts-and-support-access",
             Provider::MongodbAtlas,
         ),
-        ("mongodb-atlas-cloud-backups-enabled", Provider::MongodbAtlas),
+        (
+            "mongodb-atlas-cloud-backups-enabled",
+            Provider::MongodbAtlas,
+        ),
         ("mongodb-atlas-private-connectivity", Provider::MongodbAtlas),
         (
             "mongodb-atlas-backup-pitr-and-retention",

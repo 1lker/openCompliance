@@ -143,30 +143,30 @@ fn verify_receipt(
     let legacy_candidate = check_identity::legacy_pre_ian549_identity_for_parsed(&parsed, finding)
         .map_err(|err| io::Error::other(format!("Failed to compute Prowler check ID: {err}")))?;
 
-    let (verified_verdict, verified_check_id) =
-        if target.reported_verdict == finding.reported_verdict
-            && target.check_id == computed_check_id
-        {
-            (finding.reported_verdict, computed_check_id)
-        } else if let Some((legacy_verdict, legacy_check_id)) = legacy_candidate.as_ref()
-            && target.reported_verdict == *legacy_verdict
-            && target.check_id == *legacy_check_id
-        {
-            (*legacy_verdict, legacy_check_id.clone())
-        } else {
-            let verdict_allowed = target.reported_verdict == finding.reported_verdict
-                || legacy_candidate
-                    .as_ref()
-                    .is_some_and(|(legacy_verdict, _)| target.reported_verdict == *legacy_verdict);
-            if !verdict_allowed {
-                return Err(io::Error::other(
-                    "Prowler finding differs from verification receipt",
-                ));
-            }
+    let (verified_verdict, verified_check_id) = if target.reported_verdict
+        == finding.reported_verdict
+        && target.check_id == computed_check_id
+    {
+        (finding.reported_verdict, computed_check_id)
+    } else if let Some((legacy_verdict, legacy_check_id)) = legacy_candidate.as_ref()
+        && target.reported_verdict == *legacy_verdict
+        && target.check_id == *legacy_check_id
+    {
+        (*legacy_verdict, legacy_check_id.clone())
+    } else {
+        let verdict_allowed = target.reported_verdict == finding.reported_verdict
+            || legacy_candidate
+                .as_ref()
+                .is_some_and(|(legacy_verdict, _)| target.reported_verdict == *legacy_verdict);
+        if !verdict_allowed {
             return Err(io::Error::other(
-                "Prowler check ID differs from verification receipt",
+                "Prowler finding differs from verification receipt",
             ));
-        };
+        }
+        return Err(io::Error::other(
+            "Prowler check ID differs from verification receipt",
+        ));
+    };
 
     Ok(json!({
         "sourceVerified": true,

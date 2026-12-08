@@ -192,15 +192,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>, v1: bool) -> CheckResult 
         "Organization requires MFA, but MFA Activity Feed events could not be corroborated."
             .to_owned()
     };
-    ctx.finish(
-        rule,
-        scope,
-        None,
-        coverage,
-        outcome,
-        facts,
-        description,
-    )
+    ctx.finish(rule, scope, None, coverage, outcome, facts, description)
 }
 
 fn latest_event<'a>(events: &'a [ActivityEvent], kind: &str) -> Option<&'a ActivityEvent> {
@@ -2656,15 +2648,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
         _ => "Organization session timeout and support access controls could not be fully verified."
             .to_owned(),
     };
-    ctx.finish(
-        rule,
-        scope,
-        None,
-        coverage,
-        outcome,
-        facts,
-        description,
-    )
+    ctx.finish(rule, scope, None, coverage, outcome, facts, description)
 }
 
 /// Rule 11: `mongodb-atlas-control-plane-events-no-unremediated-weakening`.

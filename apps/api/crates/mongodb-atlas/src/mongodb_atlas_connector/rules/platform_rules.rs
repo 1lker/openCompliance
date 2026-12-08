@@ -853,15 +853,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
         ),
         _ => "Cloud Backups could not be confirmed for all clusters (Free M0 tier gate, <24h Flex, paused, omitted flag, or read error).".to_owned(),
     };
-    ctx.finish(
-        rule,
-        scope,
-        None,
-        coverage,
-        outcome,
-        facts,
-        description,
-    )
+    ctx.finish(rule, scope, None, coverage, outcome, facts, description)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1332,15 +1324,7 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>, v1: bool) -> CheckRes
         ),
         _ => "Private connectivity could not be verified (Free/Flex-only projects or unreadable network data).".to_owned(),
     };
-    ctx.finish(
-        rule,
-        scope,
-        None,
-        coverage,
-        outcome,
-        facts,
-        description,
-    )
+    ctx.finish(rule, scope, None, coverage, outcome, facts, description)
 }
 
 /// Rule 17: `mongodb-atlas-cmk-encryption-at-rest`.
@@ -2226,15 +2210,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
         _ if v1 => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, paused, omitted field, or read error).".to_owned(),
         _ => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, Atlas Infinite cross-region preview limitation, paused, omitted field, or read error).".to_owned(),
     };
-    ctx.finish(
-        rule,
-        scope,
-        None,
-        coverage,
-        outcome,
-        facts,
-        description,
-    )
+    ctx.finish(rule, scope, None, coverage, outcome, facts, description)
 }
 
 fn retention_days(item: &BackupPolicyItem) -> Option<u64> {

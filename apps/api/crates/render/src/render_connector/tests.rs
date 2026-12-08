@@ -3906,25 +3906,26 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
     // Helper: construct a pre-PR (commit 70baf547) stored Receipt JSON where every rule was
     // recorded at `@1`, pinning the exact pre-PR outcomes, coverage reasons, and summaries
     // for every rule whose semantics changed in `@2`.
-    let make_pinned_v1_receipt = |inputs: &Inputs,
-                                  pinned: &[(&str, RuleOutcome, CoverageState, &[CoverageReason], &str)]|
-     -> Receipt {
-        let mut receipt = Receipt::new(inputs.clone());
-        for assessment in &mut receipt.assessments {
-            assessment.rule_version = format!("{}@1", assessment.rule_id);
-            if let Some((_, outcome, coverage, reasons, summary)) =
-                pinned.iter().find(|(id, ..)| *id == assessment.rule_id)
-            {
-                assessment.outcome = *outcome;
-                assessment.coverage = *coverage;
-                assessment.coverage_reasons = reasons.to_vec();
-                assessment.summary = (*summary).to_owned();
+    let make_pinned_v1_receipt =
+        |inputs: &Inputs,
+         pinned: &[(&str, RuleOutcome, CoverageState, &[CoverageReason], &str)]|
+         -> Receipt {
+            let mut receipt = Receipt::new(inputs.clone());
+            for assessment in &mut receipt.assessments {
+                assessment.rule_version = format!("{}@1", assessment.rule_id);
+                if let Some((_, outcome, coverage, reasons, summary)) =
+                    pinned.iter().find(|(id, ..)| *id == assessment.rule_id)
+                {
+                    assessment.outcome = *outcome;
+                    assessment.coverage = *coverage;
+                    assessment.coverage_reasons = reasons.to_vec();
+                    assessment.summary = (*summary).to_owned();
+                }
             }
-        }
-        // Round-trip through JSON just like a stored `render_runs.receipt` row.
-        let json_str = serde_json::to_string(&receipt).expect("serialize pinned v1 receipt");
-        serde_json::from_str(&json_str).expect("deserialize pinned v1 receipt")
-    };
+            // Round-trip through JSON just like a stored `render_runs.receipt` row.
+            let json_str = serde_json::to_string(&receipt).expect("serialize pinned v1 receipt");
+            serde_json::from_str(&json_str).expect("deserialize pinned v1 receipt")
+        };
 
     let assessment_of = |receipt: &Receipt, rule_id: &str| -> RuleAssessment {
         receipt
@@ -4217,8 +4218,11 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
     // 6) Portable @1 bundles for all 7 bumped rules require V1_RULES and reject tampered verdict
     //    and tampered check_id.
     let all_replayable: Vec<_> = RULES.iter().chain(V1_RULES.iter()).copied().collect();
-    let v1_results =
-        evaluate_all_v1_for_test(&scale_legacy, scale_legacy.observed_at, scale_legacy.observed_at);
+    let v1_results = evaluate_all_v1_for_test(
+        &scale_legacy,
+        scale_legacy.observed_at,
+        scale_legacy.observed_at,
+    );
     for v1_rule in V1_RULES {
         let result = v1_results
             .iter()

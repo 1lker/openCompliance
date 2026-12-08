@@ -102,9 +102,7 @@ impl EvalVersions {
             {
                 WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1
             }
-            id if id == POSTGRES_STORAGE_AUTOSCALING.id
-                && self.postgres_storage_autoscaling_v1 =>
-            {
+            id if id == POSTGRES_STORAGE_AUTOSCALING.id && self.postgres_storage_autoscaling_v1 => {
                 POSTGRES_STORAGE_AUTOSCALING_V1
             }
             _ => rule,
@@ -6023,7 +6021,9 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>, v1: bool) -> CheckResult
         .inputs
         .postgres
         .iter()
-        .filter(|pg| pg.is_active() && (v1 || pg.is_primary()) && !excluded.contains(pg.id.as_str()))
+        .filter(|pg| {
+            pg.is_active() && (v1 || pg.is_primary()) && !excluded.contains(pg.id.as_str())
+        })
         .collect();
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;

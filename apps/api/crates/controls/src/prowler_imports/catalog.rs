@@ -553,10 +553,9 @@ pub(crate) fn legacy_f22_catalog_rule(
             "aws-s3-object-lock-compliance",
             "aws-s3-object-lock-compliance@1",
         )),
-        "cloudtrail_multi_region_enabled" => Some((
-            "aws-cloudtrail-all-regions",
-            "aws-cloudtrail-all-regions@1",
-        )),
+        "cloudtrail_multi_region_enabled" => {
+            Some(("aws-cloudtrail-all-regions", "aws-cloudtrail-all-regions@1"))
+        }
         "backup_vaults_lock_enabled" => Some((
             "aws-backup-vault-lock-immutability",
             "aws-backup-vault-lock-immutability@1",

@@ -3653,30 +3653,35 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
 
     // Build a pre-PR (`70baf547`) JSON receipt where `ruleVersion` was omitted on every assessment
     // and override the bumped rules' pinned pre-PR outcomes/summaries explicitly.
-    let make_pinned_legacy_v1_receipt =
-        |inputs: &Inputs,
-         overrides: &[(&str, rules::RuleOutcome, CoverageState, &[CoverageReason], &str)]| {
-            let mut receipt = Receipt::new(inputs.clone());
-            for assessment in &mut receipt.assessments {
-                assessment.rule_version = None;
-                if let Some((_, outcome, coverage, reasons, summary)) = overrides
-                    .iter()
-                    .find(|(rule_id, ..)| *rule_id == assessment.rule_id)
-                {
-                    assessment.outcome = *outcome;
-                    assessment.coverage = *coverage;
-                    assessment.coverage_reasons = reasons.to_vec();
-                    assessment.summary = (*summary).to_owned();
-                }
+    let make_pinned_legacy_v1_receipt = |inputs: &Inputs,
+                                         overrides: &[(
+        &str,
+        rules::RuleOutcome,
+        CoverageState,
+        &[CoverageReason],
+        &str,
+    )]| {
+        let mut receipt = Receipt::new(inputs.clone());
+        for assessment in &mut receipt.assessments {
+            assessment.rule_version = None;
+            if let Some((_, outcome, coverage, reasons, summary)) = overrides
+                .iter()
+                .find(|(rule_id, ..)| *rule_id == assessment.rule_id)
+            {
+                assessment.outcome = *outcome;
+                assessment.coverage = *coverage;
+                assessment.coverage_reasons = reasons.to_vec();
+                assessment.summary = (*summary).to_owned();
             }
-            // Round-trip through JSON to match pre-PR JSONB storage (no `ruleVersion` keys).
-            let raw = serde_json::to_string(&receipt).expect("serialize legacy receipt");
-            assert!(
-                !raw.contains("\"ruleVersion\""),
-                "legacy pre-PR receipt JSON must omit ruleVersion"
-            );
-            serde_json::from_str::<Receipt>(&raw).expect("deserialize legacy receipt")
-        };
+        }
+        // Round-trip through JSON to match pre-PR JSONB storage (no `ruleVersion` keys).
+        let raw = serde_json::to_string(&receipt).expect("serialize legacy receipt");
+        assert!(
+            !raw.contains("\"ruleVersion\""),
+            "legacy pre-PR receipt JSON must omit ruleVersion"
+        );
+        serde_json::from_str::<Receipt>(&raw).expect("deserialize legacy receipt")
+    };
 
     // 1) Pre-PR F-17 (GCP serviceAttachmentNames only, endpointGroupNames omitted) + F-20 (empty
     //    regionNames/primaryRegionNames, same-region copySettings with shouldCopyOplogs=false) +
@@ -3758,7 +3763,9 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
     // F-59/F-60 summaries with explicit @2 ruleVersion tags.
     let v2_f17_f20 = Receipt::new(f17_f20.clone());
     assert_eq!(
-        assessment_of(&v2_f17_f20, "mongodb-atlas-private-connectivity").rule_version.as_deref(),
+        assessment_of(&v2_f17_f20, "mongodb-atlas-private-connectivity")
+            .rule_version
+            .as_deref(),
         Some("mongodb-atlas-private-connectivity@2")
     );
     assert_eq!(
@@ -3779,9 +3786,12 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
             .contains("Atlas-managed users")
     );
     assert!(
-        assessment_of(&v2_f17_f20, "mongodb-atlas-org-session-timeouts-and-support-access")
-            .summary
-            .contains("Public Preview")
+        assessment_of(
+            &v2_f17_f20,
+            "mongodb-atlas-org-session-timeouts-and-support-access"
+        )
+        .summary
+        .contains("Public Preview")
     );
 
     // 2) Pre-PR F-18 (Atlas Infinite backupEnabled=false): @1 Failed on both cloud-backups and
