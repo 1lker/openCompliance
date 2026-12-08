@@ -8,11 +8,12 @@ import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
 import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsList";
-import { buildFindingsRouteSearch } from "./external-findings/helpers";
+import { buildFindingsRouteSearch, filterFindings } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
 import { Page } from "./ui/layout";
+import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
 import { CheckTimestamp } from "./WorkspaceOverview";
 
 const FINDINGS_DESCRIPTION = "Findings from external testers, with their reports and retests.";
@@ -21,14 +22,14 @@ export interface ExternalFindingsProps {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation?: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 
 /**
  * External Findings workspace view (DESIGN.md Pattern 1 heavy record):
  * - Full-width register with status column, URL-persisted filters, and Pagination
- * - Peek side panel (`InfoDrawer`) opening beside the list with link to the full record page
+ * - Peek side panel (`PeekPanel`) opening beside the list with link to the full record page
  * - Full finding record page (`?finding=<id>`) with header strip, tabs, 3-layer report history, and remediation
  * - `New finding` and `Record report` / `Record retest` in `FormDrawer`
  */
@@ -157,6 +158,10 @@ export default function ExternalFindings({
     ? vm.detailState.loadedAt
     : vm.listState.loadedAt;
   const peekSummary = vm.route.peekId ? findings.find((item) => item.id === vm.route.peekId) : undefined;
+  const visible = filterFindings(findings, vm.route.q, vm.route.status);
+  const peekIndex = vm.route.peekId ? visible.findIndex((item) => item.id === vm.route.peekId) : -1;
+  const previousFindingId = peekIndex > 0 ? visible[peekIndex - 1]?.id : undefined;
+  const nextFindingId = peekIndex >= 0 && peekIndex < visible.length - 1 ? visible[peekIndex + 1]?.id : undefined;
   const peekRecordHref = (tab: "reports" | "remediation" | "details" = "reports") =>
     vm.route.peekId
       ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab }))
@@ -188,6 +193,7 @@ export default function ExternalFindings({
       {vm.route.peekId !== null && (
         <FindingPeek
           isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
+          focusKey={vm.route.peekId}
           summary={peekSummary}
           detailState={vm.detailState}
           isTester={vm.isTester}
@@ -200,6 +206,9 @@ export default function ExternalFindings({
           remediationTabHref={peekRecordHref("remediation")}
           detailsTabHref={peekRecordHref("details")}
           onClose={vm.closePeek}
+          onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
+          onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
+          hasNavigation={peekIndex >= 0 && visible.length > 1}
           onRetry={vm.retryDetail}
           onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
         />
@@ -277,6 +286,7 @@ export default function ExternalFindings({
           pageNumber={vm.pageNumber}
           getPageHref={vm.getPageHref}
           onClearFilters={vm.clearFilters}
+          onOpenPeek={vm.openPeek}
         />
       )}
     </Page>

@@ -7,8 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineRow, TightStack } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingPeekSkeleton } from "./FindingsFeedback";
@@ -17,6 +17,7 @@ import type { Finding } from "./transport";
 
 export interface FindingPeekProps {
   isOpen: boolean;
+  focusKey?: string | null;
   summary?: Finding;
   detailState: DetailState;
   isTester: boolean;
@@ -29,6 +30,9 @@ export interface FindingPeekProps {
   remediationTabHref: string;
   detailsTabHref: string;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onRetry: () => void;
   onOpenReportDrawer: () => void;
 }
@@ -39,6 +43,7 @@ export interface FindingPeekProps {
  */
 export function FindingPeek({
   isOpen,
+  focusKey,
   summary,
   detailState,
   isTester,
@@ -51,11 +56,26 @@ export function FindingPeek({
   remediationTabHref,
   detailsTabHref,
   onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onRetry,
   onOpenReportDrawer,
 }: FindingPeekProps) {
   const people = useMemberPeople(viewer);
-  const details = detailState.kind === "ready" ? detailState.details : undefined;
+  const matchesFocus = !focusKey || (
+    detailState.kind === "ready"
+      ? detailState.details.id === focusKey
+      : detailState.kind === "idle"
+        ? false
+        : detailState.findingId === focusKey
+  );
+  const activeDetailState: DetailState = matchesFocus
+    ? detailState
+    : focusKey
+      ? { kind: "loading", findingId: focusKey }
+      : detailState;
+  const details = activeDetailState.kind === "ready" ? activeDetailState.details : undefined;
   const title = details?.title ?? summary?.title ?? "External finding";
   const status = details
     ? findingStatus(details, details.reports)
@@ -85,23 +105,27 @@ export function FindingPeek({
         : `${details.reports.length} revisions`;
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={title}
       subtitle="External finding"
       isOpen={isOpen}
+      focusKey={focusKey}
       onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
       footer={footer}
     >
-      {detailState.kind === "loading" && !details ? (
+      {activeDetailState.kind === "loading" && !details ? (
         <FindingPeekSkeleton />
-      ) : detailState.kind === "unavailable" ? (
+      ) : activeDetailState.kind === "unavailable" ? (
         <EmptyState
           isCompact
           title="Finding unavailable"
           description="This finding is not available in your current workspace scope."
           headingLevel={2}
         />
-      ) : detailState.kind === "error" ? (
+      ) : activeDetailState.kind === "error" ? (
         <Banner
           status="error"
           role="alert"
@@ -153,6 +177,6 @@ export function FindingPeek({
           </PeekBlock>
         </>
       ) : null}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

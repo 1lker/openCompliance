@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { documentSearch } from "./route";
 import {
   listDocuments,
@@ -25,7 +26,7 @@ type DetailEntry = { id: string | null; state: DetailState };
 export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [filters, setFilters] = useState<DocumentFilters>({ search: "", classification: null });
@@ -112,9 +113,13 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         ? detailEntry.state
         : { kind: "loading" };
 
-  const select = useCallback((id: string | null) => {
-    onNavigateSearch(documentSearch(id));
-  }, [onNavigateSearch]);
+  const select = useCallback((id: string | null, options?: { replace?: boolean }) => {
+    if (id === null) {
+      onNavigateSearch(documentSearch(null), { unwindPeek: true, settled: true });
+      return;
+    }
+    onNavigateSearch(documentSearch(id), { replace: options?.replace ?? requestedId !== null, settled: true });
+  }, [onNavigateSearch, requestedId]);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const loadMore = useCallback(async () => {
