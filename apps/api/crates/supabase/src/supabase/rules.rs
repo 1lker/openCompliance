@@ -54,9 +54,9 @@ pub(crate) const COLLECTOR_VERSION: &str = "supabase-collector@1";
 
 const ACTIVE_HEALTHY: &str = "ACTIVE_HEALTHY";
 
-/// RLS and Data API exposure lint names checked at ERROR level by
-/// `supabase-security-advisor-rls-protected`.
-const RLS_EXPOSURE_LINTS: [&str; 14] = [
+/// Historical `@1` RLS and Data API exposure lint names kept for offline replay of stored `@1`
+/// receipts.
+const RLS_EXPOSURE_LINTS_V1: [&str; 14] = [
     "rls_disabled_in_public",
     "rls_enabled_no_policy",
     "sensitive_columns_exposed",
@@ -73,14 +73,45 @@ const RLS_EXPOSURE_LINTS: [&str; 14] = [
     "authenticated_dynamic_sql_function_executable",
 ];
 
-/// Security Advisor lints whose remediation requires a paid plan, add-on, or configurable tier.
-/// Lint names verified against https://api.supabase.com/api/v1-json (`v1-get-security-advisors`)
-/// and plan gates against https://supabase.com/pricing.md.
-const FREE_PLAN_GATED_LINTS: [&str; 5] = [
+/// RLS and Data API exposure lint names checked at ERROR level by
+/// `supabase-security-advisor-rls-protected@2`.
+/// Verified against https://raw.githubusercontent.com/supabase/splinter/main/splinter.sql
+/// and https://raw.githubusercontent.com/supabase/supabase/master/apps/studio/components/interfaces/Linter/Linter.utils.tsx.
+const RLS_EXPOSURE_LINTS: [&str; 15] = [
+    "rls_disabled_in_public",
+    "rls_enabled_no_policy",
+    "sensitive_columns_exposed",
+    "policy_exists_rls_disabled",
+    "security_definer_view",
+    "rls_references_user_metadata",
+    "auth_users_exposed",
+    "rls_policy_always_true",
+    "insecure_queue_exposed_in_api",
+    "pg_graphql_anon_table_exposed",
+    "pg_graphql_authenticated_table_exposed",
+    "anon_security_definer_function_executable",
+    "authenticated_security_definer_function_executable",
+    "anon_dynamic_sql_function_executable",
+    "authenticated_dynamic_sql_function_executable",
+];
+
+/// Historical `@1` plan-gated lint names kept for offline replay of stored `@1` receipts.
+const FREE_PLAN_GATED_LINTS_V1: [&str; 5] = [
     "pitr_not_enabled",
     "auth_leaked_password_protection",
     "network_restrictions_not_set",
     "no_backup_admin",
+    "ssl_not_enforced",
+];
+
+/// Security Advisor lints whose remediation requires a paid plan, add-on, or configurable tier.
+/// Lint names verified against https://api.supabase.com/api/v1-json (`v1-get-security-advisors`)
+/// and plan gates against https://supabase.com/pricing.md (Free includes Unlimited team members
+/// and Owner/Admin/Developer roles, so `no_backup_admin` is remediable on Free and not plan-gated).
+const FREE_PLAN_GATED_LINTS: [&str; 4] = [
+    "pitr_not_enabled",
+    "auth_leaked_password_protection",
+    "network_restrictions_not_set",
     "ssl_not_enforced",
 ];
 
@@ -164,16 +195,21 @@ pub const DATABASE_BACKUPS_ENABLED: RuleIdentity = rule(
 
 pub const SECURITY_ADVISOR_RLS_PROTECTED: RuleIdentity = rule(
     "supabase-security-advisor-rls-protected",
-    "supabase-security-advisor-rls-protected@1",
+    "supabase-security-advisor-rls-protected@2",
     "supabase-advisor-rls",
     &[ORGANIZATION_PROJECTS_READ, ADVISORS_READ],
     "Row Level Security and Data API exposure checks have no ERROR findings",
     "Every active non-branch Supabase project has zero ERROR-level Security Advisor findings for Row Level Security or exposed Data API objects.",
 );
 
+pub const SECURITY_ADVISOR_RLS_PROTECTED_V1: RuleIdentity = RuleIdentity {
+    version: "supabase-security-advisor-rls-protected@1",
+    ..SECURITY_ADVISOR_RLS_PROTECTED
+};
+
 pub const SECURITY_ADVISOR_NO_CRITICAL_FINDINGS: RuleIdentity = rule(
     "supabase-security-advisor-no-critical-findings",
-    "supabase-security-advisor-no-critical-findings@1",
+    "supabase-security-advisor-no-critical-findings@2",
     "supabase-advisor-critical",
     &[
         ORGANIZATION_ADMIN_READ,
@@ -183,6 +219,11 @@ pub const SECURITY_ADVISOR_NO_CRITICAL_FINDINGS: RuleIdentity = rule(
     "No unresolved ERROR-level Supabase Security Advisor findings remain open",
     "Every active non-branch Supabase project has zero unresolved non-plan-gated ERROR-level Security Advisor findings.",
 );
+
+pub const SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1: RuleIdentity = RuleIdentity {
+    version: "supabase-security-advisor-no-critical-findings@1",
+    ..SECURITY_ADVISOR_NO_CRITICAL_FINDINGS
+};
 
 pub const STORAGE_BUCKETS_NOT_PUBLIC: RuleIdentity = rule(
     "supabase-storage-buckets-not-public",
@@ -228,6 +269,13 @@ pub const ALL: [RuleIdentity; 11] = [
     STORAGE_BUCKETS_NOT_PUBLIC,
     DATABASE_PITR_ENABLED,
     AUTH_MFA_ENABLED,
+];
+
+/// Historical `@1` versions of bumped Supabase Security Advisor rules, kept replayable for records
+/// stored before `@2`.
+pub const V1_RULES: [RuleIdentity; 2] = [
+    SECURITY_ADVISOR_RLS_PROTECTED_V1,
+    SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1,
 ];
 
 /// Catalog descriptions for all 11 Supabase rules.
@@ -307,26 +355,44 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: SECURITY_ADVISOR_RLS_PROTECTED,
         resource_scope: "Every active non-branch project in the connected Supabase organization (preview branches are skipped).",
-        how_to_fix: "Enable Row Level Security with restrictive policies on every table in exposed schemas, switch public views to security_invoker=on, avoid referencing user_metadata in RLS policies, and remove auth.users exposure. When evidence is insufficient, grant organization_projects_read and advisors_read.",
-        versions: &[RuleVersion {
-            version: SECURITY_ADVISOR_RLS_PROTECTED.version,
-            checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure.",
-            passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
-            fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
-            insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
-        }],
+        how_to_fix: "Enable Row Level Security with restrictive policies on every table and queue in exposed schemas, switch public views to security_invoker=on, avoid referencing user_metadata in RLS policies, and remove auth.users exposure. When evidence is insufficient, grant organization_projects_read and advisors_read.",
+        versions: &[
+            RuleVersion {
+                version: SECURITY_ADVISOR_RLS_PROTECTED.version,
+                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure (including insecure_queue_exposed_in_api and rls_policy_always_true).",
+                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
+                fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+            },
+            RuleVersion {
+                version: SECURITY_ADVISOR_RLS_PROTECTED_V1.version,
+                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure.",
+                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
+                fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+            },
+        ],
     },
     CatalogRule {
         rule: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
         resource_scope: "Every active non-branch project in the connected Supabase organization (preview branches are skipped).",
         how_to_fix: "Review and remediate every open ERROR-level Security Advisor finding in the Supabase Dashboard. When evidence is insufficient, grant organization_admin_read, organization_projects_read and advisors_read.",
-        versions: &[RuleVersion {
-            version: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version,
-            checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons.",
-            passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
-            fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
-            insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version,
+                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons (treating no_backup_admin as remediable on all plans including Free).",
+                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
+                fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+            },
+            RuleVersion {
+                version: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version,
+                checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons.",
+                passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
+                fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+            },
+        ],
     },
     CatalogRule {
         rule: STORAGE_BUCKETS_NOT_PUBLIC,
@@ -355,7 +421,7 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: AUTH_MFA_ENABLED,
         resource_scope: "Supabase Auth configuration of every active non-branch project in the connected Supabase organization (preview branches are skipped).",
-        how_to_fix: "Enable MFA enrollment and verification (TOTP, WebAuthn or Phone) under Project -> Authentication -> Multi-Factor Authentication and ensure mfa_max_enrolled_factors is at least 1. When evidence is insufficient, grant organization_projects_read and auth_config_read.",
+        how_to_fix: "Enable MFA enrollment and verification (TOTP, WebAuthn or Phone) under Project -> Authentication -> Multi-Factor and ensure mfa_max_enrolled_factors is at least 1. When evidence is insufficient, grant organization_projects_read and auth_config_read.",
         versions: &[RuleVersion {
             version: AUTH_MFA_ENABLED.version,
             checks: "Reads GET /v1/projects/{ref}/config/auth for every active non-branch project and verifies that at least one MFA factor (TOTP, WebAuthn or Phone) has both enroll and verify enabled and mfa_max_enrolled_factors is at least 1.",
@@ -776,17 +842,60 @@ impl Receipt {
         if self.collector_version != COLLECTOR_VERSION || self.rule_versions.len() != ALL.len() {
             return None;
         }
+        let mut rls_v1 = None;
+        let mut critical_v1 = None;
         for item in ALL {
-            if self.rule_versions.get(item.id).map(String::as_str) != Some(item.version) {
+            let recorded = self.rule_versions.get(item.id).map(String::as_str)?;
+            if item.id == SECURITY_ADVISOR_RLS_PROTECTED.id {
+                if recorded == SECURITY_ADVISOR_RLS_PROTECTED.version {
+                    rls_v1 = Some(false);
+                } else if recorded == SECURITY_ADVISOR_RLS_PROTECTED_V1.version {
+                    rls_v1 = Some(true);
+                } else {
+                    return None;
+                }
+            } else if item.id == SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id {
+                if recorded == SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version {
+                    critical_v1 = Some(false);
+                } else if recorded == SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version {
+                    critical_v1 = Some(true);
+                } else {
+                    return None;
+                }
+            } else if recorded != item.version {
                 return None;
             }
         }
-        Some(evaluate_all(workspace, &self.inputs))
+        Some(evaluate_all_with_versions(
+            workspace,
+            &self.inputs,
+            rls_v1?,
+            critical_v1?,
+        ))
     }
 }
 
 /// Evaluates all 11 Supabase rules from `inputs` in canonical order.
 pub fn evaluate_all(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
+    evaluate_all_with_versions(workspace, inputs, false, false)
+}
+
+fn evaluate_all_with_versions(
+    workspace: &str,
+    inputs: &Inputs,
+    rls_v1: bool,
+    critical_v1: bool,
+) -> Vec<CheckResult> {
+    let (rls_rule, rls_lints) = if rls_v1 {
+        (SECURITY_ADVISOR_RLS_PROTECTED_V1, RLS_EXPOSURE_LINTS_V1.as_slice())
+    } else {
+        (SECURITY_ADVISOR_RLS_PROTECTED, RLS_EXPOSURE_LINTS.as_slice())
+    };
+    let (critical_rule, plan_gated_lints) = if critical_v1 {
+        (SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1, FREE_PLAN_GATED_LINTS_V1.as_slice())
+    } else {
+        (SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, FREE_PLAN_GATED_LINTS.as_slice())
+    };
     vec![
         evaluate_org_admins_mfa(workspace, inputs),
         evaluate_org_members_mfa(workspace, inputs),
@@ -794,8 +903,8 @@ pub fn evaluate_all(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
         evaluate_network_restrictions(workspace, inputs),
         evaluate_ssl_enforcement(workspace, inputs),
         evaluate_database_backups(workspace, inputs),
-        evaluate_security_advisor_rls(workspace, inputs),
-        evaluate_security_advisor_critical(workspace, inputs),
+        evaluate_security_advisor_rls(workspace, inputs, rls_rule, rls_lints),
+        evaluate_security_advisor_critical(workspace, inputs, critical_rule, plan_gated_lints),
         evaluate_storage_buckets(workspace, inputs),
         evaluate_database_pitr(workspace, inputs),
         evaluate_auth_mfa(workspace, inputs),
@@ -2435,14 +2544,19 @@ fn advisor_unavailable(report: &SecurityAdvisorReport) -> Option<&str> {
     })
 }
 
-fn evaluate_security_advisor_rls(workspace: &str, inputs: &Inputs) -> CheckResult {
+fn evaluate_security_advisor_rls(
+    workspace: &str,
+    inputs: &Inputs,
+    rule: RuleIdentity,
+    rls_exposure_lints: &[&str],
+) -> CheckResult {
     let description = format!(
         "Row Level Security and Data API exposure findings across non-branch projects in Supabase organization {}.",
         inputs.target
     );
     aggregate_project_rule(
         workspace,
-        SECURITY_ADVISOR_RLS_PROTECTED,
+        rule,
         inputs,
         Vec::new(),
         description,
@@ -2477,7 +2591,7 @@ fn evaluate_security_advisor_rls(workspace: &str, inputs: &Inputs) -> CheckResul
                 .filter(|lint| {
                     is_error_level(lint)
                         && is_security_category(lint)
-                        && RLS_EXPOSURE_LINTS
+                        && rls_exposure_lints
                             .iter()
                             .any(|name| lint.name.trim().eq_ignore_ascii_case(name))
                 })
@@ -2544,8 +2658,9 @@ fn classify_advisor_lint(
     tier: PlanTier,
     inputs: &Inputs,
     snapshot: &ProjectSnapshot,
+    plan_gated_lints: &[&str],
 ) -> AdvisorLintDisposition {
-    let is_plan_gated_lint = FREE_PLAN_GATED_LINTS
+    let is_plan_gated_lint = plan_gated_lints
         .iter()
         .any(|name| lint_name.eq_ignore_ascii_case(name));
     if !is_plan_gated_lint {
@@ -2636,7 +2751,8 @@ fn classify_advisor_lint(
             AdvisorLintDisposition::Active
         };
     }
-    // Paid-plan-only lints (`auth_leaked_password_protection`, `no_backup_admin`):
+    // Paid-plan-only lints (`auth_leaked_password_protection`, plus `no_backup_admin` under
+    // historical `@1` replay):
     if tier == PlanTier::Unknown {
         let (reason, detail) = org_plan_unverified(inputs);
         AdvisorLintDisposition::Unverified(reason, detail)
@@ -2645,7 +2761,12 @@ fn classify_advisor_lint(
     }
 }
 
-fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> CheckResult {
+fn evaluate_security_advisor_critical(
+    workspace: &str,
+    inputs: &Inputs,
+    rule: RuleIdentity,
+    plan_gated_lints: &[&str],
+) -> CheckResult {
     let tier = plan_tier(inputs);
     let description = format!(
         "ERROR-level Security Advisor findings across non-branch projects in Supabase organization {}.",
@@ -2653,7 +2774,7 @@ fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> Check
     );
     aggregate_project_rule(
         workspace,
-        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
+        rule,
         inputs,
         Vec::new(),
         description,
@@ -2696,7 +2817,7 @@ fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> Check
                     }
                     _ => name.to_owned(),
                 };
-                match classify_advisor_lint(name, tier, inputs, snapshot) {
+                match classify_advisor_lint(name, tier, inputs, snapshot, plan_gated_lints) {
                     AdvisorLintDisposition::Active => active_findings.push(label),
                     AdvisorLintDisposition::OutOfLicence => gated_findings.push(label),
                     AdvisorLintDisposition::Unverified(reason, detail) => {
