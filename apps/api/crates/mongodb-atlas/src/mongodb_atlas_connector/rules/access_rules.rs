@@ -175,7 +175,8 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Passed
     };
     let description = if outcome == Outcome::Passed {
-        "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events.".to_owned()
+        "MongoDB Atlas organization requires MFA for Atlas-managed users with no unresolved ORG_USERS_WITHOUT_MFA events (federated SSO users enforce MFA in their identity provider)."
+            .to_owned()
     } else {
         "Organization requires MFA, but MFA Activity Feed events could not be corroborated."
             .to_owned()
@@ -2447,7 +2448,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
     };
     let description = match outcome {
         Outcome::Passed => {
-            "Organization session timeouts, support access controls, and security contact meet policy."
+            "Organization Atlas UI session timeouts (Public Preview), support access controls, and security contact meet policy."
                 .to_owned()
         }
         Outcome::Failed => format!(

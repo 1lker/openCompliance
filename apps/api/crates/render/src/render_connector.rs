@@ -1039,11 +1039,13 @@ fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
             .values()
             .all(|read| matches!(read.error, None | Some(SourceError::PermissionDenied)));
     if rule_id == rules::POSTGRES_CREDENTIAL_ROTATION.id
-        && !cov.reasons().is_empty()
-        && cov
-            .reasons()
-            .iter()
-            .all(|reason| *reason == CoverageReason::MissingPermission)
+        && cov.reasons().contains(&CoverageReason::MissingPermission)
+        && cov.reasons().iter().all(|reason| {
+            matches!(
+                reason,
+                CoverageReason::MissingPermission | CoverageReason::UnconfirmedRoster
+            )
+        })
         && !inputs.owner_not_found
         && inputs.owner_error.is_none()
         && inputs.postgres_error.is_none()

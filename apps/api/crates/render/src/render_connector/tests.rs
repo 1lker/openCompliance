@@ -3564,4 +3564,222 @@ fn postgres_storage_autoscaling_ignores_read_replicas() {
         Outcome::Failed
     );
     assert_replays_all(&inputs);
+
+    // Replica-only workspace passes storage autoscaling; free primary + paid replica stays
+    // OutOfLicence.
+    let mut replica_only = compliant_inputs();
+    replica_only.postgres[0].instance_role = Some("replica".to_owned());
+    replica_only.postgres[0].disk_autoscaling_enabled = Some(false);
+    let replica_only_res = check_of(&replica_only, "render-postgres-storage-autoscaling");
+    assert_eq!(replica_only_res.outcome(), Outcome::Passed);
+    assert_eq!(
+        replica_only_res.collection().coverage.state(),
+        CoverageState::Complete
+    );
+
+    let mut free_primary_paid_replica = compliant_inputs();
+    free_primary_paid_replica.postgres[0].plan = Some("free".to_owned());
+    free_primary_paid_replica.postgres[0].disk_autoscaling_enabled = Some(false);
+    let mut paid_replica = compliant_inputs().postgres[0].clone();
+    paid_replica.id = "dpg-paid-replica".to_owned();
+    paid_replica.instance_role = Some("replica".to_owned());
+    paid_replica.disk_autoscaling_enabled = Some(true);
+    free_primary_paid_replica.postgres.push(paid_replica);
+    let free_res = check_of(
+        &free_primary_paid_replica,
+        "render-postgres-storage-autoscaling",
+    );
+    assert_eq!(free_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        free_res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+}
+
+#[test]
+fn web_ip_allowlist_rejects_blank_and_unparseable_cidrs_and_handles_non_canonical_wildcards() {
+    let base = compliant_inputs();
+    let open_v4 = vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }];
+
+    // Blank, whitespace, unparseable, out-of-range prefix, and mixed valid+unparseable CIDR lists
+    // must fail closed: InsufficientEvidence (SourceUnavailable) on Scale, and OutOfLicence on
+    // Unknown (never Passed and never confirming Scale/Enterprise).
+    let malformed_lists: Vec<Vec<CidrEntry>> = vec![
+        vec![CidrEntry {
+            cidr_block: String::new(),
+            description: None,
+        }],
+        vec![CidrEntry {
+            cidr_block: "   ".to_owned(),
+            description: None,
+        }],
+        vec![CidrEntry {
+            cidr_block: "not-a-cidr".to_owned(),
+            description: None,
+        }],
+        vec![CidrEntry {
+            cidr_block: "203.0.113.10/33".to_owned(),
+            description: None,
+        }],
+        vec![
+            CidrEntry {
+                cidr_block: "203.0.113.10/32".to_owned(),
+                description: Some("VPN".to_owned()),
+            },
+            CidrEntry {
+                cidr_block: "not-a-cidr".to_owned(),
+                description: None,
+            },
+        ],
+    ];
+    for malformed in &malformed_lists {
+        let mut scale = base.clone();
+        scale.plan = Plan::Scale;
+        scale.owner.as_mut().unwrap().ip_allow_list = Some(malformed.clone());
+        scale.environments[0].ip_allow_list = Some(open_v4.clone());
+        scale.environments[1].ip_allow_list = Some(vec![]);
+        scale.services[0].ip_allow_list = Some(open_v4.clone());
+        scale.services[1].ip_allow_list = None;
+        let res = check_of(&scale, "render-web-services-ip-allowlist-restricted");
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "malformed CIDR list {malformed:?} must fail closed on Plan::Scale"
+        );
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "malformed CIDR list {malformed:?} must report SourceUnavailable on Plan::Scale"
+        );
+
+        let mut unknown = scale.clone();
+        unknown.plan = Plan::Unknown;
+        let res = check_of(&unknown, "render-web-services-ip-allowlist-restricted");
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "malformed CIDR list {malformed:?} must not pass on Plan::Unknown"
+        );
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence],
+            "malformed CIDR list {malformed:?} must not confirm Scale/Enterprise on Plan::Unknown"
+        );
+    }
+
+    // Non-canonical and mixed unrestricted wildcards evaluate as Unrestricted -> Failed on Scale.
+    let mut non_canonical = base.clone();
+    non_canonical.plan = Plan::Scale;
+    non_canonical.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: " 0.0.0.0 / 0 ".to_owned(),
+        description: None,
+    }]);
+    non_canonical.environments[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0:0:0:0:0:0:0:0/0".to_owned(),
+        description: None,
+    }]);
+    non_canonical.services[0].ip_allow_list = Some(vec![
+        CidrEntry {
+            cidr_block: "203.0.113.10/32".to_owned(),
+            description: None,
+        },
+        CidrEntry {
+            cidr_block: "::/0".to_owned(),
+            description: None,
+        },
+    ]);
+    let res = check_of(&non_canonical, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    // Valid IPv6 non-/0 CIDR confirms Scale/Enterprise on Plan::Unknown and passes.
+    let mut valid_v6 = base.clone();
+    valid_v6.plan = Plan::Unknown;
+    valid_v6.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "2001:db8::/32".to_owned(),
+        description: Some("Corp IPv6".to_owned()),
+    }]);
+    valid_v6.environments[0].ip_allow_list = None;
+    valid_v6.environments[1].ip_allow_list = Some(vec![]);
+    valid_v6.services[0].ip_allow_list = None;
+    valid_v6.services[1].ip_allow_list = None;
+    let res = check_of(&valid_v6, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+}
+
+#[test]
+fn postgres_credentials_mixed_db_gaps_preserve_run_completeness_only_for_expected_reasons() {
+    let mut inputs = compliant_inputs();
+    inputs.parameters.stale_credential_grace_days = None;
+    let mut second_primary = inputs.postgres[0].clone();
+    second_primary.id = "dpg-prod-primary-2".to_owned();
+    second_primary.name = "northwind-db-2".to_owned();
+    inputs.postgres.push(second_primary);
+
+    // DB1 returns 403 (MissingPermission); DB2 succeeds with a zero-connection retired user while
+    // staleCredentialGraceDays is unset (UnconfirmedRoster). Both gaps are expected non-failure
+    // gaps, so health stays Verified and is_expected_non_failure_gap returns true.
+    inputs
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .error = Some(SourceError::PermissionDenied);
+    inputs.postgres_credentials.insert(
+        "dpg-prod-primary-2".to_owned(),
+        PostgresCredentialsRead {
+            credentials: vec![
+                PostgresCredential {
+                    username: "northwind_app_2026".to_owned(),
+                    is_default: true,
+                    created_at: Some(inputs.observed_at - Duration::days(30)),
+                    open_connections: Some(4),
+                },
+                PostgresCredential {
+                    username: "northwind_old_2025".to_owned(),
+                    is_default: false,
+                    created_at: Some(inputs.observed_at - Duration::days(120)),
+                    open_connections: Some(0),
+                },
+            ],
+            error: None,
+        },
+    );
+
+    let res = check_of(&inputs, "render-postgres-credential-rotation");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    let reasons = res.collection().coverage.reasons();
+    assert!(reasons.contains(&CoverageReason::MissingPermission));
+    assert!(reasons.contains(&CoverageReason::UnconfirmedRoster));
+    assert_eq!(inputs.collection_error(), None);
+    assert_eq!(
+        super::compute_health(&inputs, None).state,
+        HealthState::Verified
+    );
+    assert!(super::is_expected_non_failure_gap(&inputs, &res));
+    assert_replays_all(&inputs);
+
+    // Negative controls: DB1=403 + DB2=500 or DB2=401 must still degrade/revoke health and mark
+    // runs incomplete.
+    for (db2_err, expected_health) in [
+        (SourceError::Unavailable, HealthState::Degraded),
+        (SourceError::Authentication, HealthState::Revoked),
+    ] {
+        let mut mixed_err = inputs.clone();
+        mixed_err
+            .postgres_credentials
+            .get_mut("dpg-prod-primary-2")
+            .unwrap()
+            .error = Some(db2_err);
+        assert_eq!(mixed_err.collection_error(), Some(db2_err));
+        assert_eq!(
+            super::compute_health(&mixed_err, None).state,
+            expected_health
+        );
+        let check = check_of(&mixed_err, "render-postgres-credential-rotation");
+        assert!(!super::is_expected_non_failure_gap(&mixed_err, &check));
+    }
 }

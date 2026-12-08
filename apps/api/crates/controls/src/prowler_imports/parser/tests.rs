@@ -775,6 +775,34 @@ fn maps_muted_findings_by_raw_status_code_with_suppression_notes() {
 }
 
 #[test]
+fn rejects_suppressed_findings_with_invalid_status_code() {
+    for bad_code in [json!(""), json!(null), json!("OTHER"), json!("pass")] {
+        let mut row = sample_finding(
+            "5.54.0",
+            "guardduty_is_enabled",
+            "guardduty",
+            "us-east-1",
+            &format!("arn:aws:guardduty:us-east-1:{ACCOUNT}:detector/det-0"),
+            "FAIL",
+            SAMPLE_EPOCH,
+        );
+        row["status"] = json!("Suppressed");
+        row["status_id"] = json!(3);
+        row["status_code"] = bad_code.clone();
+
+        let bytes = encode_report(&[row]);
+        let result = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false);
+        let Err(ParseError::SchemaMismatch { detail }) = result else {
+            panic!("expected prowler_schema_mismatch for {bad_code}, got {result:?}");
+        };
+        assert!(
+            detail.contains("status_code"),
+            "expected status_code detail for {bad_code}, got {detail}"
+        );
+    }
+}
+
+#[test]
 fn drops_untrusted_secret_fields_from_parsed_report_and_check_result() {
     let canaries = [
         "SYNTHETIC_SECRET_CANARY_RESOURCE_DATA",

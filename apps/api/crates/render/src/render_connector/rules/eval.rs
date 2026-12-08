@@ -542,6 +542,10 @@ fn is_unrestricted_cidr(raw: &str) -> bool {
     trimmed == "0.0.0.0/0" || trimmed == "::/0"
 }
 
+fn is_valid_cidr(raw: &str) -> bool {
+    parse_ipv4_cidr(raw).is_some() || parse_ipv6_cidr(raw).is_some()
+}
+
 fn parse_major_version(raw: &str) -> Option<u32> {
     let mut digits = String::new();
     for ch in raw.chars() {
@@ -4708,15 +4712,15 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LevelInboundState {
-    /// Non-empty `ipAllowList` containing no unrestricted CIDR (`0.0.0.0/0` or `::/0`).
+    /// Non-empty `ipAllowList` where every entry parses as a valid non-`/0` IPv4 or IPv6 CIDR.
     RestrictedExplicit,
     /// Explicitly present empty `ipAllowList: []` (blocks all inbound traffic on Scale/Enterprise;
     /// does not by itself confirm Scale/Enterprise entitlement when `plan == Plan::Unknown`).
     RestrictedEmpty,
     /// Explicitly present `ipAllowList` containing an unrestricted CIDR (`0.0.0.0/0` or `::/0`).
     Unrestricted,
-    /// `ipAllowList` was omitted (`None`), or the referenced environment was absent from the
-    /// collected environments list.
+    /// `ipAllowList` was omitted (`None`), contained a blank/unparseable CIDR with no `/0` rule,
+    /// or the referenced environment was absent from the collected environments list.
     Omitted,
 }
 
@@ -4726,7 +4730,7 @@ impl LevelInboundState {
             Self::RestrictedExplicit => "restricted (explicit CIDRs)",
             Self::RestrictedEmpty => "restricted (empty allow list)",
             Self::Unrestricted => "unrestricted",
-            Self::Omitted => "omitted",
+            Self::Omitted => "omitted or unparseable",
         }
     }
 }
@@ -4736,13 +4740,12 @@ fn level_inbound_state(list: Option<&[super::CidrEntry]>) -> LevelInboundState {
         None => LevelInboundState::Omitted,
         Some([]) => LevelInboundState::RestrictedEmpty,
         Some(entries) => {
-            if entries
-                .iter()
-                .any(|entry| is_unrestricted_cidr(&entry.cidr_block))
-            {
+            if entries.iter().any(|e| is_unrestricted_cidr(&e.cidr_block)) {
                 LevelInboundState::Unrestricted
-            } else {
+            } else if entries.iter().all(|e| is_valid_cidr(&e.cidr_block)) {
                 LevelInboundState::RestrictedExplicit
+            } else {
+                LevelInboundState::Omitted
             }
         }
     }
@@ -4967,7 +4970,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         } else {
             undecided = undecided.saturating_add(1);
             let label = if scale_confirmed {
-                "Inbound IP allow list omitted"
+                "Inbound IP allow list omitted or unparseable"
             } else {
                 "Inbound IP allow list unconfirmed"
             };
@@ -5045,7 +5048,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         Outcome::InsufficientEvidence,
         facts,
         format!(
-            "Inbound IP allow lists were omitted across applicable levels for {undecided} of {} designated restricted Render web/static services.",
+            "Inbound IP allow lists were omitted or unparseable across applicable levels for {undecided} of {} designated restricted Render web/static services.",
             in_scope.len()
         ),
     )

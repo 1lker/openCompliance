@@ -600,9 +600,18 @@ async fn baseline_inputs() -> Inputs {
 #[tokio::test]
 async fn rule_01_org_mfa_required_pass_fail_and_insufficient() {
     let base = baseline_inputs().await;
-    assert_eq!(
-        eval_single(&base, rules::ORG_MFA_REQUIRED.id).outcome(),
-        Outcome::Passed
+    let passed = eval_single(&base, rules::ORG_MFA_REQUIRED.id);
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    let desc_lower = passed.description().to_ascii_lowercase();
+    assert!(
+        !desc_lower.contains("for all users"),
+        "passed description must not overclaim MFA for federated SSO users: {}",
+        passed.description()
+    );
+    assert!(
+        desc_lower.contains("atlas-managed"),
+        "passed description must scope MFA to Atlas-managed users: {}",
+        passed.description()
     );
 
     // Fail: multiFactorAuthRequired == false
@@ -2925,6 +2934,46 @@ async fn f17_gcp_private_endpoint_requires_endpoint_group_names_not_service_atta
         eval_single(&legacy_inputs, rules::PRIVATE_CONNECTIVITY.id).outcome(),
         Outcome::Failed
     );
+
+    // 4. Blank or whitespace-only endpoint names (GCP endpointGroupNames, AWS interfaceEndpoints,
+    // Azure privateEndpoints) must NOT pass private connectivity, nor may non-AVAILABLE status.
+    for blank_ep in [
+        rules::PrivateEndpointService {
+            id: "pe-gcp-blank".to_owned(),
+            cloud_provider: "GCP".to_owned(),
+            status: "AVAILABLE".to_owned(),
+            endpoint_group_names: vec!["".to_owned(), "   ".to_owned()],
+            ..Default::default()
+        },
+        rules::PrivateEndpointService {
+            id: "pe-aws-blank".to_owned(),
+            cloud_provider: "AWS".to_owned(),
+            status: "AVAILABLE".to_owned(),
+            interface_endpoints: vec!["   ".to_owned()],
+            ..Default::default()
+        },
+        rules::PrivateEndpointService {
+            id: "pe-azure-blank".to_owned(),
+            cloud_provider: "AZURE".to_owned(),
+            status: "AVAILABLE".to_owned(),
+            private_endpoints: vec!["".to_owned()],
+            ..Default::default()
+        },
+        rules::PrivateEndpointService {
+            id: "pe-gcp-initiating".to_owned(),
+            cloud_provider: "GCP".to_owned(),
+            status: "INITIATING".to_owned(),
+            endpoint_group_names: vec!["customer-psc-group-1".to_owned()],
+            ..Default::default()
+        },
+    ] {
+        let mut blank_inputs = legacy_inputs.clone();
+        blank_inputs.groups[0].private_endpoints = vec![blank_ep];
+        assert_eq!(
+            eval_single(&blank_inputs, rules::PRIVATE_CONNECTIVITY.id).outcome(),
+            Outcome::Failed
+        );
+    }
 }
 
 #[tokio::test]
@@ -3015,10 +3064,51 @@ async fn f18_atlas_infinite_backup_enabled_false_preserves_24h_continuous_backup
         "expected Additional Backup Retention observation: {}",
         observation_text(r14)
     );
+    let r14_desc = r14.description().to_ascii_lowercase();
+    assert!(
+        !r14_desc.contains("completed snapshot"),
+        "continuous-only Infinite pass must not overclaim a completed snapshot: {}",
+        r14.description()
+    );
+    assert!(
+        r14_desc.contains("continuous") && r14_desc.contains("24-hour"),
+        "continuous-only Infinite pass must describe 24-hour continuous backups: {}",
+        r14.description()
+    );
 
     let r18 = find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id);
     assert_eq!(r18.outcome(), Outcome::Passed);
     assert_eq!(r18.collection().coverage.state(), CoverageState::Complete);
+
+    // 1b. Atlas Infinite with backupEnabled: false AND pitEnabled: Some(false) must fail
+    // BOTH Rule 14 and Rule 18 without emitting contradictory "always-on continuous" or
+    // "meets target" observations.
+    let mut pit_off_inputs = collected.receipt.inputs.clone();
+    pit_off_inputs.groups[0].clusters[0].pit_enabled = Some(false);
+    let r18_pit_off = eval_single(&pit_off_inputs, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(r18_pit_off.outcome(), Outcome::Failed);
+    assert_eq!(
+        r18_pit_off.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let r18_pit_off_obs = observation_text(&r18_pit_off);
+    assert!(
+        r18_pit_off_obs.contains("pitEnabled = false"),
+        "expected pitEnabled = false failure observation: {r18_pit_off_obs}"
+    );
+    assert!(
+        !r18_pit_off_obs.contains("meets target")
+            && !r18_pit_off_obs.contains("always-on continuous PITR")
+            && !r18_pit_off_obs.contains("providing only the included"),
+        "must not emit contradictory continuous PITR observations when pitEnabled=false: {r18_pit_off_obs}"
+    );
+    let r14_pit_off = eval_single(&pit_off_inputs, rules::CLOUD_BACKUPS_ENABLED.id);
+    assert_eq!(r14_pit_off.outcome(), Outcome::Failed);
+    let r14_pit_off_obs = observation_text(&r14_pit_off);
+    assert!(
+        !r14_pit_off_obs.contains("remain active") && !r14_pit_off_obs.contains("runs always-on"),
+        "must not emit contradictory active-backup observations when pitEnabled=false: {r14_pit_off_obs}"
+    );
 
     // 2. Same Infinite backupEnabled=false cluster fails Rule 18 when restore or retention
     // target exceeds the included 24-hour (1-day) window.

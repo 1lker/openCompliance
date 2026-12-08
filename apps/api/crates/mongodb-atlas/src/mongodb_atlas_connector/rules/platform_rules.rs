@@ -539,6 +539,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
     let mut violations = 0usize;
     let mut undecided = 0usize;
     let mut evaluated = 0usize;
+    let mut infinite_continuous_only = 0usize;
 
     for group in &ctx.inputs.groups {
         for cluster in &group.clusters {
@@ -585,7 +586,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
                 // Atlas OpenAPI v2 `ClusterDescription20240805.backupEnabled` / `pitEnabled`:
                 // continuous cloud backups always run on Atlas Infinite clusters (included 24-hour
                 // window), and `backupEnabled: false` disables only Additional Backup Retention.
-                if cluster.backup_enabled == Some(false) {
+                if cluster.backup_enabled == Some(false) && cluster.pit_enabled != Some(false) {
                     facts.push(
                         format!(
                             "infinite-additional-retention-off-{}-{}",
@@ -646,6 +647,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
                         "GET /api/atlas/v2/groups/{groupId}/clusters",
                     );
                 } else {
+                    infinite_continuous_only = infinite_continuous_only.saturating_add(1);
                     facts.push(
                         format!(
                             "infinite-backup-ok-{}-{}",
@@ -817,6 +819,12 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Passed
     };
     let description = match outcome {
+        Outcome::Passed if infinite_continuous_only == evaluated => format!(
+            "All {evaluated} eligible Atlas Infinite cluster(s) run always-on 24-hour continuous cloud backups."
+        ),
+        Outcome::Passed if infinite_continuous_only > 0 => format!(
+            "All {evaluated} eligible dedicated/Flex cluster(s) have active Cloud Backups ({infinite_continuous_only} on Atlas Infinite always-on 24-hour continuous backups; remaining verified with completed snapshots within {max_age_hours}h)."
+        ),
         Outcome::Passed => format!(
             "All {evaluated} eligible dedicated/Flex cluster(s) have Cloud Backups enabled with a completed snapshot within {max_age_hours}h."
         ),
@@ -1179,11 +1187,12 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>) -> CheckResult {
         // Atlas OpenAPI v2 `GCPEndpointService`: `serviceAttachmentNames` are Atlas-provisioned
         // service attachment URLs created before any customer VPC endpoint attaches, whereas
         // `endpointGroupNames` lists the customer's connected Google Cloud network endpoint groups.
+        let has_non_blank = |items: &[String]| items.iter().any(|item| !item.trim().is_empty());
         let has_available_pe = group.private_endpoints.iter().any(|endpoint| {
             endpoint.status.eq_ignore_ascii_case("AVAILABLE")
-                && (!endpoint.interface_endpoints.is_empty()
-                    || !endpoint.private_endpoints.is_empty()
-                    || !endpoint.endpoint_group_names.is_empty())
+                && (has_non_blank(&endpoint.interface_endpoints)
+                    || has_non_blank(&endpoint.private_endpoints)
+                    || has_non_blank(&endpoint.endpoint_group_names))
         });
         let has_available_peer = group.network_peers.iter().any(|peer| {
             peer.status_name
@@ -1641,7 +1650,8 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                 // Atlas OpenAPI v2 `ClusterDescription20240805.backupEnabled` & `pitEnabled`:
                 // Atlas Infinite continuous PITR always runs with an included 24-hour (1-day)
                 // window; `backupEnabled = false` disables Additional Backup Retention only.
-                if cluster.pit_enabled == Some(false) {
+                let pit_disabled = cluster.pit_enabled == Some(false);
+                if pit_disabled {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
                         format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
@@ -1685,7 +1695,9 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                         }
                         Some(_) => {}
                         None if cluster.backup_enabled == Some(false) => {
-                            if ATLAS_INFINITE_INCLUDED_WINDOW_DAYS < min_restore_days {
+                            if !pit_disabled
+                                && ATLAS_INFINITE_INCLUDED_WINDOW_DAYS < min_restore_days
+                            {
                                 violations = violations.saturating_add(1);
                                 facts.push_failure(
                                     format!(
@@ -1732,12 +1744,14 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                             None => has_unknown_unit = true,
                         }
                     }
-                    let effective_retention =
-                        if cluster.backup_enabled == Some(false) && !has_unknown_unit {
-                            max_retention.max(u64::from(ATLAS_INFINITE_INCLUDED_WINDOW_DAYS))
-                        } else {
-                            max_retention
-                        };
+                    let effective_retention = if cluster.backup_enabled == Some(false)
+                        && !pit_disabled
+                        && !has_unknown_unit
+                    {
+                        max_retention.max(u64::from(ATLAS_INFINITE_INCLUDED_WINDOW_DAYS))
+                    } else {
+                        max_retention
+                    };
                     if effective_retention < u64::from(min_retention_days) {
                         if has_unknown_unit {
                             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
@@ -1756,7 +1770,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                             );
                         } else {
                             violations = violations.saturating_add(1);
-                            let detail = if cluster.backup_enabled == Some(false) {
+                            let detail = if cluster.backup_enabled == Some(false) && !pit_disabled {
                                 format!(
                                     "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only {effective_retention}d of retention (< {min_retention_days}d target). Enable Additional Backup Retention to extend snapshot retention.",
                                     cluster.name, group.name
@@ -1776,45 +1790,47 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                         }
                     }
                 } else if cluster.backup_enabled == Some(false) {
-                    let included = ATLAS_INFINITE_INCLUDED_WINDOW_DAYS;
-                    if included < min_restore_days {
-                        violations = violations.saturating_add(1);
-                        facts.push_failure(
-                            format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
-                            "PITR restore window below target",
-                            format!(
-                                "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) continuous PITR window (< {min_restore_days}d target). Enable Additional Backup Retention to extend restoreWindowDays.",
-                                cluster.name, group.name
-                            ),
-                            "GET /api/atlas/v2/groups/{groupId}/clusters",
-                        );
-                    }
-                    if included < min_retention_days {
-                        violations = violations.saturating_add(1);
-                        facts.push_failure(
-                            format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
-                            "Snapshot retention below target",
-                            format!(
-                                "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) Atlas-managed retention window (< {min_retention_days}d target). Enable Additional Backup Retention to extend snapshot retention.",
-                                cluster.name, group.name
-                            ),
-                            "GET /api/atlas/v2/groups/{groupId}/clusters",
-                        );
-                    }
-                    if included >= min_restore_days && included >= min_retention_days {
-                        facts.push(
-                            format!(
-                                "infinite-pitr-included-{}-{}",
-                                slug(&group.id),
-                                slug(&cluster.name)
-                            ),
-                            "Atlas Infinite included 24-hour PITR window meets target",
-                            format!(
-                                "Atlas Infinite cluster {} in project {} runs always-on continuous PITR with the included 24-hour ({included}d) window (backupEnabled = false disables Additional Backup Retention only), meeting restoreWindowDays ({min_restore_days}d) and retention ({min_retention_days}d) targets.",
-                                cluster.name, group.name
-                            ),
-                            "GET /api/atlas/v2/groups/{groupId}/clusters",
-                        );
+                    if !pit_disabled {
+                        let included = ATLAS_INFINITE_INCLUDED_WINDOW_DAYS;
+                        if included < min_restore_days {
+                            violations = violations.saturating_add(1);
+                            facts.push_failure(
+                                format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
+                                "PITR restore window below target",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) continuous PITR window (< {min_restore_days}d target). Enable Additional Backup Retention to extend restoreWindowDays.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters",
+                            );
+                        }
+                        if included < min_retention_days {
+                            violations = violations.saturating_add(1);
+                            facts.push_failure(
+                                format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
+                                "Snapshot retention below target",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} has backupEnabled = false (Additional Backup Retention disabled), providing only the included 24-hour ({included}d) Atlas-managed retention window (< {min_retention_days}d target). Enable Additional Backup Retention to extend snapshot retention.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters",
+                            );
+                        }
+                        if included >= min_restore_days && included >= min_retention_days {
+                            facts.push(
+                                format!(
+                                    "infinite-pitr-included-{}-{}",
+                                    slug(&group.id),
+                                    slug(&cluster.name)
+                                ),
+                                "Atlas Infinite included 24-hour PITR window meets target",
+                                format!(
+                                    "Atlas Infinite cluster {} in project {} runs always-on continuous PITR with the included 24-hour ({included}d) window (backupEnabled = false disables Additional Backup Retention only), meeting restoreWindowDays ({min_restore_days}d) and retention ({min_retention_days}d) targets.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters",
+                            );
+                        }
                     }
                 } else {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);

@@ -162,9 +162,9 @@ export function ProwlerImportDrawer({
       />
 
       <Text as="p" color="secondary">
-        Run Prowler under your own AWS credentials using its minimum read-only IAM policies:
-        SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json (or a narrower
-        role for targeted checks). Open Compliance makes no AWS API calls during import.
+        Run Prowler under your own AWS credentials using its recommended broad read-only baseline
+        policies: SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json (or a
+        narrower role for targeted checks). Open Compliance makes no AWS API calls during import.
       </Text>
     </FormDrawer>
   );
