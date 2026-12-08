@@ -209,9 +209,13 @@ pub async fn create(
 
     lock_workspace(&mut tx, &member.workspace_id).await?;
 
-    if let Some(existing) =
-        find_by_create_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
-            .await?
+    if let Some(existing) = find_by_create_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
     {
         if existing.seeded_from_adopted
             || existing.title != title
@@ -327,9 +331,13 @@ pub async fn seed_from_adopted(
 
     lock_workspace(&mut tx, &member.workspace_id).await?;
 
-    if let Some(existing) =
-        find_by_create_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
-            .await?
+    if let Some(existing) = find_by_create_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
     {
         if !existing.seeded_from_adopted || existing.title != title {
             return Err(conflict(ErrorCode::RequestIdReused));

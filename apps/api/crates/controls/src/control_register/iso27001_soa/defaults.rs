@@ -274,7 +274,12 @@ mod tests {
         ]);
         assert_eq!(
             justification.as_deref(),
-            Some(preset_for("access-control-rules").unwrap().rationale.as_str())
+            Some(
+                preset_for("access-control-rules")
+                    .unwrap()
+                    .rationale
+                    .as_str()
+            )
         );
         assert!(suggested.is_none());
 
