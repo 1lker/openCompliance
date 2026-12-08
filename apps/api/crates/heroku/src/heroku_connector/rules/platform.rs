@@ -18,9 +18,13 @@ use super::{
     plan_tier, valid_day_span,
 };
 use crate::{
-    connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
+    connector_contract::{
+        CheckResult, Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity,
+    },
     heroku_connector::client::{Addon, App},
 };
+
+const MODERN_SPACE_TLS_FEATURES_V1: &[&str] = &["spaces-tls-modern", "spaces-tls-salesforce"];
 
 fn parse_cidr(source: &str) -> Option<(bool, u8)> {
     let (addr_str, prefix_str) = source.trim().split_once('/')?;
@@ -60,7 +64,7 @@ fn addon_belongs_to_app(addon: &Addon, app: &App) -> bool {
 /// Sources:
 /// - https://devcenter.heroku.com/articles/heroku-postgres-plans
 /// - https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
-/// - https://blog.heroku.com/heroku-postgres-essential-tier
+/// - https://devcenter.heroku.com/articles/heroku-postgres-plans#essential-tier
 ///
 /// Any unrecognized or undocumented plan name (including Heroku Postgres Advanced plan levels
 /// whose API slug is not documented and whose HA/isolation toggles are not exposed via Platform
@@ -78,8 +82,8 @@ enum PostgresPlanClass {
 
 fn classify_postgres_plan(tier: &str) -> PostgresPlanClass {
     match tier {
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#essential-tier
-        // https://blog.heroku.com/heroku-postgres-essential-tier
         "essential-0" | "essential-1" | "essential-2" | "mini" | "basic" | "hobby-dev"
         | "hobby-basic" => PostgresPlanClass::Essential,
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#standard-tier
@@ -158,6 +162,14 @@ fn classify_kafka_plan(tier: &str) -> KafkaPlanClass {
 
 /// Rule 16: `heroku-private-space-inbound-ruleset-restricted`
 pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> CheckResult {
+    eval_private_space_inbound_ruleset_for(ctx, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED)
+}
+
+pub(crate) fn eval_private_space_inbound_ruleset_for(
+    ctx: &EvalContext<'_>,
+    rule: RuleIdentity,
+) -> CheckResult {
+    let is_v1 = rule.version.ends_with("@1");
     let inputs = ctx.inputs;
     let scope = vec!["spaces".to_owned(), "inbound-ruleset".to_owned()];
     let mut coverage = Coverage::complete();
@@ -184,7 +196,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
             ));
         }
         return ctx.finish(
-            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -205,7 +217,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
             "Open Compliance Heroku parameters",
         ));
         return ctx.finish(
-            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -233,10 +245,15 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
         }
         if let Some(err) = inputs.space_inbound_rulesets_errors.get(&space.id).copied() {
             coverage = coverage.and(checked > 0 || failed > 0, coverage_reason(err));
+            let perm_hint = if is_v1 {
+                "Team admin or Private Space read permission with OAuth scope read"
+            } else {
+                "Team admin role with OAuth scope read"
+            };
             facts.push(ctx.error_obs(
                 format!("gap-ruleset-{}", space.id),
                 &format!("GET /spaces/{}/inbound-ruleset", space.name),
-                "Team admin or Private Space read permission with OAuth scope read",
+                perm_hint,
                 err,
             ));
             continue;
@@ -247,16 +264,28 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
         };
         checked = checked.saturating_add(1);
         if ruleset.rules.is_empty() {
-            undecided = undecided.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("empty-ruleset-{}", space.id),
-                "Empty inbound ruleset",
-                format!(
-                    "Private Space {} has an empty inbound ruleset; confirm explicit CIDR allowlisting.",
-                    space.name
-                ),
-                format!("{SOURCE}, space {} inbound-ruleset", space.name),
-            ));
+            if is_v1 {
+                undecided = undecided.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("empty-ruleset-{}", space.id),
+                    "Empty inbound ruleset",
+                    format!(
+                        "Private Space {} has an empty inbound ruleset; confirm explicit CIDR allowlisting.",
+                        space.name
+                    ),
+                    format!("{SOURCE}, space {} inbound-ruleset", space.name),
+                ));
+            } else {
+                facts.push(ctx.obs(
+                    format!("ok-empty-ruleset-{}", space.id),
+                    "Deny-all Private Space inbound ruleset",
+                    format!(
+                        "Private Space {} has an empty inbound ruleset (rules: []), which denies all inbound traffic — compliant.",
+                        space.name
+                    ),
+                    format!("{SOURCE}, space {} inbound-ruleset", space.name),
+                ));
+            }
             continue;
         }
         let mut space_violations = Vec::new();
@@ -310,21 +339,28 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
         }
     }
 
+    let summary_detail = if is_v1 {
+        format!(
+            "Checked {checked} non-public Private Space(s) ({exempted} public-facing exempted): {failed} failed, {undecided} undecided."
+        )
+    } else {
+        format!(
+            "Checked {checked} non-public Private Space(s) ({exempted} public-facing exempted): {failed} failed."
+        )
+    };
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Private Space inbound rulesets summary",
-            format!(
-                "Checked {checked} non-public Private Space(s) ({exempted} public-facing exempted): {failed} failed, {undecided} undecided."
-            ),
+            summary_detail,
             SOURCE,
         ),
     );
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
+    } else if coverage.state() != CoverageState::Complete || (is_v1 && undecided > 0) {
         Outcome::InsufficientEvidence
     } else if checked == 0 && exempted > 0 {
         Outcome::NotApplicable
@@ -335,7 +371,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
     };
 
     ctx.finish(
-        PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
+        rule,
         scope,
         coverage,
         outcome,
@@ -938,7 +974,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -1377,6 +1413,19 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
 
 /// Rule 22: `heroku-private-space-tls-cipher-suite-modern`
 pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> CheckResult {
+    eval_private_space_tls_cipher_suite_for(ctx, PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN)
+}
+
+pub(crate) fn eval_private_space_tls_cipher_suite_for(
+    ctx: &EvalContext<'_>,
+    rule: RuleIdentity,
+) -> CheckResult {
+    let is_v1 = rule.version.ends_with("@1");
+    let modern_features = if is_v1 {
+        MODERN_SPACE_TLS_FEATURES_V1
+    } else {
+        MODERN_SPACE_TLS_FEATURES
+    };
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "app-features".to_owned()];
     let mut coverage = Coverage::complete();
@@ -1404,7 +1453,7 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
             ));
         }
         return ctx.finish(
-            PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -1436,10 +1485,13 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
         };
         let has_modern = features.iter().any(|feat| {
             feat.enabled
-                && MODERN_SPACE_TLS_FEATURES
+                && modern_features
                     .iter()
                     .any(|name| feat.name.eq_ignore_ascii_case(name))
         });
+        let has_salesforce_tls = features
+            .iter()
+            .any(|feat| feat.enabled && feat.name.eq_ignore_ascii_case("spaces-tls-salesforce"));
         let deprecated_enabled: Vec<&str> = features
             .iter()
             .filter(|feat| {
@@ -1458,8 +1510,12 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
                     "deprecated TLS cipher feature(s) enabled: {}",
                     deprecated_enabled.join(", ")
                 )
-            } else {
+            } else if is_v1 {
                 "neither spaces-tls-modern nor spaces-tls-salesforce is enabled (reverts to legacy CBC-SHA defaults)".to_owned()
+            } else if has_salesforce_tls {
+                "spaces-tls-salesforce is enabled without spaces-tls-modern (spaces-tls-salesforce retains static-RSA and CBC-SHA1 cipher suites and does not meet modern TLS requirements)".to_owned()
+            } else {
+                "spaces-tls-modern is not enabled (reverts to legacy CBC-SHA defaults)".to_owned()
             };
             facts.push(ctx.obs(
                 format!("fail-tls-ciphers-{}", app.id),
@@ -1494,7 +1550,7 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
     };
 
     ctx.finish(
-        PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN,
+        rule,
         scope,
         coverage,
         outcome,
@@ -1622,7 +1678,7 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -1660,6 +1716,14 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
 
 /// Rule 24: `heroku-postgres-high-availability-tier`
 pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckResult {
+    eval_postgres_high_availability_for(ctx, POSTGRES_HIGH_AVAILABILITY_TIER)
+}
+
+pub(crate) fn eval_postgres_high_availability_for(
+    ctx: &EvalContext<'_>,
+    rule: RuleIdentity,
+) -> CheckResult {
+    let is_v1 = rule.version.ends_with("@1");
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "addons".to_owned()];
     let mut coverage = Coverage::complete();
@@ -1680,10 +1744,15 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
     for (team_id, err) in &inputs.team_addons_errors {
         coverage = coverage.and(!inputs.team_addons.is_empty(), coverage_reason(*err));
+        let team_hint = if is_v1 {
+            "Team admin or App Deploy/Operate permission with OAuth scope read"
+        } else {
+            "Team admin role with OAuth scope read"
+        };
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            team_hint,
             *err,
         ));
     }
@@ -1725,7 +1794,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
                 ));
             }
             return ctx.finish(
-                POSTGRES_HIGH_AVAILABILITY_TIER,
+                rule,
                 scope,
                 coverage,
                 Outcome::InsufficientEvidence,
@@ -1743,7 +1812,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             ));
         }
         return ctx.finish(
-            POSTGRES_HIGH_AVAILABILITY_TIER,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -1760,7 +1829,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             "Open Compliance Heroku parameters",
         ));
         return ctx.finish(
-            POSTGRES_HIGH_AVAILABILITY_TIER,
+            rule,
             scope,
             coverage,
             Outcome::NotApplicable,
@@ -1797,7 +1866,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             "Open Compliance Heroku parameters",
         ));
         return ctx.finish_with_blocking_settings(
-            POSTGRES_HIGH_AVAILABILITY_TIER,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -1808,6 +1877,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
 
     let prod_list = prod_list.unwrap_or(&[]);
+    let exempt = ctx.params.exempt_addons.as_deref().unwrap_or(&[]);
     let prod_apps: Vec<App> = ctx
         .active_apps()
         .into_iter()
@@ -1817,6 +1887,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     let mut compliant = 0u32;
     let mut failed = 0u32;
     let mut undecided = 0u32;
+    let mut exempted = 0u32;
 
     for app in &prod_apps {
         if !inputs.app_addons.contains_key(&app.id)
@@ -1838,6 +1909,10 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             .copied()
             .filter(|addon| addon_belongs_to_app(addon, app))
         {
+            if !is_v1 && is_exempt_addon(addon, exempt) {
+                exempted = exempted.saturating_add(1);
+                continue;
+            }
             let tier = plan_tier(&addon.plan_name);
             match classify_postgres_plan(&tier) {
                 PostgresPlanClass::Unknown => {
@@ -1889,13 +1964,27 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
                 },
                 PostgresPlanClass::Essential | PostgresPlanClass::Standard => {
                     failed = failed.saturating_add(1);
+                    let (label, detail) = if is_v1 {
+                        (
+                            "Production Postgres lacks multi-AZ High Availability",
+                            format!(
+                                "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers lack automatic multi-AZ HA failover).",
+                                addon.name, app.name, addon.plan_name
+                            ),
+                        )
+                    } else {
+                        (
+                            "Production Postgres lacks HA-eligible Classic plan tier",
+                            format!(
+                                "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers are not HA-eligible Classic plans; exempt known read followers via exemptAddons).",
+                                addon.name, app.name, addon.plan_name
+                            ),
+                        )
+                    };
                     facts.push(ctx.obs(
                         format!("fail-pg-ha-{}", addon.id),
-                        "Production Postgres lacks multi-AZ High Availability",
-                        format!(
-                            "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers lack automatic multi-AZ HA failover).",
-                            addon.name, app.name, addon.plan_name
-                        ),
+                        label,
+                        detail,
                         format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
                     ));
                 }
@@ -1904,17 +1993,26 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
 
     let total = compliant.saturating_add(failed).saturating_add(undecided);
-    facts.insert(
-        0,
-        ctx.obs(
-            "summary",
+    let (summary_label, summary_detail, description) = if is_v1 {
+        (
             "Production Postgres High Availability summary",
             format!(
                 "Inspected {total} production Postgres add-on(s): {compliant} classic HA, {failed} non-HA, {undecided} undecided."
             ),
-            SOURCE,
-        ),
-    );
+            format!("Evaluated Postgres HA across {total} production add-on(s) ({failed} non-HA)."),
+        )
+    } else {
+        (
+            "Production Postgres HA-eligible tier summary",
+            format!(
+                "Inspected {total} non-exempt Classic production Postgres add-on(s) ({exempted} exempted via exemptAddons): {compliant} HA-eligible (Premium/Private/Shield, provisioned), {failed} non-HA, {undecided} undecided. Note: Platform API v3 /addons cannot distinguish read followers (which lack standby failover until unfollowed) or verify live HA Status (run heroku pg:info for live failover verification)."
+            ),
+            format!(
+                "Evaluated HA-eligible Classic Postgres tier across {total} non-exempt production add-on(s) ({exempted} exempted, {failed} non-HA)."
+            ),
+        )
+    };
+    facts.insert(0, ctx.obs("summary", summary_label, summary_detail, SOURCE));
 
     let outcome = if failed > 0 {
         Outcome::Failed
@@ -1924,14 +2022,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         Outcome::Passed
     };
 
-    ctx.finish(
-        POSTGRES_HIGH_AVAILABILITY_TIER,
-        scope,
-        coverage,
-        outcome,
-        facts,
-        format!("Evaluated Postgres HA across {total} production add-on(s) ({failed} non-HA)."),
-    )
+    ctx.finish(rule, scope, coverage, outcome, facts, description)
 }
 
 /// Rule 25: `heroku-kvs-persistence-and-ha-tier`
@@ -1959,7 +2050,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -2205,6 +2296,14 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
 
 /// Rule 26: `heroku-apps-supported-stack`
 pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
+    eval_apps_supported_stack_for(ctx, APPS_SUPPORTED_STACK)
+}
+
+pub(crate) fn eval_apps_supported_stack_for(
+    ctx: &EvalContext<'_>,
+    rule: RuleIdentity,
+) -> CheckResult {
+    let is_v1 = rule.version.ends_with("@1");
     let inputs = ctx.inputs;
     let scope = vec!["stacks".to_owned(), "apps".to_owned()];
     let mut coverage = Coverage::complete();
@@ -2230,7 +2329,7 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
             ));
         }
         return ctx.finish(
-            APPS_SUPPORTED_STACK,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -2248,7 +2347,7 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
             SOURCE,
         ));
         return ctx.finish(
-            APPS_SUPPORTED_STACK,
+            rule,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
@@ -2291,9 +2390,10 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
             continue;
         };
 
-        if OPAQUE_IMAGE_STACKS
-            .iter()
-            .any(|opaque| runtime_stack == *opaque)
+        if is_v1
+            && OPAQUE_IMAGE_STACKS
+                .iter()
+                .any(|opaque| runtime_stack == *opaque)
         {
             undecided = undecided.saturating_add(1);
             facts.push(ctx.obs(
@@ -2323,6 +2423,19 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
         let mut app_failed = false;
         let mut app_undecided = false;
         for (field, name) in stacks_to_check {
+            if !is_v1 && OPAQUE_IMAGE_STACKS.contains(&name) {
+                app_undecided = true;
+                facts.push(ctx.obs(
+                    format!("opaque-stack-{field}-{}", app.id),
+                    "Base OS image unreadable via API",
+                    format!(
+                        "Active app {} uses {field} '{name}', which relies on an opaque container/CNB base image defined outside Platform API v3.",
+                        app.name
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+                continue;
+            }
             match stack_states.get(name).map(String::as_str) {
                 None => {
                     app_failed = true;
@@ -2417,7 +2530,7 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
         &[]
     };
     ctx.finish_with_blocking_settings(
-        APPS_SUPPORTED_STACK,
+        rule,
         scope,
         coverage,
         outcome,
@@ -2869,7 +2982,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             facts.push(ctx.error_obs(
                 format!("gap-allowed-addons-{}", team.id),
                 &format!("GET /teams/{}/allowed-addon-services", team.name),
-                "Team admin or App Deploy/Operate permission with OAuth scope read",
+                "Team admin role with OAuth scope read",
                 err,
             ));
         }
@@ -2878,7 +2991,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             facts.push(ctx.error_obs(
                 format!("gap-team-addons-{}", team.id),
                 &format!("GET /teams/{}/addons", team.name),
-                "Team admin or App Deploy/Operate permission with OAuth scope read",
+                "Team admin role with OAuth scope read",
                 err,
             ));
         }

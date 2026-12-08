@@ -1680,6 +1680,28 @@ impl Heroku {
         })
     }
 
+    /// Confirms the OAuth token carries the `read` scope (in addition to `identity` checked by
+    /// `GET /account`) by issuing a bounded `GET /apps` call (`Range: id ..; max=1;`) and
+    /// verifying the response decodes as a JSON array.
+    pub(crate) async fn verify_read_scope(
+        &self,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<(), SourceError> {
+        let url = self.endpoint(&["apps"], &[])?;
+        let fetched = match self
+            .fetch_raw(url, Some("id ..; max=1;"), token, deadline)
+            .await
+        {
+            Ok(fetched) => fetched,
+            Err(FetchError::Source(err)) => return Err(err),
+            Err(FetchError::NotFound) => return Err(SourceError::Unavailable),
+        };
+        serde_json::from_slice::<Vec<serde::de::IgnoredAny>>(&fetched.bytes)
+            .map(|_| ())
+            .map_err(|_| SourceError::InvalidResponse)
+    }
+
     pub(crate) async fn enterprise_accounts(
         &self,
         token: &AccessToken,
