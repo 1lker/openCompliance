@@ -237,31 +237,7 @@ test.describe("narrow breadcrumbs", { tag: "@matrix" }, () => {
     await mockBreadcrumbScreens(page);
     const clickPoint: PointerAction = ({ x, y }) => page.mouse.click(x, y);
 
-    // 1. Wrapped TestRecord breadcrumb at 360 px.
-    await page.goto("/tests?rule=google-workspace.super-admin-count");
-    const testHeading = page.getByRole("heading", { level: 1, name: superAdminEntry.title });
-    await expect(testHeading).toBeVisible();
-
-    const testCrumbs = page.getByRole("navigation", { name: "Test navigation" });
-    const testTestsLink = testCrumbs.getByRole("link", { name: "Tests", exact: true });
-    await expectHeadingReceivesPointer(testHeading, testTestsLink, clickPoint);
-    await expect(page).toHaveURL(/[?&]rule=google-workspace\.super-admin-count(&|$)/);
-
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-
-    for (const edge of ["bottom", "left", "right"] as const) {
-      await expectLinkReceivesPointer(
-        testTestsLink,
-        await outerEdgePoint(testTestsLink, edge),
-        clickPoint,
-        `clicking ${edge} edge of wrapped Tests`,
-      );
-    }
-    await clickPoint(await outerEdgePoint(testTestsLink, "top"));
-    await expect(page, "clicking top edge of wrapped Tests").toHaveURL(/\/tests$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
-
-    // 2. GapView requirement breadcrumb at 360 px.
+    // 1. GapView requirement breadcrumb at 360 px.
     await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1");
     const crumbs = page.getByRole("navigation", { name: "Requirement navigation" });
     const requirementsLink = crumbs.getByRole("link", { name: "Requirements", exact: true });
@@ -296,6 +272,30 @@ test.describe("narrow breadcrumbs", { tag: "@matrix" }, () => {
     }
     await clickPoint(await outerEdgePoint(cc8Link, "right"));
     await expect(page, "clicking right edge of CC8").toHaveURL(/[?&]requirement=CC8(&|$)/);
+
+    // 2. Wrapped TestRecord breadcrumb at 360 px.
+    await page.goto("/tests?rule=google-workspace.super-admin-count");
+    const testHeading = page.getByRole("heading", { level: 1, name: superAdminEntry.title });
+    await expect(testHeading).toBeVisible();
+
+    const testCrumbs = page.getByRole("navigation", { name: "Test navigation" });
+    const testTestsLink = testCrumbs.getByRole("link", { name: "Tests", exact: true });
+    await expectHeadingReceivesPointer(testHeading, testTestsLink, clickPoint);
+    await expect(page).toHaveURL(/[?&]rule=google-workspace\.super-admin-count(&|$)/);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+
+    for (const edge of ["bottom", "left", "right"] as const) {
+      await expectLinkReceivesPointer(
+        testTestsLink,
+        await outerEdgePoint(testTestsLink, edge),
+        clickPoint,
+        `clicking ${edge} edge of wrapped Tests`,
+      );
+    }
+    await clickPoint(await outerEdgePoint(testTestsLink, "top"));
+    await expect(page, "clicking top edge of wrapped Tests").toHaveURL(/\/tests$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
   });
 });
 
