@@ -1,5 +1,5 @@
-//! Operator HTTP routes for the Render connector: read state, connect with a non-secret
-//! workspace-scoped API key (plus optional Organization Audit log API key), verify, run tests,
+//! Operator HTTP routes for the Render connector: read state, connect with a scoped read-only
+//! workspace API key (plus optional Organization Audit log API key), verify, run tests,
 //! configure schedule, and disconnect.
 
 use std::sync::Arc;

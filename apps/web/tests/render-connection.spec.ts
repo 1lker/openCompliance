@@ -914,3 +914,76 @@ test("preserves unsaved edits in ConnectRenderDrawer during a background refetch
     parameters: { ...defaultParameters, maxAdmins: 9 },
   }]);
 });
+
+test("isolates Postgres credential rotation gap from missing-scope banner and discloses webhook bundling in Access copy", async ({ page }) => {
+  await mockSession(page, operator);
+  const credRule = RENDER_RULES.find((rule) => rule.ruleId === "render-postgres-credential-rotation");
+  expect(credRule).toBeDefined();
+  const baseRun = buildRun();
+  const isolatedRun = buildRun({
+    complete: true,
+    checks: baseRun.checks.map((check) => (
+      check.ruleId === credRule!.ruleId
+        ? { ...check, outcome: "insufficient_evidence" as const, description: "Render denied GET /v1/postgres/dpg-1/credentials (HTTP 403)." }
+        : { ...check, outcome: "passed" as const }
+    )),
+    receipt: {
+      ...baseRun.receipt,
+      assessments: baseRun.receipt.assessments.map((assessment) => (
+        assessment.ruleId === credRule!.ruleId
+          ? {
+            ...assessment,
+            outcome: "insufficient_evidence" as const,
+            coverage: "partial" as const,
+            coverageReasons: ["missing_permission" as const],
+          }
+          : {
+            ...assessment,
+            outcome: "passed" as const,
+            coverage: "complete" as const,
+            coverageReasons: [],
+          }
+      )),
+    },
+  });
+
+  await page.route(path, (route) => route.fulfill({
+    json: buildConnection({
+      health: "verified",
+      scopes: buildScopes(),
+      latestRun: isolatedRun,
+    }),
+  }));
+
+  await page.goto("/render");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("status").filter({ hasText: /did not grant/i })).toHaveCount(0);
+  const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion).not.toContainText(/non-secret Read rows/i);
+  await expect(accessRegion).toContainText(/View webhooks/i);
+  const accessList = page.getByRole("list", { name: "Render access" });
+  await expect(
+    accessList.getByRole("listitem").filter({ hasText: "Postgres > Postgres instances: Read" }),
+  ).toContainText("Granted");
+  const testsTable = page.getByRole("table", { name: "Render tests" });
+  await expect(
+    testsTable.getByRole("row").filter({ hasText: credRule!.title }),
+  ).toContainText("Insufficient evidence");
+
+  // Unconnected Access copy also avoids claiming "non-secret Read rows" and notes webhook bundling.
+  await page.unroute(path);
+  await page.route(path, (route) => route.fulfill({
+    json: buildConnection({
+      health: "not_configured",
+      connection: null,
+      schedule: null,
+      nextRunAt: null,
+      latestRun: null,
+      scopes: buildScopes([], true),
+    }),
+  }));
+
+  await page.goto("/render");
+  await expect(page.getByRole("region", { name: "Access" })).not.toContainText(/non-secret Read rows/i);
+  await expect(page.getByRole("region", { name: "Access" })).toContainText(/View webhooks/i);
+});

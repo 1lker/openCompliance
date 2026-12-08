@@ -1522,16 +1522,26 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         check_of(&base, "render-web-services-ip-allowlist-restricted").outcome(),
         Outcome::Passed
     );
-    let mut fail = base.clone();
-    fail.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+    let unrestricted_rule = vec![CidrEntry {
         cidr_block: "0.0.0.0/0".to_owned(),
         description: None,
-    }]);
-    fail.environments[0].ip_allow_list = None;
-    fail.services[0].ip_allow_list = None;
+    }];
+    let mut fail = base.clone();
+    fail.owner.as_mut().unwrap().ip_allow_list = Some(unrestricted_rule.clone());
+    fail.environments[0].ip_allow_list = Some(unrestricted_rule.clone());
+    fail.services[0].ip_allow_list = Some(unrestricted_rule);
     assert_eq!(
         check_of(&fail, "render-web-services-ip-allowlist-restricted").outcome(),
         Outcome::Failed
+    );
+    let mut omitted = fail.clone();
+    omitted.environments[0].ip_allow_list = None;
+    omitted.services[0].ip_allow_list = None;
+    let omitted_res = check_of(&omitted, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(omitted_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        omitted_res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
     );
     let mut pro_plan = fail.clone();
     pro_plan.plan = Plan::Pro;
@@ -1668,9 +1678,12 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         &[CoverageReason::MissingPermission]
     );
     assert!(
+        res.observations().iter().all(|o| {
+            !o.detail.contains("Grant `Postgres > Postgres instances: Read`")
+                && !o.detail.contains("Grant `Postgres > Postgres credentials")
+        }),
+        "403 on /credentials must not instruct granting Postgres instances or credential-secret scopes: {:?}",
         res.observations()
-            .iter()
-            .any(|o| o.detail.contains(SCOPE_POSTGRES_READ))
     );
 
     // Verify offline replay works for mixed failing + insufficient states too.
@@ -3122,4 +3135,426 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
             "rule {rule_id} should pass when wanted owner was found despite page 2 PaginationGap"
         );
     }
+}
+
+#[tokio::test]
+async fn hobby_team_workspace_gates_all_five_roster_rules_while_keeping_mfa_collection() {
+    // 1) All 5 multi-member roster rules must emit OutOfLicence (never Failed) on a `tea-` Hobby
+    //    workspace even when member data would otherwise violate each rule.
+    let mut hobby_active = compliant_inputs();
+    hobby_active.plan = Plan::Hobby;
+    hobby_active.owner.as_mut().unwrap().owner_type = "team".to_owned();
+    hobby_active.owner.as_mut().unwrap().two_factor_auth_enabled = None;
+    hobby_active.parameters.min_admins = Some(2);
+    hobby_active.parameters.allowed_member_domains = Some(vec!["approved.example".to_owned()]);
+    hobby_active.members = vec![TeamMember {
+        user_id: "usr-cleo".to_owned(),
+        name: "Cleo Solo".to_owned(),
+        email: "cleo@northwind.example".to_owned(),
+        workspace_role: "ADMIN".to_owned(),
+        status: Some("active".to_owned()),
+        mfa_enabled: Some(true),
+    }];
+    for rule_id in [
+        "render-leavers-removed",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+        "render-no-inactive-members",
+    ] {
+        let res = check_of(&hobby_active, rule_id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "{rule_id} on tea- Hobby must be InsufficientEvidence"
+        );
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence],
+            "{rule_id} on tea- Hobby must report OutOfLicence"
+        );
+    }
+    let mut hobby_inactive = hobby_active.clone();
+    hobby_inactive.members[0].status = Some("inactive".to_owned());
+    let inactive_res = check_of(&hobby_inactive, "render-no-inactive-members");
+    assert_eq!(inactive_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        inactive_res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+
+    // 2) End-to-end collection for a `tea-` Hobby workspace must still query `/members` so
+    //    single-owner MFA checks evaluate accurately while multi-member rules stay OutOfLicence.
+    let fake = FakeRender::start().await;
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}/members"),
+        vec![Page::ok(json!([{
+            "userId": "usr-ana",
+            "name": "Ana Solo",
+            "email": "ana@northwind.example",
+            "role": "ADMIN",
+            "status": "active",
+            "mfaEnabled": true
+        }]))],
+    );
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let mut params = compliant_parameters();
+    params.min_admins = Some(2);
+    fake.clear_called_paths();
+
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Hobby,
+        &params,
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(
+        fake.called_paths()
+            .iter()
+            .any(|p| p.contains(&format!("/v1/owners/{OWNER_ID}/members"))),
+        "tea- Hobby collection must keep calling /members for MFA checks"
+    );
+    assert_eq!(
+        check_of(&collected.receipt.inputs, "render-admins-mfa").outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        check_of(&collected.receipt.inputs, "render-all-members-mfa").outcome(),
+        Outcome::Passed
+    );
+    for rule_id in [
+        "render-leavers-removed",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+        "render-no-inactive-members",
+    ] {
+        let res = check_of(&collected.receipt.inputs, rule_id);
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence],
+            "{rule_id}"
+        );
+    }
+    assert_replays_all(&collected.receipt.inputs);
+
+    // Confirm `tea-` Hobby MFA failure is still caught via `/members`.
+    let mut mfa_off = collected.receipt.inputs.clone();
+    mfa_off.members[0].mfa_enabled = Some(false);
+    assert_eq!(
+        check_of(&mfa_off, "render-admins-mfa").outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        check_of(&mfa_off, "render-all-members-mfa").outcome(),
+        Outcome::Failed
+    );
+}
+
+#[test]
+fn web_ip_allowlist_four_state_evaluation_and_unknown_plan_guard() {
+    let base = compliant_inputs();
+    let open_v4 = vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }];
+    let open_v6 = vec![CidrEntry {
+        cidr_block: "::/0".to_owned(),
+        description: None,
+    }];
+
+    // 1) Scale with omitted ipAllowList across all applicable levels -> InsufficientEvidence
+    //    (SourceUnavailable), never Failed claiming 0.0.0.0/0.
+    let mut all_omitted = base.clone();
+    all_omitted.plan = Plan::Scale;
+    all_omitted.owner.as_mut().unwrap().ip_allow_list = None;
+    all_omitted.environments[0].ip_allow_list = None;
+    all_omitted.services[0].ip_allow_list = None;
+    let res = check_of(&all_omitted, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        !res.description().contains("0.0.0.0/0")
+            && res
+                .observations()
+                .iter()
+                .all(|o| !o.detail.contains("0.0.0.0/0")),
+        "omitted ipAllowList must not fabricate a 0.0.0.0/0 claim"
+    );
+
+    // 2) Plan::Unknown with empty ipAllowList: [] across levels -> OutOfLicence (must NOT
+    //    confirm Scale/Enterprise or silently pass).
+    let mut unknown_empty = base.clone();
+    unknown_empty.plan = Plan::Unknown;
+    unknown_empty.owner.as_mut().unwrap().ip_allow_list = Some(vec![]);
+    for env in &mut unknown_empty.environments {
+        env.ip_allow_list = Some(vec![]);
+    }
+    for svc in &mut unknown_empty.services {
+        svc.ip_allow_list = Some(vec![]);
+    }
+    let res = check_of(&unknown_empty, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+
+    // 3) Confirmed Scale with empty ipAllowList: [] (blocks all inbound traffic) -> Passed.
+    let mut scale_empty = unknown_empty.clone();
+    scale_empty.plan = Plan::Scale;
+    scale_empty.owner.as_mut().unwrap().ip_allow_list = None;
+    scale_empty.environments[0].ip_allow_list = None;
+    scale_empty.services[0].ip_allow_list = Some(vec![]);
+    let res = check_of(&scale_empty, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    // 4) Confirmed Scale with explicit 0.0.0.0/0 (or ::/0) across all applicable levels -> Failed.
+    for open_cidrs in [&open_v4, &open_v6] {
+        let mut explicit_open = base.clone();
+        explicit_open.plan = Plan::Scale;
+        explicit_open.owner.as_mut().unwrap().ip_allow_list = Some(open_cidrs.clone());
+        explicit_open.environments[0].ip_allow_list = Some(open_cidrs.clone());
+        explicit_open.services[0].ip_allow_list = Some(open_cidrs.clone());
+        let res = check_of(&explicit_open, "render-web-services-ip-allowlist-restricted");
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+    }
+
+    // 5) Service with environment_id = None treats environment level as N/A: explicit 0.0.0.0/0 on
+    //    workspace and service -> Failed.
+    let mut no_env = base.clone();
+    no_env.plan = Plan::Scale;
+    no_env.owner.as_mut().unwrap().ip_allow_list = Some(open_v4.clone());
+    no_env.services[0].environment_id = None;
+    no_env.services[0].ip_allow_list = Some(open_v4.clone());
+    let res = check_of(&no_env, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    // 6) Service with environment_id = Some(missing_id) not present in env_map -> fail-closed as
+    //    Omitted -> InsufficientEvidence (SourceUnavailable) when workspace and service are open,
+    //    yet Passed when service itself has an explicit restricting CIDR.
+    let mut missing_env = base.clone();
+    missing_env.plan = Plan::Scale;
+    missing_env.owner.as_mut().unwrap().ip_allow_list = Some(open_v4.clone());
+    missing_env.services[0].environment_id = Some("env-missing-from-list".to_owned());
+    missing_env.services[0].ip_allow_list = Some(open_v4.clone());
+    let res = check_of(&missing_env, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+
+    let mut missing_env_restricted = missing_env.clone();
+    missing_env_restricted.services[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "203.0.113.10/32".to_owned(),
+        description: Some("VPN".to_owned()),
+    }]);
+    let res = check_of(
+        &missing_env_restricted,
+        "render-web-services-ip-allowlist-restricted",
+    );
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    // 7) Plan::Unknown with explicit non-default CIDR confirms Scale/Enterprise and passes.
+    let mut unknown_explicit = unknown_empty.clone();
+    unknown_explicit.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "203.0.113.10/32".to_owned(),
+        description: Some("VPN".to_owned()),
+    }]);
+    let res = check_of(
+        &unknown_explicit,
+        "render-web-services-ip-allowlist-restricted",
+    );
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    // 8) Mixed failing + omitted services on Scale preserves Partial coverage on Failed outcome.
+    let mut mixed = base.clone();
+    mixed.plan = Plan::Scale;
+    mixed.parameters.restricted_service_ids =
+        Some(vec![SVC_WEB_ID.to_owned(), SVC_STATIC_ID.to_owned()]);
+    mixed.owner.as_mut().unwrap().ip_allow_list = Some(open_v4.clone());
+    mixed.environments[0].ip_allow_list = Some(open_v4.clone());
+    mixed.services[0].ip_allow_list = Some(open_v4);
+    mixed.services[1].ip_allow_list = None;
+    let res = check_of(&mixed, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_replays_all(&all_omitted);
+    assert_replays_all(&unknown_empty);
+}
+
+#[tokio::test]
+async fn postgres_credentials_403_is_isolated_from_scope_health_and_run_completeness() {
+    let fake = FakeRender::start().await;
+    fake.set(
+        &format!("/v1/postgres/{PG_PRIMARY_ID}/credentials"),
+        vec![Page::forbidden_scope("postgres_credentials:read")],
+    );
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let org_token = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
+
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        Some(ORG_ID),
+        Some(&org_token),
+        deadline(),
+    )
+    .await;
+
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.inputs.collection_error(), None);
+
+    // SCOPE_POSTGRES_READ stays granted: true because GET /v1/postgres and /recovery succeeded.
+    let statuses = collected.receipt.inputs.scope_status();
+    let pg_scope = statuses
+        .iter()
+        .find(|(scope, _)| *scope == SCOPE_POSTGRES_READ)
+        .unwrap()
+        .1;
+    assert_eq!(pg_scope, Some(true));
+
+    let results = evaluate_all(
+        &collected.receipt.inputs,
+        collected.started_at,
+        collected.finished_at,
+    );
+    for result in &results {
+        assert!(
+            super::is_expected_non_failure_gap(&collected.receipt.inputs, result),
+            "rule {} unexpectedly failed run completeness on isolated /credentials 403",
+            result.collection().rule.id
+        );
+    }
+    for other_pg_rule in [
+        "render-postgres-ip-allowlist-restricted",
+        "render-postgres-pitr-available",
+        "render-postgres-supported-version",
+        "render-postgres-high-availability",
+        "render-postgres-storage-autoscaling",
+    ] {
+        let check = check_of(&collected.receipt.inputs, other_pg_rule);
+        assert_eq!(check.outcome(), Outcome::Passed, "{other_pg_rule}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{other_pg_rule}"
+        );
+    }
+    let cred_check = check_of(
+        &collected.receipt.inputs,
+        "render-postgres-credential-rotation",
+    );
+    assert_eq!(cred_check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        cred_check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert_replays_all(&collected.receipt.inputs);
+
+    // Negative controls: 401/429/5xx on /credentials and 403 on GET /v1/postgres still degrade
+    // health, report collection_error, and mark runs incomplete.
+    for (err, expected_health) in [
+        (SourceError::Authentication, HealthState::Revoked),
+        (SourceError::RateLimited, HealthState::Degraded),
+        (SourceError::Unavailable, HealthState::Degraded),
+    ] {
+        let mut bad = collected.receipt.inputs.clone();
+        bad.postgres_credentials
+            .get_mut(PG_PRIMARY_ID)
+            .unwrap()
+            .error = Some(err);
+        assert_eq!(bad.collection_error(), Some(err));
+        assert_eq!(super::compute_health(&bad, None).state, expected_health);
+        let r29 = check_of(&bad, "render-postgres-credential-rotation");
+        assert!(!super::is_expected_non_failure_gap(&bad, &r29));
+    }
+
+    let mut list_denied = collected.receipt.inputs.clone();
+    list_denied.postgres_error = Some(SourceError::PermissionDenied);
+    assert_eq!(
+        list_denied.collection_error(),
+        Some(SourceError::PermissionDenied)
+    );
+    let pg_scope_denied = list_denied
+        .scope_status()
+        .into_iter()
+        .find(|(scope, _)| *scope == SCOPE_POSTGRES_READ)
+        .unwrap()
+        .1;
+    assert_eq!(pg_scope_denied, Some(false));
+    let r29_list_denied = check_of(&list_denied, "render-postgres-credential-rotation");
+    assert!(!super::is_expected_non_failure_gap(
+        &list_denied,
+        &r29_list_denied
+    ));
+}
+
+#[test]
+fn postgres_storage_autoscaling_ignores_read_replicas() {
+    let mut inputs = compliant_inputs();
+    let mut replica_disabled = inputs.postgres[0].clone();
+    replica_disabled.id = "dpg-prod-replica-1".to_owned();
+    replica_disabled.name = "northwind-db-replica-1".to_owned();
+    replica_disabled.instance_role = Some("replica".to_owned());
+    replica_disabled.disk_autoscaling_enabled = Some(false);
+
+    let mut replica_free = inputs.postgres[0].clone();
+    replica_free.id = "dpg-prod-replica-2".to_owned();
+    replica_free.name = "northwind-db-replica-2".to_owned();
+    replica_free.instance_role = Some("replica".to_owned());
+    replica_free.plan = Some("free".to_owned());
+    replica_free.disk_autoscaling_enabled = None;
+
+    inputs.postgres.push(replica_disabled);
+    inputs.postgres.push(replica_free);
+
+    let res = check_of(&inputs, "render-postgres-storage-autoscaling");
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        res.observations()
+            .iter()
+            .all(|o| !o.key.contains("replica")),
+        "read replicas must not be evaluated independently for storage autoscaling: {:?}",
+        res.observations()
+    );
+
+    // Confirm IP allowlist rule still evaluates read replicas.
+    inputs.postgres[1].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    assert_eq!(
+        check_of(&inputs, "render-postgres-ip-allowlist-restricted").outcome(),
+        Outcome::Failed
+    );
+    assert_replays_all(&inputs);
 }

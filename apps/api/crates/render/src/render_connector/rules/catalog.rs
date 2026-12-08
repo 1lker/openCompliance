@@ -48,7 +48,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Compares leavers from the workspace's latest shared HR people roster against Render workspace members case-insensitively by work email, checking that every due leaver is absent or inactive.",
             passes_when: "The Render member list and HR roster are complete, leaverGraceDays is set, at least one leaver was judged, and every due leaver is absent or inactive with no undecided leaver.",
             fails_when: "Any leaver matches an active Render workspace member whose end date plus leaverGraceDays is strictly before the day of the run.",
-            insufficient_when: "The workspace is a single-user Hobby workspace, the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date or ambiguous match).",
+            insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date or ambiguous match).",
         }],
     },
     CatalogRule {
@@ -84,7 +84,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Counts active members holding the ADMIN role in the Render workspace and compares against the operator's minAdmins and maxAdmins bounds.",
             passes_when: "At least one bound is configured and the active ADMIN count is within [minAdmins, maxAdmins].",
             fails_when: "The active ADMIN count is below minAdmins or above maxAdmins.",
-            insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or neither minAdmins nor maxAdmins is configured.",
+            insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or neither minAdmins nor maxAdmins is configured.",
         }],
     },
     CatalogRule {
@@ -96,7 +96,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Matches every active Render workspace member case-insensitively by email against active people on the shared HR roster or approvedExternalEmails.",
             passes_when: "Every active Render workspace member matches an active person on the complete HR roster or appears in approvedExternalEmails.",
             fails_when: "At least one active Render workspace member matches no active person on the HR roster and is not in approvedExternalEmails.",
-            insufficient_when: "The workspace is a single-user Hobby workspace, the Render member list or HR roster is missing or incomplete, or no active Render members were returned.",
+            insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, or no active Render members were returned.",
         }],
     },
     CatalogRule {
@@ -108,7 +108,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Checks the email domain of every active Render workspace member against allowedMemberDomains, exempting addresses listed in approvedExternalEmails.",
             passes_when: "Every active member's email domain is in allowedMemberDomains or their full email is in approvedExternalEmails.",
             fails_when: "At least one active member uses an email domain outside allowedMemberDomains and is not in approvedExternalEmails.",
-            insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or allowedMemberDomains is unset or empty.",
+            insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or allowedMemberDomains is unset or empty.",
         }],
     },
     CatalogRule {
@@ -120,7 +120,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Inspects status on every member returned by GET /v1/owners/{ownerId}/members and flags any member with status inactive.",
             passes_when: "Every returned workspace member has status active.",
             fails_when: "One or more workspace members have status inactive.",
-            insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or member status is absent.",
+            insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or member status is absent.",
         }],
     },
     CatalogRule {
@@ -261,7 +261,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Move workspace-global environment groups into their respective Project environments (Environment Group -> Manage -> Move group) or record approved non-sensitive global groups in approvedGlobalEnvGroupIds.",
         versions: &[RuleVersion {
             version: ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.version,
-            checks: "Reads non-secret environment group metadata via GET /v1/env-groups and verifies each group outside approvedGlobalEnvGroupIds sets environmentId.",
+            checks: "Reads environment group metadata via GET /v1/env-groups (no variable values or secret files) and verifies each group outside approvedGlobalEnvGroupIds sets environmentId.",
             passes_when: "At least one project environment exists and every environment group outside approvedGlobalEnvGroupIds has a non-empty environmentId (or zero environment groups exist).",
             fails_when: "Any environment group outside approvedGlobalEnvGroupIds has no environmentId (shared workspace-wide).",
             insufficient_when: "GET /v1/env-groups or GET /v1/environments cannot be read in full, or the workspace has zero project environments configured.",
@@ -281,13 +281,13 @@ pub(super) const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
-        resource_scope: "Active Git-backed production Render services.",
+        resource_scope: "Active Git-backed production Render services with a non-empty repo field (image-only and buildSourceId-only services without repo are out of scope).",
         how_to_fix: "In each production service's Settings -> Build & Deploy -> Auto-Deploy, select 'After CI Checks Pass' (checksPass) or 'Off' (off) for CD-gated deploys.",
         versions: &[RuleVersion {
             version: SERVICES_DEPLOY_AFTER_CI_OR_MANUAL.version,
-            checks: "Inspects autoDeployTrigger (or deprecated autoDeploy) on every active Git-backed production service.",
-            passes_when: "Every active Git-backed production service in scope has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no).",
-            fails_when: "Any active Git-backed production service in scope has autoDeployTrigger equal to commit (or deprecated autoDeploy equal to yes).",
+            checks: "Inspects autoDeployTrigger (or deprecated autoDeploy) on every active Git-backed production service with a non-empty repo field (excluding image-only and buildSourceId-only services).",
+            passes_when: "Every active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no).",
+            fails_when: "Any active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to commit (or deprecated autoDeploy equal to yes).",
             insufficient_when: "GET /v1/services cannot be read in full, or multiple environments exist while neither productionEnvironmentIds nor productionServiceIds is configured.",
         }],
     },
@@ -300,7 +300,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Evaluates the logical AND of workspace, environment, and service ipAllowList rules for services in restrictedServiceIds or restrictedEnvironmentIds.",
             passes_when: "Every designated restricted web service or static site is effectively restricted from 0.0.0.0/0 by at least one level's IP allow list.",
             fails_when: "Scale or Enterprise entitlement is confirmed and at least one designated restricted service effectively permits 0.0.0.0/0 across all levels.",
-            insufficient_when: "The workspace is on Hobby or Pro or Scale/Enterprise entitlement cannot be confirmed (out of licence), neither restrictedServiceIds nor restrictedEnvironmentIds is configured, or required endpoints cannot be read.",
+            insufficient_when: "The workspace is on Hobby or Pro or Scale/Enterprise entitlement cannot be confirmed (out of licence), neither restrictedServiceIds nor restrictedEnvironmentIds is configured, ipAllowList is omitted across applicable levels without any restricting rule, or required endpoints cannot be read.",
         }],
     },
     CatalogRule {
@@ -341,14 +341,14 @@ pub(super) const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: POSTGRES_STORAGE_AUTOSCALING,
-        resource_scope: "Active Render Postgres databases on flexible paid compute plans.",
-        how_to_fix: "Enable Storage Autoscaling on the database's Plan page in the Render Dashboard (or migrate legacy fixed-storage instances to a flexible paid compute plan).",
+        resource_scope: "Active primary Render Postgres databases on flexible paid compute plans (read replicas automatically mirror their primary's compute plan and storage).",
+        how_to_fix: "Enable Storage Autoscaling on the primary database's Plan page in the Render Dashboard (or migrate legacy fixed-storage instances to a flexible paid compute plan).",
         versions: &[RuleVersion {
             version: POSTGRES_STORAGE_AUTOSCALING.version,
-            checks: "Inspects diskAutoscalingEnabled on every active in-scope Render Postgres instance running on a flexible paid compute plan.",
-            passes_when: "Every active in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true.",
-            fails_when: "Any active in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled false.",
-            insufficient_when: "Any in-scope Postgres instance runs on Free, legacy fixed-storage (starter, standard, pro, pro_plus), or an unconfirmed custom plan (out of licence), or GET /v1/postgres cannot be read in full.",
+            checks: "Inspects diskAutoscalingEnabled on every active primary in-scope Render Postgres instance running on a flexible paid compute plan.",
+            passes_when: "Every active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true.",
+            fails_when: "Any active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled false.",
+            insufficient_when: "Any active primary in-scope Postgres instance runs on Free, legacy fixed-storage (starter, standard, pro, pro_plus), or an unconfirmed custom plan (out of licence), or GET /v1/postgres cannot be read in full.",
         }],
     },
     CatalogRule {
@@ -360,7 +360,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Reads credential metadata (username, default, createdAt, openConnections — no passwords) via GET /v1/postgres/{postgresId}/credentials to verify the default credential is within maxCredentialAgeDays (default 365d per Render guidance) and zero-connection non-default credentials are removed past staleCredentialGraceDays.",
             passes_when: "Every active primary Postgres instance has a default Render-managed credential within maxCredentialAgeDays and no stale zero-connection non-default credential past staleCredentialGraceDays.",
             fails_when: "Any active primary Postgres instance's default credential exceeds maxCredentialAgeDays, or a zero-connection non-default credential remains past staleCredentialGraceDays after rotation.",
-            insufficient_when: "GET /v1/postgres or GET /v1/postgres/{postgresId}/credentials fails or returns HTTP 403 insufficient_token_scope (missing permission), default credential timestamps are missing, or a zero-connection non-default credential exists while staleCredentialGraceDays is unset.",
+            insufficient_when: "GET /v1/postgres fails, Render denies GET /v1/postgres/{postgresId}/credentials (HTTP 403) under Postgres > Postgres instances: Read (other Postgres checks remain unaffected; do not grant Postgres credentials and connection details: Read because it exposes plaintext passwords on /connection-info), default credential timestamps are missing, or a zero-connection non-default credential exists while staleCredentialGraceDays is unset.",
         }],
     },
 ];

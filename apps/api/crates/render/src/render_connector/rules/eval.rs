@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    net::Ipv4Addr,
+    net::{Ipv4Addr, Ipv6Addr},
 };
 
 use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
@@ -523,11 +523,23 @@ fn parse_ipv4_cidr(raw: &str) -> Option<(u32, u8)> {
     (prefix <= 32).then_some((u32::from(ip), prefix))
 }
 
+fn parse_ipv6_cidr(raw: &str) -> Option<(u128, u8)> {
+    let trimmed = raw.trim();
+    let (ip_str, prefix_str) = trimmed.split_once('/')?;
+    let ip: Ipv6Addr = ip_str.trim().parse().ok()?;
+    let prefix: u8 = prefix_str.trim().parse().ok()?;
+    (prefix <= 128).then_some((u128::from(ip), prefix))
+}
+
 fn is_unrestricted_cidr(raw: &str) -> bool {
-    match parse_ipv4_cidr(raw) {
-        Some((_, prefix)) => prefix == 0,
-        None => raw.trim() == "0.0.0.0/0",
+    if let Some((_, prefix)) = parse_ipv4_cidr(raw) {
+        return prefix == 0;
     }
+    if let Some((_, prefix)) = parse_ipv6_cidr(raw) {
+        return prefix == 0;
+    }
+    let trimmed = raw.trim();
+    trimmed == "0.0.0.0/0" || trimmed == "::/0"
 }
 
 fn parse_major_version(raw: &str) -> Option<u32> {
@@ -1123,11 +1135,17 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if is_personal_workspace(owner) {
+    if ctx.inputs.plan == Plan::Hobby
+        || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
+    {
         facts.push(
             "plan-gate",
-            "Single-user Hobby workspace",
-            "Multi-member Render workspaces require a Pro, Scale, or Enterprise plan; single-user Hobby workspaces cannot be evaluated against a team roster.".to_owned(),
+            "Hobby or personal single-member workspace",
+            format!(
+                "Multi-member Render workspaces require a Pro, Scale, or Enterprise plan; Hobby and personal workspaces cannot add team members (plan: {}, owner type: {}).",
+                ctx.inputs.plan.label(),
+                owner.owner_type
+            ),
             "Render GET /v1/owners",
         );
         return ctx.finish(
@@ -1135,7 +1153,11 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            format!(
+                "Workspace {} is a single-member Hobby or personal workspace (plan: {}).",
+                owner.name,
+                ctx.inputs.plan.label()
+            ),
         );
     }
     if let Some(error) = ctx.inputs.members_error {
@@ -1716,12 +1738,17 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if is_personal_workspace(owner) {
+    if ctx.inputs.plan == Plan::Hobby
+        || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
+    {
         facts.push(
             "plan-gate",
-            "Single-user Hobby workspace",
-            "Multi-member admin count bounds apply to team workspaces on Pro, Scale, or Enterprise."
-                .to_owned(),
+            "Hobby or personal single-member workspace",
+            format!(
+                "Multi-member admin count bounds apply to team workspaces on Pro, Scale, or Enterprise; Hobby and personal workspaces cannot add team members (plan: {}, owner type: {}).",
+                ctx.inputs.plan.label(),
+                owner.owner_type
+            ),
             "Render GET /v1/owners",
         );
         return ctx.finish(
@@ -1729,7 +1756,11 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            format!(
+                "Workspace {} is a single-member Hobby or personal workspace (plan: {}).",
+                owner.name,
+                ctx.inputs.plan.label()
+            ),
         );
     }
     if let Some(error) = ctx.inputs.members_error {
@@ -1901,11 +1932,17 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if is_personal_workspace(owner) {
+    if ctx.inputs.plan == Plan::Hobby
+        || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
+    {
         facts.push(
             "plan-gate",
-            "Single-user Hobby workspace",
-            "Multi-member team rosters require Pro, Scale, or Enterprise.".to_owned(),
+            "Hobby or personal single-member workspace",
+            format!(
+                "Multi-member team rosters require Pro, Scale, or Enterprise; Hobby and personal workspaces cannot add team members (plan: {}, owner type: {}).",
+                ctx.inputs.plan.label(),
+                owner.owner_type
+            ),
             "Render GET /v1/owners",
         );
         return ctx.finish(
@@ -1913,7 +1950,11 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            format!(
+                "Workspace {} is a single-member Hobby or personal workspace (plan: {}).",
+                owner.name,
+                ctx.inputs.plan.label()
+            ),
         );
     }
     if let Some(error) = ctx.inputs.members_error {
@@ -2097,11 +2138,17 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if is_personal_workspace(owner) {
+    if ctx.inputs.plan == Plan::Hobby
+        || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
+    {
         facts.push(
             "plan-gate",
-            "Single-user Hobby workspace",
-            "Multi-member email domain restrictions require Pro, Scale, or Enterprise.".to_owned(),
+            "Hobby or personal single-member workspace",
+            format!(
+                "Multi-member email domain restrictions require Pro, Scale, or Enterprise; Hobby and personal workspaces cannot add team members (plan: {}, owner type: {}).",
+                ctx.inputs.plan.label(),
+                owner.owner_type
+            ),
             "Render GET /v1/owners",
         );
         return ctx.finish(
@@ -2109,7 +2156,11 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            format!(
+                "Workspace {} is a single-member Hobby or personal workspace (plan: {}).",
+                owner.name,
+                ctx.inputs.plan.label()
+            ),
         );
     }
     if let Some(error) = ctx.inputs.members_error {
@@ -2272,11 +2323,17 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             );
         }
     };
-    if is_personal_workspace(owner) {
+    if ctx.inputs.plan == Plan::Hobby
+        || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace)
+    {
         facts.push(
             "plan-gate",
-            "Single-user Hobby workspace",
-            "Multi-member team rosters require Pro, Scale, or Enterprise.".to_owned(),
+            "Hobby or personal single-member workspace",
+            format!(
+                "Multi-member team rosters require Pro, Scale, or Enterprise; Hobby and personal workspaces cannot add team members (plan: {}, owner type: {}).",
+                ctx.inputs.plan.label(),
+                owner.owner_type
+            ),
             "Render GET /v1/owners",
         );
         return ctx.finish(
@@ -2284,7 +2341,11 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::OutOfLicence),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace {} is a single-user Hobby workspace.", owner.name),
+            format!(
+                "Workspace {} is a single-member Hobby or personal workspace (plan: {}).",
+                owner.name,
+                ctx.inputs.plan.label()
+            ),
         );
     }
     if let Some(error) = ctx.inputs.members_error {
@@ -4645,28 +4706,60 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
 // =============================================================================
 // Rule 24: render-web-services-ip-allowlist-restricted
 // =============================================================================
-fn level_restricts_inbound(list: Option<&[super::CidrEntry]>) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LevelInboundState {
+    /// Non-empty `ipAllowList` containing no unrestricted CIDR (`0.0.0.0/0` or `::/0`).
+    RestrictedExplicit,
+    /// Explicitly present empty `ipAllowList: []` (blocks all inbound traffic on Scale/Enterprise;
+    /// does not by itself confirm Scale/Enterprise entitlement when `plan == Plan::Unknown`).
+    RestrictedEmpty,
+    /// Explicitly present `ipAllowList` containing an unrestricted CIDR (`0.0.0.0/0` or `::/0`).
+    Unrestricted,
+    /// `ipAllowList` was omitted (`None`), or the referenced environment was absent from the
+    /// collected environments list.
+    Omitted,
+}
+
+impl LevelInboundState {
+    fn label(self) -> &'static str {
+        match self {
+            Self::RestrictedExplicit => "restricted (explicit CIDRs)",
+            Self::RestrictedEmpty => "restricted (empty allow list)",
+            Self::Unrestricted => "unrestricted",
+            Self::Omitted => "omitted",
+        }
+    }
+}
+
+fn level_inbound_state(list: Option<&[super::CidrEntry]>) -> LevelInboundState {
     match list {
-        None => false,
-        Some(entries) => !entries
-            .iter()
-            .any(|entry| is_unrestricted_cidr(&entry.cidr_block)),
+        None => LevelInboundState::Omitted,
+        Some([]) => LevelInboundState::RestrictedEmpty,
+        Some(entries) => {
+            if entries
+                .iter()
+                .any(|entry| is_unrestricted_cidr(&entry.cidr_block))
+            {
+                LevelInboundState::Unrestricted
+            } else {
+                LevelInboundState::RestrictedExplicit
+            }
+        }
     }
 }
 
 fn has_non_default_web_ip_rules(inputs: &Inputs) -> bool {
-    let owner_has = inputs
-        .owner
-        .as_ref()
-        .is_some_and(|o| level_restricts_inbound(o.ip_allow_list.as_deref()));
-    let env_has = inputs
-        .environments
-        .iter()
-        .any(|e| level_restricts_inbound(e.ip_allow_list.as_deref()));
+    let owner_has = inputs.owner.as_ref().is_some_and(|o| {
+        level_inbound_state(o.ip_allow_list.as_deref()) == LevelInboundState::RestrictedExplicit
+    });
+    let env_has = inputs.environments.iter().any(|e| {
+        level_inbound_state(e.ip_allow_list.as_deref()) == LevelInboundState::RestrictedExplicit
+    });
     let svc_has = inputs.services.iter().any(|s| {
         (s.service_type.eq_ignore_ascii_case("web_service")
             || s.service_type.eq_ignore_ascii_case("static_site"))
-            && level_restricts_inbound(s.ip_allow_list.as_deref())
+            && level_inbound_state(s.ip_allow_list.as_deref())
+                == LevelInboundState::RestrictedExplicit
     });
     owner_has || env_has || svc_has
 }
@@ -4795,43 +4888,99 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             "No active Render web services matched configured restriction scope.".to_owned(),
         );
     }
-    let owner_restricts = ctx
+    let scale_confirmed =
+        ctx.inputs.plan.is_scale_or_higher() || has_non_default_web_ip_rules(ctx.inputs);
+    let owner_state = ctx
         .inputs
         .owner
         .as_ref()
-        .is_some_and(|o| level_restricts_inbound(o.ip_allow_list.as_deref()));
+        .map_or(LevelInboundState::Omitted, |o| {
+            level_inbound_state(o.ip_allow_list.as_deref())
+        });
     let env_map: BTreeMap<&str, &super::Environment> = ctx
         .inputs
         .environments
         .iter()
         .map(|env| (env.id.as_str(), env))
         .collect();
+    let level_restricts = |state: LevelInboundState| -> bool {
+        state == LevelInboundState::RestrictedExplicit
+            || (scale_confirmed && state == LevelInboundState::RestrictedEmpty)
+    };
     let mut unrestricted: usize = 0;
+    let mut undecided: usize = 0;
     for svc in &in_scope {
-        let env_restricts = svc
-            .environment_id
-            .as_deref()
-            .and_then(|id| env_map.get(id))
-            .is_some_and(|env| level_restricts_inbound(env.ip_allow_list.as_deref()));
-        let svc_restricts = level_restricts_inbound(svc.ip_allow_list.as_deref());
-        if owner_restricts || env_restricts || svc_restricts {
+        let env_state: Option<LevelInboundState> = match svc.environment_id.as_deref() {
+            None => None,
+            Some(id) => Some(env_map.get(id).map_or(LevelInboundState::Omitted, |env| {
+                level_inbound_state(env.ip_allow_list.as_deref())
+            })),
+        };
+        let svc_state = level_inbound_state(svc.ip_allow_list.as_deref());
+        let env_label = env_state.map_or("n/a", LevelInboundState::label);
+        let applicable_levels = [Some(owner_state), env_state, Some(svc_state)];
+        if applicable_levels.into_iter().flatten().any(level_restricts) {
             facts.push_pass(
                 format!("svc-{}", svc.id),
                 "Inbound IP allow list enforced",
                 format!(
-                    "{} ({}) is restricted by logical AND (workspace: {owner_restricts}, environment: {env_restricts}, service: {svc_restricts}).",
-                    svc.name, svc.id
+                    "{} ({}) is restricted by logical AND (workspace: {}, environment: {env_label}, service: {}).",
+                    svc.name,
+                    svc.id,
+                    owner_state.label(),
+                    svc_state.label(),
                 ),
                 "Render GET /v1/services",
             );
-        } else {
+        } else if applicable_levels
+            .into_iter()
+            .flatten()
+            .all(|state| state == LevelInboundState::Unrestricted)
+        {
             unrestricted = unrestricted.saturating_add(1);
-            facts.push_fail(
+            if scale_confirmed {
+                facts.push_fail(
+                    format!("svc-{}", svc.id),
+                    "Unrestricted inbound IP allow list",
+                    format!(
+                        "{} ({}) explicitly allows unrestricted inbound traffic (0.0.0.0/0 or ::/0) across all applicable levels (workspace: {}, environment: {env_label}, service: {}).",
+                        svc.name,
+                        svc.id,
+                        owner_state.label(),
+                        svc_state.label(),
+                    ),
+                    "Render GET /v1/services",
+                );
+            } else {
+                facts.push_undecided(
+                    format!("svc-{}", svc.id),
+                    "Unrestricted inbound IP allow list (plan unconfirmed)",
+                    format!(
+                        "{} ({}) reports unrestricted inbound IP rules across applicable levels (workspace: {}, environment: {env_label}, service: {}), and Scale/Enterprise plan entitlement is unconfirmed.",
+                        svc.name,
+                        svc.id,
+                        owner_state.label(),
+                        svc_state.label(),
+                    ),
+                    "Render GET /v1/services",
+                );
+            }
+        } else {
+            undecided = undecided.saturating_add(1);
+            let label = if scale_confirmed {
+                "Inbound IP allow list omitted"
+            } else {
+                "Inbound IP allow list unconfirmed"
+            };
+            facts.push_undecided(
                 format!("svc-{}", svc.id),
-                "Unrestricted inbound IP allow list",
+                label,
                 format!(
-                    "{} ({}) effectively allows 0.0.0.0/0 across workspace, environment, and service IP rules.",
-                    svc.name, svc.id
+                    "{} ({}) has no confirmed restricting IP rule across applicable levels (workspace: {}, environment: {env_label}, service: {}).",
+                    svc.name,
+                    svc.id,
+                    owner_state.label(),
+                    svc_state.label(),
                 ),
                 "Render GET /v1/services",
             );
@@ -4841,12 +4990,12 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         "summary",
         "Web inbound IP allow list summary",
         format!(
-            "Checked {} designated restricted web/static services: {unrestricted} effectively allow 0.0.0.0/0.",
+            "Checked {} designated restricted web/static services: {unrestricted} explicitly unrestricted across all applicable levels, {undecided} undecided.",
             in_scope.len()
         ),
         "Render GET /v1/services",
     );
-    if unrestricted == 0 {
+    if unrestricted == 0 && undecided == 0 {
         return ctx.finish(
             WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
             Coverage::complete(),
@@ -4858,13 +5007,11 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             ),
         );
     }
-    let scale_confirmed =
-        ctx.inputs.plan.is_scale_or_higher() || has_non_default_web_ip_rules(ctx.inputs);
     if !scale_confirmed {
         facts.push(
             "plan-unconfirmed",
             "Scale/Enterprise plan unconfirmed",
-            "Workspace plan is not confirmed as Scale or Enterprise, and no non-default web/environment/workspace IP allow list rules were observed.".to_owned(),
+            "Workspace plan is not confirmed as Scale or Enterprise, and no explicit non-default CIDR allow list rules were observed across workspace, environments, or web/static services.".to_owned(),
             SOURCE_API,
         );
         return ctx.finish(
@@ -4876,13 +5023,30 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
                 .to_owned(),
         );
     }
+    let coverage = if undecided > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+    } else {
+        Coverage::complete()
+    };
+    if unrestricted > 0 {
+        return ctx.finish(
+            WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+            coverage,
+            Outcome::Failed,
+            facts,
+            format!(
+                "{unrestricted} of {} designated restricted Render web/static services explicitly permit unrestricted inbound traffic across all applicable levels.",
+                in_scope.len()
+            ),
+        );
+    }
     ctx.finish(
         WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
-        Coverage::complete(),
-        Outcome::Failed,
+        coverage,
+        Outcome::InsufficientEvidence,
         facts,
         format!(
-            "{unrestricted} of {} designated restricted Render web/static services effectively permit 0.0.0.0/0.",
+            "Inbound IP allow lists were omitted across applicable levels for {undecided} of {} designated restricted Render web/static services.",
             in_scope.len()
         ),
     )
@@ -5401,7 +5565,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
         .inputs
         .postgres
         .iter()
-        .filter(|pg| pg.is_active() && !excluded.contains(pg.id.as_str()))
+        .filter(|pg| pg.is_active() && pg.is_primary() && !excluded.contains(pg.id.as_str()))
         .collect();
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
@@ -5471,7 +5635,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
         "summary",
         "Postgres storage autoscaling summary",
         format!(
-            "Checked {} active Postgres instances: {failed} disabled on flexible plans, {plan_gated} plan-gated, {unknown} unknown.",
+            "Checked {} active primary Postgres instances: {failed} disabled on flexible plans, {plan_gated} plan-gated, {unknown} unknown.",
             in_scope.len()
         ),
         "Render GET /v1/postgres",
@@ -5489,7 +5653,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
         outcome,
         facts,
         format!(
-            "Checked storage autoscaling on {} active Render Postgres instances ({failed} disabled, {plan_gated} plan-gated).",
+            "Checked storage autoscaling on {} active primary Render Postgres instances ({failed} disabled, {plan_gated} plan-gated).",
             in_scope.len()
         ),
     )
@@ -5547,12 +5711,24 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.item_gap(
-                &format!("pg-creds-{}", pg.id),
-                SCOPE_POSTGRES_READ,
-                error,
-                "Render GET /v1/postgres/{postgresId}/credentials",
-            );
+            if error == SourceError::PermissionDenied {
+                facts.push_undecided(
+                    format!("pg-creds-{}", pg.id),
+                    "Credential metadata endpoint denied (HTTP 403)",
+                    format!(
+                        "Render denied GET /v1/postgres/{}/credentials (HTTP 403) under `{SCOPE_POSTGRES_READ}`; other Postgres checks are unaffected. Open Compliance intentionally does not request credential/connection-string read permission because it exposes plaintext database passwords on /connection-info.",
+                        pg.id
+                    ),
+                    "Render GET /v1/postgres/{postgresId}/credentials",
+                );
+            } else {
+                facts.item_gap(
+                    &format!("pg-creds-{}", pg.id),
+                    SCOPE_POSTGRES_READ,
+                    error,
+                    "Render GET /v1/postgres/{postgresId}/credentials",
+                );
+            }
             continue;
         }
         let default_cred = read.credentials.iter().find(|c| c.is_default);

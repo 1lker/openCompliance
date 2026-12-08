@@ -95,7 +95,7 @@ export const RUN_FAILURES: Record<RenderRunFailure, RenderNoticeFailure> = {
   },
   no_scope: {
     title: "Render granted none of the required read-only scopes",
-    description: "Nothing was read. Grant the required non-secret Read scopes on the scoped API key in Render, then run again.",
+    description: "Nothing was read. Grant the required scoped Read permissions on the API key in Render, then run again.",
   },
   unavailable: {
     title: "Render could not be reached",
@@ -194,7 +194,7 @@ export function verifyFailureNotice(error: unknown): RenderNoticeFailure {
     case "render_scope_missing":
       return {
         title: "Render refused a required read-only scope",
-        description: "Grant the required non-secret Read scopes on the API key in Render, then verify again.",
+        description: "Grant the required scoped Read permissions on the API key in Render, then verify again.",
       };
     case "render_owner_not_found":
       return {
