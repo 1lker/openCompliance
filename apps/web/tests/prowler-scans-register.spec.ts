@@ -475,15 +475,15 @@ test("reads and updates Prowler import settings and respects account lock and 40
 
   await drawer.getByLabel("AWS account ID").fill("222233334444");
 
-  await drawer.getByRole("button", { name: /Expected checks/ }).click();
+  await drawer.getByRole("button", { name: /^Expected checks/ }).click();
   await page.getByRole("option", { name: /s3_account_level_public_access_blocks/ }).click();
   await page.keyboard.press("Escape");
 
-  await drawer.getByRole("button", { name: /Expected regions/ }).click();
+  await drawer.getByRole("button", { name: /^Expected regions/ }).click();
   await page.getByRole("option", { name: "eu-west-1", exact: true }).click();
   await page.keyboard.press("Escape");
 
-  await drawer.getByRole("button", { name: /Expected services/ }).click();
+  await drawer.getByRole("button", { name: /^Expected services/ }).click();
   await page.getByRole("option", { name: "s3", exact: true }).click();
   await page.keyboard.press("Escape");
 
@@ -521,7 +521,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
   // Subsequent save while locked omits awsAccountId.
   nextPutStatus = 200;
   nextPutError = null;
-  await drawer.getByRole("button", { name: /Expected services/ }).click();
+  await drawer.getByRole("button", { name: /^Expected services/ }).click();
   await page.getByRole("option", { name: "iam", exact: true }).click();
   await page.keyboard.press("Escape");
   await drawer.getByRole("button", { name: "Save settings" }).click();
