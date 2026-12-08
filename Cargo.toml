@@ -92,6 +92,10 @@ open-compliance-entra = { path = "apps/api/crates/entra" }
 open-compliance-okta = { path = "apps/api/crates/okta" }
 open-compliance-hr = { path = "apps/api/crates/hr" }
 open-compliance-jumpcloud = { path = "apps/api/crates/jumpcloud" }
+open-compliance-supabase = { path = "apps/api/crates/supabase" }
+open-compliance-vercel = { path = "apps/api/crates/vercel" }
+open-compliance-cloudflare = { path = "apps/api/crates/cloudflare" }
+open-compliance-netlify = { path = "apps/api/crates/netlify" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

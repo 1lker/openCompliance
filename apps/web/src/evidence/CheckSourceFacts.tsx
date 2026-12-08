@@ -58,6 +58,10 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
   if (source?.provider === "okta") return { label: "Okta org", identifier: false };
   if (source?.provider === "rippling") return { label: "Rippling company", identifier: false };
   if (source?.provider === "jumpcloud") return { label: "JumpCloud organization", identifier: false };
+  if (source?.provider === "supabase") return { label: "Supabase organization", identifier: false };
+  if (source?.provider === "vercel") return { label: "Vercel team", identifier: false };
+  if (source?.provider === "cloudflare") return { label: "Cloudflare account", identifier: false };
+  if (source?.provider === "netlify") return { label: "Netlify team", identifier: false };
   return { label: "Repository", identifier: true };
 }
 

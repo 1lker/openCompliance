@@ -38,6 +38,14 @@ const probeLabels: Record<ProbeId, string> = {
   rippling_workspace: "Rippling connector workspace",
   jumpcloud_connection: "JumpCloud connection",
   jumpcloud_workspace: "JumpCloud connector workspace",
+  supabase_connection: "Supabase connection",
+  supabase_workspace: "Supabase connector workspace",
+  vercel_connection: "Vercel connection",
+  vercel_workspace: "Vercel connector workspace",
+  cloudflare_connection: "Cloudflare connection",
+  cloudflare_workspace: "Cloudflare connector workspace",
+  netlify_connection: "Netlify connection",
+  netlify_workspace: "Netlify connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -46,7 +54,8 @@ const probeLabels: Record<ProbeId, string> = {
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
   "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
-  "jumpcloud_connection", "jumpcloud_workspace", "prowler_workspace",
+  "jumpcloud_connection", "jumpcloud_workspace", "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
+  "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace", "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -67,6 +76,14 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   rippling_workspace: "rippling",
   jumpcloud_connection: "jumpcloud",
   jumpcloud_workspace: "jumpcloud",
+  supabase_connection: "supabase",
+  supabase_workspace: "supabase",
+  vercel_connection: "vercel",
+  vercel_workspace: "vercel",
+  cloudflare_connection: "cloudflare",
+  cloudflare_workspace: "cloudflare",
+  netlify_connection: "netlify",
+  netlify_workspace: "netlify",
   prowler_workspace: "prowler",
 };
 

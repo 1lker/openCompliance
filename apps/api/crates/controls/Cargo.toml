@@ -37,3 +37,7 @@ open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
 open-compliance-jumpcloud.workspace = true
+open-compliance-supabase.workspace = true
+open-compliance-vercel.workspace = true
+open-compliance-cloudflare.workspace = true
+open-compliance-netlify.workspace = true

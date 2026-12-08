@@ -20,6 +20,7 @@ pub mod workspace_activity;
 use open_compliance_audit::{audit_engagement, vendors};
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
+use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, connector_inventory, test_settings};
 use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
 use open_compliance_core::{
@@ -32,5 +33,8 @@ use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_hr::rippling;
 use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_remediation::remediation_tasks;
+use open_compliance_supabase::supabase;
+use open_compliance_vercel::vercel;

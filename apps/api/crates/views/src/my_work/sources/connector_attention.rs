@@ -24,6 +24,10 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("okta", "Okta"),
     ("rippling", "Rippling"),
     ("jumpcloud", "JumpCloud"),
+    ("supabase", "Supabase"),
+    ("vercel", "Vercel"),
+    ("cloudflare", "Cloudflare"),
+    ("netlify", "Netlify"),
 ];
 
 fn items() -> String {

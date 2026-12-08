@@ -81,6 +81,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   jumpcloud: () => providerDisplay.jumpcloud.resources,
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
+  vercel: ({ resources }) => count(resources.length, "team", "teams"),
+  cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
+  netlify: ({ resources }) => count(resources.length, "team", "teams"),
 };
 
 /** The one line under a connector's name: what it reads. */

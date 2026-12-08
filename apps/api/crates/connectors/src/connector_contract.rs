@@ -37,6 +37,10 @@ pub enum Provider {
     Okta,
     Rippling,
     Jumpcloud,
+    Supabase,
+    Vercel,
+    Cloudflare,
+    Netlify,
 }
 
 impl Provider {
@@ -53,6 +57,10 @@ impl Provider {
             Self::Okta => "okta",
             Self::Rippling => "rippling",
             Self::Jumpcloud => "jumpcloud",
+            Self::Supabase => "supabase",
+            Self::Vercel => "vercel",
+            Self::Cloudflare => "cloudflare",
+            Self::Netlify => "netlify",
         }
     }
 
