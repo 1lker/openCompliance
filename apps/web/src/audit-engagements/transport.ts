@@ -11,7 +11,7 @@ import {
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
-import { sameMemberScope } from "../shared/access";
+import { sameAccess, sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import {
   isNonEmptyString,
@@ -764,7 +764,7 @@ export async function fetchPolicyTimeline(
     || (from !== null && !isValidIsoDate(from))
     || (to !== null && !isValidIsoDate(to))
     || !Array.isArray(inForceRevisions)
-    || !inForceRevisions.every(isPositiveInt)
+    || !inForceRevisions.every(isPositiveSafeInteger)
     || !Array.isArray(versions)
     || !versions.every(isPolicyTimelineVersion)) {
     throw new Error("Invalid policy timeline");
@@ -817,7 +817,7 @@ export async function fetchPolicyRosterPreview(
     || (supersededOn !== null && !isValidIsoDate(supersededOn))
     || !isValidIsoDate(asOfOn)
     || (roundId !== null && !isProgramRecordId(roundId))
-    || (roundNumber !== null && !isPositiveInt(roundNumber))
+    || (roundNumber !== null && !isPositiveSafeInteger(roundNumber))
     || typeof rosterDigest !== "string" || !isValidSha256(rosterDigest)
     || !isPolicyRosterCounts(counts)
     || !Array.isArray(rows) || !rows.every(isPolicyRosterRow)) {
