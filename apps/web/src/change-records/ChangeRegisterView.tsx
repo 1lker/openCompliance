@@ -30,6 +30,7 @@ import {
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
 import {
   ApproveChangeDialog,
@@ -143,7 +144,7 @@ export default function ChangeRegisterView({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
@@ -221,12 +222,12 @@ export default function ChangeRegisterView({
     );
   }
 
-  function openPeek(changeId: string, replace = false) {
+  function openPeek(changeId: string, replace = route.peekId !== null) {
     onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: null }), { replace: false, settled: true });
+    onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: null }), { unwindPeek: true, settled: true });
   }
 
   function targetPageRoute(targetPage: number): ChangeRegisterRoute {
@@ -274,8 +275,8 @@ export default function ChangeRegisterView({
   const rows = list.items ?? [];
   const peekIndex = route.peekId ? rows.findIndex((item) => item.id === route.peekId) : -1;
   const peekRecord = peekIndex >= 0 ? rows[peekIndex] : undefined;
-  const hasPrevious = peekIndex > 0;
-  const hasNext = peekIndex >= 0 && peekIndex < rows.length - 1;
+  const previousRecord = peekIndex > 0 ? rows[peekIndex - 1] : undefined;
+  const nextRecord = peekIndex >= 0 && peekIndex < rows.length - 1 ? rows[peekIndex + 1] : undefined;
   // DESIGN.md 1.6: hide the peek while a form drawer is open so two drawers are never visible at once.
   const formDrawerOpen = creating || importing || activeAction?.kind === "edit" || activeAction?.kind === "implement";
 
@@ -291,7 +292,7 @@ export default function ChangeRegisterView({
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             event.preventDefault();
-            openPeek(record.id, false);
+            openPeek(record.id, route.peekId !== null);
           }}
         >
           {record.title}
@@ -313,7 +314,9 @@ export default function ChangeRegisterView({
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
         return (
           <ItemLines>
-            <Link href={href} hasUnderline>{record.title}</Link>
+            <Link href={href} hasUnderline aria-current={route.peekId === record.id ? "true" : undefined}>
+              {record.title}
+            </Link>
             <InlineFacts>
               <InlineFact>{CHANGE_TYPE_LABELS[record.changeType]}</InlineFact>
               <InlineFact>{requester}</InlineFact>
@@ -534,14 +537,9 @@ export default function ChangeRegisterView({
         changeId={route.peekId}
         listRecord={peekRecord}
         registerFilters={registerFilters}
-        hasPrevious={hasPrevious}
-        hasNext={hasNext}
-        onPrevious={() => {
-          if (hasPrevious && rows[peekIndex - 1]) openPeek(rows[peekIndex - 1]!.id, true);
-        }}
-        onNext={() => {
-          if (hasNext && rows[peekIndex + 1]) openPeek(rows[peekIndex + 1]!.id, true);
-        }}
+        hasNavigation={Boolean(previousRecord || nextRecord)}
+        onPrevious={previousRecord ? () => openPeek(previousRecord.id, true) : undefined}
+        onNext={nextRecord ? () => openPeek(nextRecord.id, true) : undefined}
         onClose={closePeek}
         onAction={(kind, record) => setActiveAction({ kind, record })}
         onAccessChange={onAccessChange}

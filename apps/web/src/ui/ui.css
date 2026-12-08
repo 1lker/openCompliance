@@ -205,6 +205,17 @@ html, body {
   justify-content: flex-start;
 }
 
+/* Shared current-row state for a register row whose record is open in a peek (IAN-469, DESIGN.md §1.5).
+ * Excludes split-view .oc-row-trigger buttons (CheckTable, PolicyRegister), which render their own selected button surface. */
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))),
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))):hover {
+  background-color: var(--oc-row-current-bg);
+}
+
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) > td:first-child {
+  box-shadow: inset var(--spacing-0-5) 0 0 var(--color-accent);
+}
+
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
 }
@@ -756,6 +767,17 @@ a:has(.oc-break-at-separators) {
 .oc-drawer-content {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.oc-peek-header-stacked {
+  min-inline-size: 0;
+  padding-inline: var(--spacing-4);
+  padding-block: var(--spacing-1) var(--spacing-4);
+}
+
+.oc-peek-header-title {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .oc-drawer-footer-slot {

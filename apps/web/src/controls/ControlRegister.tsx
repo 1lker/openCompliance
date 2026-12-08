@@ -34,8 +34,10 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { personName } from "../ui/personName";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
@@ -130,7 +132,7 @@ export default function ControlRegister({
   createRequest: number;
   /** Opens the starter controls flow, which the empty register offers. */
   onAddStarter: () => void;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const requested = useMemo(() => parseControlsRegisterRoute(search), [search]);
@@ -219,18 +221,18 @@ export default function ControlRegister({
     navigateRoute({ q: "", page: 1 }, true);
   }
 
-  function openPeek(controlId: string, replace = false) {
+  function openPeek(controlId: string, replace = peekRoute !== undefined) {
     navigateRoute({ ...route, peek: { kind: "valid", id: controlId } }, replace);
   }
 
   function closePeek() {
-    navigateRoute({ ...route, peek: undefined }, true);
+    onNavigateSearch(controlsRegisterSearch({ ...route, peek: undefined }), { unwindPeek: true, settled: true });
   }
 
   function loadSavedControl(receipt: Control, isCreate: boolean) {
     void refreshReplayed(receipt, (current) => {
       toast.done(isCreate ? "Control saved." : "Control revision saved.");
-      openPeek(current.id, !isCreate && peekId === current.id);
+      openPeek(current.id, peekRoute !== undefined);
     });
   }
 
@@ -385,6 +387,11 @@ export default function ControlRegister({
     <Link
       href={controlsRegisterHref({ ...route, peek: { kind: "valid", id: control.id } })}
       aria-current={control.id === peekId ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openPeek(control.id, peekRoute !== undefined);
+      }}
     >
       {control.title}
     </Link>
@@ -610,7 +617,7 @@ export default function ControlRegister({
               loadSavedControl(control, wasCreate);
             } else {
               toast.done(wasCreate ? "Control saved." : "Control revision saved.");
-              openPeek(control.id, !wasCreate && peekId === control.id);
+              openPeek(control.id, peekRoute !== undefined);
             }
           }}
           onCancel={() => {
@@ -638,10 +645,11 @@ export default function ControlRegister({
           access={access}
           peek={peekState}
           from={from}
-          previousControl={previousControl ? { id: previousControl.id, title: previousControl.title } : undefined}
-          nextControl={nextControl ? { id: nextControl.id, title: nextControl.title } : undefined}
+          focusKey={peekId ?? null}
+          onPrevious={previousControl ? () => openPeek(previousControl.id, true) : undefined}
+          onNext={nextControl ? () => openPeek(nextControl.id, true) : undefined}
+          hasNavigation={peekIndex >= 0 && controls.length > 1}
           onClose={closePeek}
-          onStep={(id) => openPeek(id, true)}
           onEdit={(control) => setForm(control)}
           onRequestEvidence={(control) => setRequestingEvidence(control)}
         />
