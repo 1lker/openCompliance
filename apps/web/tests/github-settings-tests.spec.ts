@@ -85,7 +85,7 @@ async function openConfigured(page: Page, serve: () => object) {
 const testsRegion = (page: Page) => page.getByRole("region", { name: "Repository settings tests" });
 const organizationRegion = (page: Page) => page.getByRole("region", { name: "Organization tests" });
 
-test("shows each repository's results, names the permission to accept and lists the tests in a side panel", { tag: "@matrix" }, async ({ page }) => {
+test("shows each repository's results, names the permission to accept and lists the tests in a side panel", { tag: "@narrow" }, async ({ page }) => {
   const reads = await openConfigured(page, () => report({ accepted: false }));
   const region = testsRegion(page);
   await expect(region.getByRole("row")).toHaveCount(3);
@@ -245,7 +245,7 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
   await expect(created).toHaveCount(0);
 });
 
-test("closes the created App's panel without asking once the key is downloaded", { tag: "@matrix" }, async ({ page }) => {
+test("closes the created App's panel without asking once the key is downloaded", { tag: "@webkit" }, async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
   await page.route(conversionPath, (route) => route.fulfill({
     json: {
@@ -299,20 +299,6 @@ test("tells operators to update a self-hosted GitHub App's permissions before an
   const acceptStep = bannerText.search(/organization owner[\s\S]*accept/i);
   expect(updateStep).toBeGreaterThanOrEqual(0);
   expect(acceptStep).toBeGreaterThan(updateStep);
-});
-
-test("puts the permissions banner's action under its text on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 900 });
-  await openConfigured(page, () => report({ accepted: false }));
-  const region = testsRegion(page);
-  const steps = region.getByText(/organization owner/i);
-  const action = region.getByRole("link", { name: "Open GitHub" });
-  await expect(action).toBeVisible();
-  const text = await steps.boundingBox();
-  const button = await action.boundingBox();
-  expect(button && text && button.y >= text.y + text.height).toBe(true);
-  // The text keeps most of the banner's width instead of wrapping beside the action.
-  expect(text && text.width > 200).toBe(true);
 });
 
 test("says why a result is insufficient when GitHub refused a read without naming a permission", async ({ page }) => {

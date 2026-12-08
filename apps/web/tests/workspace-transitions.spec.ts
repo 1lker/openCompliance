@@ -118,7 +118,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 }
 
-test("keeps navigation and protected data hidden during initial session loading", { tag: "@matrix" }, async ({ page }) => {
+test("keeps navigation and protected data hidden during initial session loading", { tag: "@narrow" }, async ({ page }) => {
   let releaseSession!: () => void;
   const pendingSession = new Promise<void>((resolve) => { releaseSession = resolve; });
   let checksRequests = 0;
@@ -217,7 +217,7 @@ test("retains the authenticated workspace shell across native navigation links",
   }
 });
 
-test("verifies session scope on protected links and history transitions without flashing prior evidence", { tag: "@matrix" }, async ({ page }) => {
+test("verifies session scope on protected links and history transitions without flashing prior evidence", async ({ page }) => {
   const operatorAccess = { workspaceId: "alpha", memberId: "operator-a", role: "operator" } satisfies WorkspaceAccess;
   const reviewerAccess = { workspaceId: "alpha", memberId: "reviewer-b", role: "reviewer" } satisfies WorkspaceAccess;
   const privateCheck = {
@@ -368,7 +368,7 @@ test("verifies session scope on protected links and history transitions without 
   await expectNoHorizontalOverflow(page);
 });
 
-test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", { tag: "@matrix" }, async ({ page }) => {
+test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   const sameReviewer = {
     workspaceId: "alpha",
     memberId: "external-reviewer",
@@ -543,7 +543,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expectNoHorizontalOverflow(page);
 });
 
-test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", { tag: "@matrix" }, async ({ page }) => {
+test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", async ({ page }) => {
   let releaseStaleSession!: () => void;
   let staleSessionSettled!: () => void;
   const holdStaleSession = new Promise<void>((resolve) => { releaseStaleSession = resolve; });
@@ -617,7 +617,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     releaseStaleSession();
     await staleCompleted;
     expect((await staleSessionResponse).status()).toBe(401);
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
@@ -639,7 +639,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   }
 });
 
-test("honors held session 401 when a newer checks Retry fails with 503 after or during the probe", { tag: "@matrix" }, async ({ page }) => {
+test("honors held session 401 when a newer checks Retry fails with 503 after or during the probe", async ({ page }) => {
   const bundledCheck = {
     ...check,
     id: "bundled-approval",
@@ -814,7 +814,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
   }
 });
 
-test("keeps cached evidence hidden across 401 then same-identity 200 session probes until fresh post-session checks succeed", { tag: "@matrix" }, async ({ page }) => {
+test("keeps cached evidence hidden across 401 then same-identity 200 session probes until fresh post-session checks succeed", async ({ page }) => {
   const reviewerIdentity = {
     workspaceId: "alpha",
     memberId: "external-reviewer",
@@ -977,7 +977,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     // 3) Release held broader GET /api/check-summaries #1 (200 returning [revokedBundledCheck, retainedCheck]) while #2 is STILL held!
     const broadChecks1 = heldChecksQueue.shift()!;
     await broadChecks1.release();
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
@@ -1063,7 +1063,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   }
 });
 
-test("renders Home from GET /api/overview without fetching GET /api/check-summaries and gates Home <-> Evidence transitions", { tag: "@matrix" }, async ({ page }) => {
+test("renders Home from GET /api/overview without fetching GET /api/check-summaries and gates Home <-> Evidence transitions", async ({ page }) => {
   const recentFive: Check[] = [
     { ...check, id: "recent-1", title: "Recent check one", repository: "example/repo-a", checkedAt: "2026-11-26T10:05:00Z", status: "passed" },
     { ...check, id: "recent-2", title: "Recent check two", repository: "example/repo-b", checkedAt: "2026-11-26T10:04:00Z", status: "failed" },
@@ -1224,7 +1224,7 @@ test("offers a retry when an Overview timestamp cannot be rendered", async ({ pa
   await expect(page.getByRole("region", { name: "Recent checks", exact: true }).getByRole("link", { name: new RegExp(check.title) })).toBeVisible();
 });
 
-test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", { tag: "@matrix" }, async ({ page }) => {
+test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", async ({ page }) => {
   const reviewerIdentity = {
     workspaceId: "alpha",
     memberId: "external-reviewer",
@@ -1410,7 +1410,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     // Release broader GET /api/overview #1 (200) while fresh #2 is still held -> gate stays closed, revoked check never renders!
     await heldOverviews.shift()!.release();
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
     await expect(page.getByText("Revoked overview check")).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);

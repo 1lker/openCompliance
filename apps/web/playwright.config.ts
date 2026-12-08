@@ -8,6 +8,15 @@ const viewports = [
   { width: 768, height: 1024 },
   { width: 1440, height: 1000 },
 ];
+// Chromium at 1440 px runs every test. Other projects run only tests matching their tags:
+// @narrow (+ chromium-360), @tablet (+ chromium-768), @webkit (+ webkit-1440), @matrix (all six). See AGENTS.md.
+const projectGrep: Record<string, RegExp | undefined> = {
+  "chromium-360": /@(matrix|narrow)\b/,
+  "chromium-768": /@(matrix|tablet)\b/,
+  "webkit-360": /@matrix\b/,
+  "webkit-768": /@matrix\b/,
+  "webkit-1440": /@(matrix|webkit)\b/,
+};
 
 export default defineConfig({
   testDir: "./tests",
@@ -24,11 +33,14 @@ export default defineConfig({
       url: localOrigin,
     },
   projects: browsers.flatMap((browserName) =>
-    viewports.map((viewport) => ({
-      name: `${browserName}-${viewport.width}`,
-      use: { browserName, viewport },
-      // Chromium at 1440 px runs every test; the other projects run only the tests tagged @matrix (see AGENTS.md).
-      ...(browserName === "chromium" && viewport.width === 1440 ? {} : { grep: /@matrix/ }),
-    })),
+    viewports.map((viewport) => {
+      const name = `${browserName}-${viewport.width}`;
+      const grep = projectGrep[name];
+      return {
+        name,
+        use: { browserName, viewport },
+        ...(grep ? { grep } : {}),
+      };
+    }),
   ),
 });

@@ -155,7 +155,7 @@ function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Heroku tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("shows connection facts, test results, parameters, and read-only scopes without exposing internal IDs", { tag: "@matrix" }, async ({ page }) => {
+test("shows connection facts, test results, parameters, and read-only scopes without exposing internal IDs", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -200,7 +200,7 @@ test("shows connection facts, test results, parameters, and read-only scopes wit
   await expectAccessible(page);
 });
 
-test("connects Heroku via server token file with empty or explicit plan payload and handles 409 refusals", { tag: "@matrix" }, async ({ page }) => {
+test("connects Heroku via server token file with empty or explicit plan payload and handles 409 refusals", async ({ page }) => {
   await mockSession(page, operator);
   let current = makeConnection({
     health: "not_configured",
@@ -355,7 +355,7 @@ test("409 collection_paused explains paused collection across runs, verify, and 
   await expect(planDialog).not.toContainText("collection_paused");
 });
 
-test("enables, edits, and disables the Heroku schedule with schema-exact payloads", { tag: "@matrix" }, async ({ page }) => {
+test("enables, edits, and disables the Heroku schedule with schema-exact payloads", async ({ page }) => {
   await mockSession(page, operator);
   let current = makeConnection({ schedule: null, nextRunAt: null });
   const posts: unknown[] = [];
@@ -847,7 +847,7 @@ test("a malformed payload becomes a load failure instead of crashing the page", 
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible({ timeout: 20_000 });
 });
 
-test("an operator whose server has no Heroku configuration sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
+test("an operator whose server has no Heroku configuration sees Not set up and no actions", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: makeConnection({
@@ -871,7 +871,7 @@ test("an operator whose server has no Heroku configuration sees Not set up and n
 
 for (const member of [reviewer, participant, controlOwner, complianceManager]) {
   const label = "presets" in member ? member.presets.join(", ") : member.role;
-  test(`non-operator (${label}) is refused access to /heroku and triggers zero Heroku API reads`, { tag: "@matrix" }, async ({ page }) => {
+  test(`non-operator (${label}) is refused access to /heroku and triggers zero Heroku API reads`, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {
@@ -888,7 +888,7 @@ for (const member of [reviewer, participant, controlOwner, complianceManager]) {
   });
 }
 
-test("the Connectors table links Heroku to /heroku", { tag: "@matrix" }, async ({ page }) => {
+test("the Connectors table links Heroku to /heroku", async ({ page }) => {
   await mockSession(page, operator);
   const herokuInventory: Connector = {
     provider: "heroku",

@@ -219,7 +219,7 @@ test("the GitHub page moves to needs attention on the next read after access is 
   expect(await words(page, "Last complete run")).toBe(lastRun);
 });
 
-test("a connection verified before any run completed reads verified on its Connectors row at every width", { tag: "@matrix" }, async ({ page }) => {
+test("a connection verified before any run completed reads verified on its Connectors row at every width", { tag: "@narrow" }, async ({ page }) => {
   const verified = connector("github", { health: "healthy", lastAttemptAt: null, lastCompleteRunAt: null, lastRunCoverage: null });
   await openGitHub(page, () => verified);
   const onGitHub = await words(page, "Connection");

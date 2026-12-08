@@ -6,7 +6,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU64,
     path::Path as FsPath,
-    process::Command,
     sync::{Arc, Mutex},
 };
 
@@ -256,18 +255,7 @@ struct Harness {
 }
 
 fn private_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 async fn session(
@@ -314,13 +302,7 @@ async fn session(
 
 /// A workspace whose GitHub connection names no bootstrap repository, or `bootstrap`.
 async fn harness(bootstrap: Option<(&str, &str)>) -> Harness {
-    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let generation = crate::oidc_store::activate_policy(&pool, Some(&POLICY_FINGERPRINT), false)
         .await
         .unwrap()

@@ -177,51 +177,56 @@ fn assert_portable_replay(result: &CheckResult, expected: Outcome) {
 }
 
 fn generate_test_rsa_cert_and_pubkey() -> (String, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let key_path = dir.path().join("key.pem");
-    let cert_path = dir.path().join("cert.pem");
-    let status = Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            key_path.to_str().unwrap(),
-            "-out",
-            cert_path.to_str().unwrap(),
-            "-days",
-            "1",
-            "-subj",
-            "/CN=ado-unit-test",
-        ])
-        .output()
-        .expect("openssl req must be available");
-    assert!(
-        status.status.success(),
-        "openssl req failed: {}",
-        String::from_utf8_lossy(&status.stderr)
-    );
-    let pubkey_out = Command::new("openssl")
-        .args([
-            "x509",
-            "-in",
-            cert_path.to_str().unwrap(),
-            "-pubkey",
-            "-noout",
-        ])
-        .output()
-        .expect("openssl x509 pubkey failed");
-    assert!(pubkey_out.status.success());
+    static CACHED: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let key_path = dir.path().join("key.pem");
+            let cert_path = dir.path().join("cert.pem");
+            let status = Command::new("openssl")
+                .args([
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "rsa:2048",
+                    "-nodes",
+                    "-keyout",
+                    key_path.to_str().unwrap(),
+                    "-out",
+                    cert_path.to_str().unwrap(),
+                    "-days",
+                    "1",
+                    "-subj",
+                    "/CN=ado-unit-test",
+                ])
+                .output()
+                .expect("openssl req must be available");
+            assert!(
+                status.status.success(),
+                "openssl req failed: {}",
+                String::from_utf8_lossy(&status.stderr)
+            );
+            let pubkey_out = Command::new("openssl")
+                .args([
+                    "x509",
+                    "-in",
+                    cert_path.to_str().unwrap(),
+                    "-pubkey",
+                    "-noout",
+                ])
+                .output()
+                .expect("openssl x509 pubkey failed");
+            assert!(pubkey_out.status.success());
 
-    let combined = format!(
-        "{}\n{}",
-        fs::read_to_string(&key_path).unwrap(),
-        fs::read_to_string(&cert_path).unwrap()
-    );
-    let pubkey = String::from_utf8(pubkey_out.stdout).unwrap();
-    (combined, pubkey)
+            let combined = format!(
+                "{}\n{}",
+                fs::read_to_string(&key_path).unwrap(),
+                fs::read_to_string(&cert_path).unwrap()
+            );
+            let pubkey = String::from_utf8(pubkey_out.stdout).unwrap();
+            (combined, pubkey)
+        })
+        .clone()
 }
 
 // =============================================================================

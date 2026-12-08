@@ -3,14 +3,7 @@ use super::*;
 const URL_VAR: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 async fn database() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(URL_VAR).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(URL_VAR).await
 }
 
 fn router(pool: &PgPool) -> Router {
