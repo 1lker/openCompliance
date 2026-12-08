@@ -74,6 +74,7 @@ export type DefenderTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   scopeSummary: string | null;
   scopeDetail: string | null;
   checkedAt: string | null;
@@ -139,6 +140,16 @@ export function isMissingOrIncompleteRoster(connection: MicrosoftDefenderEndpoin
   );
 }
 
+/** Whether Defender and the device roster were read in full, ignoring non-connection-gap `setting_not_set`. */
+export function hasCompleteCollection(
+  assessment: Pick<MicrosoftDefenderEndpointAssessment, "coverage" | "coverageReasons">,
+): boolean {
+  return assessment.coverage === "complete"
+    || (assessment.coverage === "partial"
+      && assessment.coverageReasons.length > 0
+      && assessment.coverageReasons.every((reason) => reason === "setting_not_set"));
+}
+
 function timestampMs(value: string): number {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
@@ -161,7 +172,7 @@ function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection):
   if (!run) return { summary: null, detail: null };
   if (run.failure !== null) return { summary: "Authentication failed", detail: null };
   const { assessment } = run;
-  if (assessment.coverage !== "complete") {
+  if (!hasCompleteCollection(assessment)) {
     if (isNoMachinesInRetention(connection)) {
       return { summary: "No machines in retention", detail: null };
     }
@@ -195,6 +206,22 @@ function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection):
   };
 }
 
+function resolveRunUnsetSettings(
+  coverageReasons: readonly CoverageReason[],
+  scope: TestScopeState | undefined,
+  scopeMatchesRun: boolean,
+  missingParameters: readonly string[],
+): readonly string[] | undefined {
+  if (!coverageReasons.includes("setting_not_set")) return undefined;
+  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
+    return scope.unsetSettings;
+  }
+  if (missingParameters.length > 0) {
+    return missingParameters.map(parameterLabel);
+  }
+  return undefined;
+}
+
 export function buildDefenderTestRows(
   connection: MicrosoftDefenderEndpointConnection,
   entries: readonly TestCatalogEntry[] | undefined,
@@ -204,6 +231,7 @@ export function buildDefenderTestRows(
   const seen = new Set<string>();
   const rows: DefenderTestRow[] = [];
   const run = connection.latestRun;
+  const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
   const toRow = (ruleId: string, fallbackTitle: string): DefenderTestRow => {
     const entry = byId.get(ruleId);
@@ -220,6 +248,7 @@ export function buildDefenderTestRows(
             result: scope.result,
             coverage: COVERAGE_KINDS[scope.coverage],
             coverageReasons: scope.coverageReasons,
+            unsetSettings: scope.unsetSettings,
             scopeSummary: null,
             scopeDetail: null,
             checkedAt: scope.checkedAt,
@@ -239,6 +268,9 @@ export function buildDefenderTestRows(
           checkId: null,
         };
       }
+      const scopeMatchesRun = scope !== undefined
+        && ((run.checkId !== "" && scope.checkId === run.checkId)
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       const scopeInfo = formatAssessmentScope(connection);
       return {
         ruleId,
@@ -247,6 +279,12 @@ export function buildDefenderTestRows(
         result: run.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
         coverageReasons: run.assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          run.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          run.assessment.missingParameters,
+        ),
         scopeSummary: scopeInfo.summary,
         scopeDetail: scopeInfo.detail,
         checkedAt: run.finishedAt,
@@ -257,7 +295,8 @@ export function buildDefenderTestRows(
     // Any future non-primary Defender rules never fall back to `latestRun.checkId`.
     const catalogMatchesRun = run !== null
       && scope !== undefined
-      && timestampMs(scope.checkedAt) === timestampMs(run.finishedAt);
+      && Number.isFinite(runFinishedAt)
+      && timestampMs(scope.checkedAt) === runFinishedAt;
     if (catalogState !== "ready") {
       return {
         ruleId,
@@ -279,6 +318,7 @@ export function buildDefenderTestRows(
       result: scope?.result ?? "not_run",
       coverage: scope ? COVERAGE_KINDS[scope.coverage] : null,
       coverageReasons: scope?.coverageReasons ?? [],
+      unsetSettings: scope?.unsetSettings,
       scopeSummary: null,
       scopeDetail: null,
       checkedAt: scope?.checkedAt ?? null,

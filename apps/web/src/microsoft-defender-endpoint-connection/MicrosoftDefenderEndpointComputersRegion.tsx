@@ -12,6 +12,7 @@ import {
   computerDisplayName,
   formatExcludedDeviceNames,
   formatLastSeenWindow,
+  hasCompleteCollection,
   isMissingOrIncompleteRoster,
   isNoMachinesInRetention,
   MATCHED_BY_LABELS,
@@ -229,7 +230,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
   runLabel: string;
 }) {
   const { settings, latestRun: run, disconnected } = connection;
-  const completedAssessment = run && run.failure === null && run.assessment.coverage === "complete"
+  const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
     : null;
   const inScopeComputers = completedAssessment

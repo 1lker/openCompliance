@@ -827,6 +827,16 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &Settings::from_test_settings(&unset_settings).unwrap(),
     );
     assert_eq!(unset_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(unset_assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        unset_assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !unset_assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
     assert_eq!(
         unset_assessment.missing_parameters,
         vec![EXCLUDED_DEVICE_NAMES_PARAMETER_NAME.to_owned()]
@@ -840,6 +850,12 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         observed_at,
     );
     assert_eq!(
+        check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(check.blocking_settings(), [EXCLUDED_DEVICE_NAMES.key]);
+    assert!(check.collection().coverage.complete_for_connection());
+    assert_eq!(
         verify_portable(&check).outcome,
         ContractOutcome::InsufficientEvidence
     );
@@ -851,6 +867,8 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &Settings::from_test_settings(&none_settings).unwrap(),
     );
     assert_eq!(none_assessment.outcome, Outcome::Failed);
+    assert_eq!(none_assessment.coverage, CoverageState::Complete);
+    assert!(none_assessment.coverage_reasons.is_empty());
     let check_none = rules::result(
         WORKSPACE,
         TENANT_ID,
@@ -859,6 +877,8 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &none_settings,
         observed_at,
     );
+    assert!(check_none.collection().coverage.reasons().is_empty());
+    assert!(check_none.blocking_settings().is_empty());
     assert_eq!(
         verify_portable(&check_none).outcome,
         ContractOutcome::Failed
@@ -899,6 +919,8 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &Settings::from_test_settings(&unset_settings).unwrap(),
     );
     assert_eq!(unexcl_assessment.outcome, Outcome::Failed);
+    assert_eq!(unexcl_assessment.coverage, CoverageState::Complete);
+    assert!(unexcl_assessment.coverage_reasons.is_empty());
     assert!(unexcl_assessment.missing_parameters.is_empty());
     let check_unexcl = rules::result(
         WORKSPACE,
@@ -908,6 +930,8 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &unset_settings,
         observed_at,
     );
+    assert!(check_unexcl.collection().coverage.reasons().is_empty());
+    assert!(check_unexcl.blocking_settings().is_empty());
     assert_eq!(
         verify_portable(&check_unexcl).outcome,
         ContractOutcome::Failed
@@ -2857,4 +2881,88 @@ async fn top_and_skip_pagination_fails_closed_on_later_page_errors_and_full_next
         truncated_next_link.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
+}
+
+#[tokio::test]
+async fn unset_exclusions_on_excludable_failure_records_setting_not_set_and_keeps_run_complete() {
+    let fake = FakeDefender::start().await;
+    fake.set(
+        &format!("/api/machines?$top={PAGE_SIZE}"),
+        vec![Page::ok(machines_page(
+            vec![
+                machine(
+                    MDE_ONBOARDED_AAD,
+                    Some("win-aad-01.corp.example"),
+                    Some(AAD_ONBOARDED),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                ),
+                machine(
+                    MDE_ONBOARDED_HOST,
+                    Some("mac-host-02.corp.example"),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(10),
+                ),
+            ],
+            None,
+        ))],
+    );
+    let (_dir, secret) = secret_file();
+    let config = secret_config(&fake, secret);
+
+    let collected = observe(
+        &config,
+        Some(healthy_roster()),
+        &default_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.health.reason, None);
+    let assessment = &collected.receipt.assessment;
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        assessment.missing_parameters,
+        vec![EXCLUDED_DEVICE_NAMES_PARAMETER_NAME.to_owned()]
+    );
+    let check = check_from(&collected);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(check.blocking_settings(), [EXCLUDED_DEVICE_NAMES.key]);
+    assert!(check.collection().coverage.complete_for_connection());
+    assert!(super::run_complete(&collected, &check));
+    assert_eq!(
+        verify_portable(&check).outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // Missing device roster is a real coverage gap, not SettingNotSet, and marks the run
+    // incomplete.
+    let missing_roster = observe(&config, None, &default_settings(), deadline()).await;
+    let missing_check = check_from(&missing_roster);
+    assert_eq!(
+        missing_check.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(missing_check.blocking_settings().is_empty());
+    assert!(!missing_check.collection().coverage.complete_for_connection());
+    assert!(!super::run_complete(&missing_roster, &missing_check));
 }

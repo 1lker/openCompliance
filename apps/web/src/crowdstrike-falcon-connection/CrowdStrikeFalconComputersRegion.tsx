@@ -7,7 +7,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
+import { hasCompleteCollection, isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
 import {
   SENSOR_COVERAGE_RULE_ID,
   type CrowdstrikeFalconComputerResult,
@@ -260,7 +260,7 @@ export default function CrowdStrikeFalconComputersRegion({
   connection: CrowdstrikeFalconConnection;
 }) {
   const { parameters, latestRun: run } = connection;
-  const completedAssessment = run && run.failure === null && run.assessment.coverage === "complete"
+  const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
     : null;
   const computers = completedAssessment

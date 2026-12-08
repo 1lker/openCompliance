@@ -9,6 +9,7 @@ import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
+  hasCompleteCollection,
   isMissingOrIncompleteRoster,
   isNoMachinesInRetention,
   MACHINE_READ_ALL_PERMISSION,
@@ -231,7 +232,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       );
     }
 
-    if (assessment.coverage !== "complete") {
+    if (!hasCompleteCollection(assessment)) {
       if (assessment.coverageReasons.includes("rate_limit")) {
         return (
           <Banner
