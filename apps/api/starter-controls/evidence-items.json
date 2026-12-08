@@ -4697,23 +4697,23 @@
    "id": "tenant-isolation/tenant-isolation-architecture",
    "entry": "tenant-isolation",
    "name": "Multi-tenant isolation architecture and design review",
-   "description": "Architecture documentation and design review explaining how customer data, databases, caches, queues, compute resources and credentials are logically or physically isolated across tenant boundaries.",
+   "description": "Architecture documentation and design review explaining how customer data, databases, caches, queues, compute resources and credentials are logically or physically separated across multi-tenant boundaries and, where required for cloud-hosted critical workloads, how dedicated physical host isolation is enforced.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
    "need": "required",
-   "requiredWhen": "the organisation operates multi-tenant services holding customer data"
+   "requiredWhen": "the organisation operates multi-tenant services holding customer data or hosts critical workloads requiring dedicated physical cloud isolation"
   },
   {
    "id": "tenant-isolation/cross-tenant-isolation-test-results",
    "entry": "tenant-isolation",
    "name": "Cross-tenant isolation security test results",
-   "description": "Automated test suite outputs or manual penetration test reports verifying that requests, queries, caches and storage access cannot cross customer tenant boundaries, with remediation tracking for any findings.",
+   "description": "Automated test suite outputs, manual penetration test reports or cloud placement verification records confirming requests, queries, caches and storage access cannot cross multi-tenant boundaries and verifying dedicated physical host isolation for cloud-hosted critical workloads, with remediation tracking for any findings.",
    "type": "record",
    "cadence": "periodic",
    "providingRole": "Security",
    "need": "required",
-   "requiredWhen": "the organisation operates multi-tenant services holding customer data"
+   "requiredWhen": "the organisation operates multi-tenant services holding customer data or hosts critical workloads requiring dedicated physical cloud isolation"
   },
   {
    "id": "api-and-ddos-protection/api-authorization-and-abuse-policy",
@@ -4950,7 +4950,7 @@
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organisation transfers personal data abroad under KVKK Article 9"
+   "requiredWhen": "the organisation transfers personal data abroad using a KVKK standard contract"
   },
   {
    "id": "cross-border-transfer-authority-filings/board-transfer-approval-records",
@@ -4961,7 +4961,7 @@
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organisation transfers personal data abroad under KVKK Article 9"
+   "requiredWhen": "the organisation transfers personal data abroad under KVKK Article 9 relying on a written undertaking, non-treaty public-body agreement or serious-harm Board approval"
   },
   {
    "id": "application-control/application-allowlist-and-blocklist-config",
@@ -5198,7 +5198,7 @@
    "cadence": "periodic",
    "providingRole": "Security",
    "need": "required",
-   "requiredWhen": "the organisation uses approved cryptographic modules, HSMs or national cryptographic devices in scope"
+   "requiredWhen": "the organisation processes regulated data or operates systems subject to approved cryptographic module, HSM or national cryptography requirements"
   },
   {
    "id": "cryptographic-module-and-key-custody/key-custody-handover-and-testing-records",
@@ -5209,7 +5209,7 @@
    "cadence": "periodic",
    "providingRole": "Security",
    "need": "required",
-   "requiredWhen": "the organisation uses approved cryptographic modules, HSMs or national cryptographic devices in scope"
+   "requiredWhen": "the organisation processes regulated data or operates systems subject to approved cryptographic module, HSM or national cryptography requirements"
   },
   {
    "id": "tempest-electromagnetic-security/tempest-device-certifications",

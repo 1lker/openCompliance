@@ -807,7 +807,12 @@ mod tests {
             );
         };
 
-        assert_maps("documented-information-control", "iso-iec-27001", "2022", "7");
+        assert_maps(
+            "documented-information-control",
+            "iso-iec-27001",
+            "2022",
+            "7",
+        );
         assert_maps(
             "documented-information-control",
             "aicpa-soc2-security",
@@ -853,6 +858,31 @@ mod tests {
             "1.1-2026-03",
             "4.3.1.14",
         );
+
+        for (entry_id, code) in [
+            ("encryption", "4.1.4.3"),
+            ("web-application-and-server-hardening", "4.1.1.7"),
+            ("data-leakage-prevention", "4.1.1.5"),
+            ("national-sovereignty-and-localisation", "3.2.7.2"),
+        ] {
+            assert_maps(entry_id, "tr-big-rehberi", "1.1-2026-03", code);
+        }
+
+        for (entry_id, code) in [
+            ("privacy-by-design", "4.1.1.5"),
+            ("privacy-by-design", "4.1.1.7"),
+            ("privacy-by-design", "4.1.4.3"),
+            ("oauth-and-shadow-saas-governance", "3.2.7.2"),
+        ] {
+            let entry = library
+                .entry(entry_id)
+                .unwrap_or_else(|| panic!("missing starter control {entry_id}"));
+            let codes = entry.codes("tr-big-rehberi", "1.1-2026-03");
+            assert!(
+                !codes.iter().any(|c| c == code),
+                "{entry_id} must not map tr-big-rehberi/1.1-2026-03 {code}"
+            );
+        }
 
         for entry_id in ["customer-communication", "privacy-notices"] {
             let entry = library
