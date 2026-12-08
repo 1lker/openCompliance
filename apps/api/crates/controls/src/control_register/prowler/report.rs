@@ -20,7 +20,7 @@ pub(super) enum ReportError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-pub(super) enum ReportedVerdict {
+pub enum ReportedVerdict {
     Pass,
     Fail,
 }

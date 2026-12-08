@@ -46,19 +46,27 @@ export function scopeRegisterEntry(entry: { id: string; name: string; descriptio
 
 /** The framework packs, program scope and policies an operator can name on a new engagement. */
 export async function routeAssuranceChoices(page: Page, access: Access) {
+  const scopeEntries = [
+    scopeRegisterEntry({ id: "13", name: "Data warehouse", description: "Reporting store", inScopeFrom: "2026-11-15" }),
+    scopeRegisterEntry({ id: "12", name: "Payments API", description: "Customer payments" }),
+    scopeRegisterEntry({ id: "11", name: "Ledger", description: "General ledger" }),
+  ];
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access, packs: [socPack], nextBefore: null },
   }));
-  await page.route("**/api/program/scope*", (route) => route.fulfill({
-    json: {
-      access, nextBefore: null,
-      entries: [
-        scopeRegisterEntry({ id: "13", name: "Data warehouse", description: "Reporting store", inScopeFrom: "2026-11-15" }),
-        scopeRegisterEntry({ id: "12", name: "Payments API", description: "Customer payments" }),
-        scopeRegisterEntry({ id: "11", name: "Ledger", description: "General ledger" }),
-      ],
-    },
-  }));
+  await page.route("**/api/program/scope*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const search = params.get("search")?.trim().toLowerCase() ?? "";
+    const kinds = params.get("kind")?.split(",").filter(Boolean);
+    const matching = scopeEntries.filter((entry) => {
+      if (kinds && kinds.length > 0 && !kinds.includes(entry.kind)) return false;
+      if (search && !entry.name.toLowerCase().includes(search) && !entry.description.toLowerCase().includes(search)) {
+        return false;
+      }
+      return true;
+    });
+    return route.fulfill({ json: { access, nextBefore: null, entries: matching } });
+  });
   await page.route("**/api/program/policies", (route) => route.fulfill({
     json: { access, policies: [changePolicy], nextBefore: null },
   }));

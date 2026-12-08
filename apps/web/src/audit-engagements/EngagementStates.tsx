@@ -85,19 +85,6 @@ export function RefusedMarker() {
   return <TimeNoteText note="refused_on_submit" />;
 }
 
-/** Why a record cannot be reviewed or pinned yet, for the button that is disabled because of it. */
-export function reviewBlockedReason(answer: RecordPeriod | undefined, failed: boolean): string | undefined {
-  if (answer?.status === "in_period") return undefined;
-  if (!answer) {
-    return failed
-      ? "The period check failed. Retry it to review this record."
-      : "Available once the period check finishes.";
-  }
-  return answer.status === "outside_period"
-    ? "This record is outside the engagement period."
-    : "This record is unavailable.";
-}
-
 /** Shared failure state of the period check. The answers already received stay on screen. */
 export function PeriodCheckFailure({ onRetry }: { onRetry: () => void }) {
   return (
