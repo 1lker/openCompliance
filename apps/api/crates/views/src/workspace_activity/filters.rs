@@ -2,6 +2,7 @@
 //! and filtered CSV/JSON exports.
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
+use open_compliance_controls::custom_rules::valid_rule_id;
 use open_compliance_core::{
     AppError, errors::invalid, limits::TITLE_MAX, valid_id, validation::positive_id,
 };
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 use utoipa::{IntoParams, ToSchema};
 
-use super::labels::{VIEWED_EVENT_KINDS, is_known_kind};
+use super::labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, is_known_kind};
 
 /// Whether read/"viewed" events are excluded (default), included, or shown exclusively.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -70,7 +71,9 @@ pub enum ActivityRecordType {
     Vulnerability,
     Vendor,
     Dsr,
-    Governance,
+    InternalAudit,
+    ManagementReview,
+    Nonconformity,
     Change,
     Processing,
     TrustCenter,
@@ -97,7 +100,9 @@ impl ActivityRecordType {
             "vulnerability" => Some(Self::Vulnerability),
             "vendor" => Some(Self::Vendor),
             "dsr" => Some(Self::Dsr),
-            "governance" => Some(Self::Governance),
+            "internal_audit" => Some(Self::InternalAudit),
+            "management_review" => Some(Self::ManagementReview),
+            "nonconformity" => Some(Self::Nonconformity),
             "change" => Some(Self::Change),
             "processing" => Some(Self::Processing),
             "trust_center" => Some(Self::TrustCenter),
@@ -125,7 +130,9 @@ impl ActivityRecordType {
             Self::Vulnerability => "vulnerability",
             Self::Vendor => "vendor",
             Self::Dsr => "dsr",
-            Self::Governance => "governance",
+            Self::InternalAudit => "internal_audit",
+            Self::ManagementReview => "management_review",
+            Self::Nonconformity => "nonconformity",
             Self::Change => "change",
             Self::Processing => "processing",
             Self::TrustCenter => "trust_center",
@@ -142,18 +149,26 @@ impl ActivityRecordType {
         match self {
             Self::Control => "a.control_id IS NOT NULL",
             Self::Policy => "a.policy_id IS NOT NULL",
-            Self::Document => "a.document_id IS NOT NULL",
+            Self::Document => "(a.document_id IS NOT NULL OR a.kind = 'document_access_denied')",
             Self::Check => "a.check_id IS NOT NULL",
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
             Self::Statement => "a.applicability_statement_id IS NOT NULL",
             Self::Risk => "a.risk_id IS NOT NULL",
             Self::Incident => "a.incident_id IS NOT NULL",
-            Self::Vulnerability => "a.vulnerability_id IS NOT NULL",
+            Self::Vulnerability => {
+                "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
+            }
             Self::Vendor => "a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')",
             Self::Dsr => "(a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')",
-            Self::Governance => {
-                "(a.kind LIKE 'internal_audit_%' OR a.kind LIKE 'management_review_%' OR a.kind LIKE 'nonconformity_%' OR a.kind IN ('audit_internal_audit_read', 'audit_management_review_read', 'audit_nonconformity_read', 'governance_cadence_updated'))"
+            Self::InternalAudit => {
+                "(a.kind LIKE 'internal_audit_%' OR a.kind = 'audit_internal_audit_read')"
+            }
+            Self::ManagementReview => {
+                "(a.kind LIKE 'management_review_%' OR a.kind = 'audit_management_review_read')"
+            }
+            Self::Nonconformity => {
+                "(a.kind LIKE 'nonconformity_%' OR a.kind = 'audit_nonconformity_read')"
             }
             Self::Change => {
                 "(a.kind LIKE 'change_record_%' OR a.kind = 'api_token_change_recorded')"
@@ -423,93 +438,122 @@ impl ParsedActivityFilters {
         }
 
         if let Some(search) = &self.search {
-            qb.push(
-                " AND (
-                    strpos(lower(a.kind), lower(",
-            );
+            let search_lower = search.to_lowercase();
+            let matching_label_kinds: Vec<String> = EVENT_LABELS
+                .iter()
+                .filter(|(_, label)| label.to_lowercase().contains(&search_lower))
+                .map(|(kind, _)| (*kind).to_owned())
+                .collect();
+            let mut matching_test_rule_ids = Vec::new();
+            let mut matching_test_settings = Vec::new();
+            for entry in crate::test_catalog::SHIPPED {
+                if entry.rule.title.to_lowercase().contains(&search_lower) {
+                    matching_test_rule_ids.push(entry.rule.id.to_owned());
+                }
+                if let Some(rule) = crate::test_catalog::parameters(entry.rule.id) {
+                    for parameter in rule.parameters {
+                        if parameter.label.to_lowercase().contains(&search_lower) {
+                            matching_test_settings
+                                .push(format!("{}:{}", entry.rule.id, parameter.key));
+                        }
+                    }
+                }
+            }
+            let matches_system = "system".contains(&search_lower);
+
+            qb.push(" AND (strpos(lower(a.kind), lower(");
             qb.push_bind(search);
+            qb.push(")) > 0");
+            if !matching_label_kinds.is_empty() {
+                qb.push(" OR a.kind = ANY(");
+                qb.push_bind(matching_label_kinds);
+                qb.push(")");
+            }
+            if !matching_test_rule_ids.is_empty() {
+                qb.push(" OR a.test_rule_id = ANY(");
+                qb.push_bind(matching_test_rule_ids);
+                qb.push(")");
+            }
+            if !matching_test_settings.is_empty() {
+                qb.push(" OR (a.test_rule_id || ':' || a.test_setting) = ANY(");
+                qb.push_bind(matching_test_settings);
+                qb.push(")");
+            }
+            if matches_system {
+                qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = 'system'");
+            }
+            for &expr in SEARCH_TEXT_EXPRESSIONS {
+                push_search_contains(qb, expr, search);
+            }
             qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(check_record.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(finding.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(control_revision.title, control.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(policy_revision.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(tc_doc.public_title, document.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(statement.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(engagement.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(custom_rule.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(api_token.name, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(incident.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(vulnerability.title, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(due_request.prompt, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(a.sign_in_throttle_source, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR strpos(lower(COALESCE(a.test_rule_id, '')), lower(",
-            );
-            qb.push_bind(search);
-            qb.push(
-                ")) > 0
-                    OR EXISTS (
-                        SELECT 1 FROM workspace_member_profiles p
-                        WHERE p.workspace_id = a.workspace_id
-                          AND p.member_id IN (a.member_id, COALESCE(a.actor_member_id, a.member_id))
-                          AND strpos(lower(p.display_name), lower(",
+                " OR EXISTS (
+                    SELECT 1 FROM workspace_member_profiles p
+                    WHERE p.workspace_id = a.workspace_id
+                      AND (
+                          p.member_id IN (a.member_id, COALESCE(a.actor_member_id, a.member_id))
+                          OR (a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
+                              AND p.member_id = a.audit_item_id)
+                      )
+                      AND strpos(lower(p.display_name), lower(",
             );
             qb.push_bind(search);
             qb.push(")) > 0))");
         }
     }
+}
+
+const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
+    "a.id::text",
+    "COALESCE(a.check_id, '')",
+    "COALESCE(a.external_finding_id, '')",
+    "COALESCE(a.audit_engagement_id, '')",
+    "COALESCE(a.audit_item_id, '')",
+    "COALESCE(a.control_id::text, '')",
+    "COALESCE(a.policy_id::text, '')",
+    "COALESCE(a.document_id::text, '')",
+    "COALESCE(a.applicability_statement_id::text, '')",
+    "COALESCE(a.risk_id::text, '')",
+    "COALESCE(a.incident_id::text, '')",
+    "COALESCE(a.vulnerability_id::text, '')",
+    "COALESCE(a.custom_rule_id, '')",
+    "COALESCE(a.api_token_id::text, '')",
+    "COALESCE(a.restore_drill_id::text, '')",
+    "COALESCE(a.trust_center_document_id, '')",
+    "COALESCE(a.test_rule_id, '')",
+    "COALESCE(a.test_setting, '')",
+    "COALESCE(check_record.title, '')",
+    "COALESCE(finding.title, '')",
+    "COALESCE(CASE WHEN a.control_revision = 1 THEN control.title ELSE COALESCE(control_revision.title, control.title) END, '')",
+    "COALESCE(policy_revision.title, '')",
+    "COALESCE(tc_doc.public_title, document.title, '')",
+    "COALESCE(statement.title, '')",
+    "COALESCE(engagement.title, '')",
+    "COALESCE(custom_rule.title, '')",
+    "COALESCE(api_token.name, '')",
+    "COALESCE(incident.title, '')",
+    "COALESCE(vulnerability.title, '')",
+    "COALESCE(CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT revision.name FROM vendor_revisions revision WHERE (revision.workspace_id, revision.vendor_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY revision.revision DESC LIMIT 1) END, '')",
+    "COALESCE((SELECT snapshot.title FROM program_risk_snapshots snapshot WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision) = (a.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision)), '')",
+    "COALESCE(CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT d.requester_ref FROM data_subject_requests d WHERE (d.workspace_id, d.id) = (a.workspace_id, a.audit_item_id::bigint)) END, '')",
+    "COALESCE(CASE WHEN a.kind IN ('internal_audit_created', 'internal_audit_revised', 'internal_audit_finding_recorded', 'audit_internal_audit_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM internal_audit_revisions rev WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
+    "COALESCE(CASE WHEN a.kind IN ('management_review_created', 'management_review_revised', 'management_review_completed', 'audit_management_review_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM management_review_revisions rev WHERE (rev.workspace_id, rev.review_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
+    "COALESCE(CASE WHEN a.kind IN ('nonconformity_created', 'nonconformity_revised', 'nonconformity_effectiveness_reviewed', 'audit_nonconformity_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM nonconformity_revisions rev WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
+    "COALESCE((SELECT repo.full_name FROM github_repositories repo WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id) ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC LIMIT 1), '')",
+    "COALESCE(due_request.prompt, '')",
+    "COALESCE(a.sign_in_throttle_source, '')",
+    "COALESCE(change.reason, assurance_change.reason, '')",
+    "COALESCE(due_change.reason, '')",
+    "COALESCE(google_account.primary_email, roster_decision.user_id, '')",
+    "COALESCE(roster_decision.reason, '')",
+    "COALESCE(restore_drill.notes, '')",
+];
+
+fn push_search_contains<'a>(qb: &mut QueryBuilder<'a, Postgres>, expr: &str, search: &'a str) {
+    qb.push(" OR strpos(lower(");
+    qb.push(expr);
+    qb.push("), lower(");
+    qb.push_bind(search);
+    qb.push(")) > 0");
 }
 
 fn push_record_id_predicate<'a>(
@@ -550,9 +594,9 @@ fn push_record_id_predicate<'a>(
             qb.push(" AND a.api_token_id = ");
             qb.push_bind(*v);
         }
-        (ActivityRecordType::CustomRule, RecordIdFilter::BigInt(v)) => {
+        (ActivityRecordType::CustomRule, RecordIdFilter::Text(v)) => {
             qb.push(" AND a.custom_rule_id = ");
-            qb.push_bind(*v);
+            qb.push_bind(v);
         }
         (ActivityRecordType::RestoreDrill, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.restore_drill_id = ");
@@ -571,7 +615,11 @@ fn push_record_id_predicate<'a>(
             qb.push_bind(v);
         }
         (
-            ActivityRecordType::Vendor | ActivityRecordType::Dsr | ActivityRecordType::Governance,
+            ActivityRecordType::Vendor
+            | ActivityRecordType::Dsr
+            | ActivityRecordType::InternalAudit
+            | ActivityRecordType::ManagementReview
+            | ActivityRecordType::Nonconformity,
             RecordIdFilter::Text(v),
         ) => {
             qb.push(" AND a.audit_item_id = ");
@@ -611,9 +659,18 @@ fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordI
         | ActivityRecordType::Incident
         | ActivityRecordType::Vulnerability
         | ActivityRecordType::ApiToken
-        | ActivityRecordType::CustomRule
         | ActivityRecordType::RestoreDrill => Ok(RecordIdFilter::BigInt(positive_id(raw)?)),
-        ActivityRecordType::Vendor | ActivityRecordType::Dsr | ActivityRecordType::Governance => {
+        ActivityRecordType::CustomRule => {
+            if !valid_rule_id(raw) {
+                return Err(invalid());
+            }
+            Ok(RecordIdFilter::Text(raw.to_owned()))
+        }
+        ActivityRecordType::Vendor
+        | ActivityRecordType::Dsr
+        | ActivityRecordType::InternalAudit
+        | ActivityRecordType::ManagementReview
+        | ActivityRecordType::Nonconformity => {
             let parsed = positive_id(raw)?;
             Ok(RecordIdFilter::Text(parsed.to_string()))
         }
@@ -779,5 +836,60 @@ mod tests {
             parsed.record_id,
             Some((ActivityRecordType::Control, RecordIdFilter::BigInt(42)))
         );
+    }
+
+    #[test]
+    fn custom_rule_slugs_and_split_governance_types_parse_accurately() {
+        for slug in ["backup.verified", "42", "a1.b2-c3"] {
+            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_type: Some("custom_rule"),
+                record_id: Some(slug),
+                ..Default::default()
+            })
+            .expect("valid custom rule slug");
+            assert_eq!(
+                parsed.record_id,
+                Some((
+                    ActivityRecordType::CustomRule,
+                    RecordIdFilter::Text(slug.to_owned()),
+                ))
+            );
+        }
+        for bad_slug in ["../bad", "UPPER", ".leading", "a..b"] {
+            assert!(
+                ParsedActivityFilters::parse(RawActivityFilterParams {
+                    record_type: Some("custom_rule"),
+                    record_id: Some(bad_slug),
+                    ..Default::default()
+                })
+                .is_err(),
+                "invalid custom rule slug {bad_slug} must be rejected"
+            );
+        }
+
+        assert!(
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_type: Some("governance"),
+                ..Default::default()
+            })
+            .is_err(),
+            "legacy governance recordType must be rejected"
+        );
+        for (raw, expected) in [
+            ("internal_audit", ActivityRecordType::InternalAudit),
+            ("management_review", ActivityRecordType::ManagementReview),
+            ("nonconformity", ActivityRecordType::Nonconformity),
+        ] {
+            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+                record_type: Some(raw),
+                record_id: Some("1"),
+                ..Default::default()
+            })
+            .expect("split governance recordType");
+            assert_eq!(
+                parsed.record_id,
+                Some((expected, RecordIdFilter::Text("1".to_owned())))
+            );
+        }
     }
 }

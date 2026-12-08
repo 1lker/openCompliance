@@ -4,6 +4,7 @@
 /// Read/"viewed" event kinds hidden by default on workspace activity and shown through the read
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
+    "api_token_status_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -33,7 +34,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("sign_in_throttled", "Sign-in attempts throttled"),
     (
         "oidc_policy_invalidated",
-        "Sign-in sessions ended by OIDC policy change",
+        "Sign-in sessions ended by identity provider policy change",
     ),
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),

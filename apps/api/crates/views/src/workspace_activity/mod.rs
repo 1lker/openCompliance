@@ -31,7 +31,7 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 const PAGE_SIZE: usize = 30;
 const EXPORT_BATCH_SIZE: i64 = 1000;
 
-type Attachment = ([(HeaderName, HeaderValue); 4], Vec<u8>);
+type Attachment = ([(HeaderName, HeaderValue); 5], Vec<u8>);
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -161,6 +161,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) test_setting_after: Option<crate::test_settings::State>,
+    /// Identifier of the custom rule the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) custom_rule_id: Option<String>,
     /// Title of the custom rule the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) custom_rule_title: Option<String>,
@@ -349,6 +353,7 @@ fn select_prefix() -> String {
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
                 CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
                      THEN (SELECT revision.name FROM vendor_revisions revision
                            WHERE (revision.workspace_id, revision.vendor_id)
                                = (a.workspace_id, a.audit_item_id::bigint)
@@ -371,7 +376,7 @@ fn select_prefix() -> String {
                  LIMIT 1) AS github_repository_name,
                 api_token.name AS api_token_name, a.api_token_refusal,
                 a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
-                custom_rule.title AS custom_rule_title,
+                a.custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
@@ -644,9 +649,13 @@ pub async fn export(
         q: query.q.as_deref(),
     })?;
 
-    let mut all_events = Vec::new();
+    let mut encoder = export::ActivityExportEncoder::new(
+        &member.workspace_id,
+        query.format,
+        &filters,
+        MAX_OBJECT_BYTES,
+    )?;
     let mut cursor: Option<i64> = None;
-    let mut approx_bytes: usize = 0;
     loop {
         let batch = fetch_activity_batch(
             &mut tx,
@@ -661,22 +670,14 @@ pub async fn export(
             break;
         }
         cursor = batch.last().and_then(|event| event.id.parse::<i64>().ok());
-        // Conservative lower-bound guard while batching so a huge range fails fast before loading all rows.
-        approx_bytes = approx_bytes.saturating_add(batch_len.saturating_mul(64));
-        if approx_bytes > MAX_OBJECT_BYTES {
-            return Err(errors::unprocessable(
-                open_compliance_core::ErrorCode::ExportTooLarge,
-            ));
-        }
-        all_events.extend(batch);
+        encoder.push_batch(&batch)?;
         if (batch_len as i64) < EXPORT_BATCH_SIZE {
             break;
         }
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let rendered =
-        export::render_export(&member.workspace_id, query.format, &filters, &all_events)?;
+    let rendered = encoder.finish()?;
     let disposition =
         HeaderValue::from_str(&format!("attachment; filename=\"{}\"", rendered.filename))
             .map_err(|_| errors::invalid())?;
@@ -690,6 +691,10 @@ pub async fn export(
             ),
             (header::CONTENT_DISPOSITION, disposition),
             (HeaderName::from_static("x-content-digest"), digest_value),
+            (
+                HeaderName::from_static("x-activity-notice"),
+                HeaderValue::from_static(export::AUDITOR_NOTICE),
+            ),
             (
                 header::X_CONTENT_TYPE_OPTIONS,
                 HeaderValue::from_static("nosniff"),
