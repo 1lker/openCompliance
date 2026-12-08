@@ -1,6 +1,7 @@
-import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 
 export type NetlifyConnection = components["schemas"]["NetlifyConnection"];
 export type NetlifyRun = components["schemas"]["NetlifyRun"];
@@ -15,18 +16,6 @@ const outcomes = new Set(["passed", "failed", "insufficient_evidence", "not_appl
 const failures = new Set(["token_unreadable", "token_refused"]);
 const coverages = new Set(["complete", "partial", "unknown"]);
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 function isCheckSummary(value: unknown): value is NetlifyCheckSummary {
   return isRecord(value)
     && typeof value.ruleId === "string"
@@ -40,8 +29,8 @@ function isCheckSummary(value: unknown): value is NetlifyCheckSummary {
 function isRun(value: unknown): value is NetlifyRun {
   return isRecord(value)
     && (value.trigger === "manual" || value.trigger === "scheduled")
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && typeof value.complete === "boolean"
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && Array.isArray(value.checks) && value.checks.every(isCheckSummary);
@@ -69,7 +58,7 @@ function decodeConnection(payload: unknown): NetlifyConnection {
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || typeof payload.readOnlyWarning !== "string"
     || !Array.isArray(payload.permissions) || !payload.permissions.every(isPermission)

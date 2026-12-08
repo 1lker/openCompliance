@@ -23,7 +23,7 @@ import {
 } from "../types";
 import {
   focusFirstInvalid,
-  isValidText,
+  isValidIncidentText,
   MAX_INT32,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
@@ -193,13 +193,13 @@ export function IncidentSettingsDrawer({
   }
 
   function validateTierLabel(tier: TierDraft): FieldProblem<SettingsField> | null {
-    return isValidText(tier.label, MAX_TITLE_CHARS)
+    return isValidIncidentText(tier.label, MAX_TITLE_CHARS)
       ? null
       : { field: `tier:${tier.severity}:label`, message: `Enter a label of up to ${MAX_TITLE_CHARS} characters.` };
   }
 
   function validateTierCriteria(tier: TierDraft): FieldProblem<SettingsField> | null {
-    return isValidText(tier.criteria, MAX_TEXT_CHARS)
+    return isValidIncidentText(tier.criteria, MAX_TEXT_CHARS)
       ? null
       : { field: `tier:${tier.severity}:criteria`, message: `Enter criteria of up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }

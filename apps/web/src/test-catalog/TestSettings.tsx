@@ -9,9 +9,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
-import { withRequestTimeout } from "../requestTimeout";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -457,7 +458,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
       toast.done(done);
     } catch (failure) {
       if (request.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         setEditing(null);
         setError("");
         setFieldError("");
@@ -482,7 +483,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
         }
         return;
       }
-      if (failure instanceof ApiError && failure.status === 404) {
+      if (isNotFoundError(failure)) {
         const message = "This test or setting is no longer available.";
         if (editing) setError(message);
         else toast.failed(message);

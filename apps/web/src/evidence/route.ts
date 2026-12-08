@@ -1,4 +1,5 @@
 import type { CheckCursor, CheckSummary } from "../api";
+import { isTimestamp } from "../shared/decoders";
 
 /** The Evidence position kept in the URL: the page cursor, the opened check, and an optional follow-up deep-link. */
 export type EvidenceRoute = { cursor: CheckCursor | null; checkId: string | null; followUpId: string | null };
@@ -12,7 +13,7 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   const params = new URLSearchParams(search);
   const checkedAt = params.get(CURSOR_TIME);
   const id = params.get(CURSOR_ID);
-  const cursor = checkedAt !== null && id !== null && id !== "" && Number.isFinite(Date.parse(checkedAt))
+  const cursor = isTimestamp(checkedAt) && id !== null && id !== ""
     ? { checkedAt, id }
     : null;
   const rawFollowUp = params.get(FOLLOW_UP_PARAM);

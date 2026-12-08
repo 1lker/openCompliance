@@ -6,6 +6,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -13,7 +15,6 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { FollowUpResponseList } from "./FollowUpResponseList";
 import { FollowUpTargetText } from "./FollowUpTargetText";
 import { nextAttempt, resolveFollowUpTarget } from "./selectors";
-import { createReviewRequestId } from "./transport";
 import type {
   RequestTracker,
   ReviewedEvidenceReceipt,
@@ -95,7 +96,7 @@ function FollowUpCard({
     handledDeepLinkRef.current = deepLinkKey;
     cardRef.current?.scrollIntoView({ block: "nearest" });
     if (role === "operator" && responds && followUp.status === "open") {
-      replyRequestRef.current ??= { id: createReviewRequestId(), attempts: 0 };
+      replyRequestRef.current ??= { id: createRequestId(), attempts: 0 };
       pendingReplyFocusRef.current = true;
       setReplyOpen(true);
     } else {
@@ -210,7 +211,7 @@ function FollowUpCard({
             size="sm"
             isDisabled={busy}
             onClick={() => {
-              replyRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
+              replyRequestRef.current = { id: createRequestId(), attempts: 0 };
               setReplyOpen(true);
             }}
           />
@@ -227,7 +228,7 @@ function FollowUpCard({
                 value={replyNote}
                 onChange={setReplyNote}
                 rows={3}
-                maxLength={2000}
+                maxLength={TEXT_MAX}
                 isRequired
                 isDisabled={busy}
                 hasAutoFocus
@@ -275,7 +276,7 @@ function FollowUpCard({
             size="sm"
             isDisabled={busy}
             onClick={() => {
-              resolveRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
+              resolveRequestRef.current = { id: createRequestId(), attempts: 0 };
               setResolveOpen(true);
             }}
           />

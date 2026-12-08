@@ -3,9 +3,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { listProwlerScanImports } from "../controls/prowlerEvidenceTransport";
-import { withRequestTimeout } from "../requestTimeout";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { ContentStack, InlineRow, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
@@ -13,7 +15,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { isAuthError, parsePinnedCheckEvidence, sameAccess, selectionKey, selectionMatches } from "./helpers";
+import { parsePinnedCheckEvidence, selectionKey, selectionMatches } from "./helpers";
 import ProwlerEvidenceMetadata, {
   parsePinnedProwlerCheck,
   PinnedProwlerCheckMetadata,
@@ -81,7 +83,7 @@ export default function PinnedProwlerEvidence({
           withRequestTimeout(signal),
         );
         if (signal.aborted) return;
-        if (access && !sameAccess(loaded.access, access)) {
+        if (access && !sameMemberScope(loaded.access, access)) {
           onAuthFailureRef.current?.();
           return;
         }

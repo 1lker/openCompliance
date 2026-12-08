@@ -4,11 +4,11 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { sessionScopeKey } from "../data/queryClient";
+import { withRequestTimeout } from "../shared/timeouts";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
-  CONTROL_REQUEST_TIMEOUT_MS,
   ControlApiError,
   ControlScopeError,
   reassignControlOwners,
@@ -117,7 +117,7 @@ export default function BulkReassignOwnerDialog({
         selectedIds,
         ownerMemberId,
         getRequestId("ctrl-owner"),
-        AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       rotateRequestId();

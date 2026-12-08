@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
-import { withRequestTimeout } from "../requestTimeout";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { apiTokenKeys, apiTokenUploadTargetKeys } from "./queries";
 import {
   createApiToken, listApiTokens, revokeApiToken,
@@ -77,9 +79,9 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
   }, []);
 
   const rejectScope = useCallback((error: unknown) => {
-    if (!(error instanceof ControlScopeError) && !isAuthFailure(error)) return false;
+    if (!(error instanceof ControlScopeError) && !isAuthError(error)) return false;
     withdraw();
-    if (isAuthFailure(error)) onAccessChange(error);
+    if (isAuthError(error)) onAccessChange(error);
     return true;
   }, [onAccessChange, withdraw]);
 
@@ -114,7 +116,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
     if (!signal || signal.aborted || busyRef.current) return { message: "" };
     busyRef.current = true;
     setBusy(true);
-    const request = pendingRequest.current?.key === key ? pendingRequest.current : { key, id: crypto.randomUUID() };
+    const request = pendingRequest.current?.key === key ? pendingRequest.current : { key, id: createRequestId() };
     pendingRequest.current = request;
     try {
       const change = await run(withRequestTimeout(signal), request.id);
@@ -123,7 +125,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
       return change;
     } catch (error) {
       if (signal.aborted) return { message: "" };
-      const code = error instanceof ControlApiError ? error.code : undefined;
+      const code = apiErrorCode(error);
       if (code === "request_id_reused") pendingRequest.current = undefined;
       if (error instanceof ApiError && error.status === 404) {
         queryClient.removeQueries({

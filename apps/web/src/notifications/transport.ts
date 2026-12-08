@@ -1,6 +1,7 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
 
 export type Delivery = components["schemas"]["Delivery"];
 export type NotificationSettings = components["schemas"]["NotificationSettings"];
@@ -28,41 +29,29 @@ export type ChannelHealthState = (typeof channelHealths)[number];
 
 const notificationsPath = "/api/notifications";
 
-function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return typeof value === "string" && (values as readonly string[]).includes(value);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isDelivery(value: unknown): value is Delivery {
-  return isRecord(value) && isCount(value.id) && oneOf(deliveryEvents, value.event)
-    && oneOf(deliveryChannels, value.channel) && oneOf(deliveryStatuses, value.status)
+  return isRecord(value) && isNonNegativeSafeInteger(value.id) && isOneOf(deliveryEvents, value.event)
+    && isOneOf(deliveryChannels, value.channel) && isOneOf(deliveryStatuses, value.status)
     && (value.recipientMemberId === null || typeof value.recipientMemberId === "string")
     && (value.recipientName === null || typeof value.recipientName === "string")
-    && isCount(value.attempts) && (value.failure === null || oneOf(deliveryFailures, value.failure))
+    && isNonNegativeSafeInteger(value.attempts) && (value.failure === null || isOneOf(deliveryFailures, value.failure))
     && isTimestamp(value.createdAt)
     && (value.nextAttemptAt === null || isTimestamp(value.nextAttemptAt))
     && (value.finishedAt === null || isTimestamp(value.finishedAt));
 }
 
 function isChannelHealth(value: unknown): value is ChannelHealth {
-  return isRecord(value) && oneOf(deliveryChannels, value.channel) && oneOf(channelHealths, value.health)
-    && (value.lastStatus === null || oneOf(deliveryStatuses, value.lastStatus))
-    && (value.lastFailure === null || oneOf(deliveryFailures, value.lastFailure))
+  return isRecord(value) && isOneOf(deliveryChannels, value.channel) && isOneOf(channelHealths, value.health)
+    && (value.lastStatus === null || isOneOf(deliveryStatuses, value.lastStatus))
+    && (value.lastFailure === null || isOneOf(deliveryFailures, value.lastFailure))
     && (value.lastAttemptAt === null || isTimestamp(value.lastAttemptAt));
 }
 
 function isSettings(value: unknown): value is NotificationSettings {
   return isRecord(value) && typeof value.email === "boolean" && typeof value.webhook === "boolean"
-    && (value.dueSoonDays === null || isCount(value.dueSoonDays))
-    && isCount(value.digestHourUtc)
-    && isCount(value.maxAttempts) && isCount(value.retrySeconds);
+    && (value.dueSoonDays === null || isNonNegativeSafeInteger(value.dueSoonDays))
+    && isNonNegativeSafeInteger(value.digestHourUtc)
+    && isNonNegativeSafeInteger(value.maxAttempts) && isNonNegativeSafeInteger(value.retrySeconds);
 }
 
 function decode(payload: Record<string, unknown>): NotificationLog {

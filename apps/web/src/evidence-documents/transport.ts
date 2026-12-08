@@ -1,5 +1,7 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { readApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type EvidenceDocument = components["schemas"]["Document"];
 export type DocumentVersion = components["schemas"]["DocumentVersion"];
@@ -8,40 +10,15 @@ export type DocumentDetail = components["schemas"]["DocumentDetail"];
 export type DocumentLimits = components["schemas"]["DocumentLimits"];
 export type Classification = components["schemas"]["Classification"];
 
-export const REQUEST_TIMEOUT_MS = 10_000;
 export const classificationLabels: Record<Classification, string> = {
   internal: "Internal",
   confidential: "Confidential",
   restricted: "Restricted",
 };
 
-/** API failure with the server's reason code, such as document_hash_mismatch. */
-export class DocumentApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
-    super(status);
-    this.name = "DocumentApiError";
-  }
-}
-
-async function failure(response: Response): Promise<DocumentApiError> {
-  try {
-    const body: unknown = await response.json();
-    const reason = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
-      ? body.error
-      : undefined;
-    return new DocumentApiError(response.status, reason);
-  } catch {
-    return new DocumentApiError(response.status);
-  }
-}
-
 async function readJson<T>(response: Response): Promise<T> {
-  if (!response.ok) throw await failure(response);
+  if (!response.ok) throw await readApiError(response);
   return await response.json() as T;
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 }
 
 export interface DocumentFilters {
@@ -55,13 +32,13 @@ export async function listDocuments(filters: DocumentFilters, before: string | n
   if (filters.classification) params.set("classification", filters.classification);
   if (before) params.set("before", before);
   const query = params.size > 0 ? `?${params}` : "";
-  return readJson(await fetch(`/api/documents${query}`, { cache: "no-store", signal: timed(signal) }));
+  return readJson(await fetch(`/api/documents${query}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
 }
 
 /** Newest versions first; pass the previous page's nextBefore to read older ones. */
 export async function loadDocument(id: string, before: string | null, signal: AbortSignal): Promise<DocumentDetail> {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
-  return readJson(await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, { cache: "no-store", signal: timed(signal) }));
+  return readJson(await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
 }
 
 export function downloadHref(documentId: string, version: number): string {

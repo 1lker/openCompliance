@@ -5,11 +5,14 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { useScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import {
@@ -37,7 +40,7 @@ import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readRela
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
-import { ControlApiError, ControlScopeError, type Control } from "./transport";
+import { ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -156,7 +159,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     setBusy(true);
     setError("");
     try {
-      await operation(bounded(controller.signal));
+      await operation(withRequestTimeout(controller.signal));
     } catch (failure) {
       if (!controller.signal.aborted) onFailure(failure);
     } finally {
@@ -173,7 +176,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     const ids = submitting ? submissionIds(submissionKeys.current, draft.request, draft.choice) : undefined;
     submissionKeys.current = ids;
     const key = JSON.stringify({ revision: control.revision, draft });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     void run(async (signal) => {
       const saved = submitting && ids ? await submitEvidenceRequest(access, draft.request, draft.choice, ids, signal)
@@ -186,7 +189,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
       setAction(undefined);
       toast.done(submitting ? "Evidence submitted." : "Evidence request sent.");
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
         refreshRequests(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
           : "Only the assigned operator can submit evidence.");
@@ -241,7 +244,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     const request = reviewSubject;
     if (!canAct || mutation.current || action?.kind !== "review" || !request?.submission || request.review || request.id !== action.id) return;
     const key = JSON.stringify({ review: draft, id: request.id, attempt: request.submission.attempt });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     void run(async (signal) => {
       let saved: EvidenceRequest;
@@ -249,7 +252,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
         saved = await reviewEvidenceRequest(access, request, draft, id, signal);
       } catch (failure) {
         if (signal.aborted) return;
-        const code = failure instanceof ControlApiError ? failure.code : undefined;
+        const code = apiErrorCode(failure);
         const stale = code === "evidence_request_already_reviewed" || code === "evidence_request_not_submitted"
           || code === "evidence_submission_changed";
         const missing = failure instanceof ApiError && failure.status === 404;
@@ -278,7 +281,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
       toast.done({ accepted: "Evidence acceptance recorded.", follow_up_requested: "Follow-up request sent.",
         returned: "Evidence returned to the assignee.", rejected: "Evidence rejected." }[draft.kind]);
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_review_not_independent") {
         setError("You submitted this evidence. Another active operator must review it.");
         return;
@@ -295,7 +298,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
   function saveReassignment(request: EvidenceRequest, input: { assigneeMemberId: string; reason: string }) {
     if (!canAct || mutation.current || action?.kind !== "reassign" || action.id !== request.id) return;
     const key = JSON.stringify({ reassign: request.id, input });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     void run(async (signal) => {
       const saved = await reassignEvidenceRequest(access, request, input.assigneeMemberId, input.reason, id, signal);
@@ -305,7 +308,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
       setAction(undefined);
       toast.done("Evidence request reassigned.");
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_request_not_open") refreshRequests("Evidence is already submitted.");
       else if (records.rejectScope(failure)) return;
       else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");

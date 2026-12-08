@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, loadSession, type Check, type WorkspaceAccess } from "../api";
+import { loadSession, type Check, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { describeWriteError, sameSession } from "./selectors";
 import {
   acknowledgementMatchesAccess,
@@ -12,17 +14,16 @@ import {
   respondToReviewFollowUp,
   reviewMatchesAccess,
 } from "./transport";
-import {
-  ReviewApiError,
-  type ActionFeedback,
-  type ConfirmedReview404,
-  type ParsedMutationResult,
-  type RecordedDisposition,
-  type RequestTracker,
-  type ReviewLoadState,
-  type ReviewNotFoundScope,
-  type ReviewResponse,
-  type WriteOutcome,
+import type {
+  ActionFeedback,
+  ConfirmedReview404,
+  ParsedMutationResult,
+  RecordedDisposition,
+  RequestTracker,
+  ReviewLoadState,
+  ReviewNotFoundScope,
+  ReviewResponse,
+  WriteOutcome,
 } from "./types";
 import { useReviewSnapshots } from "./useReviewSnapshots";
 import { useActionToast } from "../ui/feedback";
@@ -84,7 +85,7 @@ export function useAuditorReview({
     if (!lifetime || lifetime.signal.aborted || callerSignal?.aborted) return true;
     const scope = callerSignal ? AbortSignal.any([lifetime.signal, callerSignal]) : lifetime.signal;
     try {
-      const next = await loadSession(AbortSignal.any([scope, AbortSignal.timeout(5_000)]));
+      const next = await loadSession(withRequestTimeout(scope, SESSION_TIMEOUT_MS));
       if (scope.aborted) return true;
       if (!sameSession(sessionRef.current, next)) {
         onAccessChange();
@@ -97,7 +98,7 @@ export function useAuditorReview({
       return false;
     } catch (sessionError) {
       if (scope.aborted) return true;
-      if (sessionError instanceof ApiError && (sessionError.status === 401 || sessionError.status === 403)) {
+      if (isAuthError(sessionError)) {
         onAccessChange(sessionError);
         return true;
       }
@@ -144,7 +145,7 @@ export function useAuditorReview({
   useEffect(() => {
     if (skipInitialReviewFetch) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     void loadCheckReview(checkId, signal).then(
       async (review) => {
@@ -160,7 +161,7 @@ export function useAuditorReview({
       },
       async (error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ReviewApiError) {
+        if (error instanceof ApiError) {
           if (error.status === 401) {
             await revalidateSession(error);
             return;
@@ -240,7 +241,7 @@ export function useAuditorReview({
       return "applied";
     } catch (refreshFailure) {
       if (controller.signal.aborted) return "committed_refresh_failed";
-      if (refreshFailure instanceof ReviewApiError && refreshFailure.status === 404) {
+      if (refreshFailure instanceof ApiError && refreshFailure.status === 404) {
         if (refreshFailure.code === "route_unmounted") {
           setState({ kind: "unavailable" });
           return "committed_refresh_failed";
@@ -248,7 +249,7 @@ export function useAuditorReview({
         triggerScopeRecheck({ kind: "review" });
         return "committed_refresh_failed";
       }
-      if (refreshFailure instanceof ReviewApiError && (refreshFailure.status === 401 || refreshFailure.status === 403)) {
+      if (isAuthError(refreshFailure)) {
         const redirected = await revalidateSession(refreshFailure);
         if (redirected || controller.signal.aborted) return "committed_refresh_failed";
         if (refreshFailure.status === 403) {
@@ -274,7 +275,7 @@ export function useAuditorReview({
     writeAbortRef.current?.abort();
     const controller = new AbortController();
     writeAbortRef.current = controller;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
     setBusy(true);
     setFeedback(undefined);
 
@@ -334,11 +335,11 @@ export function useAuditorReview({
       return "applied";
     } catch (error) {
       if (controller.signal.aborted) return "failed";
-      if (error instanceof ReviewApiError && error.status === 404) {
+      if (isNotFoundError(error)) {
         triggerScopeRecheck({ kind: "review" });
         return "failed";
       }
-      if (error instanceof ReviewApiError && (error.status === 401 || error.status === 403)) {
+      if (isAuthError(error)) {
         const redirected = await revalidateSession(error);
         if (redirected || controller.signal.aborted) return "failed";
       }
