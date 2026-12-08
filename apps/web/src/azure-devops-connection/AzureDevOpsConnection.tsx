@@ -3,7 +3,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
@@ -69,7 +70,7 @@ type LoadState =
   | { kind: "ready"; view: AzureDevopsConnectionView };
 
 function isSessionFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 /** The Azure DevOps Services organisation connected to this workspace: its tests, repositories, emergency changes and access. */

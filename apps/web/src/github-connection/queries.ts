@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 
 /** Query keys of the GitHub connection screen, all scoped to the signed-in session. */
 export const githubConnectionKeys = {

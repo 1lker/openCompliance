@@ -1,7 +1,15 @@
-import { isCheckStatus, isConnectorHealth, isRecord } from "../api";
-import { ControlApiError } from "../controls/transport";
+import { isCheckStatus, isConnectorHealth } from "../api";
 import type { components } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS } from "../requestTimeout";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type JumpcloudConnection = components["schemas"]["JumpcloudConnection"];
 export type JumpcloudConnectionDetails = components["schemas"]["JumpcloudConnectionDetails"];
@@ -48,24 +56,8 @@ const SOURCE_ERRORS = new Set<string>([
   "invalid_response",
 ]);
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isNullableBool(value: unknown): value is boolean | null {
-  return value === null || typeof value === "boolean";
-}
-
 function isNullableSourceError(value: unknown): value is JumpcloudSourceError | null {
   return value === null || (typeof value === "string" && SOURCE_ERRORS.has(value));
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function isPerson(value: unknown): boolean {
@@ -88,7 +80,7 @@ function isScope(value: unknown): value is JumpcloudScope {
   return isRecord(value)
     && typeof value.scope === "string"
     && typeof value.purpose === "string"
-    && isNullableBool(value.granted);
+    && isNullableBoolean(value.granted);
 }
 
 function isConnectionDetails(value: unknown): value is JumpcloudConnectionDetails {
@@ -98,9 +90,9 @@ function isConnectionDetails(value: unknown): value is JumpcloudConnectionDetail
     && typeof value.sendOrgHeader === "boolean"
     && isNullableString(value.providerId)
     && isSchedule(value.schedule)
-    && (value.nextRunAt === null || isTime(value.nextRunAt))
+    && isNullableTimestamp(value.nextRunAt)
     && typeof value.running === "boolean"
-    && isTime(value.connectedAt)
+    && isTimestamp(value.connectedAt)
     && isPerson(value.connectedBy);
 }
 
@@ -129,13 +121,13 @@ function isAdministrator(value: unknown): value is JumpcloudAdministrator {
     && isNullableString(value.email)
     && isNullableString(value.roleName)
     && typeof value.suspended === "boolean"
-    && isNullableBool(value.enableMultiFactor);
+    && isNullableBoolean(value.enableMultiFactor);
 }
 
 function isRun(value: unknown): value is JumpcloudRun {
   if (!isRecord(value)
     || typeof value.trigger !== "string" || !TRIGGERS.has(value.trigger)
-    || !isTime(value.startedAt) || !isTime(value.finishedAt)
+    || !isTimestamp(value.startedAt) || !isTimestamp(value.finishedAt)
     || typeof value.complete !== "boolean"
     || !(value.failure === null || (typeof value.failure === "string" && FAILURES.has(value.failure)))
     || !Array.isArray(value.checks) || !value.checks.every(isTestResult)
@@ -148,8 +140,8 @@ function isRun(value: unknown): value is JumpcloudRun {
     || typeof inputs.orgId !== "string"
     || typeof inputs.orgName !== "string"
     || !isNullableString(inputs.providerId)
-    || !isTime(inputs.startedAt) || !isTime(inputs.observedAt)
-    || !isStrings(inputs.missingScopes)
+    || !isTimestamp(inputs.startedAt) || !isTimestamp(inputs.observedAt)
+    || !isStringArray(inputs.missingScopes)
     || !isNullableSourceError(inputs.organizationError)
     || !(inputs.administrators === null || (Array.isArray(inputs.administrators) && inputs.administrators.every(isAdministrator)))
     || !isNullableSourceError(inputs.administratorsError)
@@ -185,21 +177,16 @@ async function requestJumpcloud(
   init: RequestInit,
   signal?: AbortSignal,
 ): Promise<JumpcloudConnection> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const response = await fetch(`${JUMPCLOUD_PATH}${suffix}`, {
     credentials: "same-origin",
     cache: "no-store",
     headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) },
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal: withRequestTimeout(signal),
     ...init,
   });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(
-      response.status,
-      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
-      payload,
-    );
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   return decodeJumpcloudConnection(payload);
 }

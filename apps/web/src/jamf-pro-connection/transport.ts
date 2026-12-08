@@ -1,6 +1,15 @@
-import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type JamfProConnection = components["schemas"]["JamfProConnection"];
 export type JamfProRun = components["schemas"]["JamfProRun"];
@@ -42,26 +51,6 @@ const antimalwareStandings = new Set([
   "out_of_scope",
 ]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isNullableInt(value: unknown): value is number | null {
   return value === null || (typeof value === "number" && Number.isSafeInteger(value));
 }
@@ -85,7 +74,7 @@ function isPrivilege(value: unknown): value is JamfProPrivilege {
   return isRecord(value)
     && typeof value.privilege === "string"
     && typeof value.purpose === "string"
-    && (value.granted === null || typeof value.granted === "boolean");
+    && isNullableBoolean(value.granted);
 }
 
 function isSchedule(value: unknown): value is JamfProSchedule | null {
@@ -100,15 +89,15 @@ function isSchedule(value: unknown): value is JamfProSchedule | null {
 
 function isFileVaultParameters(value: unknown): value is JamfProFileVaultParameters {
   return isRecord(value)
-    && isStrings(value.excludedComputerGroupIds)
-    && (value.maxDaysSinceInventoryReport === null || isCount(value.maxDaysSinceInventoryReport));
+    && isStringArray(value.excludedComputerGroupIds)
+    && (value.maxDaysSinceInventoryReport === null || isNonNegativeSafeInteger(value.maxDaysSinceInventoryReport));
 }
 
 function isAntimalwareParameters(value: unknown): value is JamfProAntimalwareParameters {
   return isRecord(value)
-    && isStrings(value.excludedComputerGroupIds)
-    && (value.maxDaysSinceInventoryReport === null || isCount(value.maxDaysSinceInventoryReport))
-    && (value.approvedApplications === null || isStrings(value.approvedApplications));
+    && isStringArray(value.excludedComputerGroupIds)
+    && (value.maxDaysSinceInventoryReport === null || isNonNegativeSafeInteger(value.maxDaysSinceInventoryReport))
+    && (value.approvedApplications === null || isStringArray(value.approvedApplications));
 }
 
 function isFileVaultComputer(value: unknown): value is JamfProFileVaultComputer {
@@ -121,7 +110,7 @@ function isFileVaultComputer(value: unknown): value is JamfProFileVaultComputer 
     && isNullableString(value.filevaultState)
     && isNullableInt(value.filevaultPercent)
     && isNullableString(value.encryptionConfigurationName)
-    && isNullableTime(value.reportDate)
+    && isNullableTimestamp(value.reportDate)
     && typeof value.standing === "string" && filevaultStandings.has(value.standing)
     && isNullableOutcome(value.outcome)
     && typeof value.reason === "string";
@@ -133,7 +122,7 @@ function isAntimalwareComputer(value: unknown): value is JamfProAntimalwareCompu
     && isNullableString(value.serialNumber)
     && isNullableString(value.name)
     && isNullableString(value.userEmail)
-    && isNullableTime(value.reportDate)
+    && isNullableTimestamp(value.reportDate)
     && (value.matchedApplication === null || isApplication(value.matchedApplication))
     && typeof value.standing === "string" && antimalwareStandings.has(value.standing)
     && isNullableOutcome(value.outcome)
@@ -146,11 +135,11 @@ function isFileVaultAssessment(value: unknown): value is JamfProFileVaultAssessm
     && typeof value.reason === "string"
     && typeof value.coverage === "string" && coverages.has(value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
-    && isCount(value.inScope)
-    && isCount(value.encrypted)
-    && isCount(value.notEncrypted)
-    && isCount(value.undecided)
+    && isStringArray(value.missingParameters)
+    && isNonNegativeSafeInteger(value.inScope)
+    && isNonNegativeSafeInteger(value.encrypted)
+    && isNonNegativeSafeInteger(value.notEncrypted)
+    && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.computers) && value.computers.every(isFileVaultComputer);
 }
 
@@ -160,18 +149,18 @@ function isAntimalwareAssessment(value: unknown): value is JamfProAntimalwareAss
     && typeof value.reason === "string"
     && typeof value.coverage === "string" && coverages.has(value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
-    && isCount(value.inScope)
-    && isCount(value.installed)
-    && isCount(value.missing)
-    && isCount(value.undecided)
+    && isStringArray(value.missingParameters)
+    && isNonNegativeSafeInteger(value.inScope)
+    && isNonNegativeSafeInteger(value.installed)
+    && isNonNegativeSafeInteger(value.missing)
+    && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.computers) && value.computers.every(isAntimalwareComputer);
 }
 
 function isRun(value: unknown): value is JamfProRun {
   return isRecord(value)
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && (value.trigger === "manual" || value.trigger === "scheduled")
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
@@ -189,7 +178,7 @@ function decodeConnection(payload: unknown): JamfProConnection {
     || !isNullableString(payload.healthReason)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.privileges) || !payload.privileges.every(isPrivilege)
     || !isFileVaultParameters(payload.filevaultParameters)
