@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { controlHref } from "../controls/links";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -70,6 +71,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   ruleId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  useOwnPageHeader(true);
   const detail = useCustomRule(access, ruleId, onAccessChange);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
