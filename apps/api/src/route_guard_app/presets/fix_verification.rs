@@ -366,10 +366,9 @@ async fn verify_answers_another_workspace_as_missing_and_refuses_tasks_no_fix_cl
     );
     assert_eq!(read_task(&app, &priya, &task).await.1["status"], "fixed");
 
-    // A task a run or a decision closes is never verified as a fix.
+    // A task only a run or a decision closes is never verified as a fix.
     for (kind, failure) in [
         ("connector_check", Some("branch-protection-cara")),
-        ("vendor_finding", None),
         ("control_review", None),
     ] {
         let id: i64 = sqlx::query_scalar(
@@ -965,7 +964,6 @@ async fn send_back_answers_another_workspace_as_missing_and_refuses_tasks_no_fix
 
     for (kind, failure) in [
         ("connector_check", Some("branch-protection-cara")),
-        ("vendor_finding", None),
         ("control_review", None),
     ] {
         let id: i64 = sqlx::query_scalar(
@@ -995,4 +993,206 @@ async fn send_back_answers_another_workspace_as_missing_and_refuses_tasks_no_fix
             "{kind}"
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_finding_fixes_are_recorded_sent_back_and_verified_by_admitted_presets() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let mona = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mona",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mut refused_cookies = Vec::new();
+    for (member, role, presets) in [
+        ("cara", Role::Operator, vec![Preset::Contributor]),
+        ("dan", Role::Operator, vec![Preset::Contributor]),
+        ("omar", Role::Operator, vec![Preset::ControlOwner]),
+        ("ada", Role::Operator, vec![Preset::Administrator]),
+        ("ruth", Role::Reviewer, vec![]),
+        ("tara", Role::Tester, vec![]),
+        ("paul", Role::Participant, vec![]),
+    ] {
+        let cookie = sign_in_as(&pool, &app, &workspace, member, role, &presets).await;
+        refused_cookies.push((member, cookie));
+    }
+    let cara = refused_cookies[0].1.as_str();
+    let dan = refused_cookies[1].1.as_str();
+    let ada = refused_cookies[3].1.as_str();
+
+    // Create a tiered vendor with a review finding and open a remediation task assigned to Cara.
+    let (status, created_vendor) = call(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &priya,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-preset-create",
+            "name": "Northwind Payroll",
+            "service": "Hosted payroll",
+            "ownerMemberId": "priya",
+            "dataShared": "none",
+            "processingRole": "processor",
+            "country": "Ireland",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_vendor}");
+    let vendor_id = created_vendor["vendor"]["id"].as_str().unwrap().to_owned();
+    let (status, tiered) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vendors/{vendor_id}/tier"),
+        &priya,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-preset-tier",
+            "expectedRevision": created_vendor["vendor"]["revision"],
+            "answers": {"system_access": "no", "service_dependency": "no"},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{tiered}");
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let (status, reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vendors/{vendor_id}/reviews"),
+        &priya,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-preset-review",
+            "expectedRevision": tiered["vendor"]["revision"],
+            "reviewedOn": today,
+            "decision": "continue",
+            "findings": [{
+                "title": "No breach notice window",
+                "description": "The contract sets no breach notice window.",
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let finding_id = reviewed["review"]["findings"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, opened) = call(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &priya,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-preset-task",
+            "sourceKind": "vendor_finding",
+            "sourceId": finding_id,
+            "ownerMemberId": "cara",
+            "severity": "high",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{opened}");
+    let task = opened["id"].as_str().unwrap().to_owned();
+
+    let first = stored_document(&pool, &workspace, "vendor-fix-1", "cara").await;
+    let second = stored_document(&pool, &workspace, "vendor-fix-2", "cara").await;
+    let priya_doc = stored_document(&pool, &workspace, "priya-vendor-doc", "priya").await;
+    let dan_doc = stored_document(&pool, &workspace, "dan-vendor-doc", "dan").await;
+
+    // Non-assignees and unadmitted presets cannot record a vendor finding fix.
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("priya", &priya), priya_doc).await,
+        conflict("remediation_not_assignee")
+    );
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("dan", dan), dan_doc).await,
+        not_found()
+    );
+    assert_eq!(
+        record_fix(&app, &workspace, &task, ("ada", ada), first).await,
+        wrong_role()
+    );
+
+    // Assignee records the fix; non-managers are refused verify and send-back.
+    let (status, fixed) = record_fix(&app, &workspace, &task, ("cara", cara), first).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["status"], "fixed", "{fixed}");
+    assert!(queued_in(&app, cara, &task).await.is_empty());
+    assert_eq!(
+        queued_in(&app, &priya, &task)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["verify_fix"]
+    );
+    for (member, cookie) in &refused_cookies {
+        assert_eq!(
+            verify_fix(&app, &workspace, &task, (member, cookie)).await,
+            wrong_role(),
+            "verify {member}"
+        );
+        assert_eq!(
+            send_back_fix(
+                &app,
+                &workspace,
+                &task,
+                (member, cookie),
+                "Need signed addendum.",
+            )
+            .await,
+            wrong_role(),
+            "send-back {member}"
+        );
+    }
+
+    // Program management sends back; assignee replaces fix; another manager verifies it.
+    let (status, returned) = send_back_fix(
+        &app,
+        &workspace,
+        &task,
+        ("priya", &priya),
+        "Attach the countersigned breach notice clause.",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert_eq!(returned["status"], "open", "{returned}");
+    assert_eq!(
+        queued_in(&app, cara, &task)
+            .await
+            .into_iter()
+            .map(|(_, action)| action)
+            .collect::<Vec<_>>(),
+        ["open_check"]
+    );
+    assert!(queued_in(&app, &priya, &task).await.is_empty());
+
+    let (status, refixed) = record_fix(&app, &workspace, &task, ("cara", cara), second).await;
+    assert_eq!(status, StatusCode::OK, "{refixed}");
+    assert_eq!(refixed["status"], "fixed", "{refixed}");
+    let (status, verified) = verify_fix(&app, &workspace, &task, ("mona", &mona)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["status"], "verified", "{verified}");
+    assert_eq!(verified["closedBy"], "evidence", "{verified}");
+    assert_eq!(verified["verifiedBy"]["id"], "mona", "{verified}");
+    assert_eq!(verified["selfVerified"], false, "{verified}");
+    assert!(queued_in(&app, &mona, &task).await.is_empty());
 }

@@ -1,7 +1,8 @@
 //! Remediation tasks for every source of a failed check or finding: owner, due date fixed when
 //! recorded, and closure by a later complete passing run of the same subject (automated sources),
 //! by a fix its assignee recorded with an evidence document and program management verified
-//! (findings and noted exceptions), or by an operator's decision with a note (vendor findings).
+//! (external findings, vendor findings, and noted exceptions), or by an operator's decision with
+//! a note (control reviews, or vendor findings when no fix is recorded).
 
 use axum::{
     Extension, Json,
@@ -523,7 +524,7 @@ async fn upload_scope(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace", body = ApiError),
-        (status = 409, description = "The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note", body = ApiError),
+        (status = 409, description = "The connector is still connected (connector_connected), a fix document is already recorded awaiting verification (remediation_fix_recorded), the source closes only by fix evidence (remediation_not_eligible), or the task was already verified or closed by proof or another note (remediation_conflict)", body = ApiError),
         (status = 500, description = "Closure could not be recorded", body = ApiError)
     )
 )]

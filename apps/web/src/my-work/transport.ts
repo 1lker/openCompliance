@@ -1,6 +1,9 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { controlRecordHref } from "../controls/links";
+import { reviewFilterHref } from "../controls/reviewFilter";
 import { buildFindingsSearch } from "../external-findings/helpers";
+import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
 import {
   governanceHref,
@@ -17,7 +20,6 @@ import { ApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
-import { reviewFilterHref } from "../controls/reviewFilter";
 
 type Schemas = components["schemas"];
 export type MyWork = Schemas["MyWork"];
@@ -49,6 +51,10 @@ const workActions: readonly WorkAction[] = [
   "open_management_review",
   "open_internal_audit",
   "open_corrective_action",
+  "respond",
+  "collect_evidence",
+  "publish_policy",
+  "complete_setup",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -88,6 +94,10 @@ const workKinds: readonly WorkKind[] = [
   "management_review",
   "internal_audit",
   "corrective_action",
+  "review_follow_up",
+  "setup_evidence",
+  "setup_policy",
+  "setup_step",
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
@@ -266,6 +276,39 @@ function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptio
   return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
 }
 
+/** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */
+function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
+  switch (item.id) {
+    case "frameworks_active":
+      return workspaceHref("frameworks");
+    case "scope_recorded":
+      return workspaceHref("program-scope");
+    case "applicability_recorded":
+      return workspaceHref("applicability-statements");
+    case "requirements_mapped": {
+      if (item.parentId === "starter") return workspaceHref("controls", { starter: "frameworks" });
+      const pack = parsePackKey(item.parentId);
+      return pack ? workspaceHref("frameworks", { pack: packKey(pack) }) : workspaceHref("frameworks");
+    }
+    case "reviews_scheduled":
+    case "evidence_collected":
+      return workspaceHref("controls");
+    case "policies_in_force":
+    case "policies_acknowledged":
+      return workspaceHref("policies");
+    case "connectors_working":
+      return workspaceHref("connectors");
+    case "vendors_tiered":
+      return workspaceHref("vendors");
+    case "risks_assessed":
+      return workspaceHref("risk-register");
+    case "auditor_invited":
+      return workspaceHref("engagements");
+    default:
+      return views.overview.href;
+  }
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem): string {
   switch (item.kind) {
@@ -322,5 +365,13 @@ export function workItemHref(item: WorkItem): string {
         : internalAuditHref(item.id);
     case "corrective_action":
       return nonconformityHref(item.id);
+    case "review_follow_up":
+      return item.checkId ? workspaceHref("evidence", { check: item.checkId, followUp: item.id }) : views.evidence.href;
+    case "setup_evidence":
+      return item.parentId ? controlRecordHref(item.parentId, { tab: "evidence" }) : views.controls.href;
+    case "setup_policy":
+      return views.policies.href;
+    case "setup_step":
+      return setupStepHref(item);
   }
 }
