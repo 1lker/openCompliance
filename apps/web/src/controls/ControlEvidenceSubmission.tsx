@@ -140,7 +140,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           <Text type="supporting">Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
         )}
         {returned && (
-          <WrittenText as="p" type="supporting">Returned for changes: {returned.reason}</WrittenText>
+          <WrittenText as="p" color="secondary">Returned for changes: {returned.reason}</WrittenText>
         )}
       </TightStack>
       <RadioList label="Evidence" value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>

@@ -94,8 +94,8 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       onClose={onCancel}
     >
       {state.kind === "loading" && <Spinner label="Finding verified retest" />}
-      {state.kind === "unavailable" && <Text as="p" type="supporting">Verified retest lookup is unavailable.</Text>}
-      {state.kind === "absent" && <Text as="p" type="supporting">No verified scheduled retest was found for this check.</Text>}
+      {state.kind === "unavailable" && <Text as="p" color="secondary">Verified retest lookup is unavailable.</Text>}
+      {state.kind === "absent" && <Text as="p" color="secondary">No verified scheduled retest was found for this check.</Text>}
       {state.kind === "incomplete" && (
         <Banner status="info" title="Remediation lookup incomplete"
           endContent={<Button type="button" label="Search older remediations" variant="secondary"

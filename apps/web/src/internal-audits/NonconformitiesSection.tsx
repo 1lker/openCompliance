@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -270,7 +270,7 @@ export default function NonconformitiesSection({
     {
       key: "due",
       header: "Due date",
-      width: proportional(1.2, { minWidth: 0 }),
+      width: pixel(260),
       renderCell: (nc) => (
         nc.status === "closed"
           ? <DateText value={nc.dueOn} />

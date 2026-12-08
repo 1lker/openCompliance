@@ -34,7 +34,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -205,7 +205,7 @@ function buildTestRows(
 function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[]; running: boolean }) {
   const resultCell = (row: JamfProTestRow) => {
     if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
+      return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable" || row.result === null) {
       return <Text color="secondary">Not available</Text>;
@@ -235,7 +235,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
 
   const checkedCell = (row: JamfProTestRow) => {
     if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
+      return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable") {
       return <Text color="secondary">Not available</Text>;
@@ -320,7 +320,7 @@ function AccessRegion({ privileges, description }: {
               label={<MachineText>{item.privilege}</MachineText>}
               description={(
                 <TightStack>
-                  <Text type="supporting" color="secondary">{item.purpose}</Text>
+                  <Text color="secondary">{item.purpose}</Text>
                   {narrow && status}
                 </TightStack>
               )}

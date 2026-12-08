@@ -23,7 +23,7 @@ export function SignInFrame({
         height="fill"
         contentWidth={640}
         header={(
-          <LayoutHeader hasDivider padding={6}>
+          <LayoutHeader role="banner" hasDivider padding={6}>
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <Text weight="semibold">Open Compliance</Text>
               {appearanceMenu}
@@ -48,9 +48,15 @@ export function SignInFrame({
  */
 export function PublicTrustCenterFrame({
   appearanceMenu,
+  pageHeader,
+  notice,
   children,
 }: {
   appearanceMenu?: ReactNode;
+  /** Optional un-divided page title / intro header rendered above the divided regions stack. */
+  pageHeader?: ReactNode;
+  /** Optional status or error banner rendered above the divided regions stack without drawing a divider beneath it. */
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -68,9 +74,19 @@ export function PublicTrustCenterFrame({
         )}
         content={(
           <LayoutContent role="main" padding={6} isScrollable={false}>
-            <VStack gap={6} className="oc-page-regions">
-              {children}
-            </VStack>
+            {pageHeader || notice ? (
+              <VStack gap={6}>
+                {pageHeader}
+                {notice}
+                <VStack gap={6} className="oc-page-regions">
+                  {children}
+                </VStack>
+              </VStack>
+            ) : (
+              <VStack gap={6} className="oc-page-regions">
+                {children}
+              </VStack>
+            )}
           </LayoutContent>
         )}
       />

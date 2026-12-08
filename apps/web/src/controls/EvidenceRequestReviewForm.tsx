@@ -70,7 +70,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       onClose={onCancel} onSubmit={submit} submitLabel="Record review" isSubmitting={busy}
       isDirty={decision !== OPENING_DECISION || Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
-        <WrittenText as="p" type="supporting">{request.prompt}</WrittenText>
+        <WrittenText as="p" color="secondary">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>
         <SubmittedBy submission={submission} />
         <ManualEvidenceDetails evidence={evidence} file={submission.document} canDownload={access.role === "operator"} />

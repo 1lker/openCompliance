@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -232,97 +231,95 @@ export default function IncidentPeek({
         ) : !record && isLoading ? (
           <PeekSkeleton label="Loading incident preview" />
         ) : record && (
-          <>
-            <Facts
-              placement="peek"
-              items={[
-                {
-                  label: "Severity",
-                  value: <IncidentSeverityText severity={record.severity} settings={settings} />,
-                },
-                {
-                  label: "Owner",
-                  value: <Person person={record.owner} operator={record.ownerActive ? undefined : false} />,
-                },
-                {
-                  label: "Detected",
-                  value: <DateText value={record.detectedAt} withTime />,
-                },
-                ...(isBreachKind(record.kind) ? [{
-                  label: "72-hour deadline",
-                  value: <BreachClockText breach={breach} />,
-                }] : []),
-                {
-                  label: "Affected systems",
-                  value: record.affectedSystemsCount === 0
-                    ? <Text color="secondary">None recorded</Text>
-                    : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
-                },
-              ]}
-            />
-
-            <Divider />
-
-            <PeekBlock title="Description">
-              {record.description
-                ? <WrittenText as="p">{record.description}</WrittenText>
-                : <Text color="secondary">No description recorded.</Text>}
-            </PeekBlock>
-
-            <Divider />
-
-            <PeekBlock title="Record sections">
-              <Rows aria-label="Incident sections">
-                <ListItem
-                  label={(
-                    <InlineRow justify="between">
-                      <Link href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })} hasUnderline>
-                        Timeline
-                      </Link>
-                      <Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>
-                    </InlineRow>
-                  )}
-                />
-                {isBreachKind(record.kind) && (
-                  <ListItem
-                    label={(
-                      <InlineRow justify="between">
-                        <Link href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })} hasUnderline>
-                          Breach assessment
-                        </Link>
-                        {breach && (
-                          <Text type="supporting" color="secondary">
-                            {breach.restrictedFieldsRedacted
-                              ? "Redacted"
-                              : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
-                          </Text>
-                        )}
-                      </InlineRow>
-                    )}
-                  />
-                )}
-                <ListItem
-                  label={(
-                    <InlineRow justify="between">
-                      <Link href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })} hasUnderline>
-                        Details
-                      </Link>
-                      <Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>
-                    </InlineRow>
-                  )}
-                />
-                <ListItem
-                  label={(
-                    <Link href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })} hasUnderline>
-                      Activity
-                    </Link>
-                  )}
-                />
-              </Rows>
-            </PeekBlock>
-          </>
+          <Facts
+            placement="peek"
+            items={[
+              {
+                label: "Severity",
+                value: <IncidentSeverityText severity={record.severity} settings={settings} />,
+              },
+              {
+                label: "Owner",
+                value: <Person person={record.owner} operator={record.ownerActive ? undefined : false} />,
+              },
+              {
+                label: "Detected",
+                value: <DateText value={record.detectedAt} withTime />,
+              },
+              ...(isBreachKind(record.kind) ? [{
+                label: "72-hour deadline",
+                value: <BreachClockText breach={breach} />,
+              }] : []),
+              {
+                label: "Affected systems",
+                value: record.affectedSystemsCount === 0
+                  ? <Text color="secondary">None recorded</Text>
+                  : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+              },
+            ]}
+          />
         )}
       </ContentStack>
+
+      {!notFound && record && (
+        <>
+          <PeekBlock title="Description">
+            {record.description
+              ? <WrittenText as="p">{record.description}</WrittenText>
+              : <Text color="secondary">No description recorded.</Text>}
+          </PeekBlock>
+
+          <PeekBlock title="Record sections">
+            <Rows aria-label="Incident sections">
+              <ListItem
+                label={(
+                  <InlineRow justify="between">
+                    <Link href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })} hasUnderline>
+                      Timeline
+                    </Link>
+                    <Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>
+                  </InlineRow>
+                )}
+              />
+              {isBreachKind(record.kind) && (
+                <ListItem
+                  label={(
+                    <InlineRow justify="between">
+                      <Link href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })} hasUnderline>
+                        Breach assessment
+                      </Link>
+                      {breach && (
+                        <Text type="supporting" color="secondary">
+                          {breach.restrictedFieldsRedacted
+                            ? "Redacted"
+                            : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
+                        </Text>
+                      )}
+                    </InlineRow>
+                  )}
+                />
+              )}
+              <ListItem
+                label={(
+                  <InlineRow justify="between">
+                    <Link href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })} hasUnderline>
+                      Details
+                    </Link>
+                    <Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>
+                  </InlineRow>
+                )}
+              />
+              <ListItem
+                label={(
+                  <Link href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })} hasUnderline>
+                    Activity
+                  </Link>
+                )}
+              />
+            </Rows>
+          </PeekBlock>
+        </>
+      )}
     </InfoDrawer>
   );
 }

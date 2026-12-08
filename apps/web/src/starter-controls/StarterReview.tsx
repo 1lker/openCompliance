@@ -34,7 +34,7 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
           <Text as="p" weight="semibold">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
           <Text type="supporting">Owner</Text>
           <MemberPerson person={owner} />
-          <Text type="supporting">You can change the owner on each control.</Text>
+          <Text color="secondary">You can change the owner on each control.</Text>
         </TightStack>
       )}
       <ContentStack as="section" aria-label="Requirements with a control">

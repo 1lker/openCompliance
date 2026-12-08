@@ -4,7 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -36,6 +36,8 @@ export type PeekPanelProps = {
   headerEndContent?: ReactNode;
   /** End-aligned footer actions (such as `Open full record` or `Open connection`). No footer shows when absent. */
   footer?: ReactNode;
+  /** Optional record identifier; when it changes while the peek stays open, focus moves back to the drawer heading. */
+  focusKey?: string | number | null;
   children: ReactNode;
 };
 
@@ -55,9 +57,12 @@ export function PeekPanel({
   hasNavigation,
   headerEndContent,
   footer,
+  focusKey,
   children,
 }: PeekPanelProps) {
   const showNav = hasNavigation ?? (onPrevious !== undefined || onNext !== undefined);
+  const headingElRef = useRef<HTMLElement | null>(null);
+  const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
 
   useEffect(() => {
     if (!isOpen || (!onPrevious && !onNext)) return;
@@ -82,13 +87,29 @@ export function PeekPanel({
   // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
   // whose tooltip would absorb the next Escape keypress).
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
-    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
+    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']") ?? null;
+    headingElRef.current = heading;
     if (heading) {
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");
       heading.setAttribute("data-autofocus", "");
     }
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      prevFocusKeyRef.current = undefined;
+      return;
+    }
+    if (focusKey === undefined) return;
+    const previous = prevFocusKeyRef.current;
+    prevFocusKeyRef.current = focusKey;
+    if (previous === undefined || previous === focusKey) return;
+    const frame = requestAnimationFrame(() => {
+      headingElRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, focusKey]);
   const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
   const endContent = showNav || headerEndContent ? (
     <HStack gap={1} vAlign="center">

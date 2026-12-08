@@ -38,7 +38,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const expiry = expiryLabel(proposal.state);
   return (
     <ContentStack>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
         <MetadataListItem label="Proposed by">
           <TightStack>
@@ -72,7 +72,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
       {decision && (
         <>
           <Divider />
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
             <MetadataListItem label="Decided by">
               <TightStack>
@@ -81,7 +81,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
               </TightStack>
             </MetadataListItem>
           </Facts>
-          {decision.singleOperator && <Text as="p" type="supporting">{singleOperatorText(proposal)}</Text>}
+          {decision.singleOperator && <Text as="p" color="secondary">{singleOperatorText(proposal)}</Text>}
           <TightStack>
             <Text type="label">Decision rationale</Text>
             <WrittenText as="p">{decision.reason}</WrittenText>
@@ -130,7 +130,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                   {item.reasonCode && <Text type="supporting" color="secondary">{exceptionReasons[item.reasonCode].label}</Text>}
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   {item.state === "undecidable" && (
-                    <Text type="supporting" color="secondary">
+                    <Text color="secondary">
                       {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
                     </Text>
                   )}
@@ -180,7 +180,7 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <Heading level={3} accessibilityLevel={4} id={headingId}>Verified retest</Heading>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
         <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
         <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
@@ -188,7 +188,7 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
       </Facts>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <TightStack>
@@ -307,13 +307,13 @@ export default function ExceptionGovernance({
             label={vm.conflict === "revision" ? "Reload latest revision" : "Reload exception"}
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
-      {proposal?.state === "undecidable" && <Text as="p" type="supporting" color="secondary">{undecidableNote}</Text>}
+      {proposal?.state === "undecidable" && <Text as="p" color="secondary">{undecidableNote}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
       {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}
       {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (
-        <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
+        <Text as="p" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."
           : "Exception proposals are unavailable for this evidence revision."}</Text>
       )}

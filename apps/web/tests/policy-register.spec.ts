@@ -205,3 +205,68 @@ test("All policies fits an overdue Next review date at 640 px without clipping o
   expect(await hiddenWidth(time)).toBeLessThanOrEqual(1);
   expect(await cell.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test("policy row triggers disable while older policies are loading", { tag: "@matrix" }, async ({ page }) => {
+  let releaseOlder!: () => void;
+  const olderHeld = new Promise<void>((resolve) => { releaseOlder = resolve; });
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === draftPolicy.id) {
+      await olderHeld;
+      return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: actor, policies: [draftPolicy], nextBefore: draftPolicy.id } });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
+  await page.route("**/api/starter-controls", (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }));
+
+  await page.goto("/?view=policies");
+  const table = policiesTable(page);
+  const trigger = table.getByRole("button", { name: draftPolicy.title, exact: true });
+  await expect(trigger).toBeEnabled();
+
+  try {
+    await page.getByRole("button", { name: "Load older policies", exact: true }).click();
+    await expect(trigger).toBeDisabled();
+  } finally {
+    releaseOlder();
+  }
+
+  await expect(trigger).toBeEnabled();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
+});
+
+test("stacked All policies rows describe their status, review date and metadata via aria-describedby and open on body tap", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
+  await fixture(page, [draftPolicy, inReviewPolicy]);
+  const table = policiesTable(page);
+
+  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
+  const trigger = inReviewRow.getByRole("button", { name: inReviewPolicy.title, exact: true });
+  await expect(trigger).toHaveAttribute("aria-describedby", /.+/);
+  await expect(trigger).toHaveAccessibleDescription(/In review/);
+  await expect(trigger).toHaveAccessibleDescription(/Revision 2/);
+  await expect(trigger).toHaveAccessibleDescription(/Next review/);
+  await expect(trigger).toHaveAccessibleDescription(/Priya Shah/);
+  await expect(trigger).toHaveAccessibleDescription(/Revision 1 in force/);
+
+  const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
+  await draftRow.getByText(/Draft/i).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
+});

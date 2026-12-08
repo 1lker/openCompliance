@@ -101,7 +101,7 @@ export function RemediationOwnerPanel({
 
       {task && (
         <ContentStack>
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Owner">
               <RemediationPerson person={task.owner ?? null} viewer={access} />
             </MetadataListItem>
@@ -114,7 +114,7 @@ export function RemediationOwnerPanel({
           </Facts>
 
           {ownerRemoved && (
-            <Text as="p" type="supporting" color="secondary">
+            <Text as="p" color="secondary">
               The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
             </Text>
           )}
@@ -127,7 +127,7 @@ export function RemediationOwnerPanel({
           onSubmit={handleSubmit}
         >
           <ContentStack>
-            <Text as="p" type="supporting" color="secondary">
+            <Text as="p" color="secondary">
               Assign a workspace operator to track remediation for this failed scheduled run. Retries reuse a stable request ID and idempotent repeats never append duplicate history entries.
             </Text>
 
@@ -150,6 +150,7 @@ export function RemediationOwnerPanel({
         <FormDialog
           isOpen
           title={ownerRemoved ? "Assign new owner" : "Reassign owner"}
+          formAriaLabel="Remediation ownership"
           onClose={onCancelEdit}
           onSubmit={submitOwner}
           submitLabel="Save owner"

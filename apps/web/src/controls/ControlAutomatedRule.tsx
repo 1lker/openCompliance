@@ -63,7 +63,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
           ) : (
             <TightStack>
               <Identifier value={rule} label="rule version" />
-              {catalog.data && <Text type="supporting" color="secondary">This release does not describe this test.</Text>}
+              {catalog.data && <Text color="secondary">This release does not describe this test.</Text>}
             </TightStack>
           )}
         </MetadataListItem>
@@ -81,7 +81,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {notConnected && setup && (
-                  <Text type="supporting" color="secondary">
+                  <Text color="secondary">
                     No result can be recorded until it is connected. <Link href={setup.href} hasUnderline>{setup.label}</Link>
                   </Text>
                 )}
