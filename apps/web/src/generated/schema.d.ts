@@ -16920,6 +16920,11 @@ export interface components {
             name: string;
             paused?: boolean;
             pitEnabled?: boolean | null;
+            /**
+             * @description Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`
+             *     where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
             processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
             processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
@@ -17299,6 +17304,11 @@ export interface components {
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
             ruleId: string;
+            /**
+             * @description Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).
+             *     Omitted (`None`) on legacy pre-versioning `@1` receipts.
+             */
+            ruleVersion?: string | null;
             summary: string;
         };
         /**

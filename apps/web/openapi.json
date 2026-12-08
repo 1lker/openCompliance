@@ -83967,6 +83967,13 @@
               "null"
             ]
           },
+          "primaryRegionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`\nwhere default Cloud Backup snapshots originate. Empty when omitted or ambiguous."
+          },
           "processArgs": {
             "oneOf": [
               {
@@ -85871,6 +85878,13 @@
           },
           "ruleId": {
             "type": "string"
+          },
+          "ruleVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).\nOmitted (`None`) on legacy pre-versioning `@1` receipts."
           },
           "summary": {
             "type": "string"
