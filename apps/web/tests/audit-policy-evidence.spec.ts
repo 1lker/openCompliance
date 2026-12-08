@@ -477,11 +477,11 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
     }),
   );
   await page.route(`**/api/audit-engagements/${createdEngagement.id}/feedback*`, (route) =>
-    route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }),
   );
   await page.route(`**/api/audit-engagements/${createdEngagement.id}/evidence`, (route) => {
     addEvidenceRequests.push(route.request().postDataJSON() as Record<string, unknown>);
-    return route.fulfill({ status: 200, json: { access: operator, added: true } });
+    return route.fulfill({ status: 201, json: createdEngagement });
   });
 
   await page.goto("/?view=engagements");
@@ -695,9 +695,9 @@ test(
           recordedAt: "2026-07-06T10:00:00Z",
         };
         feedbackEvents.push(event);
-        return route.fulfill({ status: 201, json: { access: reviewer, event } });
+        return route.fulfill({ status: 201, json: event });
       }
-      return route.fulfill({ json: { access: reviewer, events: feedbackEvents, nextAfter: null } });
+      return route.fulfill({ json: { access: reviewer, entries: feedbackEvents, nextBefore: null } });
     });
 
     await page.goto(`/?view=engagements&engagement=${engagement.id}`);
@@ -843,7 +843,7 @@ test("reviewer receives clean 403 refusal without content leakage or sign-out fo
     }),
   );
   await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) =>
-    route.fulfill({ json: { access: reviewer, events: [], nextAfter: null } }),
+    route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }),
   );
   await page.route(
     `**/api/audit-engagements/${engagement.id}/policies/${POLICY_ID}/revisions/1`,
