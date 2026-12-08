@@ -562,6 +562,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   // Pin rev 2 first, then rev 1 to verify canonical sorting in payload.
   const row401 = pickerTable.getByRole("row").filter({ hasText: "Prowler result 401" });
   await expect(row401.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
+  await expect(row401.getByText("Coverage: Partial", { exact: true })).toBeVisible();
   await expect(row401.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
   await expect(row401.getByRole("link")).toHaveCount(0);
   await row401.getByRole("checkbox").check();
@@ -569,6 +570,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
 
   const row400 = pickerTable.getByRole("row").filter({ hasText: "Prowler result 400" });
   await expect(row400.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
+  await expect(row400.getByText("Coverage: Complete", { exact: true })).toBeVisible();
   await expect(row400.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
   await row400.getByRole("checkbox").check();
   await expect(trayCount(form)).toHaveText("2 of 50 selected");

@@ -352,8 +352,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
 
   // Manual exact-selection input also adds & deduplicates
   await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
-  await drawer.getByLabel("Check ID").fill("check-manual");
-  await drawer.getByLabel("Evidence revision digest").fill(digestB);
+  await drawer.getByLabel("Check", { exact: true }).fill("check-manual");
+  await drawer.getByLabel("Evidence revision fingerprint").fill(digestB);
   await drawer.getByRole("button", { name: "Add exact selection" }).click();
   await expect(trayCount(page)).toHaveText("3 of 50 selected");
   await showTrayItems(page);

@@ -164,7 +164,6 @@ export function ScopeEntryPicker({
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextBefore,
-    retry: false,
     enabled: !unavailable,
   });
 

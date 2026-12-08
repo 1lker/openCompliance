@@ -228,12 +228,15 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const pickerTable = drawer.getByRole("table", { name: "Evidence records", exact: true });
-  await expect(trayCount(drawer)).toHaveText("48 of 50 selected");
+  const selectedItems = drawer.getByLabel("Selected items", { exact: true });
+  await expect(trayCount(drawer)).toHaveText("0 of 2 selected");
+  await expect(selectedItems).toContainText("48 already in this engagement");
 
   // With 48 held risks, only 2 more items fit across policies and risks combined.
   await pickerTable.getByRole("checkbox", { name: "Candidate risk A", exact: true }).check();
   await pickerTable.getByRole("checkbox", { name: "Candidate risk B", exact: true }).check();
-  await expect(trayCount(drawer)).toHaveText("50 of 50 selected");
+  await expect(trayCount(drawer)).toHaveText("2 of 2 selected");
+  await expect(selectedItems).toContainText("48 already in this engagement");
   await expect(pickerTable.getByRole("checkbox", { name: "Candidate risk C", exact: true })).toBeDisabled();
   await expect(pickerTable.getByRole("checkbox", { name: "Access control policy", exact: true })).toBeDisabled();
 

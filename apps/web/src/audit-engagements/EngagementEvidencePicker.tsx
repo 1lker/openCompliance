@@ -304,6 +304,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
       return (
         <TightStack>
           <ScannerVerdictText verdict={detail.reportedVerdict} />
+          <ScannerCoverageText coverage={detail.reportedCoverage} />
           <ImportFreshnessText freshness={detail.freshnessAtImport} />
         </TightStack>
       );
@@ -375,6 +376,8 @@ function manualKey(controlId: string, manualEvidenceId: string): string {
   return `${controlId}:${manualEvidenceId}`;
 }
 
+const EMPTY_REFUSALS: ReadonlyMap<string, RecordPeriod> = new Map();
+
 /**
  * Unified engagement evidence picker shared by `CreateEngagementForm` (`mode="create"`) and
  * `AddEvidenceDrawer` (`mode="add"`). Searches and filters every allowed evidence kind on the
@@ -389,8 +392,9 @@ export function EngagementEvidencePicker({
   canonicalSelections = bundle.selections,
   selectionLabels = new Map(),
   committedCount,
+  heldCount = 0,
   held,
-  refusals = new Map(),
+  refusals = EMPTY_REFUSALS,
   extraTrayItems = [],
   submitting,
   onChangeBundle,
@@ -408,6 +412,8 @@ export function EngagementEvidencePicker({
   selectionLabels?: SelectionTitles;
   /** Committed count against `MAX_ENGAGEMENT_SELECTIONS` (includes held items in `"add"` mode and scope entries in `"create"` mode). */
   committedCount: number;
+  /** Records the engagement already holds in `"add"` mode; subtracted from the picker's tray count and remaining capacity. */
+  heldCount?: number;
   held?: HeldEvidence;
   refusals?: ReadonlyMap<string, RecordPeriod>;
   extraTrayItems?: readonly TrayItem[];
@@ -532,6 +538,8 @@ export function EngagementEvidencePicker({
 
   const totalCount = committedCount + candidates.pendingCount;
   const atLimit = totalCount >= MAX_ENGAGEMENT_SELECTIONS;
+  const pickerLimit = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
+  const pickerCount = Math.max(totalCount - heldCount, 0);
 
   const periodRecords = useMemo<PeriodRecord[]>(() => {
     const unique = new Map<string, PeriodRecord>();
@@ -633,6 +641,7 @@ export function EngagementEvidencePicker({
     const rowKey = candidateRowKey(item);
     const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
     const periodRecord = candidatePeriodRecord(detail);
+    const refusedAnswer = periodRecord ? refusals.get(periodKey(periodRecord)) : undefined;
 
     let disabledReason: string | undefined;
     let conflictGroup: string | undefined;
@@ -679,7 +688,14 @@ export function EngagementEvidencePicker({
       reference: candidateReference(detail),
       result: candidateResult(detail),
       date: periodRecord && preview.periodValid
-        ? <PeriodAnswerText answer={preview.answerFor(periodRecord)} failed={preview.failed} />
+        ? refusedAnswer
+          ? (
+            <TightStack>
+              <PeriodAnswerText answer={refusedAnswer} failed={preview.failed} />
+              <RefusedMarker />
+            </TightStack>
+          )
+          : <PeriodAnswerText answer={preview.answerFor(periodRecord)} failed={preview.failed} />
         : <DateText value={candidateFallbackDate(detail)} />,
       disabledReason,
       conflictGroup,
@@ -695,6 +711,7 @@ export function EngagementEvidencePicker({
     heldPolicySet,
     heldRiskSet,
     preview,
+    refusals,
     selectedDocumentVersionKeys,
     selectedRowKeys,
   ]);
@@ -1037,7 +1054,7 @@ export function EngagementEvidencePicker({
       const checkId = manualCheckId.trim();
       const digest = manualDigest.trim();
       if (!checkId || !isValidSha256(digest)) {
-        setManualError("Enter a check ID and a valid sha256: evidence revision digest.");
+        setManualError("Enter a check and a valid sha256: evidence revision fingerprint.");
         return;
       }
       onAddSelection?.({ kind: "check", checkId, evidenceRevisionDigest: digest });
@@ -1238,11 +1255,12 @@ export function EngagementEvidencePicker({
 
       <RecordPicker
         label="Evidence records"
+        columns={mode === "add" ? { record: "Record", result: "Status", date: "Date" } : undefined}
         records={pickerRecords}
         selectedKeys={selectedRowKeys}
         pendingKeys={candidates.pendingRowKeys}
-        count={totalCount}
-        limit={MAX_ENGAGEMENT_SELECTIONS}
+        count={pickerCount}
+        limit={pickerLimit}
         onToggle={(record, checked) => {
           const item = byRowKey.get(record.key);
           if (item) applyToggle([item], checked);
@@ -1257,7 +1275,9 @@ export function EngagementEvidencePicker({
         search={search}
         onSearch={setSearch}
         searchLabel="Search evidence"
-        searchDescription="Matches title, control, repository, file name or identifier. Press Enter to search."
+        searchDescription={mode === "add"
+          ? "Matches title, control, file name or identifier. Press Enter to search."
+          : "Matches title, control, repository, file name or identifier. Press Enter to search."}
         filters={filters}
         loading={candidates.loading}
         error={candidates.error}
@@ -1279,7 +1299,6 @@ export function EngagementEvidencePicker({
               type="button"
               label={showExactId ? "Hide exact ID entry" : "Add by exact ID"}
               variant="secondary"
-              size="sm"
               aria-expanded={showExactId}
               aria-controls={showExactId ? "engagement-exact-id-entry" : undefined}
               isDisabled={submitting}
@@ -1304,13 +1323,13 @@ export function EngagementEvidencePicker({
               {manualKind === "check" ? (
                 <>
                   <TextInput
-                    label="Check ID"
+                    label="Check"
                     value={manualCheckId}
                     onChange={setManualCheckId}
                     isDisabled={submitting}
                   />
                   <TextInput
-                    label="Evidence revision digest"
+                    label="Evidence revision fingerprint"
                     description="Must start with sha256: followed by 64 lowercase hex characters."
                     value={manualDigest}
                     onChange={setManualDigest}
@@ -1354,8 +1373,9 @@ export function EngagementEvidencePicker({
       <FormDrawerFooterContent>
         <SelectionTray
           items={trayItems}
-          count={totalCount}
-          limit={MAX_ENGAGEMENT_SELECTIONS}
+          count={pickerCount}
+          limit={pickerLimit}
+          note={heldCount > 0 ? `${heldCount} already in this engagement` : undefined}
           isDisabled={submitting}
         />
       </FormDrawerFooterContent>

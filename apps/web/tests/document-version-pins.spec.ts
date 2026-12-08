@@ -344,7 +344,7 @@ test("the operator withdraws the reviewer's access to a selected version after c
   await expect(section.getByRole("link")).toHaveCount(0);
 });
 
-test("the create form selects a pinned version inside the period and sends it as a document selection", async ({ page }) => {
+test("the create form selects a pinned version inside the period and sends it as a document selection", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "44": { date: "2026-10-02", kind: "evidence_dated" } });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
@@ -474,7 +474,7 @@ test("the pin drawer searches documents and reaches older documents and versions
   expect(writes).toEqual([expect.objectContaining({ documentId: "3", version: 1, evidenceOn: "2026-03-31" })]);
 });
 
-test("the create form reaches controls and pinned documents beyond the first page", async ({ page }) => {
+test("the create form reaches controls and pinned documents beyond the first page", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "46": { date: "2026-08-14", kind: "evidence_dated" }, "47": { date: "2026-09-01", kind: "evidence_dated" } });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
@@ -775,7 +775,7 @@ test("a drawer reopened over a cached first page of policies still reads every o
   releaseRefresh();
   await expect(drawer.getByRole("checkbox", { name: changePolicy.title, exact: true })).toBeVisible();
   await expect(drawer.getByRole("checkbox", { name: olderPolicy.title, exact: true })).toBeVisible();
-  expect(reads.filter((cursor) => cursor === changePolicy.id).length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => reads.filter((cursor) => cursor === changePolicy.id).length).toBeGreaterThanOrEqual(2);
 });
 
 test("an older page of policies that fails to load is read again by Retry", async ({ page }) => {
@@ -885,12 +885,39 @@ test("the limit counts each held policy once and the vendors the engagement hold
 
   await page.goto("/?view=engagements&engagement=audit-1");
   const { drawer, row } = await browseDocuments(page);
-  await expect(trayCount(drawer)).toHaveText("49 of 50 selected");
+  const selectedItems = drawer.getByLabel("Selected items", { exact: true });
+  await expect(trayCount(drawer)).toHaveText("0 of 1 selected");
+  await expect(selectedItems).toContainText("49 already in this engagement");
   await expect(row(pin.documentTitle)).toBeEnabled();
   await row(olderPolicy.title).check();
-  await expect(trayCount(drawer)).toHaveText("50 of 50 selected");
+  await expect(trayCount(drawer)).toHaveText("1 of 1 selected");
+  await expect(selectedItems).toContainText("49 already in this engagement");
   // The policy is the 50th record: no document fits beside it.
   await expect(row(pin.documentTitle)).toBeDisabled();
+});
+
+test("Add evidence on a full engagement with 50 held records shows the full state and offers nothing to pick", async ({ page }) => {
+  const vendorIds = Array.from({ length: 50 }, (_, index) => String(101 + index));
+  let candidateReads = 0;
+  await mockEngagementForEvidence(page, engagement, () => ({ vendorIds }), [pin], [changePolicy]);
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    candidateReads += 1;
+    return route.fallback();
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence" });
+  await expect(drawer.getByRole("heading", { name: "This engagement already holds 50 records", exact: true })).toBeVisible();
+  await expect(drawer.getByText("An engagement can hold at most 50 records.", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("This engagement already holds 50 records, the most it can hold.", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("table", { name: "Evidence records", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("checkbox")).toHaveCount(0);
+  await expect(drawer.getByLabel("Selected items", { exact: true })).toHaveCount(0);
+  await expect(drawer).not.toContainText("Remove an item to add another");
+  await expect(drawer).not.toContainText("Choose at least one record to add.");
+  await expect(drawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
+  expect(candidateReads).toBe(0);
 });
 
 test("adding evidence to an engagement that is gone closes the drawer and reads the engagement again", { tag: "@matrix" }, async ({ page }) => {
@@ -954,8 +981,8 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     documentTitle: "Out-of-period access review",
     version: 1,
     fileName: "late-access-review.pdf",
-    evidenceOn: "2026-10-15",
-    pinnedAt: "2026-10-16T09:00:00Z",
+    evidenceOn: "2026-09-20",
+    pinnedAt: "2026-09-21T09:00:00Z",
   });
   const addableRisk = riskCandidate({ id: "21", title: "Third-party key compromise", revisedAt: "2026-09-20T10:00:00Z" });
   const heldRiskCandidate = riskCandidate({ id: heldRisk.id, title: heldRisk.title, revisedAt: "2026-09-19T10:00:00Z" });
@@ -967,7 +994,7 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     [pin.id]: { date: pin.evidenceOn, kind: "evidence_dated" },
     "49": { date: pin.evidenceOn, kind: "evidence_dated" },
     [otherPin.id]: { date: otherPin.evidenceOn, kind: "evidence_dated" },
-    "55": { date: "2026-10-15", kind: "evidence_dated" },
+    "55": { date: "2026-09-20", kind: "evidence_dated" },
     [changePolicy.id]: { date: "2026-03-01", kind: "in_force" },
   });
   await routeEvidenceCandidates(page, operator, [
@@ -1027,38 +1054,61 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
   await expect(drawer.getByRole("button", { name: "Browse governance records" })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /Load older/ })).toHaveCount(0);
 
-  // Already-held policy, risk, direct document pin, and sibling pin to the same (documentId, version) are all disabled.
-  await expect(pickerTable.getByRole("checkbox", { name: changePolicy.title, exact: true })).toBeDisabled();
-  await expect(pickerTable.getByRole("checkbox", { name: heldRisk.title, exact: true })).toBeDisabled();
-  await expect(pickerTable.getByRole("checkbox", { name: pin.documentTitle, exact: true })).toBeDisabled();
-  await expect(pickerTable.getByRole("checkbox", { name: siblingHeldPin.title, exact: true })).toBeDisabled();
+  // Add evidence uses Status for its second column and omits repository from the search hint.
+  const headers = (await pickerTable.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  const isNarrow = page.viewportSize()!.width < 640;
+  expect(headers).toEqual(isNarrow ? ["Record"] : ["Record", "Status", "Date"]);
+  const search = drawer.getByRole("searchbox", { name: "Search evidence", exact: true });
+  await expect(search).toHaveAccessibleDescription(/Matches title/);
+  await expect(search).not.toHaveAccessibleDescription(/repository/i);
+  const tray = drawer.getByLabel("Selected items", { exact: true });
+  await expect(trayCount(drawer)).toHaveText("0 of 47 selected");
+  await expect(tray).toContainText("3 already in this engagement");
 
-  // Submitting a refused document surfaces the warning banner, Refused marker, and focus-jump button.
+  // Already-held policy, risk, direct document pin, and sibling pin to the same (documentId, version)
+  // are all disabled and display why visibly in the row without hovering.
+  for (const heldTitle of [changePolicy.title, heldRisk.title, pin.documentTitle, siblingHeldPin.title]) {
+    const heldRow = pickerTable.getByRole("row").filter({
+      has: page.getByRole("checkbox", { name: heldTitle, exact: true }),
+    });
+    await expect(heldRow.getByRole("checkbox", { name: heldTitle, exact: true })).toBeDisabled();
+    await expect(heldRow.getByText(/Already in this engagement\./)).toBeVisible();
+  }
+
+  // A document that previews in period and is refused with 409 on submit updates both the table row and tray.
   await chooseEvidenceTypes(page, ["Document version"], drawer);
-  await pickerTable.getByRole("checkbox", { name: refusedDoc.title, exact: true }).check();
+  const refusedTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: refusedDoc.title, exact: true }),
+  });
+  await expect(refusedTableRow).toContainText("Evidence dated 20 Sep 2026 · in period");
+  await expect(refusedTableRow).not.toContainText("Refused on submit");
+  await refusedTableRow.getByRole("checkbox", { name: refusedDoc.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   const refusalBanner = drawer.getByRole("alert").filter({ hasText: "1 selected record cannot be included." });
   await expect(refusalBanner).toBeVisible();
+  await expect(refusedTableRow).toContainText("Evidence dated 15 Oct 2026 · outside period");
+  await expect(refusedTableRow).toContainText("Refused on submit");
+  await expect(drawer.locator("[data-refused-row]")).toHaveCount(1);
   await drawer.getByRole("button", { name: "Go to first refused row", exact: true }).click();
   await expect(drawer.locator("[data-refused-row]").first()).toBeFocused();
-  await expect(drawer.locator("[data-refused-row]").first()).toContainText("Refused");
+  await expect(drawer.locator("[data-refused-row]").first()).toContainText("Refused on submit");
 
   // Remove refused record from the tray, then select a valid document version, risk, and internal audit.
-  await drawer.getByLabel("Selected items", { exact: true }).getByRole("button", { name: new RegExp(refusedDoc.title) }).click();
+  await tray.getByRole("button", { name: new RegExp(refusedDoc.title) }).click();
   await expect(refusalBanner).toHaveCount(0);
+  await expect(refusedTableRow).not.toContainText("Refused on submit");
 
   await pickerTable.getByRole("checkbox", { name: otherPin.documentTitle, exact: true }).check();
   await chooseEvidenceTypes(page, ["Risk"], drawer);
   await pickerTable.getByRole("checkbox", { name: addableRisk.title, exact: true }).check();
   await chooseEvidenceTypes(page, ["Internal audit"], drawer);
-  const search = drawer.getByRole("searchbox", { name: "Search evidence", exact: true });
   await search.fill("Q3 internal");
   await search.press("Enter");
   await pickerTable.getByRole("checkbox", { name: addableAudit.title, exact: true }).check();
 
-  await expect(trayCount(drawer)).toHaveText("6 of 50 selected");
+  await expect(trayCount(drawer)).toHaveText("3 of 47 selected");
+  await expect(tray).toContainText("3 already in this engagement");
   await showTrayItems(drawer);
-  const tray = drawer.getByLabel("Selected items", { exact: true });
   await expect(tray).toContainText(otherPin.documentTitle);
   await expect(tray).toContainText(addableRisk.title);
   await expect(tray).toContainText(addableAudit.title);
@@ -1074,4 +1124,33 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     internalAuditIds: [addableAudit.key],
     documentVersionSelections: [{ controlId: control.id, pinId: otherPin.id }],
   });
+});
+
+test("Add evidence marks a row refused as unavailable in the Evidence records table after 409 submit", async ({ page }) => {
+  await mockEngagementForEvidence(page, engagement, () => ({}), [], [olderPolicy]);
+  await page.route("**/api/audit-engagements/audit-1/evidence", (route) => route.fulfill({
+    status: 409,
+    json: {
+      error: "selection_unavailable",
+      refused: [{
+        record: { kind: "policy", policyId: olderPolicy.id },
+        status: "unavailable",
+      }],
+    },
+  }));
+
+  await page.goto("/?view=engagements&engagement=audit-1");
+  const { drawer, pickerTable } = await browseDocuments(page);
+  const policyRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: olderPolicy.title, exact: true }),
+  });
+  await expect(policyRow).toContainText("In force from 1 Aug 2026 · in period");
+  await expect(policyRow).not.toContainText("Refused on submit");
+  await policyRow.getByRole("checkbox", { name: olderPolicy.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+
+  await expect(drawer.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
+  await expect(policyRow).toContainText("Not available");
+  await expect(policyRow).toContainText("Refused on submit");
+  await expect(drawer.locator("[data-refused-row]")).toHaveCount(1);
 });

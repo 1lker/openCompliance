@@ -711,3 +711,11 @@ a:has(.oc-break-at-separators) {
   overflow-y: auto;
   max-block-size: calc(var(--spacing-11) * 4);
 }
+
+/*
+ * RecordPicker disabled rows keep their title at AA contrast in light and dark themes and
+ * never dimmer than the supporting subtitle underneath (DESIGN.md Pattern 9, DESIGN-GATE Check 12).
+ */
+.oc-picker-checkbox {
+  --color-text-disabled: var(--color-text-secondary);
+}

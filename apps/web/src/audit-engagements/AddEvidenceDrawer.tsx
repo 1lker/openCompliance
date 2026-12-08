@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ContentStack } from "../ui/layout";
@@ -94,6 +95,8 @@ export default function AddEvidenceDrawer({
     + bundle.managementReviews.length
     + bundle.nonconformities.length;
   const committedCount = heldCount + chosen;
+  const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
+  const engagementFull = remainingCapacity === 0;
   const canSubmit = chosen > 0 && committedCount <= MAX_ENGAGEMENT_SELECTIONS;
 
   const held = useMemo(() => ({
@@ -193,46 +196,60 @@ export default function AddEvidenceDrawer({
       isDirty={chosen > 0}
       error={error || undefined}
       disabledReason={
-        chosen === 0
-          ? "Choose at least one record to add."
-          : committedCount > MAX_ENGAGEMENT_SELECTIONS
-            ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
-            : undefined
+        engagementFull
+          ? `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`
+          : chosen === 0
+            ? "Choose at least one record to add."
+            : committedCount > MAX_ENGAGEMENT_SELECTIONS
+              ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
+              : undefined
       }
       formRef={formRef}
     >
-      {refused.length > 0 && (
-        <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
-          <Banner
-            status="warning"
-            role="alert"
-            title={refusalSummary(refused.length)}
-            description="Each refused row is marked with the date that put it outside the period, or as unavailable. Remove it and try again."
-            endContent={(
-              <Button
-                label="Go to first refused row"
-                variant="secondary"
-                onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
-              />
-            )}
-          />
-        </ContentStack>
-      )}
-      <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
-        <EngagementEvidencePicker
-          access={access}
-          mode="add"
-          periodFrom={engagement.periodFrom}
-          periodUntil={engagement.periodUntil}
-          bundle={bundle}
-          committedCount={committedCount}
-          held={held}
-          refusals={refusals}
-          submitting={busy}
-          onChangeBundle={setBundle}
-          onAuthFailure={onAuthFailure}
+      {engagementFull ? (
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
+          description={`An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`}
         />
-      </AsOfDateContext.Provider>
+      ) : (
+        <>
+          {refused.length > 0 && (
+            <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
+              <Banner
+                status="warning"
+                role="alert"
+                title={refusalSummary(refused.length)}
+                description="Each refused row is marked with the date that put it outside the period, or as unavailable. Remove it and try again."
+                endContent={(
+                  <Button
+                    label="Go to first refused row"
+                    variant="secondary"
+                    onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
+                  />
+                )}
+              />
+            </ContentStack>
+          )}
+          <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
+            <EngagementEvidencePicker
+              access={access}
+              mode="add"
+              periodFrom={engagement.periodFrom}
+              periodUntil={engagement.periodUntil}
+              bundle={bundle}
+              committedCount={committedCount}
+              heldCount={heldCount}
+              held={held}
+              refusals={refusals}
+              submitting={busy}
+              onChangeBundle={setBundle}
+              onAuthFailure={onAuthFailure}
+            />
+          </AsOfDateContext.Provider>
+        </>
+      )}
     </FormDrawer>
   );
 }

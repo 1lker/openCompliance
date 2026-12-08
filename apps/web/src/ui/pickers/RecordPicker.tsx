@@ -176,16 +176,20 @@ export function RecordPicker({
 
   const choose = (record: PickerRecord) => {
     const checked = isChosen(record.key);
+    const visibleReason = !checked ? record.disabledReason : undefined;
     const rowDisabledReason = !checked
       ? (record.disabledReason ?? (atLimit ? limitReason(limit) : undefined))
       : undefined;
+    const metadata = [record.kind, record.reference].filter(Boolean).join(" · ");
+    const description = [metadata, visibleReason].filter(Boolean).join(" · ") || undefined;
     return (
       <CheckboxInput
+        className="oc-picker-checkbox"
         label={record.title}
-        description={[record.kind, record.reference].filter(Boolean).join(" · ")}
+        description={description}
         value={checked}
         isDisabled={isDisabled || rowDisabledReason !== undefined}
-        disabledMessage={rowDisabledReason}
+        disabledMessage={visibleReason ? undefined : rowDisabledReason}
         onChange={(next) => onToggle(record, next)}
       />
     );
@@ -271,6 +275,7 @@ export function RecordPicker({
         <>
           {limit > 1 && totalSelectable > 0 && (
             <CheckboxInput
+              className="oc-picker-checkbox"
               label={`Select all ${totalSelectable} shown`}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
@@ -320,11 +325,13 @@ export function SelectionTray({
   items,
   count,
   limit,
+  note,
   isDisabled = false,
 }: {
   items: readonly TrayItem[];
   count: number;
   limit: number;
+  note?: string;
   isDisabled?: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
@@ -370,21 +377,24 @@ export function SelectionTray({
   const countText = selectionCountText(count, limit);
   return (
     <VStack as="section" ref={section} gap={1} className="oc-tray" aria-label="Selected items">
-      <div role="status" aria-live="polite">
-        {overflowing ? (
-          <Button
-            label={countText}
-            variant="ghost"
-            size="sm"
-            icon={<Icon icon={expanded ? "chevronDown" : "chevronRight"} size="sm" />}
-            aria-expanded={expanded}
-            aria-controls={listId}
-            onClick={() => setExpanded((open) => !open)}
-          />
-        ) : (
-          <Text type="supporting" color="secondary">{countText}</Text>
-        )}
-      </div>
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        <div role="status" aria-live="polite">
+          {overflowing ? (
+            <Button
+              label={countText}
+              variant="ghost"
+              size="sm"
+              icon={<Icon icon={expanded ? "chevronDown" : "chevronRight"} size="sm" />}
+              aria-expanded={expanded}
+              aria-controls={listId}
+              onClick={() => setExpanded((open) => !open)}
+            />
+          ) : (
+            <Text type="supporting" color="secondary">{countText}</Text>
+          )}
+        </div>
+        {note && <Text type="supporting" color="secondary">{note}</Text>}
+      </HStack>
       {items.length > 0 && (
         <div
           id={listId}

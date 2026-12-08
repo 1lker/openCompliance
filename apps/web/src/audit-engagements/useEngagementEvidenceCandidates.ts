@@ -112,7 +112,6 @@ export function useEngagementEvidenceCandidates({
     ),
     initialPageParam: null as EvidenceCandidateCursor | null,
     getNextPageParam: (last) => last.nextCursor,
-    retry: false,
     enabled: !unavailable,
   });
 

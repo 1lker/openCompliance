@@ -937,6 +937,23 @@ test("assigning a scope entry searches past the first page on the server and kee
   const isNarrow = page.viewportSize()!.width < 640;
   expect(headers).toEqual(isNarrow ? ["Scope entry"] : ["Scope entry", "Description", "Added"]);
 
+  // Picking a Type filter sends kind=system to the server, then clearing restores page 1.
+  const typeFilter = form.getByRole("combobox", { name: "Type", exact: true });
+  await typeFilter.click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  if (await page.getByRole("option").first().isVisible().catch(() => false)) {
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect.poll(() => scopeRequests.some((url) => url.searchParams.get("kind") === "system")).toBe(true);
+  await typeFilter.click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  if (await page.getByRole("option").first().isVisible().catch(() => false)) {
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(pickerTable.getByRole("checkbox")).toHaveCount(30);
+
   const search = form.getByRole("searchbox", { name: "Search scope entries", exact: true });
   await search.fill("clearinghouse");
   await search.press("Enter");

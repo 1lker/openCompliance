@@ -7,6 +7,7 @@ import type {
   EvidenceCandidateDetail,
   EvidenceCandidatePage,
   ProwlerEffectiveVerdict,
+  ProwlerReportedVerdict,
 } from "../../src/audit-engagements/candidatesTransport";
 import type { ReportOutcome } from "../../src/audit-engagements/types";
 import type {
@@ -152,7 +153,7 @@ export function prowlerFindingCandidate(input: {
   service: string;
   resourceId: string;
   status: CheckStatus;
-  reportedVerdict?: string;
+  reportedVerdict?: ProwlerReportedVerdict;
   exceptionActive?: boolean;
   effectiveVerdict?: ProwlerEffectiveVerdict;
   rawStatusCode?: string;
@@ -176,7 +177,8 @@ export function prowlerFindingCandidate(input: {
       service: input.service,
       resourceId: input.resourceId,
       status: input.status,
-      reportedVerdict: input.reportedVerdict ?? (input.status === "passed" ? "pass" : "fail"),
+      reportedVerdict: input.reportedVerdict
+        ?? (input.status === "passed" ? "pass" : input.status === "failed" ? "fail" : "insufficient_evidence"),
       exceptionActive: input.exceptionActive ?? false,
       effectiveVerdict,
       rawStatusCode: input.rawStatusCode ?? (input.status === "passed" ? "PASS" : "FAIL"),

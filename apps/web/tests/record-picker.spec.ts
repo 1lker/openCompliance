@@ -332,7 +332,7 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
   await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
     if (failing && new URL(route.request().url()).searchParams.get("afterKey") === cursor) {
       failing = false;
-      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.fulfill({ status: 500, json: { error: "internal" } });
     }
     return route.fallback();
   });
@@ -353,6 +353,30 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
   await expect(tokens(drawer)).toHaveCount(1);
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(more).toBeDisabled();
+});
+
+test("a single transient 503 on evidence candidates retries once automatically without clicking Retry", async ({ page }) => {
+  let attempts = 0;
+  await routeEvidenceCandidates(page, operator, seededCandidates, {
+    onRequest: () => { attempts += 1; },
+  });
+  let failedOnce = false;
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      attempts += 1;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fallback();
+  });
+  await prepareCheckPicker(page, seeded.map((check) => check.id));
+  await openEngagementDrawer(page);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE, { timeout: REQUEST_TIMEOUT_MS });
+  expect(attempts).toBe(2);
+  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
 });
 
 test("a tick still waiting for its revision holds its place against the limit and can be taken back", { tag: "@matrix" }, async ({ page }) => {
@@ -905,7 +929,7 @@ test("select-all in the engagement picker picks one row per conflict group and d
   await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
 });
 
-test("mixed cached and uncached select-all commits cached checks immediately and blocks submit until pending checks resolve", async ({ page }) => {
+test("mixed cached and uncached select-all commits cached checks immediately and blocks submit until pending checks resolve", { tag: "@matrix" }, async ({ page }) => {
   const policyItem = policyCandidate({
     id: "7",
     title: "Change management policy",
@@ -1045,14 +1069,22 @@ test("mixed cached and uncached select-all commits cached checks immediately and
   });
 });
 
-test("retrying a failed check selection after reaching the 50-record limit never exceeds 50 selected", async ({ page }) => {
-  const failingCheck = checkCandidate({
-    id: "check-retry-limit",
-    title: "Delayed check selection",
+test("retrying a failed check selection after reaching the 50-record limit never exceeds 50 selected", { tag: "@matrix" }, async ({ page }) => {
+  const failingCheckA = checkCandidate({
+    id: "check-retry-limit-a",
+    title: "Delayed check selection A",
     repository: "northwind/core-api",
     checkedAt: "2026-12-01T12:00:00Z",
     status: "passed",
   });
+  const failingCheckB = checkCandidate({
+    id: "check-retry-limit-b",
+    title: "Delayed check selection B",
+    repository: "northwind/core-api",
+    checkedAt: "2026-12-01T11:00:00Z",
+    status: "passed",
+  });
+  const failingChecks = [failingCheckA, failingCheckB];
   const policies = Array.from({ length: LIMIT }, (_, index) => policyCandidate({
     id: String(index + 1),
     title: `Control policy ${String(index + 1).padStart(2, "0")}`,
@@ -1062,25 +1094,27 @@ test("retrying a failed check selection after reaching the 50-record limit never
   }));
 
   let failReview = true;
-  await routeEvidenceCandidates(page, operator, [failingCheck, ...policies]);
-  await page.route(`**/api/checks/${failingCheck.key}/review`, (route) => {
+  await routeEvidenceCandidates(page, operator, [...failingChecks, ...policies]);
+  await page.route(/\/api\/checks\/[^/]+\/review$/, (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!);
     if (failReview) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    const match = failingChecks.find((check) => check.key === id) ?? failingCheckA;
     return route.fulfill({
       json: {
         workspaceId: operator.workspaceId,
         memberId: operator.memberId,
         role: operator.role,
-        checkId: failingCheck.key,
+        checkId: match.key,
         evidenceRevisionDigest: digest,
         disposition: "pending_review",
         currentDisposition: null,
         dispositionHistory: [],
         followUps: [],
         evidence: {
-          id: failingCheck.key,
-          title: failingCheck.title,
+          id: match.key,
+          title: match.title,
           repository: "northwind/core-api",
-          checkedAt: "2026-12-01T12:00:00Z",
+          checkedAt: match.sortAt,
           status: "passed",
           description: "Automated check.",
           rule: "Rule.",
@@ -1092,21 +1126,23 @@ test("retrying a failed check selection after reaching the 50-record limit never
 
   await prepareCheckPicker(
     page,
-    [failingCheck.key],
-    { [failingCheck.key]: "2026-12-01" },
+    failingChecks.map((check) => check.key),
+    Object.fromEntries(failingChecks.map((check) => [check.key, "2026-12-01"])),
     Object.fromEntries(policies.map((item) => [item.key, { date: "2026-11-01", kind: "in_force" }])),
   );
   await openEngagementDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await fillEngagement(page);
 
-  await chooseEvidenceTypes(page, ["Check"], drawer);
-  await drawer.getByRole("checkbox", { name: failingCheck.title, exact: true }).check();
-  await expect(drawer.getByRole("alert").filter({ hasText: `Could not select ${failingCheck.title}.` })).toBeVisible();
+  const errorBanner = drawer.getByRole("alert").filter({ hasText: /Could not select Delayed check selection/ });
   const retry = drawer.getByRole("button", { name: "Retry", exact: true });
+
+  // Phase 1: reaching 50/50 automatically clears a stale check resolution failure banner and Retry button.
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
+  await expect(errorBanner).toBeVisible();
   await expect(retry).toBeVisible();
 
-  // Fill all 50 slots with published policies.
   await chooseEvidenceTypes(page, ["Policy"], drawer);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   await drawer.getByRole("checkbox", { name: `Select all ${MOCK_PAGE_SIZE} shown`, exact: true }).check();
@@ -1115,14 +1151,33 @@ test("retrying a failed check selection after reaching the 50-record limit never
   await expect(rows(drawer)).toHaveCount(LIMIT);
   await drawer.getByRole("checkbox", { name: `Select all ${LIMIT} shown`, exact: true }).check();
   await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await expect(errorBanner).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
 
-  // Retrying the failed check at 50/50 must never push the selection past 50.
+  // Phase 2: with 2 failed checks and only 1 slot left (49/50), clicking Retry adds 1 and stops at 50/50.
+  await drawer.getByRole("checkbox", { name: "Control policy 01", exact: true }).uncheck();
+  await drawer.getByRole("checkbox", { name: "Control policy 02", exact: true }).uncheck();
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT - 2} of ${LIMIT} selected`);
+
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
+  await expect(errorBanner).toBeVisible();
+  await expect(retry).toBeVisible();
+
+  await chooseEvidenceTypes(page, ["Policy"], drawer);
+  await drawer.getByRole("checkbox", { name: "Control policy 01", exact: true }).check();
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT - 1} of ${LIMIT} selected`);
+  await expect(errorBanner).toBeVisible();
+  await expect(retry).toBeVisible();
+
   failReview = false;
-  if (await retry.isVisible() && await retry.isEnabled()) {
-    await retry.click();
-  }
+  await retry.click();
   await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await expect(errorBanner).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
-  await expect(tokens(drawer).filter({ hasText: failingCheck.title })).toHaveCount(0);
+  const presentA = await tokens(drawer).filter({ hasText: failingCheckA.title }).count();
+  const presentB = await tokens(drawer).filter({ hasText: failingCheckB.title }).count();
+  expect([presentA, presentB].sort()).toEqual([0, 1]);
 });

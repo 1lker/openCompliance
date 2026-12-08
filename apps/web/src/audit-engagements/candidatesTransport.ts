@@ -24,7 +24,6 @@ import {
   sameAccess,
 } from "./helpers";
 import { fetchJson } from "./transport";
-import type { ReportOutcome } from "./types";
 
 export const EVIDENCE_CANDIDATE_FILTER_KINDS = [
   "check",
@@ -44,8 +43,6 @@ export type EvidenceCandidateFilterKind = (typeof EVIDENCE_CANDIDATE_FILTER_KIND
 
 type SchemaCandidatePage =
   paths["/api/audit-engagements/evidence-candidates"]["get"]["responses"][200]["content"]["application/json"];
-type SchemaCandidate = components["schemas"]["EvidenceCandidate"];
-type SchemaCandidateDetail = components["schemas"]["EvidenceCandidateDetail"];
 type SchemaCandidateQuery =
   NonNullable<paths["/api/audit-engagements/evidence-candidates"]["get"]["parameters"]["query"]>;
 
@@ -67,48 +64,15 @@ export const EVIDENCE_CANDIDATE_ITEM_KINDS = [
 ] as const satisfies readonly EvidenceCandidateItemKind[];
 
 export type ProwlerEffectiveVerdict = components["schemas"]["ProwlerEffectiveVerdict"];
+export type ProwlerReportedVerdict = components["schemas"]["ProwlerReportedVerdict"];
 export type CandidateRiskLevel = components["schemas"]["RiskLevel"];
 export type CandidateTreatmentStrategy = components["schemas"]["RiskTreatmentStrategy"];
 export type EvidenceCandidateCursor = components["schemas"]["EvidenceCandidateCursor"];
 
-export type EvidenceCandidateDetail =
-  | (Omit<Extract<SchemaCandidateDetail, { kind: "check" }>, "provider" | "selfReported"> & {
-    provider?: components["schemas"]["ConnectorProvider"];
-    selfReported?: SelfReportedSource;
-  })
-  | (Omit<Extract<SchemaCandidateDetail, { kind: "report" }>, "outcome"> & {
-    outcome: ReportOutcome;
-  })
-  | Extract<
-    SchemaCandidateDetail,
-    { kind: "manual_evidence" | "document_version" | "prowler_finding" | "policy" | "risk" | "applicability_statement" }
-  >
-  | (Omit<
-    Extract<SchemaCandidateDetail, { kind: "prowler_evidence" }>,
-    "reportedVerdict" | "reportedCoverage" | "freshnessAtImport"
-  > & {
-    reportedVerdict: "pass" | "fail";
-    reportedCoverage: "complete" | "partial" | "unknown";
-    freshnessAtImport: "recent" | "stale";
-  })
-  | (Omit<Extract<SchemaCandidateDetail, { kind: "internal_audit" }>, "status"> & {
-    status: InternalAuditStatus;
-  })
-  | (Omit<Extract<SchemaCandidateDetail, { kind: "management_review" }>, "status"> & {
-    status: ManagementReviewStatus;
-  })
-  | (Omit<Extract<SchemaCandidateDetail, { kind: "nonconformity" }>, "status" | "severity"> & {
-    status: NonconformityStatus;
-    severity: Severity;
-  });
-
-export type EvidenceCandidate = Omit<SchemaCandidate, "detail"> & {
-  detail: EvidenceCandidateDetail;
-};
-
-export type EvidenceCandidatePage = Omit<SchemaCandidatePage, "access" | "items"> & {
+export type EvidenceCandidateDetail = components["schemas"]["EvidenceCandidateDetail"];
+export type EvidenceCandidate = components["schemas"]["EvidenceCandidate"];
+export type EvidenceCandidatePage = Omit<SchemaCandidatePage, "access"> & {
   access: WorkspaceAccess;
-  items: EvidenceCandidate[];
 };
 
 export type EvidenceCandidateQueryParams = {
@@ -130,6 +94,11 @@ const EFFECTIVE_VERDICTS: ReadonlySet<string> = new Set<ProwlerEffectiveVerdict>
   "failed",
   "insufficient_evidence",
   "excepted",
+]);
+const PROWLER_REPORTED_VERDICTS: ReadonlySet<string> = new Set<ProwlerReportedVerdict>([
+  "pass",
+  "fail",
+  "insufficient_evidence",
 ]);
 const RISK_LEVELS: ReadonlySet<string> = new Set<CandidateRiskLevel>(["low", "medium", "high"]);
 const TREATMENT_STRATEGIES: ReadonlySet<string> = new Set<CandidateTreatmentStrategy>([
@@ -161,12 +130,12 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         || typeof value.repository !== "string"
         || !isTimestamp(value.checkedAt)
         || !isCheckStatus(value.status)
-        || (value.provider !== undefined && value.provider !== null && !isNonEmptyString(value.provider))
+        || (value.provider !== undefined && !isNonEmptyString(value.provider))
       ) {
         throw new ControlScopeError();
       }
       let selfReported: SelfReportedSource | undefined;
-      if (value.selfReported !== undefined && value.selfReported !== null) {
+      if (value.selfReported !== undefined) {
         try {
           selfReported = decodeSelfReported(value.selfReported);
         } catch {
@@ -179,7 +148,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         repository: value.repository,
         checkedAt: value.checkedAt,
         status: value.status,
-        ...(typeof value.provider === "string"
+        ...(value.provider !== undefined
           ? { provider: value.provider as components["schemas"]["ConnectorProvider"] }
           : {}),
         ...(selfReported ? { selfReported } : {}),
@@ -281,6 +250,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         || typeof value.resourceId !== "string"
         || !isCheckStatus(value.status)
         || typeof value.reportedVerdict !== "string"
+        || !PROWLER_REPORTED_VERDICTS.has(value.reportedVerdict)
         || typeof value.exceptionActive !== "boolean"
         || typeof value.effectiveVerdict !== "string"
         || !EFFECTIVE_VERDICTS.has(value.effectiveVerdict)
@@ -301,7 +271,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         service: value.service,
         resourceId: value.resourceId,
         status: value.status,
-        reportedVerdict: value.reportedVerdict,
+        reportedVerdict: value.reportedVerdict as ProwlerReportedVerdict,
         exceptionActive: value.exceptionActive,
         effectiveVerdict: value.effectiveVerdict as ProwlerEffectiveVerdict,
         rawStatusCode: value.rawStatusCode,
