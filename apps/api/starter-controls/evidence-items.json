@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "version": 4,
+ "version": 5,
  "name": "Open Compliance starter evidence items",
  "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
  "items": [
@@ -3722,7 +3722,7 @@
    "id": "ai-law-enforcement-biometric-safeguards/authorisation-records",
    "entry": "ai-law-enforcement-biometric-safeguards",
    "name": "Judicial or independent administrative authorisations, pre-use gating and safeguard records",
-   "description": "Pre-use FRIA and EU database registration checks for real-time RBI (or without undue delay in urgency), reasoned requests, binding judicial or independent administrative authorisations (within 24 hours for urgent real-time or 48 hours for post-RBI), necessity and proportionality assessments, immediate stop-and-delete logs on refusal, and controls preventing any adverse legal decision based solely on real-time or post-RBI output.",
+   "description": "Pre-use fundamental rights impact assessment checks completed before any real-time RBI use (Article 5(2), Article 27), prior EU database registration checks (with only EU database registration deferred in duly justified urgency, completed without undue delay under Article 5(2)), reasoned requests and binding judicial or independent administrative authorisations granted beforehand for non-urgent real-time RBI or requested without undue delay and at the latest within 24 hours in duly justified urgency (Article 5(3)), reasoned requests submitted ex ante or without undue delay and at the latest within 48 hours and resulting binding judicial or administrative authorisations (subject to judicial review) for covered post-RBI searches (Article 26(10)), necessity and proportionality assessments, immediate stop-and-delete logs on refusal, and controls preventing any adverse legal decision based solely on real-time or post-RBI output.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
