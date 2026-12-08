@@ -1,5 +1,4 @@
-import { ApiError } from "../api";
-import { ControlApiError } from "../controls/transport";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -189,11 +188,11 @@ export const RUN_FAILURES: Record<MongodbAtlasRunFailure, { title: string; descr
 };
 
 export function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 export function verifyErrorDetails(error: unknown): { title: string; description: string } {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return {
@@ -246,7 +245,7 @@ export function verifyErrorDetails(error: unknown): { title: string; description
 }
 
 export function connectErrorMessage(error: unknown): string {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return "MongoDB Atlas is not configured on this server for this workspace.";
@@ -272,7 +271,7 @@ export function connectErrorMessage(error: unknown): string {
 }
 
 export function runErrorFeedback(error: unknown): { message: string; retryable: boolean; shouldRefresh: boolean } {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return { message: "MongoDB Atlas is not connected.", retryable: false, shouldRefresh: true };
@@ -298,7 +297,7 @@ export function runErrorFeedback(error: unknown): { message: string; retryable: 
 }
 
 export function scheduleErrorFeedback(error: unknown): { message: string; shouldRefresh: boolean } {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return { message: "MongoDB Atlas is not connected.", shouldRefresh: true };

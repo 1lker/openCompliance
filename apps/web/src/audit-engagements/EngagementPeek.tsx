@@ -6,10 +6,12 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState, type MouseEvent } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
-import { withRequestTimeout } from "../requestTimeout";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Facts, InlineRow, Rows } from "../ui/layout";
@@ -21,7 +23,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { engagementHref, isAuthError, isNotFoundError, sameAccess } from "./helpers";
+import { engagementHref } from "./helpers";
 import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
 
@@ -87,7 +89,7 @@ export function EngagementPeek({
     ).then(
       (detail) => {
         if (controller.signal.aborted) return;
-        if (!sameAccess(detail.access, access)) {
+        if (!sameMemberScope(detail.access, access)) {
           onAuthFailure();
           return;
         }

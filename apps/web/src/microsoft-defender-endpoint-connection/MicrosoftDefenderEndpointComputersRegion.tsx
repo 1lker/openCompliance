@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -229,7 +230,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
   runLabel: string;
 }) {
   const { settings, latestRun: run, disconnected } = connection;
-  const completedAssessment = run && run.failure === null && run.assessment.coverage === "complete"
+  const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
     : null;
   const inScopeComputers = completedAssessment

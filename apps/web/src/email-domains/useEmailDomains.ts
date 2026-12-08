@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, apiErrorCode } from "../shared/apiError";
 import { emailDomainKeys, emailDomainsQuery, isAccessFailure } from "./queries";
 import {
   addEmailDomain, clearEmailDomainSchedule, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
@@ -61,7 +61,7 @@ export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?
       return await write();
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       return { failed: true, message: (code && refusals[code]) || GENERIC };
     }
   }

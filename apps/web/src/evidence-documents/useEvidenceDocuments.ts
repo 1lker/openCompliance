@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError, isAuthError } from "../shared/apiError";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { documentSearch } from "./route";
 import {
@@ -20,10 +21,6 @@ export type DetailState =
   | { kind: "error" }
   | (Loaded<DocumentDetail> & { staleAction?: "reload" | "more" });
 type DetailEntry = { id: string | null; state: DetailState };
-
-function isAccessFailure(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
 
 /** Documents list, URL-selected document detail and their refresh lifecycle. */
 export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange }: {
@@ -51,7 +48,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
       setList({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
     }, (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (isAccessFailure(error)) {
+      if (isAuthError(error)) {
         reportAccess.current(error);
         return;
       }
@@ -85,7 +82,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
       setDetailEntry({ id: selectedId, state: { kind: "ready", value, loadedAt: new Date().toISOString(), stale: false } });
     }, (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (isAccessFailure(error)) {
+      if (isAuthError(error)) {
         reportAccess.current(error);
         return;
       }
@@ -135,7 +132,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         value: { ...next, documents: [...current.value.documents, ...next.documents] },
       } : current);
     } catch (error) {
-      if (isAccessFailure(error)) reportAccess.current(error);
+      if (isAuthError(error)) reportAccess.current(error);
       else setList((current) => current.kind === "ready" ? { ...current, stale: true } : current);
     } finally {
       setLoadingMore(false);
@@ -169,7 +166,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         : current);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (isAccessFailure(error)) reportAccess.current(error);
+      if (isAuthError(error)) reportAccess.current(error);
       else setDetailEntry((current) => current.id === documentId && current.state.kind === "ready"
         ? { id: documentId, state: { ...current.state, stale: true, staleAction: "more" } }
         : current);

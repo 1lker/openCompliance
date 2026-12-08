@@ -2,14 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import StatementControlList from "../applicability-statements/StatementControlList";
 import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { ContentStack, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
-import { isAuthError, isNotFoundError } from "./helpers";
 import { readAuditStatement } from "./transport";
 
 type Props = {

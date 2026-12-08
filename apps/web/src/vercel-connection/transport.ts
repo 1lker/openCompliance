@@ -1,6 +1,7 @@
-import { isConnectorHealth, isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isConnectorHealth, isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 
 export type VercelConnection = components["schemas"]["VercelConnection"];
 export type VercelRun = components["schemas"]["VercelRun"];
@@ -15,18 +16,6 @@ export const VERCEL_PATH = "/api/connectors/vercel";
 const outcomes = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const failures = new Set<string>(["token_unreadable", "token_refused"]);
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
 
 function isSchedule(value: unknown): value is VercelSchedule | null {
   return value === null || (isRecord(value)
@@ -56,8 +45,8 @@ function isCheckSummary(value: unknown): value is VercelCheckSummary {
 function isRun(value: unknown): value is VercelRun {
   return isRecord(value)
     && (value.trigger === "manual" || value.trigger === "scheduled")
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && typeof value.complete === "boolean"
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && Array.isArray(value.checks) && value.checks.every(isCheckSummary);
@@ -70,7 +59,7 @@ function decodeConnection(payload: unknown): VercelConnection {
     || !isConnectorHealth(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.permissions) || !payload.permissions.every(isPermission)
     || !(payload.latestRun === null || isRun(payload.latestRun))) {

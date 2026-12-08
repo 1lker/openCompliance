@@ -1,4 +1,5 @@
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
+import { isNonBlankString, isRecord, isTimestamp } from "../shared/decoders";
 import type {
   RemediationHistoryEntry,
   RemediationPage,
@@ -9,30 +10,18 @@ import type {
   VerifiedProof,
 } from "./types";
 
-export function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
 function isOptionalNonEmptyString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || isNonEmptyString(value);
+  return value === undefined || value === null || isNonBlankString(value);
 }
 
 function isVerifiedProof(value: unknown): value is VerifiedProof {
   return (
     isRecord(value)
-    && isNonEmptyString(value.runId)
-    && isNonEmptyString(value.checkId)
+    && isNonBlankString(value.runId)
+    && isNonBlankString(value.checkId)
     && isTimestamp(value.observedAt)
     && isTimestamp(value.verifiedAt)
-    && isNonEmptyString(value.verifiedBy)
+    && isNonBlankString(value.verifiedBy)
     && isPersonOf(value.verifiedByPerson, value.verifiedBy)
   );
 }
@@ -40,7 +29,7 @@ function isVerifiedProof(value: unknown): value is VerifiedProof {
 function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
   if (!isRecord(value)) return false;
   if (value.kind !== "assigned" && value.kind !== "verified") return false;
-  if (!isNonEmptyString(value.taskId) || !isNonEmptyString(value.actorMemberId) || !isTimestamp(value.recordedAt)) {
+  if (!isNonBlankString(value.taskId) || !isNonBlankString(value.actorMemberId) || !isTimestamp(value.recordedAt)) {
     return false;
   }
   if (!isOptionalNonEmptyString(value.ownerMemberId)) return false;
@@ -48,8 +37,8 @@ function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
   if (!isOptionalNonEmptyString(value.proofRunId) || !isOptionalNonEmptyString(value.proofCheckId)) {
     return false;
   }
-  if (value.kind === "assigned" && !isNonEmptyString(value.ownerMemberId)) return false;
-  if (value.kind === "verified" && (!isNonEmptyString(value.proofRunId) || !isNonEmptyString(value.proofCheckId))) {
+  if (value.kind === "assigned" && !isNonBlankString(value.ownerMemberId)) return false;
+  if (value.kind === "verified" && (!isNonBlankString(value.proofRunId) || !isNonBlankString(value.proofCheckId))) {
     return false;
   }
   return true;
@@ -58,9 +47,9 @@ function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
 export function normalizeRemediationTask(value: unknown): RemediationTask | null {
   if (
     !isRecord(value)
-    || !isNonEmptyString(value.id)
-    || !isNonEmptyString(value.failureRunId)
-    || !isNonEmptyString(value.failureCheckId)
+    || !isNonBlankString(value.id)
+    || !isNonBlankString(value.failureRunId)
+    || !isNonBlankString(value.failureCheckId)
     || !isTimestamp(value.observedAt)
     || !isTimestamp(value.openedAt)
     || !isTimestamp(value.assignedAt)
@@ -92,8 +81,8 @@ export function normalizeRemediationTask(value: unknown): RemediationTask | null
 export function parseRemediationPage(value: unknown): RemediationPage | null {
   if (
     !isRecord(value)
-    || !isNonEmptyString(value.workspaceId)
-    || !isNonEmptyString(value.memberId)
+    || !isNonBlankString(value.workspaceId)
+    || !isNonBlankString(value.memberId)
     || !Array.isArray(value.tasks)
     || !isOptionalNonEmptyString(value.nextBefore)
   ) {
@@ -118,8 +107,8 @@ export function parseRemediationPage(value: unknown): RemediationPage | null {
 function isScheduledSourceScope(value: unknown): value is ScheduledSourceScope {
   return (
     isRecord(value)
-    && isNonEmptyString(value.installationId)
-    && isNonEmptyString(value.repositoryId)
+    && isNonBlankString(value.installationId)
+    && isNonBlankString(value.repositoryId)
   );
 }
 
@@ -137,18 +126,18 @@ function hasScopedCheckMetadata(value: unknown, checkIds: string[]): boolean {
 function isScheduleRun(value: unknown): value is ScheduleRun {
   return (
     isRecord(value)
-    && isNonEmptyString(value.id)
+    && isNonBlankString(value.id)
     && isTimestamp(value.dueAt)
     && isTimestamp(value.observedAt)
     && isTimestamp(value.windowFrom)
     && isTimestamp(value.windowUntil)
-    && isNonEmptyString(value.ruleVersion)
+    && isNonBlankString(value.ruleVersion)
     && typeof value.complete === "boolean"
     && (value.result === "passed" || value.result === "failed" || value.result === "insufficient_evidence")
     && (value.reason === undefined || value.reason === null || typeof value.reason === "string")
     && (value.sourceScope === undefined || value.sourceScope === null || isScheduledSourceScope(value.sourceScope))
     && Array.isArray(value.checkIds)
-    && value.checkIds.every(isNonEmptyString)
+    && value.checkIds.every(isNonBlankString)
     && hasScopedCheckMetadata(value.checks, value.checkIds)
   );
 }
@@ -158,8 +147,8 @@ export function isScheduleSummary(value: unknown): value is ScheduleSummary {
     isRecord(value)
     && typeof value.configured === "boolean"
     && typeof value.requiresScopeRefresh === "boolean"
-    && isNonEmptyString(value.workspaceId)
-    && isNonEmptyString(value.memberId)
+    && isNonBlankString(value.workspaceId)
+    && isNonBlankString(value.memberId)
     && Array.isArray(value.runs)
     && value.runs.every(isScheduleRun)
     && isOptionalNonEmptyString(value.nextBefore)

@@ -146,6 +146,28 @@ impl DiskEncryptionParameters {
         missing
     }
 
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.max_days_since_last_sync.is_none() {
+            missing.push(MAX_DAYS_SINCE_LAST_SYNC.key);
+        }
+        if self
+            .included_owner_types
+            .as_deref()
+            .is_none_or(|owners| owners.is_empty())
+        {
+            missing.push(INCLUDED_OWNER_TYPES.key);
+        }
+        if self
+            .included_platforms
+            .as_deref()
+            .is_none_or(|platforms| platforms.is_empty())
+        {
+            missing.push(INCLUDED_PLATFORMS.key);
+        }
+        missing
+    }
+
     /// True when every required scoping parameter is set and non-empty.
     pub fn decided(&self) -> bool {
         self.max_days_since_last_sync.is_some()
@@ -435,6 +457,8 @@ pub fn assess(
             "Device count overflowed while evaluating disk encryption.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(
@@ -767,6 +791,7 @@ pub fn result(
 
     let judged = serde_json::to_value(DiskEncryptionJudged::from_inputs(inputs, &parameters))
         .unwrap_or_default();
+    let blocking_settings = parameters.missing_keys();
     let mut listed: Vec<&DiskEncryptionDeviceResult> = assessment
         .devices
         .iter()
@@ -823,5 +848,6 @@ pub fn result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     })
 }

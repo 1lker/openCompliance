@@ -1,8 +1,9 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
+import { isNonBlankString, isRecord, isTimestamp } from "../shared/decoders";
 
 export type ApiTokenRow = components["schemas"]["ApiTokenRow"];
 export type ApiTokenScope = components["schemas"]["ApiTokenScope"];
@@ -42,16 +43,9 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
 };
 
-/** The bound the API puts on a token's name, the same as a member's display name. */
-export const API_TOKEN_NAME_MAX_CHARS = 160;
-
 const tokensPath = "/api/api-tokens";
 const states: ReadonlySet<string> = new Set(["active", "expired", "revoked"]);
 const VALUE = /^oct_[0-9a-f]{16}_[0-9a-f]{64}$/;
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
 
 function isPerson(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
@@ -61,17 +55,13 @@ function isTokenId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
 }
 
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.trim() !== "";
-}
-
 function isUploadControl(value: unknown): value is ApiTokenControl {
-  return isRecord(value) && isProgramRecordId(value.id) && isText(value.title);
+  return isRecord(value) && isProgramRecordId(value.id) && isNonBlankString(value.title);
 }
 
 function isUploadEvidenceRequest(value: unknown): value is ApiTokenEvidenceRequest {
   return isRecord(value) && isProgramRecordId(value.id) && isProgramRecordId(value.controlId)
-    && isText(value.controlTitle) && typeof value.prompt === "string";
+    && isNonBlankString(value.controlTitle) && typeof value.prompt === "string";
 }
 
 function isApiTokenRow(value: unknown): value is ApiTokenRow {

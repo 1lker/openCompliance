@@ -3,9 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
+import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -17,7 +18,6 @@ import { StatusMark } from "../ui/status/StatusMark";
 import {
   canReadProwlerImports,
   downloadProwlerScanSource,
-  ProwlerRecordApiError,
   type ProwlerScanImportSummary,
 } from "./prowlerRecordTransport";
 
@@ -117,7 +117,7 @@ export function ProwlerSourceRegion({
         }
         if (
           error.status === 503
-          || (error instanceof ProwlerRecordApiError && error.code === "prowler_storage_unavailable")
+          || error.code === "prowler_storage_unavailable"
         ) {
           setStorageUnavailable(true);
           return;

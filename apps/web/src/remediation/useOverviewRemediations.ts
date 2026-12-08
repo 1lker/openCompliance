@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { mergeScheduleRuns, selectAssignableFailures } from "./selectors";
 import {
   loadRemediationPage,

@@ -1,12 +1,9 @@
 import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
+import { isRecord } from "../shared/decoders";
 import { parseView } from "./selectors";
 
 const PEEK_ORIGIN_STATE_KEY = "ocPeekOrigin";
 const CANONICAL_BASE_ORIGIN = "https://open-compliance.invalid";
-
-function isStateRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function trimTrailingSlash(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -159,7 +156,7 @@ export function normalizedSearchKey(search: string): string {
 export function readPeekOrigin(): string | null {
   if (typeof window === "undefined") return null;
   const state: unknown = window.history.state;
-  if (!isStateRecord(state)) return null;
+  if (!isRecord(state)) return null;
   const origin = state[PEEK_ORIGIN_STATE_KEY];
   return typeof origin === "string" ? origin : null;
 }
@@ -171,8 +168,8 @@ export function readPeekOrigin(): string | null {
 export function writePeekOrigin(origin: string): void {
   if (typeof window === "undefined") return;
   const current: unknown = window.history.state;
-  if (isStateRecord(current) && current[PEEK_ORIGIN_STATE_KEY] === origin) return;
-  const next: Record<string, unknown> = isStateRecord(current)
+  if (isRecord(current) && current[PEEK_ORIGIN_STATE_KEY] === origin) return;
+  const next: Record<string, unknown> = isRecord(current)
     ? { ...current, [PEEK_ORIGIN_STATE_KEY]: origin }
     : { [PEEK_ORIGIN_STATE_KEY]: origin };
   const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;

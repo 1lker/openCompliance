@@ -4,10 +4,11 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -48,7 +49,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const needsDetailRead = Boolean(activeId && records.page && !listed && records.status !== "unavailable");
   const detailQuery = useQuery({
     queryKey: riskRegisterKeys.detail(access, activeId ?? ""),
-    queryFn: ({ signal }) => readRisk(access, activeId!, bounded(signal)),
+    queryFn: ({ signal }) => readRisk(access, activeId!, withRequestTimeout(signal)),
     enabled: needsDetailRead,
   });
 
@@ -56,8 +57,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const { rejectScope } = records;
   useEffect(() => {
     if (!detailError) return;
-    if (detailError instanceof ControlScopeError
-      || (detailError instanceof ApiError && (detailError.status === 401 || detailError.status === 403))) {
+    if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
       rejectScope(detailError);
     }
   }, [detailError, rejectScope]);

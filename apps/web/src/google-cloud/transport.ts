@@ -1,7 +1,8 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { withRequestTimeout } from "../requestTimeout";
+import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type GoogleCloudConnection = components["schemas"]["GoogleCloudConnection"];
 export type GoogleCloudProject = components["schemas"]["GoogleCloudProject"];
@@ -10,10 +11,6 @@ export type GoogleCloudVerification = components["schemas"]["GoogleCloudVerifica
 export type GoogleCloudSchedule = components["schemas"]["GoogleCloudSchedule"];
 
 export const GOOGLE_CLOUD_PATH = "/api/connectors/google-cloud";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isConnection(value: Record<string, unknown>): value is GoogleCloudConnection & Record<string, unknown> {
   return typeof value.configured === "boolean" && Array.isArray(value.tests) && Array.isArray(value.scope)

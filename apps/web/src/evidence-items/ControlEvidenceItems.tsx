@@ -5,13 +5,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
-import { ControlApiError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -158,7 +158,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   const changesKey = evidenceItemKeys.libraryChanges(access, controlId);
   const offered = useQuery({
     queryKey: changesKey,
-    queryFn: ({ signal }) => readLibraryChanges(access, controlId, bounded(signal)),
+    queryFn: ({ signal }) => readLibraryChanges(access, controlId, withRequestTimeout(signal)),
   });
   const offerFailure = offered.error;
   const { rejectScope } = list;
@@ -228,7 +228,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         return;
       }
       if (onAccessError(failure)) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
       if (started) setError(message);
       else toast.failed(message);

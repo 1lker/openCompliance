@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, loadSession, type WorkspaceAccess } from "../api";
+import { loadSession, type WorkspaceAccess } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
+import { sameAccess } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
   filterFindings,
   mergeUniqueReports,
   parseFindingsRoute,
-  sameAccess,
   type DetailState,
   type FindingsTab,
   type FindingStatus,
@@ -111,7 +113,7 @@ export function useExternalFindings({
     const check: SessionCheck = {
       settled: (async () => {
         try {
-          const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+          const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
           if (signal.aborted || epoch !== scopeEpochRef.current) return "interrupted";
           if (!sameAccess(session, access)) {
             onAccessChange();
@@ -212,7 +214,7 @@ export function useExternalFindings({
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
     const requestedAfter = route.after;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     void listExternalFindings(requestedAfter ?? undefined, signal).then(
       (page) => {
@@ -237,7 +239,7 @@ export function useExternalFindings({
       },
       (failure: unknown) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           void revalidateSession(failure, controller.signal);
           return;
         }
@@ -273,7 +275,7 @@ export function useExternalFindings({
     }
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
     const beforeRevision = requestedReportPage === 1
       ? undefined
       : reportCursorsRef.current.cursors[requestedReportPage - 1];
@@ -326,7 +328,7 @@ export function useExternalFindings({
       (failure: unknown) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
         setLoadingOlderReports(false);
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           void revalidateSession(failure, controller.signal);
           return;
         }

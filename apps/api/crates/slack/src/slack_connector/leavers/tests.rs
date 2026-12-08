@@ -316,8 +316,9 @@ fn unset_grace_days_leave_only_an_active_account_after_end_date_undecided() {
     );
     assert_eq!(
         undecided.collection().coverage.reasons(),
-        [CoverageReason::UnconfirmedRoster]
+        [CoverageReason::SettingNotSet]
     );
+    assert_eq!(undecided.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     assert_eq!(
         fact(&undecided, "evidence-gap-grace-days").unwrap().0,
         "Evidence gap"
