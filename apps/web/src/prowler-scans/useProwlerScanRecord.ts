@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import {
   canReadProwlerImports,
   listProwlerCatalog,
@@ -19,7 +20,15 @@ export type ProwlerScanRecordState =
   | { kind: "error"; message: string }
   | { kind: "ready"; detail: ProwlerScanImportDetailResponse };
 
+function isTerminalRecordError(error: unknown): boolean {
+  return error instanceof ControlScopeError
+    || (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404));
+}
+
 function classifyDetailError(error: unknown): Exclude<ProwlerScanRecordState, { kind: "loading" | "ready" }> {
+  if (error instanceof ControlScopeError) {
+    return { kind: "unauthorized" };
+  }
   if (error instanceof ApiError) {
     if (error.status === 401) return { kind: "unauthorized" };
     if (error.status === 403) return { kind: "denied" };
@@ -48,20 +57,24 @@ export function useProwlerScanRecord(
 
   const detailQuery = useQuery({
     queryKey: prowlerRecordKeys.detail(access, scanId),
-    queryFn: ({ signal }) => readProwlerScanImport(scanId, signal),
+    queryFn: ({ signal }) => readProwlerScanImport(access, scanId, signal),
     enabled: admitted && validScanId,
   });
 
-  const scannerVersion = detailQuery.data?.import.scannerVersion ?? null;
+  const terminalError = detailQuery.isError && isTerminalRecordError(detailQuery.error);
+  const detailData = terminalError ? undefined : detailQuery.data;
+  const scannerVersion = detailData?.import.scannerVersion ?? null;
 
   // Supplementary catalog query used to populate known checks, services, and matched control titles.
   // A failure here never blocks the scan record itself.
   const catalogQuery = useQuery<ProwlerCatalogResponse>({
     queryKey: prowlerRecordKeys.catalog(access, scannerVersion),
-    queryFn: ({ signal }) => listProwlerCatalog(scannerVersion, signal),
-    enabled: admitted && detailQuery.isSuccess,
+    queryFn: ({ signal }) => listProwlerCatalog(access, scannerVersion, signal),
+    enabled: admitted && detailData !== undefined && !terminalError,
     staleTime: 60_000,
   });
+  const catalogTerminalError = catalogQuery.isError && isTerminalRecordError(catalogQuery.error);
+  const catalog = catalogTerminalError ? null : (catalogQuery.data ?? null);
 
   useEffect(() => {
     const error = detailQuery.error;
@@ -86,15 +99,17 @@ export function useProwlerScanRecord(
     state = { kind: "denied" };
   } else if (!validScanId) {
     state = { kind: "not_found" };
-  } else if (detailQuery.data) {
-    state = { kind: "ready", detail: detailQuery.data };
+  } else if (terminalError) {
+    state = classifyDetailError(detailQuery.error);
+  } else if (detailData) {
+    state = { kind: "ready", detail: detailData };
   } else if (detailQuery.isError) {
     state = classifyDetailError(detailQuery.error);
   } else {
     state = { kind: "loading" };
   }
 
-  const refreshError = detailQuery.data && detailQuery.isError
+  const refreshError = !terminalError && detailData && detailQuery.isError
     ? classifyDetailError(detailQuery.error)
     : null;
 
@@ -102,7 +117,7 @@ export function useProwlerScanRecord(
     state,
     refreshError,
     isFetching: detailQuery.isFetching,
-    catalog: catalogQuery.data ?? null,
+    catalog,
     retry,
     invalidateDetail,
   };

@@ -871,3 +871,365 @@ test.describe("role gating on /prowler-scans/:id", () => {
     });
   }
 });
+
+test("withdraws previously rendered scan record, findings, and verification receipt on mid-session 404 and 403 refetches", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  let detailMode: "ok" | "404" | "403" = "ok";
+  let findingsMode: "ok" | "404" | "403" = "ok";
+  let verificationMode: "ok" | "404" = "ok";
+  let detailCount = 0;
+  let findingsCount = 0;
+  let verificationCount = 0;
+
+  await page.route("**/api/prowler-imports/77", (route) => {
+    detailCount += 1;
+    if (detailMode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (detailMode === "403") return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    return route.fulfill({ json: makeDetailResponse(complianceManager) });
+  });
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) => {
+    if (route.request().url().includes("/verification")) return route.fallback();
+    findingsCount += 1;
+    if (findingsMode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (findingsMode === "403") return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    return route.fulfill({
+      json: { access: complianceManager, findings: [findingPassed], nextAfter: null } satisfies ProwlerFindingsPage,
+    });
+  });
+  await page.route("**/api/prowler-imports/77/findings/f-1/verification", (route) => {
+    verificationCount += 1;
+    if (verificationMode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: verificationReceiptF1 });
+  });
+
+  await page.goto("/prowler-scans/77");
+
+  const findingsSection = page.getByRole("region", { name: "Findings" });
+  await expect(page.getByLabel("Prowler scan key facts")).toContainText(ACCOUNT_ID);
+  await expect(findingsSection.getByText(findingPassed.checkTitle)).toBeVisible();
+
+  // Open verification drawer so its receipt is cached, then refetch with 404.
+  await findingsSection
+    .getByRole("row", { name: /S3 account-level Block Public Access enabled/ })
+    .getByRole("button", { name: "Verify" })
+    .click();
+  const drawer = page.getByRole("dialog", { name: findingPassed.checkTitle });
+  await expect(drawer).toContainText("open-compliance.prowler-finding.v1");
+
+  verificationMode = "404";
+  const prevVerificationCount = verificationCount;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => verificationCount).toBeGreaterThan(prevVerificationCount);
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer).not.toContainText("open-compliance.prowler-finding.v1");
+  await drawer.getByRole("button", { name: "Close" }).click();
+
+  // Mid-session 404 on findings withdraws cached findings rows immediately.
+  findingsMode = "404";
+  const prevFindingsCount = findingsCount;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => findingsCount).toBeGreaterThan(prevFindingsCount);
+  await expect(findingsSection.getByRole("alert")).toBeVisible();
+  await expect(findingsSection.getByText(findingPassed.checkTitle)).toHaveCount(0);
+
+  // Mid-session 404 on scan record withdraws previously rendered scan facts and scope.
+  findingsMode = "ok";
+  detailMode = "404";
+  const prevDetailCount = detailCount;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => detailCount).toBeGreaterThan(prevDetailCount);
+  await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Expected scope" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/not found/i);
+
+  // Mid-session 403 on scan record and findings withdraws previously rendered data.
+  detailMode = "ok";
+  findingsMode = "ok";
+  await page.goto("/prowler-scans/77");
+  await expect(page.getByLabel("Prowler scan key facts")).toContainText(ACCOUNT_ID);
+  await expect(page.getByRole("region", { name: "Findings" }).getByText(findingPassed.checkTitle)).toBeVisible();
+
+  detailMode = "403";
+  findingsMode = "403";
+  const prev403DetailCount = detailCount;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => detailCount).toBeGreaterThan(prev403DetailCount);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
+  await expect(page.getByText(findingPassed.checkTitle)).toHaveCount(0);
+});
+
+test("fails closed on access scope mismatch in scan record detail, findings, and catalog responses", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  let detailAccess: WorkspaceAccess = { ...complianceManager, workspaceId: "other-workspace" };
+  let findingsAccess: WorkspaceAccess = { ...complianceManager, role: "reviewer" };
+  let catalogAccess: WorkspaceAccess = { ...complianceManager, workspaceId: "other-workspace" };
+  let detailCount = 0;
+
+  await page.route("**/api/prowler-imports/77", (route) => {
+    detailCount += 1;
+    return route.fulfill({ json: makeDetailResponse(detailAccess) });
+  });
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(catalogAccess) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) =>
+    route.fulfill({
+      json: { access: findingsAccess, findings: [findingPassed], nextAfter: null } satisfies ProwlerFindingsPage,
+    }),
+  );
+
+  // 1) Detail scope mismatch fails closed and renders no scan facts or scope.
+  await page.goto("/prowler-scans/77");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Expected scope" })).toHaveCount(0);
+
+  // 2) Valid detail with mismatched findings role and mismatched catalog workspace fails closed on both.
+  detailAccess = complianceManager;
+  await page.goto("/prowler-scans/77");
+  await expect(page.getByLabel("Prowler scan key facts")).toContainText(ACCOUNT_ID);
+  const findingsSection = page.getByRole("region", { name: "Findings" });
+  await expect(findingsSection.getByRole("alert")).toBeVisible();
+  await expect(findingsSection.getByText(findingPassed.checkTitle)).toHaveCount(0);
+
+  await findingsSection.getByRole("button", { name: /^Control/ }).click();
+  await expect(page.getByRole("option", { name: "Centralised AWS audit logging" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 3) Mid-session scope mismatch refetch on scan detail withdraws previously loaded data.
+  findingsAccess = complianceManager;
+  catalogAccess = complianceManager;
+  await page.goto("/prowler-scans/77");
+  await expect(page.getByLabel("Prowler scan key facts")).toContainText(ACCOUNT_ID);
+  await expect(page.getByRole("region", { name: "Findings" }).getByText(findingPassed.checkTitle)).toBeVisible();
+
+  detailAccess = { ...complianceManager, memberId: "other-member" };
+  const prevDetailCount = detailCount;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => detailCount).toBeGreaterThan(prevDetailCount);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
+  await expect(page.getByText(findingPassed.checkTitle)).toHaveCount(0);
+});
+
+test("does not claim Matched when crypto.subtle is unavailable even if X-Content-SHA256 matches", { tag: "@matrix" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = Object.getPrototypeOf(window.crypto);
+    if (proto && Object.getOwnPropertyDescriptor(proto, "subtle")?.configurable) {
+      Object.defineProperty(proto, "subtle", { configurable: true, get: () => undefined });
+    } else {
+      Object.defineProperty(window.crypto, "subtle", { configurable: true, get: () => undefined });
+    }
+  });
+  await mockBaseSession(page, complianceManager);
+
+  let includeHeader = true;
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({ json: makeDetailResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) =>
+    route.fulfill({
+      json: { access: complianceManager, findings: [findingPassed], nextAfter: null } satisfies ProwlerFindingsPage,
+    }),
+  );
+  await page.route("**/api/prowler-imports/77/source", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Disposition": 'attachment; filename="aws-prod-2026-12-06.ocsf.json"',
+        ...(includeHeader ? { "X-Content-SHA256": REPORT_SHA256 } : {}),
+      },
+      body: REPORT_BYTES,
+    }),
+  );
+
+  await page.goto("/prowler-scans/77");
+  expect(await page.evaluate(() => window.crypto.subtle)).toBeUndefined();
+
+  const sourceSection = page.getByRole("region", { name: "Source" });
+
+  // 1) Matching X-Content-SHA256 header without crypto.subtle must never claim Matched.
+  const firstDownload = page.waitForEvent("download");
+  await sourceSection.getByRole("button", { name: "Download original report" }).click();
+  await firstDownload;
+  await expect(sourceSection).toContainText(/not verified/i);
+  await expect(sourceSection).toContainText(/verify-prowler-evidence/i);
+  await expect(sourceSection).not.toContainText(/\bMatched\b/i);
+
+  // 2) Missing X-Content-SHA256 header without crypto.subtle also reports unverified.
+  includeHeader = false;
+  const secondDownload = page.waitForEvent("download");
+  await sourceSection.getByRole("button", { name: "Download original report" }).click();
+  await secondDownload;
+  await expect(sourceSection).toContainText(/not verified/i);
+  await expect(sourceSection).not.toContainText(/\bMatched\b/i);
+});
+
+test("rejects a source download whose bytes do not match the stored SHA-256 digest even when X-Content-SHA256 matches", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  let mode: "tampered_body" | "mismatched_header" = "tampered_body";
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({ json: makeDetailResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) =>
+    route.fulfill({
+      json: { access: complianceManager, findings: [findingPassed], nextAfter: null } satisfies ProwlerFindingsPage,
+    }),
+  );
+  await page.route("**/api/prowler-imports/77/source", (route) => {
+    if (mode === "tampered_body") {
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Disposition": 'attachment; filename="aws-prod-2026-12-06.ocsf.json"',
+          "X-Content-SHA256": REPORT_SHA256,
+        },
+        body: Buffer.from("[]", "utf-8"),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Disposition": 'attachment; filename="aws-prod-2026-12-06.ocsf.json"',
+        "X-Content-SHA256": `sha256:${"0".repeat(64)}`,
+      },
+      body: REPORT_BYTES,
+    });
+  });
+
+  await page.goto("/prowler-scans/77");
+  const sourceSection = page.getByRole("region", { name: "Source" });
+
+  // Tampered bytes with matching header must fail digest verification.
+  await sourceSection.getByRole("button", { name: "Download original report" }).click();
+  await expect(sourceSection.getByRole("alert")).toBeVisible();
+  await expect(sourceSection).toContainText(/SHA-256/i);
+  await expect(sourceSection).not.toContainText(/\bMatched\b/i);
+
+  // Valid bytes with conflicting X-Content-SHA256 header also fail digest verification.
+  mode = "mismatched_header";
+  await sourceSection.getByRole("button", { name: "Retry" }).click();
+  await expect(sourceSection.getByRole("alert")).toBeVisible();
+  await expect(sourceSection).not.toContainText(/\bMatched\b/i);
+});
+
+test("shows Superseded status and link on superseded findings at 360 px", { tag: "@matrix" }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockBaseSession(page, complianceManager);
+
+  const findingSupersededWithoutLink: ProwlerFindingView = {
+    ...findingPassed,
+    id: "f-4",
+    checkTitle: "Legacy bucket encryption check",
+    superseded: true,
+    supersededByScanId: null,
+  };
+
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({ json: makeDetailResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        findings: [findingPage2, findingSupersededWithoutLink],
+        nextAfter: null,
+      } satisfies ProwlerFindingsPage,
+    }),
+  );
+
+  await page.goto("/prowler-scans/77");
+
+  const findingsSection = page.getByRole("region", { name: "Findings" });
+  // Confirm narrow table mode (< 640 px) is rendered rather than desktop columns.
+  await expect(findingsSection.getByRole("columnheader", { name: "Observed" })).toHaveCount(0);
+
+  const linkedRow = findingsSection.getByRole("row", { name: /IAM root account hardware MFA enabled/ });
+  await expect(linkedRow.getByRole("link", { name: "Superseded" })).toHaveAttribute("href", "/prowler-scans/88");
+
+  const plainRow = findingsSection.getByRole("row", { name: /Legacy bucket encryption check/ });
+  await expect(plainRow).toContainText("Superseded");
+});
+
+test("shell-quotes scan filenames with spaces, parentheses, and quotes in the verification CLI command", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({
+      json: makeDetailResponse(complianceManager, {
+        fileName: "aws prod scan (dec 2026).ocsf.json",
+      }),
+    }),
+  );
+  await page.route("**/api/prowler-imports/78", (route) =>
+    route.fulfill({
+      json: makeDetailResponse(complianceManager, {
+        id: "78",
+        fileName: "ops's prod scan.ocsf.json",
+      }),
+    }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings", (route) =>
+    route.fulfill({
+      json: { access: complianceManager, findings: [findingPassed], nextAfter: null } satisfies ProwlerFindingsPage,
+    }),
+  );
+  await page.route("**/api/prowler-imports/78/findings", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        findings: [{ ...findingPassed, scanId: "78" }],
+        nextAfter: null,
+      } satisfies ProwlerFindingsPage,
+    }),
+  );
+  await page.route("**/api/prowler-imports/*/findings/f-1/verification", (route) =>
+    route.fulfill({ json: verificationReceiptF1 }),
+  );
+
+  // 1) Spaces and parentheses are POSIX single-quoted.
+  await page.goto("/prowler-scans/77");
+  await page
+    .getByRole("region", { name: "Findings" })
+    .getByRole("row", { name: /S3 account-level Block Public Access enabled/ })
+    .getByRole("button", { name: "Verify" })
+    .click();
+  const drawer77 = page.getByRole("dialog", { name: findingPassed.checkTitle });
+  await expect(drawer77).toContainText(
+    "open-compliance-api verify-prowler-evidence prowler-finding-f-1-receipt.json 'aws prod scan (dec 2026).ocsf.json'",
+  );
+
+  // 2) Embedded single quotes are escaped safely for POSIX shells.
+  await page.goto("/prowler-scans/78");
+  await page
+    .getByRole("region", { name: "Findings" })
+    .getByRole("row", { name: /S3 account-level Block Public Access enabled/ })
+    .getByRole("button", { name: "Verify" })
+    .click();
+  const drawer78 = page.getByRole("dialog", { name: findingPassed.checkTitle });
+  await expect(drawer78).toContainText(
+    "open-compliance-api verify-prowler-evidence prowler-finding-f-1-receipt.json 'ops'\\''s prod scan.ocsf.json'",
+  );
+});

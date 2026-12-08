@@ -1,7 +1,11 @@
 import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import type { components } from "../generated/schema";
 import { meets } from "../workspace-session/capabilities";
+import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
+
+export { accountSourceLabel };
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
 export type ProwlerAssessmentState = components["schemas"]["ProwlerAssessmentState"];
@@ -83,12 +87,19 @@ export type DownloadedProwlerSource = {
 };
 
 const VALID_ACCOUNT_SOURCES = new Set<string>(["aws_connector", "prowler_settings", "unconfigured"]);
-const VALID_SCOPE_ITEM_KINDS = new Set<string>(["check", "region", "service", "check_region"]);
-const VALID_ASSESSMENT_STATES = new Set<string>(["assessed", "not_assessed"]);
-const VALID_SCOPE_VERDICTS = new Set<string>(["passed", "failed", "insufficient_evidence"]);
 const VALID_EFFECTIVE_VERDICTS = new Set<string>(["passed", "failed", "excepted", "insufficient_evidence"]);
 const VALID_REPORTED_VERDICTS = new Set<string>(["pass", "fail", "insufficient_evidence"]);
 const VALID_CHECK_SCOPES = new Set<string>(["global", "regional"]);
+
+function assertSameScope(actual: WorkspaceAccess, expected: WorkspaceAccess) {
+  if (
+    actual.workspaceId !== expected.workspaceId
+    || actual.memberId !== expected.memberId
+    || actual.role !== expected.role
+  ) {
+    throw new ControlScopeError("Prowler response did not match the signed-in workspace session.");
+  }
+}
 
 function isString(value: unknown): value is string {
   return typeof value === "string";
@@ -184,43 +195,6 @@ function decodeScanImportSummary(raw: unknown): ProwlerScanImportSummary {
   };
 }
 
-function decodeScopeAssessment(raw: unknown): ProwlerScopeAssessmentView {
-  if (
-    !isRecord(raw)
-    || !isString(raw.itemKind)
-    || !VALID_SCOPE_ITEM_KINDS.has(raw.itemKind)
-    || !isNonEmptyString(raw.itemKey)
-    || !isNullableString(raw.catalogRuleId)
-    || !isString(raw.assessmentState)
-    || !VALID_ASSESSMENT_STATES.has(raw.assessmentState)
-    || (raw.verdict !== null && (!isString(raw.verdict) || !VALID_SCOPE_VERDICTS.has(raw.verdict)))
-    || (raw.effectiveVerdict !== null && (!isString(raw.effectiveVerdict) || !VALID_EFFECTIVE_VERDICTS.has(raw.effectiveVerdict)))
-    || !isNonNegativeSafeInteger(raw.findingCount)
-    || !isNonNegativeSafeInteger(raw.passedCount)
-    || !isNonNegativeSafeInteger(raw.failedCount)
-    || !isNonNegativeSafeInteger(raw.mutedCount)
-    || !isNonNegativeSafeInteger(raw.exceptedCount)
-    || !isNonNegativeSafeInteger(raw.insufficientEvidenceCount)
-  ) {
-    throw new Error("Invalid Prowler scope assessment payload");
-  }
-
-  return {
-    itemKind: raw.itemKind as ProwlerScopeItemKind,
-    itemKey: raw.itemKey,
-    catalogRuleId: raw.catalogRuleId,
-    assessmentState: raw.assessmentState as ProwlerAssessmentState,
-    verdict: raw.verdict as ProwlerScopeVerdict | null,
-    effectiveVerdict: raw.effectiveVerdict as ProwlerEffectiveVerdict | null,
-    findingCount: raw.findingCount,
-    passedCount: raw.passedCount,
-    failedCount: raw.failedCount,
-    mutedCount: raw.mutedCount,
-    exceptedCount: raw.exceptedCount,
-    insufficientEvidenceCount: raw.insufficientEvidenceCount,
-  };
-}
-
 function decodeSuggestionCounts(raw: unknown): ProwlerFrameworkSuggestionCounts {
   if (
     !isRecord(raw)
@@ -240,15 +214,23 @@ function decodeSuggestionCounts(raw: unknown): ProwlerFrameworkSuggestionCounts 
   };
 }
 
-export function decodeProwlerScanImportDetailResponse(raw: unknown): ProwlerScanImportDetailResponse {
+export function decodeProwlerScanImportDetailResponse(
+  raw: unknown,
+  expectedAccess?: WorkspaceAccess,
+): ProwlerScanImportDetailResponse {
   if (!isRecord(raw) || !Array.isArray(raw.scopeAssessments)) {
     throw new Error("Invalid Prowler scan import detail payload");
   }
 
+  const decodedAccess = decodeWorkspaceAccess(raw.access);
+  if (expectedAccess) assertSameScope(decodedAccess, expectedAccess);
+
   return {
-    access: decodeWorkspaceAccess(raw.access),
+    access: decodedAccess,
     import: decodeScanImportSummary(raw.import),
-    scopeAssessments: raw.scopeAssessments.map(decodeScopeAssessment),
+    scopeAssessments: raw.scopeAssessments.map((item, index) =>
+      decodeScopeAssessment(item, `scopeAssessments[${index}]`),
+    ),
     frameworkSuggestions: decodeSuggestionCounts(raw.frameworkSuggestions),
   };
 }
@@ -312,7 +294,10 @@ function decodeFinding(raw: unknown): ProwlerFindingView {
   };
 }
 
-export function decodeProwlerFindingsPage(raw: unknown): ProwlerFindingsPage {
+export function decodeProwlerFindingsPage(
+  raw: unknown,
+  expectedAccess?: WorkspaceAccess,
+): ProwlerFindingsPage {
   if (
     !isRecord(raw)
     || !Array.isArray(raw.findings)
@@ -321,8 +306,11 @@ export function decodeProwlerFindingsPage(raw: unknown): ProwlerFindingsPage {
     throw new Error("Invalid Prowler findings page payload");
   }
 
+  const decodedAccess = decodeWorkspaceAccess(raw.access);
+  if (expectedAccess) assertSameScope(decodedAccess, expectedAccess);
+
   return {
-    access: decodeWorkspaceAccess(raw.access),
+    access: decodedAccess,
     findings: raw.findings.map(decodeFinding),
     nextAfter: raw.nextAfter,
   };
@@ -434,7 +422,10 @@ function decodeCatalogCheck(raw: unknown): ProwlerCatalogCheckView {
   };
 }
 
-export function decodeProwlerCatalogResponse(raw: unknown): ProwlerCatalogResponse {
+export function decodeProwlerCatalogResponse(
+  raw: unknown,
+  expectedAccess?: WorkspaceAccess,
+): ProwlerCatalogResponse {
   if (
     !isRecord(raw)
     || !isNonEmptyString(raw.version)
@@ -446,8 +437,11 @@ export function decodeProwlerCatalogResponse(raw: unknown): ProwlerCatalogRespon
     throw new Error("Invalid Prowler catalog response payload");
   }
 
+  const decodedAccess = decodeWorkspaceAccess(raw.access);
+  if (expectedAccess) assertSameScope(decodedAccess, expectedAccess);
+
   return {
-    access: decodeWorkspaceAccess(raw.access),
+    access: decodedAccess,
     version: raw.version,
     supportedVersionRange: raw.supportedVersionRange,
     supportedReleases: raw.supportedReleases.map(decodeSupportedRelease),
@@ -485,6 +479,7 @@ export const prowlerRecordKeys = {
 };
 
 export async function readProwlerScanImport(
+  access: WorkspaceAccess,
   scanId: string,
   signal: AbortSignal,
 ): Promise<ProwlerScanImportDetailResponse> {
@@ -493,7 +488,7 @@ export async function readProwlerScanImport(
     signal: timedSignal(signal),
   });
   if (!response.ok) throw await readApiFailure(response);
-  return decodeProwlerScanImportDetailResponse(await response.json());
+  return decodeProwlerScanImportDetailResponse(await response.json(), access);
 }
 
 export function buildFindingsQueryParams(
@@ -512,6 +507,7 @@ export function buildFindingsQueryParams(
 }
 
 export async function listProwlerScanFindings(
+  access: WorkspaceAccess,
   scanId: string,
   filters: ProwlerFindingsFilters,
   after: string | null,
@@ -524,7 +520,7 @@ export async function listProwlerScanFindings(
     signal: timedSignal(signal),
   });
   if (!response.ok) throw await readApiFailure(response);
-  return decodeProwlerFindingsPage(await response.json());
+  return decodeProwlerFindingsPage(await response.json(), access);
 }
 
 export async function getProwlerFindingVerification(
@@ -544,6 +540,7 @@ export async function getProwlerFindingVerification(
 }
 
 export async function listProwlerCatalog(
+  access: WorkspaceAccess,
   version: string | null,
   signal: AbortSignal,
 ): Promise<ProwlerCatalogResponse> {
@@ -553,7 +550,7 @@ export async function listProwlerCatalog(
     signal: timedSignal(signal),
   });
   if (!response.ok) throw await readApiFailure(response);
-  return decodeProwlerCatalogResponse(await response.json());
+  return decodeProwlerCatalogResponse(await response.json(), access);
 }
 
 export function parseFileNameFromContentDisposition(
@@ -616,8 +613,8 @@ export async function downloadProwlerScanSource(
     const matchesHeader = serverDigest === null
       || computedDigest.toLowerCase() === serverDigest.toLowerCase();
     digestMatched = matchesExpected && matchesHeader;
-  } else if (serverDigest !== null) {
-    digestMatched = serverDigest.toLowerCase() === expectedDigest.toLowerCase();
+  } else if (serverDigest !== null && serverDigest.toLowerCase() !== expectedDigest.toLowerCase()) {
+    digestMatched = false;
   }
 
   return {
@@ -709,17 +706,6 @@ export function hasActiveFindingsFilters(filters: ProwlerFindingsFilters): boole
     || filters.suppressed !== null
     || filters.controlId,
   );
-}
-
-export function accountSourceLabel(source: ProwlerAccountSource): string {
-  switch (source) {
-    case "aws_connector":
-      return "AWS connector";
-    case "prowler_settings":
-      return "Import settings";
-    case "unconfigured":
-      return "Unconfigured";
-  }
 }
 
 export function scopeItemKindLabel(kind: ProwlerScopeItemKind): string {

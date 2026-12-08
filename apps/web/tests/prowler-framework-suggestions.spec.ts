@@ -714,3 +714,139 @@ test("gates confirm and dismiss controls strictly to program_management:workspac
   await expect(suggestionsRegion(page)).toHaveCount(0);
   expect(reviewerRequestedSuggestions).toBe(false);
 });
+
+test("renders alert Banner instead of EmptyState on scope mismatch, 404, 403, and 401 framework-suggestions responses", async ({ page }) => {
+  const pending = makeSuggestion({ id: "101", framework: "soc2", suggestedRequirementIdentifier: "CC6.1", status: "pending" });
+
+  // 1) Scope mismatch (unavailable) renders an alert Banner inside Framework suggestions rather than an EmptyState.
+  await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) =>
+    route.fulfill({
+      json: {
+        access: { ...complianceManager, workspaceId: "other-workspace" },
+        suggestions: [pending],
+        nextAfter: null,
+      },
+    }));
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  const region = suggestionsRegion(page);
+  await expect(region.getByRole("alert")).toBeVisible();
+  await expect(region.getByRole("button", { name: "Recheck access" })).toBeVisible();
+  await expect(region.getByRole("table")).toHaveCount(0);
+
+  // 2) Mid-session 404 refetch withdraws previously rendered suggestions and shows an alert Banner.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  let mode: "ok" | "404" = "ok";
+  let reads = 0;
+  await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) => {
+    reads += 1;
+    if (mode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: { access: complianceManager, suggestions: [pending], nextAfter: null } });
+  });
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+
+  mode = "404";
+  const prevReads = reads;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => reads).toBeGreaterThan(prevReads);
+  await expect(region.getByRole("alert")).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+
+  // 3) 403 renders an alert Banner and never shows stale suggestions or an unavailable EmptyState.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) =>
+    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+
+  // 4) 401 routes through sign-in expiry without rendering suggestions.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) =>
+    route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+});
+
+test("syncs suggestionsAfter in the URL across pagination and preserves page 2 on reload", async ({ page }) => {
+  const page1Items = [
+    makeSuggestion({ id: "101", framework: "soc2", suggestedRequirementIdentifier: "CC6.1" }),
+    makeSuggestion({ id: "102", framework: "soc2", suggestedRequirementIdentifier: "CC6.6" }),
+  ];
+  const page2Items = [
+    makeSuggestion({
+      id: "103",
+      framework: "iso27001",
+      sourceFrameworkKey: "ISO27001-2022",
+      sourceRequirementCode: "A.8.24",
+      suggestedPackFramework: "iso-iec-27001",
+      suggestedPackEdition: "2022",
+      suggestedRequirementIdentifier: "A.8.24",
+    }),
+  ];
+  const requestedUrls: URL[] = [];
+
+  await routeBaseScanPage(page, complianceManager, () => countsFor([...page1Items, ...page2Items]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) => {
+    const url = new URL(route.request().url());
+    requestedUrls.push(url);
+    const framework = url.searchParams.get("framework");
+    const after = url.searchParams.get("after");
+    if (framework) {
+      const filtered = [...page1Items, ...page2Items].filter((item) => item.framework === framework);
+      return route.fulfill({ json: { access: complianceManager, suggestions: filtered, nextAfter: null } });
+    }
+    if (after === "102") {
+      return route.fulfill({ json: { access: complianceManager, suggestions: page2Items, nextAfter: null } });
+    }
+    return route.fulfill({ json: { access: complianceManager, suggestions: page1Items, nextAfter: "102" } });
+  });
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  const region = suggestionsRegion(page);
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+
+  // Navigate to page 2 -> writes suggestionsAfter=102 to the URL.
+  const pager = region.getByRole("navigation", { name: "Framework suggestion pages" });
+  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+
+  // Reloading preserves page 2 and requests ?after=102 directly.
+  requestedUrls.length = 0;
+  await page.reload();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+  expect(requestedUrls.some((url) => url.searchParams.get("after") === "102")).toBe(true);
+
+  // Navigating back to page 1 clears suggestionsAfter from the URL.
+  await region
+    .getByRole("navigation", { name: "Framework suggestion pages" })
+    .getByRole("button", { name: "Go to previous page" })
+    .click();
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+
+  // Advancing to page 2 and then applying a filter clears suggestionsAfter.
+  await region
+    .getByRole("navigation", { name: "Framework suggestion pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await region.getByRole("combobox", { name: /^Framework/ }).click();
+  await page.getByRole("option", { name: "ISO 27001", exact: true }).click();
+  await expect(page).toHaveURL(/framework=iso27001/);
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+});

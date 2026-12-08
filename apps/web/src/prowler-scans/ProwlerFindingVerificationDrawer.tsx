@@ -22,6 +22,7 @@ import {
   type ProwlerFindingView,
   type ProwlerReportedVerdict,
 } from "./prowlerRecordTransport";
+import { formatVerifyProwlerEvidenceCommand } from "./prowlerShared";
 import { useProwlerFindingVerification } from "./useProwlerScanFindings";
 
 export type ProwlerFindingVerificationDrawerProps = {
@@ -98,7 +99,7 @@ export function ProwlerFindingVerificationDrawer({
         : undefined;
 
   const receiptFileName = findingId ? `prowler-finding-${findingId}-receipt.json` : "receipt.json";
-  const cliCommand = `open-compliance-api verify-prowler-evidence ${receiptFileName} ${scanFileName}`;
+  const cliCommand = formatVerifyProwlerEvidenceCommand(receiptFileName, scanFileName);
 
   const suppressed = finding?.scannerSuppressed ?? receipt?.finding.scannerSuppressed ?? false;
 

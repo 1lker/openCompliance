@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import {
   canReadProwlerImports,
   getProwlerFindingVerification,
@@ -30,10 +31,16 @@ export type ProwlerVerificationState =
   | { kind: "error"; message: string }
   | { kind: "ready"; receipt: FindingVerificationReceipt };
 
+function isTerminalFindingsError(error: unknown): boolean {
+  return error instanceof ControlScopeError
+    || (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404));
+}
+
 function classifyFindingsError(
   error: unknown,
   hasControlFilter: boolean,
 ): Exclude<ProwlerFindingsState, { kind: "loading" | "ready" }> {
+  if (error instanceof ControlScopeError) return { kind: "unauthorized" };
   if (error instanceof ApiError) {
     if (error.status === 401) return { kind: "unauthorized" };
     if (error.status === 403) return { kind: "denied" };
@@ -61,6 +68,7 @@ function classifyFindingsError(
 function classifyVerificationError(
   error: unknown,
 ): Exclude<ProwlerVerificationState, { kind: "idle" | "loading" | "ready" }> {
+  if (error instanceof ControlScopeError) return { kind: "unauthorized" };
   if (error instanceof ApiError) {
     if (error.status === 401) return { kind: "unauthorized" };
     if (error.status === 403) return { kind: "denied" };
@@ -126,7 +134,7 @@ export function useProwlerScanFindings(
 
   const query = useQuery({
     queryKey: prowlerRecordKeys.findings(access, scanId, filters, after),
-    queryFn: ({ signal }) => listProwlerScanFindings(scanId, filters, after, signal),
+    queryFn: ({ signal }) => listProwlerScanFindings(access, scanId, filters, after, signal),
     enabled: admitted && enabled && scanId.trim().length > 0,
   });
 
@@ -137,8 +145,11 @@ export function useProwlerScanFindings(
     }
   }, [query.error, onAccessChange]);
 
+  const terminalError = query.isError && isTerminalFindingsError(query.error);
+  const pageData = terminalError ? undefined : query.data;
+
   const pageNumber = cursorHistory.length + 1;
-  const nextAfter = query.data?.nextAfter ?? null;
+  const nextAfter = pageData?.nextAfter ?? null;
   const hasMore = Boolean(nextAfter);
 
   const goToPage = useCallback(
@@ -162,15 +173,17 @@ export function useProwlerScanFindings(
   let state: ProwlerFindingsState;
   if (!admitted) {
     state = { kind: "denied" };
-  } else if (query.data) {
-    state = { kind: "ready", page: query.data };
+  } else if (terminalError) {
+    state = classifyFindingsError(query.error, Boolean(filters.controlId));
+  } else if (pageData) {
+    state = { kind: "ready", page: pageData };
   } else if (query.isError) {
     state = classifyFindingsError(query.error, Boolean(filters.controlId));
   } else {
     state = { kind: "loading" };
   }
 
-  const refreshError = query.data && query.isError
+  const refreshError = !terminalError && pageData && query.isError
     ? classifyFindingsError(query.error, Boolean(filters.controlId))
     : null;
 
@@ -211,13 +224,18 @@ export function useProwlerFindingVerification(
     void query.refetch();
   }, [query]);
 
+  const terminalError = query.isError && isTerminalFindingsError(query.error);
+  const receiptData = terminalError ? undefined : query.data;
+
   let state: ProwlerVerificationState;
   if (!findingId) {
     state = { kind: "idle" };
   } else if (!admitted) {
     state = { kind: "denied" };
-  } else if (query.data) {
-    state = { kind: "ready", receipt: query.data };
+  } else if (terminalError) {
+    state = classifyVerificationError(query.error);
+  } else if (receiptData) {
+    state = { kind: "ready", receipt: receiptData };
   } else if (query.isError) {
     state = classifyVerificationError(query.error);
   } else {

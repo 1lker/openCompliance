@@ -13,6 +13,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import {
   canReadProwlerImports,
   downloadProwlerScanSource,
@@ -87,6 +88,7 @@ export function ProwlerSourceRegion({
       if (controller.signal.aborted) return;
 
       if (result.digestMatched === false) {
+        setLastDownload(null);
         setDownloadError(
           "The downloaded file's SHA-256 digest did not match the stored report fingerprint. Try again.",
         );
@@ -210,17 +212,41 @@ export function ProwlerSourceRegion({
           </MetadataListItem>
           {lastDownload && (
             <MetadataListItem label="Last download">
-              <LifecycleText
-                kind="download"
-                state="matched"
-                detail={(
-                  <>
-                    <DateText value={lastDownload.downloadedAt} withTime />
-                    {" · "}
-                    {formatBytes(lastDownload.size)}
-                  </>
-                )}
-              />
+              {lastDownload.digestMatched === true ? (
+                <LifecycleText
+                  kind="download"
+                  state="matched"
+                  detail={(
+                    <>
+                      <DateText value={lastDownload.downloadedAt} withTime />
+                      {" · "}
+                      {formatBytes(lastDownload.size)}
+                    </>
+                  )}
+                />
+              ) : (
+                <TightStack>
+                  <StatusMark
+                    form="attention"
+                    label="Downloaded, not verified in browser"
+                    detail={(
+                      <>
+                        <DateText value={lastDownload.downloadedAt} withTime />
+                        {" · "}
+                        {formatBytes(lastDownload.size)}
+                      </>
+                    )}
+                  />
+                  <Text type="supporting" color="secondary">
+                    Download finished, but SHA-256 verification did not run in this browser. Verify the file offline
+                    with the{" "}
+                    <MachineText as="span" type="supporting" color="secondary">
+                      open-compliance-api verify-prowler-evidence
+                    </MachineText>{" "}
+                    command in any finding&apos;s Verify panel.
+                  </Text>
+                </TightStack>
+              )}
             </MetadataListItem>
           )}
         </Facts>

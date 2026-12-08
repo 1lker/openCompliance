@@ -139,6 +139,12 @@ export function ProwlerScanRecordPage({
   const loadedDetail = record.state.kind === "ready" ? record.state.detail : null;
   const loadedScanId = loadedDetail?.import.id ?? null;
 
+  useEffect(() => {
+    if (!loadedDetail) {
+      setKnownFindings(new Map());
+    }
+  }, [loadedDetail]);
+
   useRecordTitle(loadedDetail ? loadedDetail.import.fileName : undefined);
 
   useEffect(() => {

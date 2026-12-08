@@ -140,7 +140,14 @@ export function ProwlerExpectedScopeRegion({
             )}
             supporting={
               row.catalogRuleId
-                ? `${scopeItemKindLabel(row.itemKind)} · ${row.catalogRuleId}`
+                ? (
+                  <InlineFacts
+                    items={[
+                      scopeItemKindLabel(row.itemKind),
+                      <BreakAtSeparators key="rule" value={row.catalogRuleId} />,
+                    ]}
+                  />
+                )
                 : scopeItemKindLabel(row.itemKind)
             }
           />
@@ -213,7 +220,7 @@ export function ProwlerExpectedScopeRegion({
               <InlineFacts
                 items={[
                   scopeItemKindLabel(row.itemKind),
-                  row.catalogRuleId ?? undefined,
+                  row.catalogRuleId ? <BreakAtSeparators key="rule" value={row.catalogRuleId} /> : undefined,
                   `${row.findingCount} ${row.findingCount === 1 ? "finding" : "findings"}`,
                 ]}
               />

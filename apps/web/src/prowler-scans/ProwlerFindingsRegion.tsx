@@ -23,6 +23,7 @@ import {
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   buildScanRecordSearch,
@@ -353,7 +354,23 @@ export function ProwlerFindingsRegion({
             body={(
               <InlineRow justify="between">
                 <ItemLines
-                  lead={renderEffectiveVerdict(row.effectiveVerdict)}
+                  lead={(
+                    <InlineRow>
+                      {renderEffectiveVerdict(row.effectiveVerdict)}
+                      {row.superseded && (
+                        row.supersededByScanId ? (
+                          <Link
+                            href={prowlerScanRecordHref(row.supersededByScanId)}
+                            hasUnderline
+                          >
+                            Superseded
+                          </Link>
+                        ) : (
+                          <LifecycleText kind="record" state="superseded" />
+                        )
+                      )}
+                    </InlineRow>
+                  )}
                   supporting={suppressionSummary(row)}
                 />
                 <Button
@@ -547,7 +564,8 @@ export function ProwlerFindingsRegion({
             status="error"
             role="alert"
             title="Sign-in required"
-            description="Your session expired. Sign in again to view findings for this scan."
+            description="Your session could not be verified to view findings for this scan."
+            endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}
 

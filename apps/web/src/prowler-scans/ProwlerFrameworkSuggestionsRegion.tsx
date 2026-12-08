@@ -1,13 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import type { Control } from "../controls/transport";
@@ -135,15 +136,28 @@ function parseSearchFilters(search: string | undefined): SuggestionFilters {
   };
 }
 
-function buildUpdatedSearch(scanId: string, search: string, next: SuggestionFilters): string {
+function parseSearchAfter(search: string | undefined): string | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const raw = params.get("suggestionsAfter")?.trim();
+  return raw && raw.length > 0 ? raw : null;
+}
+
+function buildUpdatedSearch(
+  scanId: string,
+  search: string,
+  nextFilters: SuggestionFilters,
+  nextAfter: string | null,
+): string {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   params.set("view", "prowler-scans");
   params.set("scan", scanId);
-  if (next.framework) params.set("framework", next.framework);
+  if (nextFilters.framework) params.set("framework", nextFilters.framework);
   else params.delete("framework");
-  if (next.status) params.set("suggestionStatus", next.status);
+  if (nextFilters.status) params.set("suggestionStatus", nextFilters.status);
   else params.delete("suggestionStatus");
-  params.delete("suggestionsAfter");
+  if (nextAfter) params.set("suggestionsAfter", nextAfter);
+  else params.delete("suggestionsAfter");
   return `?${params}`;
 }
 
@@ -166,6 +180,7 @@ export function ProwlerFrameworkSuggestionsRegion({
   const toastFrame = useRef<number | null>(null);
   const urlSynced = search !== undefined && onNavigateSearch !== undefined;
   const [localFilters, setLocalFilters] = useState<SuggestionFilters>({});
+  const [localAfter, setLocalAfter] = useState<string | null>(null);
   const [dialogTarget, setDialogTarget] = useState<SuggestionDialogTarget | null>(null);
 
   useEffect(() => () => {
@@ -176,14 +191,28 @@ export function ProwlerFrameworkSuggestionsRegion({
     () => (urlSynced ? parseSearchFilters(search) : localFilters),
     [localFilters, search, urlSynced],
   );
+  const suggestionsAfter = useMemo<string | null>(
+    () => (urlSynced ? parseSearchAfter(search) : localAfter),
+    [localAfter, search, urlSynced],
+  );
 
   const canDecide = reachesSection(access, "decideProwlerSuggestions");
   const canViewControls = meets(access, CHANGE_CONTROL_REQUIRES);
+
+  const updateAfter = useCallback((nextAfter: string | null) => {
+    if (search !== undefined && onNavigateSearch !== undefined) {
+      onNavigateSearch(buildUpdatedSearch(scanId, search, filters, nextAfter), { replace: true });
+    } else {
+      setLocalAfter(nextAfter);
+    }
+  }, [filters, onNavigateSearch, scanId, search]);
 
   const suggestions = useProwlerFrameworkSuggestions({
     access,
     scanId,
     filters,
+    after: suggestionsAfter,
+    onAfterChange: updateAfter,
     onAccessChange,
     onDecisionRecorded,
   });
@@ -203,10 +232,11 @@ export function ProwlerFrameworkSuggestionsRegion({
       framework: "framework" in patch ? patch.framework : filters.framework,
       status: "status" in patch ? patch.status : filters.status,
     };
-    if (urlSynced) {
-      onNavigateSearch(buildUpdatedSearch(scanId, search, next), { replace: true });
+    if (search !== undefined && onNavigateSearch !== undefined) {
+      onNavigateSearch(buildUpdatedSearch(scanId, search, next, null), { replace: true });
     } else {
       setLocalFilters(next);
+      setLocalAfter(null);
     }
   }
 
@@ -468,9 +498,9 @@ export function ProwlerFrameworkSuggestionsRegion({
       : []),
   ];
 
-  const showEmptyWithoutFilters = suggestions.state.kind === "empty" && !hasFilters;
+  const showEmptyWithoutFilters = suggestions.state.kind === "empty" && !hasFilters && suggestions.pageNumber === 1;
   const showTable = suggestions.state.kind === "ready"
-    || (suggestions.state.kind === "empty" && hasFilters)
+    || (suggestions.state.kind === "empty" && (hasFilters || suggestions.pageNumber > 1))
     || (suggestions.state.kind === "error" && Boolean(suggestions.state.page));
 
   const showPagination = suggestions.pageNumber > 1 || suggestions.hasMore;
@@ -500,32 +530,41 @@ export function ProwlerFrameworkSuggestionsRegion({
       description="Prowler compliance tags matched to shipped framework packs remain suggestions until explicitly confirmed to a control or dismissed."
       aria-busy={suggestions.state.kind === "loading" || suggestions.isFetching || undefined}
     >
-      {suggestions.state.kind === "authorization" && (
-        <EmptyState
-          title="Framework suggestions unavailable"
-          headingLevel={3}
-          isCompact
-          description="Your current session or role does not admit reading framework suggestions for this scan."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+      {suggestions.state.kind === "denied" && (
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={3}>Framework suggestions unavailable</Heading>}
+          description="Your role is not permitted to view framework suggestions for this Prowler scan."
+        />
+      )}
+
+      {suggestions.state.kind === "unauthorized" && (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={3}>Sign-in required</Heading>}
+          description="Your session expired. Sign in again to view framework suggestions for this scan."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
       {suggestions.state.kind === "not_found" && (
-        <EmptyState
-          title="Framework suggestions not found"
-          headingLevel={3}
-          isCompact
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={3}>Framework suggestions not found</Heading>}
           description="This scan import could not be found in the current workspace."
         />
       )}
 
       {suggestions.state.kind === "unavailable" && (
-        <EmptyState
-          title="Framework suggestions unavailable"
-          headingLevel={3}
-          isCompact
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={3}>Framework suggestions unavailable</Heading>}
           description="The framework suggestions response could not be verified for this workspace."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
@@ -578,7 +617,7 @@ export function ProwlerFrameworkSuggestionsRegion({
 
           {suggestions.state.kind === "error" && suggestions.state.page && (
             <Banner
-              status="error"
+              status="warning"
               role="alert"
               title={suggestions.pageNumber === 1
                 ? "Could not refresh framework suggestions."
