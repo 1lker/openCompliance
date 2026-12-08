@@ -50,12 +50,19 @@ pub fn policy_roster_path(
     policy_id: &str,
     revision: i32,
     as_of_on: NaiveDate,
+    round_number: Option<i32>,
     extension: &str,
 ) -> String {
-    format!(
-        "{POLICY_ROSTERS_FOLDER}/{policy_id}/r{revision}/{}/roster.{extension}",
-        as_of_on.format("%Y-%m-%d")
-    )
+    match round_number {
+        Some(number) => format!(
+            "{POLICY_ROSTERS_FOLDER}/{policy_id}/r{revision}/{}/round-{number}/roster.{extension}",
+            as_of_on.format("%Y-%m-%d")
+        ),
+        None => format!(
+            "{POLICY_ROSTERS_FOLDER}/{policy_id}/r{revision}/{}/roster.{extension}",
+            as_of_on.format("%Y-%m-%d")
+        ),
+    }
 }
 
 /// The package path of a document version: its own file name, reduced to characters every

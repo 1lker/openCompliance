@@ -806,6 +806,26 @@ pub async fn create(
         )
         .collect();
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
+    let mut seen_rosters =
+        std::collections::HashSet::with_capacity(input.policy_roster_selections.len());
+    for selection in &input.policy_roster_selections {
+        let (policy_id, revision, as_of_on, round_id) = selection.parsed()?;
+        let Some(effective_round_id) = policy_rosters::resolve_effective_round(
+            &mut tx,
+            &engagement.workspace_id,
+            policy_id,
+            revision,
+            as_of_on,
+            round_id,
+        )
+        .await?
+        else {
+            return Err(selection_unavailable());
+        };
+        if !seen_rosters.insert((policy_id, revision, as_of_on, effective_round_id)) {
+            return Err(invalid());
+        }
+    }
     for selection in &input.selections {
         attach(&state, &mut tx, &member, &engagement, selection).await?;
     }

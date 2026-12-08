@@ -2,6 +2,8 @@
 //! pinned exactly as a selection made at creation: a policy at the revisions in force in the
 //! period, a document at the version and digest pinned to its control.
 
+use std::collections::HashSet;
+
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -192,11 +194,34 @@ pub async fn add(
         }
     }
     let held_rosters = policy_rosters::held_keys(&mut tx, &engagement).await?;
+    let mut seen_rosters = HashSet::with_capacity(input.policy_roster_selections.len());
     let mut policy_rosters_to_add = Vec::new();
     for selection in &input.policy_roster_selections {
-        let (policy_id, revision, as_of_on, _) = selection.parsed()?;
-        if !held_rosters.contains(&(policy_id, revision, as_of_on)) {
-            policy_rosters_to_add.push(selection);
+        let (policy_id, revision, as_of_on, round_id) = selection.parsed()?;
+        match policy_rosters::resolve_effective_round(
+            &mut tx,
+            &engagement.workspace_id,
+            policy_id,
+            revision,
+            as_of_on,
+            round_id,
+        )
+        .await?
+        {
+            Some(effective_round_id) => {
+                let key = (policy_id, revision, as_of_on, effective_round_id);
+                if !seen_rosters.insert(key) {
+                    return Err(invalid());
+                }
+                if !held_rosters.contains(&key) {
+                    policy_rosters_to_add.push(selection);
+                }
+            }
+            None => {
+                // Leave unknown, foreign, mismatched, or post-cutoff selections in the refusal
+                // pipeline so `period::refusals` rejects them with `409 selection_unavailable`.
+                policy_rosters_to_add.push(selection);
+            }
         }
     }
     let mut documents = Vec::new();

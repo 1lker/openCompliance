@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    control_register::policies::distribution,
+    control_register::policies::{self, distribution},
     errors,
     notifications::{
         self,
@@ -24,8 +24,6 @@ use crate::{
     validation,
 };
 
-/// Maximum number of explicit recipient IDs accepted in a single reminder request.
-const MAX_RECIPIENT_IDS: usize = 500;
 const REMIND_SCOPE_KIND: &str = "remind";
 const REMIND_FINGERPRINT_DOMAIN: &str = "oc-policy-remind-round-v1";
 
@@ -93,7 +91,7 @@ fn parse_recipient_ids(raw: Option<&[String]>) -> Result<Option<Vec<i64>>, AppEr
     if values.is_empty() {
         return Ok(None);
     }
-    if values.len() > MAX_RECIPIENT_IDS {
+    if values.len() > policies::MAX_BATCH_IDS {
         return Err(errors::invalid());
     }
     let mut seen = HashSet::with_capacity(values.len());
@@ -397,7 +395,7 @@ mod tests {
         let err = parse_recipient_ids(Some(&bad)).unwrap_err();
         assert_eq!(err.status(), StatusCode::BAD_REQUEST);
 
-        let too_many: Vec<String> = (1..=(MAX_RECIPIENT_IDS + 1))
+        let too_many: Vec<String> = (1..=(policies::MAX_BATCH_IDS + 1))
             .map(|n| n.to_string())
             .collect();
         let cap_err = parse_recipient_ids(Some(&too_many)).unwrap_err();

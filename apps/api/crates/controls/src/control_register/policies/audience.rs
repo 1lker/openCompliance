@@ -52,7 +52,7 @@ pub struct PolicyDirectoryExclusionSummary {
 }
 
 /// One person in the policy audience directory.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyDirectoryPerson {
     pub id: String,
@@ -163,7 +163,7 @@ pub struct PolicyDirectoryLeaverResponse {
     pub closed_recipients_count: i64,
 }
 
-#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyAudienceGroupMember {
     pub person_id: String,
@@ -176,7 +176,7 @@ pub struct PolicyAudienceGroupMember {
     pub added_at: DateTime<Utc>,
 }
 
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyAudienceGroup {
     pub id: String,
@@ -189,11 +189,21 @@ pub struct PolicyAudienceGroup {
     pub members: Vec<PolicyAudienceGroupMember>,
 }
 
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ListPolicyAudienceGroupsQuery {
+    /// Use `nextBefore` from the preceding page.
+    pub before: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyAudienceGroupsResponse {
     pub access: Member,
     pub groups: Vec<PolicyAudienceGroup>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -247,9 +257,11 @@ pub struct ListPolicyExclusionsQuery {
     pub policy_id: Option<String>,
     /// When true, returns only currently active (`endedAt IS NULL`) exclusions.
     pub active_only: Option<bool>,
+    /// Use `nextBefore` from the preceding page.
+    pub before: Option<String>,
 }
 
-#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyDirectoryExclusion {
     pub id: String,
@@ -283,6 +295,8 @@ pub struct PolicyDirectoryExclusion {
 pub struct PolicyDirectoryExclusionsResponse {
     pub access: Member,
     pub exclusions: Vec<PolicyDirectoryExclusion>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -376,10 +390,94 @@ struct ReopenRecipientRow {
     round_id: i64,
     policy_id: i64,
     revision: i32,
+    active_revision: i32,
     revision_digest: String,
     due_on: NaiveDate,
     member_id: Option<String>,
     assignment_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreatePersonFingerprint<'a> {
+    display_name: &'a str,
+    email: Option<&'a str>,
+    department: Option<&'a str>,
+    external_ref: Option<&'a str>,
+    joined_on: Option<NaiveDate>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedPersonResponse {
+    person: PolicyDirectoryPerson,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkPersonLeftFingerprint<'a> {
+    person_id: i64,
+    left_on: Option<NaiveDate>,
+    reason: &'a str,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedLeaverResponse {
+    person: PolicyDirectoryPerson,
+    closed_recipients_count: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateGroupFingerprint<'a> {
+    name: &'a str,
+    description: Option<&'a str>,
+    person_ids: Vec<&'a str>,
+    member_ids: Vec<&'a str>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedGroupResponse {
+    group: PolicyAudienceGroup,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddGroupMembersFingerprint<'a> {
+    group_id: i64,
+    person_ids: Vec<&'a str>,
+    member_ids: Vec<&'a str>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedGroupMembersAddedResponse {
+    group: PolicyAudienceGroup,
+    added_count: i64,
+    propagated_rounds_count: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateExclusionFingerprint<'a> {
+    person_id: i64,
+    policy_id: Option<i64>,
+    reason: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EndExclusionFingerprint {
+    exclusion_id: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedExclusionResponse {
+    exclusion: PolicyDirectoryExclusion,
+    affected_recipients_count: i64,
 }
 
 const EXCLUSION_SELECT: &str = concat!(
@@ -490,8 +588,8 @@ pub(crate) async fn ensure_member_person_in_tx(
     if !valid_id(member_id) {
         return Err(invalid());
     }
-    let existing: Option<(i64, bool)> = sqlx::query_as(
-        "SELECT id, active FROM policy_directory_people
+    let existing: Option<(i64, bool, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT id, active, left_at FROM policy_directory_people
          WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace_id)
@@ -500,11 +598,19 @@ pub(crate) async fn ensure_member_person_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let in_workspace: Option<(String, Option<String>, NaiveDate)> = sqlx::query_as(
+    let in_workspace: Option<(
+        String,
+        Option<String>,
+        NaiveDate,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+    )> = sqlx::query_as(
         "SELECT COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id),
                 prof.contact_email,
                 COALESCE((prof.created_at AT TIME ZONE 'UTC')::date,
-                         (statement_timestamp() AT TIME ZONE 'UTC')::date)
+                         (statement_timestamp() AT TIME ZONE 'UTC')::date),
+                prof.created_at,
+                prof.deactivated_at
          FROM workspace_members wm
          LEFT JOIN workspace_member_profiles prof
            ON (prof.workspace_id, prof.member_id) = (wm.workspace_id, wm.member_id)
@@ -517,26 +623,38 @@ pub(crate) async fn ensure_member_person_in_tx(
     .map_err(errors::database_unavailable)?;
 
     match (existing, in_workspace) {
-        (Some((id, true)), _) => Ok(id),
-        (Some((id, false)), Some((display_name, email, _))) => {
-            sqlx::query(
-                "UPDATE policy_directory_people
-                 SET active = true, left_on = NULL, left_at = NULL,
-                     display_name = $3, email = COALESCE($4, email),
-                     updated_at = statement_timestamp()
-                 WHERE workspace_id = $1 AND id = $2",
-            )
-            .bind(workspace_id)
-            .bind(id)
-            .bind(display_name)
-            .bind(email)
-            .execute(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?;
+        (Some((id, true, _)), _) => Ok(id),
+        (
+            Some((id, false, left_at)),
+            Some((display_name, email, _, prof_created_at, prof_deactivated_at)),
+        ) => {
+            // Only reactivate a previously left member-linked directory row when the workspace
+            // membership itself was genuinely re-created after `left_at` (`save_profile` sets
+            // `created_at = statement_timestamp()` and clears `deactivated_at`). Never resurrect
+            // directory or HR leavers on routine lookups.
+            if prof_deactivated_at.is_none()
+                && prof_created_at
+                    .is_some_and(|created| left_at.is_some_and(|left| created > left))
+            {
+                sqlx::query(
+                    "UPDATE policy_directory_people
+                     SET active = true, left_on = NULL, left_at = NULL,
+                         display_name = $3, email = COALESCE($4, email),
+                         updated_at = statement_timestamp()
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(id)
+                .bind(display_name)
+                .bind(email)
+                .execute(&mut *connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
             Ok(id)
         }
-        (Some((id, false)), None) => Ok(id),
-        (None, Some((display_name, email, joined_on))) => {
+        (Some((id, false, _)), None) => Ok(id),
+        (None, Some((display_name, email, joined_on, _, _))) => {
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO policy_directory_people
                      (workspace_id, member_id, display_name, email, active, joined_on)
@@ -856,25 +974,11 @@ async fn close_person_as_leaver_in_tx(
     Ok(closed.len() as i64)
 }
 
-async fn load_groups(
+async fn hydrate_groups(
     connection: &mut PgConnection,
     workspace_id: &str,
-    only_group_id: Option<i64>,
+    groups: Vec<GroupRow>,
 ) -> Result<Vec<PolicyAudienceGroup>, AppError> {
-    let groups = sqlx::query_as::<_, GroupRow>(
-        "SELECT id, name, description, created_at, created_by_member_id
-         FROM policy_audience_groups
-         WHERE workspace_id = $1
-           AND archived_at IS NULL
-           AND ($2::bigint IS NULL OR id = $2)
-         ORDER BY lower(name), id",
-    )
-    .bind(workspace_id)
-    .bind(only_group_id)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-
     if groups.is_empty() {
         return Ok(Vec::new());
     }
@@ -927,6 +1031,64 @@ async fn load_groups(
             }
         })
         .collect())
+}
+
+async fn load_group(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    group_id: i64,
+) -> Result<PolicyAudienceGroup, AppError> {
+    let row = sqlx::query_as::<_, GroupRow>(
+        "SELECT id, name, description, created_at, created_by_member_id
+         FROM policy_audience_groups
+         WHERE workspace_id = $1
+           AND archived_at IS NULL
+           AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(group_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    hydrate_groups(connection, workspace_id, vec![row])
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(not_found)
+}
+
+async fn load_groups_page(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    before: Option<i64>,
+) -> Result<(Vec<PolicyAudienceGroup>, Option<String>), AppError> {
+    let mut rows = sqlx::query_as::<_, GroupRow>(
+        "SELECT id, name, description, created_at, created_by_member_id
+         FROM policy_audience_groups
+         WHERE workspace_id = $1
+           AND archived_at IS NULL
+           AND ($2::bigint IS NULL OR id < $2)
+         ORDER BY id DESC
+         LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
+        rows.last().map(|g| g.id.to_string())
+    } else {
+        None
+    };
+
+    let groups = hydrate_groups(connection, workspace_id, rows).await?;
+    Ok((groups, next_before))
 }
 
 async fn load_exclusion(
@@ -1017,12 +1179,13 @@ pub async fn list_people(
     operation_id = "createPolicyAudiencePerson",
     request_body = CreatePolicyDirectoryPerson,
     responses(
+        (status = 200, description = "Original directory person returned for an exact retry", body = PolicyDirectoryPersonResponse),
         (status = 201, description = "Directory person added", body = PolicyDirectoryPersonResponse),
         (status = 400, description = "Invalid person fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Duplicate external reference", body = ApiError),
+        (status = 409, description = "Duplicate external reference or requestId reused", body = ApiError),
         (status = 500, description = "Person could not be saved", body = ApiError)
     )
 )]
@@ -1046,6 +1209,39 @@ pub async fn create_person(
     let external_ref =
         validate_optional_single_line(input.external_ref.as_deref(), EXTERNAL_REF_MAX)?;
     let joined_on = input.joined_on.map(validate_calendar_date).transpose()?;
+
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-create-person-v1",
+        &CreatePersonFingerprint {
+            display_name: &display_name,
+            email: email.as_deref(),
+            department: department.as_deref(),
+            external_ref: external_ref.as_deref(),
+            joined_on,
+        },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_person",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedPersonResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(PolicyDirectoryPersonResponse {
+                access: member,
+                person: response.person,
+            }),
+        ));
+    }
 
     if let Some(ref ext) = external_ref {
         let dup: bool = sqlx::query_scalar(
@@ -1080,6 +1276,21 @@ pub async fn create_person(
     .map_err(errors::database_input)?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
+    let response_json = serde_json::to_value(SavedPersonResponse {
+        person: person.clone(),
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_person",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -1127,13 +1338,41 @@ pub async fn sync_people(
     let mut added_count =
         ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await? as i64;
 
+    // Only reactivate a previously left member-linked row when `workspace_member_profiles` shows
+    // the membership itself was re-added after `left_at` (`save_profile` sets
+    // `created_at = statement_timestamp()` and clears `deactivated_at`). Never resurrect directory
+    // or HR leavers on routine syncs.
     let updated = sqlx::query(
         "UPDATE policy_directory_people p
          SET display_name = COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id),
              email = COALESCE(prof.contact_email, p.email),
-             active = true,
-             left_on = NULL,
-             left_at = NULL,
+             active = CASE
+                 WHEN NOT p.active
+                      AND prof.deactivated_at IS NULL
+                      AND prof.created_at IS NOT NULL
+                      AND p.left_at IS NOT NULL
+                      AND prof.created_at > p.left_at
+                 THEN true
+                 ELSE p.active
+             END,
+             left_on = CASE
+                 WHEN NOT p.active
+                      AND prof.deactivated_at IS NULL
+                      AND prof.created_at IS NOT NULL
+                      AND p.left_at IS NOT NULL
+                      AND prof.created_at > p.left_at
+                 THEN NULL
+                 ELSE p.left_on
+             END,
+             left_at = CASE
+                 WHEN NOT p.active
+                      AND prof.deactivated_at IS NULL
+                      AND prof.created_at IS NOT NULL
+                      AND p.left_at IS NOT NULL
+                      AND prof.created_at > p.left_at
+                 THEN NULL
+                 ELSE p.left_at
+             END,
              updated_at = statement_timestamp()
          FROM workspace_members wm
          LEFT JOIN workspace_member_profiles prof
@@ -1142,9 +1381,15 @@ pub async fn sync_people(
            AND wm.workspace_id = p.workspace_id
            AND wm.member_id = p.member_id
            AND (
-               NOT p.active
-               OR p.display_name IS DISTINCT FROM COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id)
-               OR (prof.contact_email IS NOT NULL AND p.email IS DISTINCT FROM prof.contact_email)
+               (NOT p.active
+                AND prof.deactivated_at IS NULL
+                AND prof.created_at IS NOT NULL
+                AND p.left_at IS NOT NULL
+                AND prof.created_at > p.left_at)
+               OR (p.active AND (
+                   p.display_name IS DISTINCT FROM COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id)
+                   OR (prof.contact_email IS NOT NULL AND p.email IS DISTINCT FROM prof.contact_email)
+               ))
            )",
     )
     .bind(&member.workspace_id)
@@ -1383,11 +1628,12 @@ pub async fn sync_people(
     params(("person_id" = String, Path, description = "Directory person ID")),
     request_body = MarkPolicyPersonLeft,
     responses(
-        (status = 200, description = "Person marked left and open unacknowledged rounds closed as not_required", body = PolicyDirectoryLeaverResponse),
-        (status = 400, description = "Invalid leaver request", body = ApiError),
+        (status = 200, description = "Person marked left and open unacknowledged rounds closed as not_required (or replayed for an identical requestId)", body = PolicyDirectoryLeaverResponse),
+        (status = 400, description = "Invalid leaver request or future leftOn date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Directory person unavailable in this scope", body = ApiError),
+        (status = 409, description = "requestId reused with a different payload", body = ApiError),
         (status = 500, description = "Leaver update could not be saved", body = ApiError)
     )
 )]
@@ -1411,6 +1657,14 @@ pub async fn mark_person_left(
         None => LEFT_WORKSPACE_REASON.to_owned(),
     };
     let input_left_on = input.left_on.map(validate_calendar_date).transpose()?;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if input_left_on.is_some_and(|day| day > today) {
+        return Err(invalid());
+    }
 
     let active: bool = sqlx::query_scalar(
         "SELECT active FROM policy_directory_people
@@ -1423,14 +1677,37 @@ pub async fn mark_person_left(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-mark-person-left-v1",
+        &MarkPersonLeftFingerprint {
+            person_id,
+            left_on: input_left_on,
+            reason: &reason,
+        },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "mark_person_left",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedLeaverResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(PolicyDirectoryLeaverResponse {
+            access: member,
+            person: response.person,
+            closed_recipients_count: response.closed_recipients_count,
+        }));
+    }
+
     let closed_recipients_count = if active {
-        let left_on = match input_left_on {
-            Some(day) => day,
-            None => sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?,
-        };
+        let left_on = input_left_on.unwrap_or(today);
         close_person_as_leaver_in_tx(
             &mut tx,
             &member.workspace_id,
@@ -1446,6 +1723,22 @@ pub async fn mark_person_left(
     };
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
+    let response_json = serde_json::to_value(SavedLeaverResponse {
+        person: person.clone(),
+        closed_recipients_count,
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "mark_person_left",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyDirectoryLeaverResponse {
         access: member,
@@ -1458,8 +1751,10 @@ pub async fn mark_person_left(
     get,
     path = "/api/program/policy-audience/groups",
     operation_id = "listPolicyAudienceGroups",
+    params(ListPolicyAudienceGroupsQuery),
     responses(
-        (status = 200, description = "Active audience groups with their current members", body = PolicyAudienceGroupsResponse),
+        (status = 200, description = "Up to 30 active audience groups with their current members", body = PolicyAudienceGroupsResponse),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Audience groups unavailable in this scope", body = ApiError),
         (status = 500, description = "Audience groups could not be read", body = ApiError)
@@ -1468,13 +1763,17 @@ pub async fn mark_person_left(
 pub async fn list_groups(
     State(state): State<AppState>,
     headers: HeaderMap,
+    query: Result<Query<ListPolicyAudienceGroupsQuery>, QueryRejection>,
 ) -> Result<Json<PolicyAudienceGroupsResponse>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let groups = load_groups(&mut tx, &member.workspace_id, None).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (groups, next_before) = load_groups_page(&mut tx, &member.workspace_id, before).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyAudienceGroupsResponse {
         access: member,
         groups,
+        next_before,
     }))
 }
 
@@ -1484,12 +1783,13 @@ pub async fn list_groups(
     operation_id = "createPolicyAudienceGroup",
     request_body = CreatePolicyAudienceGroup,
     responses(
+        (status = 200, description = "Original audience group returned for an exact retry", body = PolicyAudienceGroupResponse),
         (status = 201, description = "Audience group created", body = PolicyAudienceGroupResponse),
         (status = 400, description = "Invalid group fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Workspace or referenced person unavailable in this scope", body = ApiError),
-        (status = 409, description = "Active group with this name already exists", body = ApiError),
+        (status = 409, description = "Active group with this name already exists or requestId reused", body = ApiError),
         (status = 500, description = "Audience group could not be saved", body = ApiError)
     )
 )]
@@ -1510,6 +1810,38 @@ pub async fn create_group(
     let description = validation::optional_text(input.description.as_deref(), limits::TEXT_MAX)?;
     if input.person_ids.len() + input.member_ids.len() > MAX_BATCH_IDS {
         return Err(invalid());
+    }
+
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-create-group-v1",
+        &CreateGroupFingerprint {
+            name: &name,
+            description: description.as_deref(),
+            person_ids: distribution::sorted_unique_refs(&input.person_ids),
+            member_ids: distribution::sorted_unique_refs(&input.member_ids),
+        },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_group",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedGroupResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(PolicyAudienceGroupResponse {
+                access: member,
+                group: response.group,
+            }),
+        ));
     }
 
     let duplicate: bool = sqlx::query_scalar(
@@ -1566,11 +1898,22 @@ pub async fn create_group(
 
     record_optional_policy_event(&mut tx, &member, None, "policy_audience_group_updated").await?;
 
-    let group = load_groups(&mut tx, &member.workspace_id, Some(group_id))
-        .await?
-        .into_iter()
-        .next()
-        .ok_or_else(not_found)?;
+    let group = load_group(&mut tx, &member.workspace_id, group_id).await?;
+    let response_json = serde_json::to_value(SavedGroupResponse {
+        group: group.clone(),
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_group",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -1588,11 +1931,12 @@ pub async fn create_group(
     params(("group_id" = String, Path, description = "Audience group ID")),
     request_body = AddPolicyAudienceGroupMembers,
     responses(
-        (status = 200, description = "Members added to group and propagated to open rounds of targeted in-force policies", body = PolicyAudienceGroupMembersAddedResponse),
+        (status = 200, description = "Members added to group and propagated to open rounds of targeted in-force policies (or replayed for an identical requestId)", body = PolicyAudienceGroupMembersAddedResponse),
         (status = 400, description = "Invalid group ID or empty member list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Group or referenced person unavailable in this scope", body = ApiError),
+        (status = 409, description = "requestId reused with a different payload", body = ApiError),
         (status = 500, description = "Group members could not be updated", body = ApiError)
     )
 )]
@@ -1629,6 +1973,36 @@ pub async fn add_group_members(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-add-group-members-v1",
+        &AddGroupMembersFingerprint {
+            group_id,
+            person_ids: distribution::sorted_unique_refs(&input.person_ids),
+            member_ids: distribution::sorted_unique_refs(&input.member_ids),
+        },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "add_group_members",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedGroupMembersAddedResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(PolicyAudienceGroupMembersAddedResponse {
+            access: member,
+            group: response.group,
+            added_count: response.added_count,
+            propagated_rounds_count: response.propagated_rounds_count,
+        }));
+    }
 
     let resolved_people = resolve_person_ids_in_tx(
         &mut tx,
@@ -1671,11 +2045,24 @@ pub async fn add_group_members(
 
     record_optional_policy_event(&mut tx, &member, None, "policy_audience_group_updated").await?;
 
-    let group = load_groups(&mut tx, &member.workspace_id, Some(group_id))
-        .await?
-        .into_iter()
-        .next()
-        .ok_or_else(not_found)?;
+    let group = load_group(&mut tx, &member.workspace_id, group_id).await?;
+    let response_json = serde_json::to_value(SavedGroupMembersAddedResponse {
+        group: group.clone(),
+        added_count,
+        propagated_rounds_count,
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "add_group_members",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyAudienceGroupMembersAddedResponse {
         access: member,
@@ -1733,11 +2120,7 @@ pub async fn remove_group_member(
 
     record_optional_policy_event(&mut tx, &member, None, "policy_audience_group_updated").await?;
 
-    let group = load_groups(&mut tx, &member.workspace_id, Some(group_id))
-        .await?
-        .into_iter()
-        .next()
-        .ok_or_else(not_found)?;
+    let group = load_group(&mut tx, &member.workspace_id, group_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyAudienceGroupResponse {
         access: member,
@@ -1751,8 +2134,8 @@ pub async fn remove_group_member(
     operation_id = "listPolicyDirectoryExclusions",
     params(ListPolicyExclusionsQuery),
     responses(
-        (status = 200, description = "Workspace-wide and policy-specific directory exclusions", body = PolicyDirectoryExclusionsResponse),
-        (status = 400, description = "Invalid filter", body = ApiError),
+        (status = 200, description = "Up to 30 workspace-wide and policy-specific directory exclusions", body = PolicyDirectoryExclusionsResponse),
+        (status = 400, description = "Invalid filter or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Exclusions unavailable in this scope", body = ApiError),
         (status = 500, description = "Exclusions could not be read", body = ApiError)
@@ -1767,24 +2150,37 @@ pub async fn list_exclusions(
     let Query(query) = query.map_err(|_| invalid())?;
     let policy_id = query.policy_id.as_deref().map(positive_id).transpose()?;
     let active_only = query.active_only.unwrap_or(false);
+    let before = query.before.as_deref().map(positive_id).transpose()?;
 
-    let exclusions = sqlx::query_as::<_, PolicyDirectoryExclusion>(&format!(
+    let mut exclusions = sqlx::query_as::<_, PolicyDirectoryExclusion>(&format!(
         "{EXCLUSION_SELECT}
          AND ($2::bigint IS NULL OR e.policy_id IS NULL OR e.policy_id = $2)
          AND (NOT $3 OR e.ended_at IS NULL)
-         ORDER BY e.id DESC"
+         AND ($4::bigint IS NULL OR e.id < $4)
+         ORDER BY e.id DESC
+         LIMIT $5"
     ))
     .bind(&member.workspace_id)
     .bind(policy_id)
     .bind(active_only)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+
+    let next_before = if exclusions.len() > PAGE_SIZE {
+        exclusions.truncate(PAGE_SIZE);
+        exclusions.last().map(|row| row.id.clone())
+    } else {
+        None
+    };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyDirectoryExclusionsResponse {
         access: member,
         exclusions,
+        next_before,
     }))
 }
 
@@ -1794,12 +2190,13 @@ pub async fn list_exclusions(
     operation_id = "createPolicyDirectoryExclusion",
     request_body = CreatePolicyDirectoryExclusion,
     responses(
+        (status = 200, description = "Original exclusion returned for an exact retry", body = PolicyDirectoryExclusionResponse),
         (status = 201, description = "Exclusion recorded and open unacknowledged round entries marked excluded", body = PolicyDirectoryExclusionResponse),
         (status = 400, description = "Invalid exclusion fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Person or policy unavailable in this scope", body = ApiError),
-        (status = 409, description = "Active exclusion already exists for this scope", body = ApiError),
+        (status = 409, description = "Active exclusion already exists for this scope or requestId reused", body = ApiError),
         (status = 500, description = "Exclusion could not be saved", body = ApiError)
     )
 )]
@@ -1827,6 +2224,38 @@ pub async fn create_exclusion(
     let policy_id = input.policy_id.as_deref().map(positive_id).transpose()?;
     if let Some(pid) = policy_id {
         require_policy(&mut tx, &member, pid, false).await?;
+    }
+
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-create-exclusion-v1",
+        &CreateExclusionFingerprint {
+            person_id,
+            policy_id,
+            reason: &reason,
+        },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_exclusion",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedExclusionResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(PolicyDirectoryExclusionResponse {
+                access: member,
+                exclusion: response.exclusion,
+                affected_recipients_count: response.affected_recipients_count,
+            }),
+        ));
     }
 
     let already_active: bool = sqlx::query_scalar(
@@ -1925,13 +2354,30 @@ pub async fn create_exclusion(
     .await?;
 
     let exclusion = load_exclusion(&mut tx, &member.workspace_id, exclusion_id).await?;
+    let affected_recipients_count = excluded_recipients.len() as i64;
+    let response_json = serde_json::to_value(SavedExclusionResponse {
+        exclusion: exclusion.clone(),
+        affected_recipients_count,
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_exclusion",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(PolicyDirectoryExclusionResponse {
             access: member,
             exclusion,
-            affected_recipients_count: excluded_recipients.len() as i64,
+            affected_recipients_count,
         }),
     ))
 }
@@ -1943,11 +2389,12 @@ pub async fn create_exclusion(
     params(("exclusion_id" = String, Path, description = "Directory exclusion ID")),
     request_body = EndPolicyDirectoryExclusion,
     responses(
-        (status = 200, description = "Exclusion ended and eligible open round recipients reopened", body = PolicyDirectoryExclusionResponse),
+        (status = 200, description = "Exclusion ended and eligible open round recipients reopened (or replayed for an identical requestId)", body = PolicyDirectoryExclusionResponse),
         (status = 400, description = "Invalid exclusion ID or request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Exclusion unavailable in this scope", body = ApiError),
+        (status = 409, description = "requestId reused with a different payload", body = ApiError),
         (status = 500, description = "Exclusion could not be ended", body = ApiError)
     )
 )]
@@ -1980,6 +2427,31 @@ pub async fn end_exclusion(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
+    let fingerprint = distribution::request_fingerprint(
+        "oc-policy-end-exclusion-v1",
+        &EndExclusionFingerprint { exclusion_id },
+    )?;
+
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "end_exclusion",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    {
+        let response: SavedExclusionResponse = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(PolicyDirectoryExclusionResponse {
+            access: member,
+            exclusion: response.exclusion,
+            affected_recipients_count: response.affected_recipients_count,
+        }));
+    }
+
     let mut reopened_count: i64 = 0;
     if !already_ended {
         let ended_at: DateTime<Utc> = sqlx::query_scalar(
@@ -1998,27 +2470,21 @@ pub async fn end_exclusion(
 
         let candidates = sqlx::query_as::<_, ReopenRecipientRow>(
             "SELECT r.id AS recipient_id, r.round_id, r.policy_id, r.revision,
-                    rd.revision_digest, r.due_on, p.member_id, r.assignment_id
+                    active.active_revision, rd.revision_digest, r.due_on,
+                    p.member_id, r.assignment_id
              FROM policy_distribution_recipients r
              JOIN policy_distribution_rounds rd
                ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+             JOIN policy_distribution_active_rounds active
+               ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
              JOIN policy_directory_people p
                ON (p.workspace_id, p.id) = (r.workspace_id, r.person_id)
-             JOIN program_policy_revision_lifecycle lifecycle
-               ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                  = (r.workspace_id, r.policy_id, r.revision)
-             JOIN program_policy_publications pub
-               ON (pub.workspace_id, pub.policy_id, pub.revision)
-                  = (r.workspace_id, r.policy_id, r.revision)
              WHERE r.workspace_id = $1
                AND r.person_id = $2
                AND ($3::bigint IS NULL OR r.policy_id = $3)
                AND r.closed_state = 'excluded'
                AND r.acknowledged_at IS NULL
-               AND rd.closed_at IS NULL
                AND p.active = true
-               AND lifecycle.state = 'in_force'
-               AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
                AND NOT EXISTS (
                    SELECT 1 FROM policy_directory_exclusions other
                    WHERE other.workspace_id = r.workspace_id
@@ -2052,14 +2518,24 @@ pub async fn end_exclusion(
             .await
             .map_err(errors::database_unavailable)?;
 
+            let active_digest = distribution::active_revision_digest_in_tx(
+                &mut tx,
+                &member.workspace_id,
+                rec.policy_id,
+                rec.revision,
+                rec.active_revision,
+                &rec.revision_digest,
+            )
+            .await?;
+
             distribution::ensure_participant_assignment_for_recipient_in_tx(
                 &mut tx,
                 &member.workspace_id,
                 &member.member_id,
                 rec.round_id,
                 rec.policy_id,
-                rec.revision,
-                &rec.revision_digest,
+                rec.active_revision,
+                &active_digest,
                 rec.recipient_id,
                 rec.member_id.as_deref(),
                 rec.due_on,
@@ -2087,6 +2563,22 @@ pub async fn end_exclusion(
     }
 
     let exclusion = load_exclusion(&mut tx, &member.workspace_id, exclusion_id).await?;
+    let response_json = serde_json::to_value(SavedExclusionResponse {
+        exclusion: exclusion.clone(),
+        affected_recipients_count: reopened_count,
+    })
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "end_exclusion",
+        &input.request_id,
+        &fingerprint,
+        &response_json,
+    )
+    .await?;
+
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyDirectoryExclusionResponse {
         access: member,

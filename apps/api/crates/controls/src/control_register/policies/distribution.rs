@@ -39,9 +39,7 @@ use crate::{
 };
 
 const MIN_DUE_DAYS: i32 = 1;
-const MAX_DUE_DAYS: i32 = 365;
 const MIN_RENEWAL_MONTHS: i32 = 1;
-const MAX_RENEWAL_MONTHS: i32 = 60;
 
 /// What caused a distribution round to be issued.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -176,6 +174,14 @@ pub struct PolicyDistributionRoundSummary {
     pub counts: RosterCounts,
 }
 
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct GetPolicyDistributionQuery {
+    /// Cursor for paginating `rounds`; use `nextBefore` from the preceding page.
+    pub before: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyDistributionOverview {
@@ -186,6 +192,8 @@ pub struct PolicyDistributionOverview {
     pub settings: PolicyDistributionSettings,
     pub audience_rules: PolicyAudienceRules,
     pub rounds: Vec<PolicyDistributionRoundSummary>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
     #[schema(required = true)]
     pub latest_open_round_id: Option<String>,
     #[schema(required = true)]
@@ -202,10 +210,10 @@ pub struct UpdatePolicyDistributionSettings {
     pub workspace_id: String,
     pub member_id: String,
     pub request_id: String,
-    /// Number of calendar days after issue until acknowledgement is due (`1..=365`).
+    /// Number of calendar days after issue until acknowledgement is due (`>= 1`).
     #[serde(default)]
     pub due_days: Option<i32>,
-    /// Optional periodic renewal cadence in months (`1..=60`).
+    /// Optional periodic renewal cadence in months (`>= 1`).
     #[serde(default)]
     pub renewal_interval_months: Option<i32>,
     /// When present, replaces the policy's active targeted audience groups.
@@ -232,13 +240,13 @@ pub struct CreatePolicyDistributionRound {
     pub person_ids: Vec<String>,
     #[serde(default)]
     pub member_ids: Vec<String>,
-    /// Due window in days (`1..=365`). Used when `dueOn` is omitted.
+    /// Due window in days (`>= 1`). Used when `dueOn` is omitted.
     #[serde(default)]
     pub due_days: Option<i32>,
     /// Explicit UTC due date. Overrides `dueDays` for this round.
     #[serde(default)]
     pub due_on: Option<NaiveDate>,
-    /// Optional periodic renewal cadence in months (`1..=60`).
+    /// Optional periodic renewal cadence in months (`>= 1`).
     #[serde(default)]
     pub renewal_interval_months: Option<i32>,
     /// Whether to save the supplied audience, due window, and renewal cadence as policy defaults.
@@ -255,6 +263,8 @@ pub struct PolicyDistributionRoundQuery {
     pub status: Option<PolicyRecipientState>,
     pub q: Option<String>,
     pub before: Option<String>,
+    /// Cursor for paginating `snapshotHistory`; use `nextHistoryBefore` from the preceding page.
+    pub history_before: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -329,6 +339,9 @@ pub struct PolicyDistributionRoundDetail {
     #[schema(required = true)]
     pub next_before: Option<String>,
     pub snapshot_history: Vec<PolicyDistributionEvent>,
+    #[schema(required = true)]
+    pub next_history_before: Option<String>,
+    pub snapshot_history_total: i64,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -510,6 +523,7 @@ struct OpenGroupRoundRow {
     round_id: i64,
     policy_id: i64,
     revision: i32,
+    active_revision: i32,
     revision_digest: String,
     computed_due_on: NaiveDate,
 }
@@ -527,6 +541,7 @@ struct RemindableRoundHeaderRow {
 #[derive(FromRow)]
 struct OpenRoundLockRow {
     revision: i32,
+    active_revision: i32,
     revision_digest: String,
     due_days: Option<i32>,
     due_on: NaiveDate,
@@ -538,6 +553,7 @@ struct OpenRoundLockRow {
 #[derive(FromRow)]
 struct ReassignRoundLockRow {
     revision: i32,
+    active_revision: i32,
     revision_digest: String,
     closed_at: Option<DateTime<Utc>>,
     today: NaiveDate,
@@ -585,6 +601,16 @@ struct CreateRoundFingerprint<'a> {
     due_on: Option<NaiveDate>,
     renewal_interval_months: Option<i32>,
     save_as_policy_defaults: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddRoundRecipientsFingerprint<'a> {
+    policy_id: i64,
+    round_id: i64,
+    person_ids: Vec<&'a str>,
+    member_ids: Vec<&'a str>,
+    due_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize)]
@@ -696,7 +722,7 @@ pub async fn save_idempotent_request_in_tx(
     Ok(())
 }
 
-fn sorted_unique_refs(values: &[String]) -> Vec<&str> {
+pub(crate) fn sorted_unique_refs(values: &[String]) -> Vec<&str> {
     let mut out: Vec<&str> = values.iter().map(String::as_str).collect();
     out.sort_unstable();
     out.dedup();
@@ -705,7 +731,7 @@ fn sorted_unique_refs(values: &[String]) -> Vec<&str> {
 
 fn validate_due_days(days: Option<i32>) -> Result<Option<i32>, AppError> {
     if let Some(d) = days
-        && !(MIN_DUE_DAYS..=MAX_DUE_DAYS).contains(&d)
+        && d < MIN_DUE_DAYS
     {
         return Err(invalid());
     }
@@ -714,11 +740,53 @@ fn validate_due_days(days: Option<i32>) -> Result<Option<i32>, AppError> {
 
 fn validate_renewal_months(months: Option<i32>) -> Result<Option<i32>, AppError> {
     if let Some(m) = months
-        && !(MIN_RENEWAL_MONTHS..=MAX_RENEWAL_MONTHS).contains(&m)
+        && m < MIN_RENEWAL_MONTHS
     {
         return Err(invalid());
     }
     Ok(months)
+}
+
+fn add_due_days(base: NaiveDate, days: i32) -> Result<NaiveDate, AppError> {
+    let days = u64::try_from(days).map_err(|_| invalid())?;
+    let date = base
+        .checked_add_days(chrono::Days::new(days))
+        .ok_or_else(invalid)?;
+    validate_calendar_date(date)
+}
+
+fn add_renewal_months(base: NaiveDate, months: i32) -> Result<NaiveDate, AppError> {
+    let months = u32::try_from(months).map_err(|_| invalid())?;
+    let date = base
+        .checked_add_months(chrono::Months::new(months))
+        .ok_or_else(invalid)?;
+    validate_calendar_date(date)
+}
+
+/// Computes the canonical `revisionDigest` for `active_revision` (reusing `round_digest` when
+/// `active_revision == round_revision`).
+pub(crate) async fn active_revision_digest_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+    round_revision: i32,
+    active_revision: i32,
+    round_digest: &str,
+) -> Result<String, AppError> {
+    if active_revision == round_revision {
+        return Ok(round_digest.to_owned());
+    }
+    let (title, content): (String, String) = sqlx::query_as(
+        "SELECT title, content FROM program_policy_revisions
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(policy_id)
+    .bind(active_revision)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    revision_digest(workspace_id, policy_id, active_revision, &title, &content)
 }
 
 /// Deletes ONLY an unacknowledged round grant for `assignment_id`, never touching
@@ -880,19 +948,17 @@ pub(crate) async fn ensure_participant_assignment_for_recipient_in_tx(
     }
 
     if let Some(aid) = existing_assignment_id {
-        let same_recipient: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM policy_acknowledgement_assignments
-                 WHERE workspace_id = $1 AND id = $2 AND recipient_member_id = $3
-             )",
+        let existing_rev: Option<i32> = sqlx::query_scalar(
+            "SELECT revision FROM policy_acknowledgement_assignments
+             WHERE workspace_id = $1 AND id = $2 AND recipient_member_id = $3",
         )
         .bind(workspace_id)
         .bind(aid)
         .bind(member_id)
-        .fetch_one(&mut *connection)
+        .fetch_optional(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
-        if same_recipient {
+        if let Some(existing_rev) = existing_rev {
             sqlx::query(
                 "UPDATE policy_acknowledgement_assignments
                  SET due_on = $3
@@ -920,7 +986,7 @@ pub(crate) async fn ensure_participant_assignment_for_recipient_in_tx(
             .bind(workspace_id)
             .bind(aid)
             .bind(policy_id)
-            .bind(revision)
+            .bind(existing_rev)
             .bind(member_id)
             .bind(round_id)
             .execute(&mut *connection)
@@ -1416,10 +1482,9 @@ async fn resolve_fallback_due_days_from_prior_round_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    Ok(prior.map(|(due_on, issued_day)| {
-        (due_on - issued_day)
-            .num_days()
-            .clamp(i64::from(MIN_DUE_DAYS), i64::from(MAX_DUE_DAYS)) as i32
+    Ok(prior.and_then(|(due_on, issued_day)| {
+        let delta = (due_on - issued_day).num_days().max(0);
+        i32::try_from(delta).ok()
     }))
 }
 
@@ -1487,9 +1552,8 @@ pub(crate) async fn auto_reissue_material_revision_in_tx(
     .map_err(errors::database_unavailable)?;
 
     let digest = revision_digest(workspace_id, policy_id, revision, &title, &content)?;
-    let due_on = effective_from
-        .checked_add_days(chrono::Days::new(due_days as u64))
-        .ok_or_else(invalid)?;
+    let due_on = add_due_days(effective_from, due_days)?;
+    let stored_due_days = (due_days > 0).then_some(due_days);
     let request_id = format!("auto-material:{policy_id}:{revision}");
 
     create_round_internal_in_tx(
@@ -1503,7 +1567,7 @@ pub(crate) async fn auto_reissue_material_revision_in_tx(
             trigger: PolicyDistributionTrigger::MaterialRevision,
             request_id: &request_id,
             request_fingerprint: None,
-            due_days: Some(due_days),
+            due_days: stored_due_days,
             due_on,
             renewal_interval_months: renewal_months,
             targets: &targets,
@@ -1515,12 +1579,13 @@ pub(crate) async fn auto_reissue_material_revision_in_tx(
 }
 
 /// Idempotently activates any published future-dated `material` revisions whose `effective_from`
-/// has now reached `TODAY_UTC`, closing their prior open round and opening a fresh
-/// `material_revision` round when active audience rules and a due window exist.
-pub async fn activate_due_material_revisions_in_tx(
+/// has reached `today`, closing their prior open round and opening a fresh `material_revision`
+/// round when active audience rules and a due window exist.
+pub async fn activate_due_material_revisions_on_day_in_tx(
     connection: &mut PgConnection,
     workspace_id: Option<&str>,
     policy_id: Option<i64>,
+    today: NaiveDate,
 ) -> Result<usize, AppError> {
     let candidates = sqlx::query_as::<_, DueMaterialCandidate>(
         "SELECT pub.workspace_id, pub.policy_id, pub.revision,
@@ -1531,14 +1596,14 @@ pub async fn activate_due_material_revisions_in_tx(
               = (pub.workspace_id, pub.policy_id, pub.revision)
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = (pub.workspace_id, pub.policy_id)
-         JOIN program_policy_revision_lifecycle lifecycle
+         JOIN program_policy_revision_lifecycle_on($3, 'infinity'::timestamptz) lifecycle
            ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
               = (pub.workspace_id, pub.policy_id, pub.revision)
          WHERE ($1::text IS NULL OR pub.workspace_id = $1)
            AND ($2::bigint IS NULL OR pub.policy_id = $2)
            AND policy.retired_at IS NULL
            AND lifecycle.state = 'in_force'
-           AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+           AND pub.effective_from <= $3
            AND draft.change_class = 'material'
            AND NOT EXISTS (
                SELECT 1 FROM policy_distribution_rounds r
@@ -1562,6 +1627,7 @@ pub async fn activate_due_material_revisions_in_tx(
     )
     .bind(workspace_id)
     .bind(policy_id)
+    .bind(today)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1583,13 +1649,14 @@ pub async fn activate_due_material_revisions_in_tx(
         }
         let still_in_force: bool = sqlx::query_scalar(
             "SELECT EXISTS (
-                 SELECT 1 FROM program_policy_revision_lifecycle
+                 SELECT 1 FROM program_policy_revision_lifecycle_on($4, 'infinity'::timestamptz)
                  WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3 AND state = 'in_force'
              )",
         )
         .bind(&c.workspace_id)
         .bind(c.policy_id)
         .bind(c.revision)
+        .bind(today)
         .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1620,29 +1687,58 @@ pub async fn activate_due_material_revisions_in_tx(
     Ok(opened)
 }
 
-/// Idempotently opens periodic `renewal` rounds on `in_force` policies whose latest open round
-/// has reached `next_renewal_on <= TODAY_UTC`.
-pub async fn open_due_renewals_in_tx(
+/// Idempotently activates any published future-dated `material` revisions whose `effective_from`
+/// has now reached `TODAY_UTC`, closing their prior open round and opening a fresh
+/// `material_revision` round when active audience rules and a due window exist.
+pub async fn activate_due_material_revisions_in_tx(
     connection: &mut PgConnection,
     workspace_id: Option<&str>,
+    policy_id: Option<i64>,
+) -> Result<usize, AppError> {
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    activate_due_material_revisions_on_day_in_tx(connection, workspace_id, policy_id, today).await
+}
+
+/// Idempotently opens periodic `renewal` rounds on `in_force` policies whose latest open round
+/// has reached `next_renewal_on <= today`, skipping any policy whose current `in_force` revision
+/// is an un-distributed `material` revision.
+pub async fn open_due_renewals_on_day_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: Option<&str>,
+    today: NaiveDate,
 ) -> Result<usize, AppError> {
     let candidates = sqlx::query_as::<_, DueRenewalCandidate>(
         "SELECT r.workspace_id, r.policy_id, r.next_renewal_on, policy.owner_member_id
          FROM policy_distribution_rounds r
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = (r.workspace_id, r.policy_id)
-         JOIN program_policy_revision_lifecycle lifecycle
+         JOIN program_policy_revision_lifecycle_on($2, 'infinity'::timestamptz) lifecycle
            ON (lifecycle.workspace_id, lifecycle.policy_id) = (r.workspace_id, r.policy_id)
           AND lifecycle.state = 'in_force'
          JOIN program_policy_publications pub
            ON (pub.workspace_id, pub.policy_id, pub.revision)
               = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+         JOIN program_policy_revisions draft
+           ON (draft.workspace_id, draft.policy_id, draft.revision)
+              = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
          WHERE ($1::text IS NULL OR r.workspace_id = $1)
            AND r.closed_at IS NULL
            AND r.next_renewal_on IS NOT NULL
-           AND r.next_renewal_on <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+           AND r.next_renewal_on <= $2
            AND policy.retired_at IS NULL
-           AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+           AND pub.effective_from <= $2
+           AND NOT (
+               draft.change_class = 'material'
+               AND NOT EXISTS (
+                   SELECT 1 FROM policy_distribution_rounds existing_rev_round
+                   WHERE (existing_rev_round.workspace_id, existing_rev_round.policy_id, existing_rev_round.revision)
+                         = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+               )
+           )
            AND EXISTS (
                SELECT 1 FROM policy_audience_rules ar
                WHERE (ar.workspace_id, ar.policy_id) = (r.workspace_id, r.policy_id)
@@ -1651,6 +1747,7 @@ pub async fn open_due_renewals_in_tx(
          ORDER BY r.workspace_id, r.policy_id, r.id",
     )
     .bind(workspace_id)
+    .bind(today)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1670,27 +1767,49 @@ pub async fn open_due_renewals_in_tx(
             continue;
         }
 
-        let in_force_revision: Option<i32> = sqlx::query_scalar(
-            "SELECT lifecycle.revision
-             FROM program_policy_revision_lifecycle lifecycle
+        let in_force: Option<(i32, Option<String>)> = sqlx::query_as(
+            "SELECT lifecycle.revision, draft.change_class
+             FROM program_policy_revision_lifecycle_on($3, 'infinity'::timestamptz) lifecycle
              JOIN program_policy_publications pub
                ON (pub.workspace_id, pub.policy_id, pub.revision)
+                  = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+             JOIN program_policy_revisions draft
+               ON (draft.workspace_id, draft.policy_id, draft.revision)
                   = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
              WHERE lifecycle.workspace_id = $1
                AND lifecycle.policy_id = $2
                AND lifecycle.state = 'in_force'
-               AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+               AND pub.effective_from <= $3
              ORDER BY lifecycle.revision DESC
              LIMIT 1",
         )
         .bind(&c.workspace_id)
         .bind(c.policy_id)
+        .bind(today)
         .fetch_optional(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
-        let Some(in_force_revision) = in_force_revision else {
+        let Some((in_force_revision, change_class)) = in_force else {
             continue;
         };
+
+        if change_class.as_deref() == Some("material") {
+            let material_distributed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (
+                     SELECT 1 FROM policy_distribution_rounds
+                     WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3
+                 )",
+            )
+            .bind(&c.workspace_id)
+            .bind(c.policy_id)
+            .bind(in_force_revision)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if !material_distributed {
+                continue;
+            }
+        }
 
         let request_id = format!(
             "auto-renewal:{}:{}:{}",
@@ -1722,11 +1841,12 @@ pub async fn open_due_renewals_in_tx(
                  WHERE workspace_id = $1 AND policy_id = $2
                    AND closed_at IS NULL
                    AND next_renewal_on IS NOT NULL
-                   AND next_renewal_on <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+                   AND next_renewal_on <= $3
              )",
         )
         .bind(&c.workspace_id)
         .bind(c.policy_id)
+        .bind(today)
         .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1760,8 +1880,8 @@ pub async fn open_due_renewals_in_tx(
             continue;
         };
 
-        let (title, content, today): (String, String, NaiveDate) = sqlx::query_as(
-            "SELECT title, content, (statement_timestamp() AT TIME ZONE 'UTC')::date
+        let (title, content): (String, String) = sqlx::query_as(
+            "SELECT title, content
              FROM program_policy_revisions
              WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
         )
@@ -1779,9 +1899,8 @@ pub async fn open_due_renewals_in_tx(
             &title,
             &content,
         )?;
-        let due_on = today
-            .checked_add_days(chrono::Days::new(due_days as u64))
-            .ok_or_else(invalid)?;
+        let due_on = add_due_days(today, due_days)?;
+        let stored_due_days = (due_days > 0).then_some(due_days);
 
         create_round_internal_in_tx(
             connection,
@@ -1794,7 +1913,7 @@ pub async fn open_due_renewals_in_tx(
                 trigger: PolicyDistributionTrigger::Renewal,
                 request_id: &request_id,
                 request_fingerprint: None,
-                due_days: Some(due_days),
+                due_days: stored_due_days,
                 due_on,
                 renewal_interval_months: renewal_months,
                 targets: &targets,
@@ -1805,6 +1924,78 @@ pub async fn open_due_renewals_in_tx(
     }
 
     Ok(opened)
+}
+
+/// Idempotently opens periodic `renewal` rounds on `in_force` policies whose latest open round
+/// has reached `next_renewal_on <= TODAY_UTC`.
+pub async fn open_due_renewals_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: Option<&str>,
+) -> Result<usize, AppError> {
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    open_due_renewals_on_day_in_tx(connection, workspace_id, today).await
+}
+
+/// Executes one serialized, idempotent policy distribution scheduling tick using a single shared
+/// UTC date: activates due future-dated material revisions first, then opens due periodic
+/// renewals. Returns `(material_rounds_opened, renewal_rounds_opened)`.
+pub async fn run_once(
+    pool: &sqlx::PgPool,
+    workspace_id: Option<&str>,
+) -> Result<(usize, usize), sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(pool).await? {
+        return Ok((0, 0));
+    }
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(
+             hashtext('oc:policy_distribution_schedule'),
+             hashtext(COALESCE($1, '*'))
+         )",
+    )
+    .bind(workspace_id)
+    .execute(&mut *tx)
+    .await?;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *tx)
+            .await?;
+    let activated = activate_due_material_revisions_on_day_in_tx(&mut tx, workspace_id, None, today)
+        .await
+        .map_err(|error| {
+            tracing::warn!(
+                code = error.code().as_str(),
+                "Could not activate due material policy revisions"
+            );
+            sqlx::Error::Protocol(error.code().as_str().to_owned())
+        })?;
+    let renewed = open_due_renewals_on_day_in_tx(&mut tx, workspace_id, today)
+        .await
+        .map_err(|error| {
+            tracing::warn!(
+                code = error.code().as_str(),
+                "Could not open due policy acknowledgement renewals"
+            );
+            sqlx::Error::Protocol(error.code().as_str().to_owned())
+        })?;
+    tx.commit().await?;
+    Ok((activated, renewed))
+}
+
+/// Runs policy distribution scheduling periodically regardless of SMTP or webhook configuration.
+pub async fn run_schedule(pool: sqlx::PgPool) {
+    let mut tick = tokio::time::interval(crate::connector_contract::schedule::POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if let Err(error) = run_once(&pool, None).await {
+            tracing::warn!(%error, "Could not complete a policy distribution schedule tick");
+        }
+    }
 }
 
 /// Propagates an active person who joined `group_id` into every open distribution round of an
@@ -1833,7 +2024,8 @@ pub(crate) async fn propagate_group_joiner_in_tx(
     };
 
     let open_rounds = sqlx::query_as::<_, OpenGroupRoundRow>(
-        "SELECT rd.id AS round_id, rd.policy_id, rd.revision, rd.revision_digest,
+        "SELECT rd.id AS round_id, rd.policy_id, rd.revision, active.active_revision,
+                rd.revision_digest,
                 CASE
                     WHEN COALESCE(rd.due_days, settings.due_days) IS NOT NULL
                     THEN ((statement_timestamp() AT TIME ZONE 'UTC')::date
@@ -1841,21 +2033,11 @@ pub(crate) async fn propagate_group_joiner_in_tx(
                     ELSE greatest(rd.due_on, (statement_timestamp() AT TIME ZONE 'UTC')::date)
                 END AS computed_due_on
          FROM policy_distribution_rounds rd
-         JOIN program_policies policy
-           ON (policy.workspace_id, policy.id) = (rd.workspace_id, rd.policy_id)
-         JOIN program_policy_revision_lifecycle lifecycle
-           ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-              = (rd.workspace_id, rd.policy_id, rd.revision)
-         JOIN program_policy_publications pub
-           ON (pub.workspace_id, pub.policy_id, pub.revision)
-              = (rd.workspace_id, rd.policy_id, rd.revision)
+         JOIN policy_distribution_active_rounds active
+           ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          LEFT JOIN policy_distribution_settings settings
            ON (settings.workspace_id, settings.policy_id) = (rd.workspace_id, rd.policy_id)
          WHERE rd.workspace_id = $1
-           AND rd.closed_at IS NULL
-           AND policy.retired_at IS NULL
-           AND lifecycle.state = 'in_force'
-           AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
            AND EXISTS (
                SELECT 1 FROM policy_audience_rules ar
                WHERE ar.workspace_id = rd.workspace_id
@@ -1924,14 +2106,23 @@ pub(crate) async fn propagate_group_joiner_in_tx(
 
         if let Some((recipient_id, added_at)) = inserted {
             if closed_state.is_none() {
+                let active_digest = active_revision_digest_in_tx(
+                    connection,
+                    workspace_id,
+                    rd.policy_id,
+                    rd.revision,
+                    rd.active_revision,
+                    &rd.revision_digest,
+                )
+                .await?;
                 ensure_participant_assignment_for_recipient_in_tx(
                     connection,
                     workspace_id,
                     actor_member_id,
                     rd.round_id,
                     rd.policy_id,
-                    rd.revision,
-                    &rd.revision_digest,
+                    rd.active_revision,
+                    &active_digest,
                     recipient_id,
                     member_id.as_deref(),
                     rd.computed_due_on,
@@ -1976,18 +2167,18 @@ pub async fn load_remindable_round_in_tx(
         return Err(invalid());
     }
     let header = sqlx::query_as::<_, RemindableRoundHeaderRow>(
-        "SELECT rd.revision, rd.round_number, draft.title AS policy_title, rd.closed_at,
+        "SELECT COALESCE(active.active_revision, rd.revision) AS revision,
+                rd.round_number,
+                draft.title AS policy_title,
+                rd.closed_at,
                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today_utc,
-                EXISTS (
-                    SELECT 1 FROM program_policy_revision_lifecycle lifecycle
-                    WHERE (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                          = (rd.workspace_id, rd.policy_id, rd.revision)
-                      AND lifecycle.state = 'in_force'
-                ) AS in_force
+                (active.round_id IS NOT NULL) AS in_force
          FROM policy_distribution_rounds rd
+         LEFT JOIN policy_distribution_active_rounds active
+           ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          JOIN program_policy_revisions draft
            ON (draft.workspace_id, draft.policy_id, draft.revision)
-              = (rd.workspace_id, rd.policy_id, rd.revision)
+              = (rd.workspace_id, rd.policy_id, COALESCE(active.active_revision, rd.revision))
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
          FOR UPDATE OF rd",
     )
@@ -2160,6 +2351,7 @@ async fn load_overview_in_tx(
     connection: &mut PgConnection,
     member: &Member,
     policy_id: i64,
+    before: Option<i64>,
 ) -> Result<PolicyDistributionOverview, AppError> {
     let in_force_revision: Option<i32> = sqlx::query_scalar(
         "SELECT revision FROM program_policy_revision_lifecycle
@@ -2236,21 +2428,46 @@ async fn load_overview_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let round_rows = sqlx::query_as::<_, RoundSummaryRow>(&format!(
-        "{ROUND_SUMMARY_SELECT} ORDER BY rd.round_number DESC"
+    let mut round_rows = sqlx::query_as::<_, RoundSummaryRow>(&format!(
+        "{ROUND_SUMMARY_SELECT}
+         AND ($3::bigint IS NULL OR rd.id < $3)
+         ORDER BY rd.round_number DESC, rd.id DESC
+         LIMIT $4"
     ))
     .bind(&member.workspace_id)
     .bind(policy_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
 
+    let next_before = if round_rows.len() > PAGE_SIZE {
+        round_rows.truncate(PAGE_SIZE);
+        round_rows.last().map(|r| r.id.to_string())
+    } else {
+        None
+    };
+
     let rounds: Vec<PolicyDistributionRoundSummary> =
         round_rows.into_iter().map(Into::into).collect();
 
-    let latest_open = rounds.iter().find(|r| r.closed_at.is_none());
-    let latest_open_round_id = latest_open.map(|r| r.id.clone());
-    let latest_open_counts = latest_open.map(|r| r.counts);
+    let latest_open: Option<PolicyDistributionRoundSummary> = sqlx::query_as::<_, RoundSummaryRow>(
+        &format!(
+            "{ROUND_SUMMARY_SELECT}
+             AND rd.closed_at IS NULL
+             ORDER BY rd.round_number DESC, rd.id DESC
+             LIMIT 1"
+        ),
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(Into::into);
+    let latest_open_round_id = latest_open.as_ref().map(|r| r.id.clone());
+    let latest_open_counts = latest_open.as_ref().map(|r| r.counts);
     let renewal_due_on = latest_open.and_then(|r| r.next_renewal_on);
 
     let (legacy_assignments_count, legacy_acknowledged_count): (i64, i64) = sqlx::query_as(
@@ -2276,6 +2493,7 @@ async fn load_overview_in_tx(
             people: rule_people,
         },
         rounds,
+        next_before,
         latest_open_round_id,
         latest_open_counts,
         renewal_due_on,
@@ -2284,14 +2502,20 @@ async fn load_overview_in_tx(
     })
 }
 
+#[derive(Default)]
+struct RoundDetailFilter<'a> {
+    status: Option<PolicyRecipientState>,
+    search: Option<&'a str>,
+    before: Option<i64>,
+    history_before: Option<i64>,
+}
+
 async fn load_round_detail_in_tx(
     connection: &mut PgConnection,
     member: &Member,
     policy_id: i64,
     round_id: i64,
-    status: Option<PolicyRecipientState>,
-    search: Option<&str>,
-    before: Option<i64>,
+    filter: RoundDetailFilter<'_>,
 ) -> Result<PolicyDistributionRoundDetail, AppError> {
     let summary_row =
         sqlx::query_as::<_, RoundSummaryRow>(&format!("{ROUND_SUMMARY_SELECT} AND rd.id = $3"))
@@ -2304,20 +2528,28 @@ async fn load_round_detail_in_tx(
             .ok_or_else(not_found)?;
 
     let policy_title: String = sqlx::query_scalar(
-        "SELECT title FROM program_policy_revisions
-         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+        "SELECT draft.title
+         FROM policy_distribution_rounds rd
+         LEFT JOIN policy_distribution_active_rounds active
+           ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
+         JOIN program_policy_revisions draft
+           ON (draft.workspace_id, draft.policy_id, draft.revision)
+              = (rd.workspace_id, rd.policy_id, COALESCE(active.active_revision, rd.revision))
+         WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3",
     )
     .bind(&member.workspace_id)
     .bind(policy_id)
-    .bind(summary_row.revision)
+    .bind(round_id)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
 
     let round: PolicyDistributionRoundSummary = summary_row.into();
     let counts = round.counts;
-    let pattern = search.map(|term| format!("%{}%", term.to_lowercase()));
-    let status_filter = status.map(PolicyRecipientState::as_str);
+    let pattern = filter
+        .search
+        .map(|term| format!("%{}%", term.to_lowercase()));
+    let status_filter = filter.status.map(PolicyRecipientState::as_str);
 
     let mut recipients = sqlx::query_as::<_, PolicyDistributionRecipient>(
         "WITH evaluated AS (
@@ -2372,7 +2604,7 @@ async fn load_round_detail_in_tx(
     .bind(round_id)
     .bind(status_filter)
     .bind(pattern)
-    .bind(before)
+    .bind(filter.before)
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
@@ -2385,7 +2617,17 @@ async fn load_round_detail_in_tx(
         None
     };
 
-    let snapshot_history = sqlx::query_as::<_, PolicyDistributionEvent>(&format!(
+    let snapshot_history_total: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM policy_distribution_events
+         WHERE workspace_id = $1 AND round_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(round_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let mut snapshot_history = sqlx::query_as::<_, PolicyDistributionEvent>(&format!(
         "SELECT e.id::text AS id,
                 e.round_id::text AS round_id,
                 e.recipient_id::text AS recipient_id,
@@ -2398,15 +2640,25 @@ async fn load_round_detail_in_tx(
                 e.recorded_at
          FROM policy_distribution_events e
          WHERE e.workspace_id = $1 AND e.round_id = $2
+           AND ($3::bigint IS NULL OR e.id < $3)
          ORDER BY e.id DESC
-         LIMIT 100",
+         LIMIT $4",
         person_sql!("e.workspace_id", "e.actor_member_id")
     ))
     .bind(&member.workspace_id)
     .bind(round_id)
+    .bind(filter.history_before)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+
+    let next_history_before = if snapshot_history.len() > PAGE_SIZE {
+        snapshot_history.truncate(PAGE_SIZE);
+        snapshot_history.last().map(|event| event.id.clone())
+    } else {
+        None
+    };
 
     Ok(PolicyDistributionRoundDetail {
         access: member.clone(),
@@ -2417,6 +2669,8 @@ async fn load_round_detail_in_tx(
         recipients,
         next_before,
         snapshot_history,
+        next_history_before,
+        snapshot_history_total,
     })
 }
 
@@ -2424,10 +2678,13 @@ async fn load_round_detail_in_tx(
     get,
     path = "/api/program/policies/{id}/distribution",
     operation_id = "getPolicyDistribution",
-    params(("id" = String, Path, description = "Policy ID")),
+    params(
+        ("id" = String, Path, description = "Policy ID"),
+        GetPolicyDistributionQuery
+    ),
     responses(
-        (status = 200, description = "Distribution settings, audience rules, and round summaries for the policy", body = PolicyDistributionOverview),
-        (status = 400, description = "Invalid policy ID", body = ApiError),
+        (status = 200, description = "Distribution settings, audience rules, and paginated round summaries for the policy", body = PolicyDistributionOverview),
+        (status = 400, description = "Invalid policy ID or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Policy unavailable in this scope", body = ApiError),
         (status = 500, description = "Policy distribution could not be read", body = ApiError)
@@ -2437,12 +2694,15 @@ pub async fn get_overview(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    query: Result<Query<GetPolicyDistributionQuery>, QueryRejection>,
 ) -> Result<Json<PolicyDistributionOverview>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
     activate_due_material_revisions_in_tx(&mut tx, Some(&member.workspace_id), Some(id)).await?;
     require_policy(&mut tx, &member, id, false).await?;
-    let overview = load_overview_in_tx(&mut tx, &member, id).await?;
+    let overview = load_overview_in_tx(&mut tx, &member, id, before).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(overview))
 }
@@ -2485,6 +2745,17 @@ pub async fn update_settings(
         + input.member_ids.as_deref().map_or(0, <[String]>::len);
     if batch_len > MAX_BATCH_IDS {
         return Err(invalid());
+    }
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if let Some(days) = due_days {
+        add_due_days(today, days)?;
+    }
+    if let Some(months) = renewal_months {
+        add_renewal_months(today, months)?;
     }
 
     require_policy(&mut tx, &member, id, true).await?;
@@ -2564,7 +2835,7 @@ pub async fn update_settings(
     )
     .await?;
 
-    let overview = load_overview_in_tx(&mut tx, &member, id).await?;
+    let overview = load_overview_in_tx(&mut tx, &member, id, None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(overview))
 }
@@ -2644,7 +2915,8 @@ pub async fn create_round(
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         let detail =
-            load_round_detail_in_tx(&mut tx, &member, id, round_id, None, None, None).await?;
+            load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+                .await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, Json(detail)));
     }
@@ -2688,9 +2960,7 @@ pub async fn create_round(
         }
         explicit_due
     } else if let Some(days) = resolved_due_days {
-        today
-            .checked_add_days(chrono::Days::new(days as u64))
-            .ok_or_else(invalid)?
+        add_due_days(today, days)?
     } else {
         return Err(errors::invalid_code(
             ErrorCode::PolicyDistributionDueDateRequired,
@@ -2724,6 +2994,9 @@ pub async fn create_round(
         .save_as_policy_defaults
         .unwrap_or(input.trigger == PolicyDistributionManualTrigger::Initial);
     let effective_renewal_months = input_renewal_months.or(saved_renewal_months);
+    if let Some(months) = effective_renewal_months {
+        add_renewal_months(today, months)?;
+    }
 
     if save_defaults {
         sqlx::query(
@@ -2788,7 +3061,9 @@ pub async fn create_round(
     )
     .await?;
 
-    let detail = load_round_detail_in_tx(&mut tx, &member, id, round_id, None, None, None).await?;
+    let detail =
+        load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+            .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
@@ -2821,6 +3096,11 @@ pub async fn get_round(
     let round_id = positive_id(&round_id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let history_before = query
+        .history_before
+        .as_deref()
+        .map(positive_id)
+        .transpose()?;
     let search = match query.q.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(value) => Some(text(value, limits::TITLE_MAX)?),
@@ -2831,9 +3111,12 @@ pub async fn get_round(
         &member,
         id,
         round_id,
-        query.status,
-        search.as_deref(),
-        before,
+        RoundDetailFilter {
+            status: query.status,
+            search: search.as_deref(),
+            before,
+            history_before,
+        },
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -2850,12 +3133,12 @@ pub async fn get_round(
     ),
     request_body = AddPolicyRoundRecipients,
     responses(
-        (status = 200, description = "Additional direct recipients added to open round", body = PolicyDistributionRoundDetail),
+        (status = 200, description = "Additional direct recipients added to open round (or replayed for an identical requestId)", body = PolicyDistributionRoundDetail),
         (status = 400, description = "Invalid IDs, empty recipient list, or past due date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Policy, round, or person unavailable in this scope", body = ApiError),
-        (status = 409, description = "Round is closed or policy is retired", body = ApiError),
+        (status = 409, description = "Round is closed, policy is retired, revision is not in force, or requestId was reused", body = ApiError),
         (status = 500, description = "Recipients could not be added", body = ApiError)
     )
 )]
@@ -2885,18 +3168,31 @@ pub async fn add_round_recipients(
 
     require_policy(&mut tx, &member, id, true).await?;
 
+    let fingerprint = request_fingerprint(
+        "oc-policy-add-round-recipients-v1",
+        &AddRoundRecipientsFingerprint {
+            policy_id: id,
+            round_id,
+            person_ids: sorted_unique_refs(&input.person_ids),
+            member_ids: sorted_unique_refs(&input.member_ids),
+            due_on: input_due_on,
+        },
+    )?;
+
     let round = sqlx::query_as::<_, OpenRoundLockRow>(
-        "SELECT rd.revision, rd.revision_digest, rd.due_days, rd.due_on, rd.closed_at,
+        "SELECT rd.revision,
+                COALESCE(active.active_revision, rd.revision) AS active_revision,
+                rd.revision_digest,
+                rd.due_days,
+                rd.due_on,
+                rd.closed_at,
                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today,
-                EXISTS (
-                    SELECT 1 FROM program_policy_revision_lifecycle lifecycle
-                    WHERE (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                          = (rd.workspace_id, rd.policy_id, rd.revision)
-                      AND lifecycle.state = 'in_force'
-                ) AS in_force
+                (active.round_id IS NOT NULL) AS in_force
          FROM policy_distribution_rounds rd
+         LEFT JOIN policy_distribution_active_rounds active
+           ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
-         FOR UPDATE",
+         FOR UPDATE OF rd",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -2906,6 +3202,24 @@ pub async fn add_round_recipients(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
+    if check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "add_round_recipients",
+        &input.request_id,
+        &fingerprint,
+    )
+    .await?
+    .is_some()
+    {
+        let detail =
+            load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+                .await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(detail));
+    }
+
     if round.closed_at.is_some() {
         return Err(errors::conflict(ErrorCode::PolicyRecipientClosed));
     }
@@ -2914,6 +3228,7 @@ pub async fn add_round_recipients(
     }
     let OpenRoundLockRow {
         revision,
+        active_revision,
         revision_digest: rev_digest,
         due_days: round_due_days,
         due_on: round_due_on,
@@ -2927,12 +3242,20 @@ pub async fn add_round_recipients(
         }
         explicit
     } else if let Some(days) = round_due_days {
-        today
-            .checked_add_days(chrono::Days::new(days as u64))
-            .ok_or_else(invalid)?
+        add_due_days(today, days)?
     } else {
         round_due_on.max(today)
     };
+
+    let active_digest = active_revision_digest_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        id,
+        revision,
+        active_revision,
+        &rev_digest,
+    )
+    .await?;
 
     let person_ids = resolve_person_ids_in_tx(
         &mut tx,
@@ -2994,8 +3317,8 @@ pub async fn add_round_recipients(
                     &member.member_id,
                     round_id,
                     id,
-                    revision,
-                    &rev_digest,
+                    active_revision,
+                    &active_digest,
                     recipient_id,
                     target.member_id.as_deref(),
                     due_on,
@@ -3024,7 +3347,20 @@ pub async fn add_round_recipients(
         }
     }
 
-    let detail = load_round_detail_in_tx(&mut tx, &member, id, round_id, None, None, None).await?;
+    save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "add_round_recipients",
+        &input.request_id,
+        &fingerprint,
+        &serde_json::json!({ "policyId": id, "roundId": round_id }),
+    )
+    .await?;
+
+    let detail =
+        load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+            .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
@@ -3102,23 +3438,24 @@ pub async fn reassign_recipient(
     .is_some()
     {
         let detail =
-            load_round_detail_in_tx(&mut tx, &member, id, round_id, None, None, None).await?;
+            load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+                .await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(detail));
     }
 
     let round = sqlx::query_as::<_, ReassignRoundLockRow>(
-        "SELECT rd.revision, rd.revision_digest, rd.closed_at,
+        "SELECT rd.revision,
+                COALESCE(active.active_revision, rd.revision) AS active_revision,
+                rd.revision_digest,
+                rd.closed_at,
                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today,
-                EXISTS (
-                    SELECT 1 FROM program_policy_revision_lifecycle lifecycle
-                    WHERE (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                          = (rd.workspace_id, rd.policy_id, rd.revision)
-                      AND lifecycle.state = 'in_force'
-                ) AS in_force
+                (active.round_id IS NOT NULL) AS in_force
          FROM policy_distribution_rounds rd
+         LEFT JOIN policy_distribution_active_rounds active
+           ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
-         FOR UPDATE",
+         FOR UPDATE OF rd",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -3136,6 +3473,7 @@ pub async fn reassign_recipient(
     }
     let ReassignRoundLockRow {
         revision,
+        active_revision,
         revision_digest: rev_digest,
         today,
         ..
@@ -3143,6 +3481,15 @@ pub async fn reassign_recipient(
     if due_on < today {
         return Err(errors::invalid_code(ErrorCode::InvalidDueDate));
     }
+    let active_digest = active_revision_digest_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        id,
+        revision,
+        active_revision,
+        &rev_digest,
+    )
+    .await?;
 
     let current = sqlx::query_as::<_, LockedRecipientRow>(
         "SELECT person_id, member_id, assignment_id, acknowledged_at, closed_state
@@ -3247,8 +3594,8 @@ pub async fn reassign_recipient(
                     &member.member_id,
                     round_id,
                     id,
-                    revision,
-                    &rev_digest,
+                    active_revision,
+                    &active_digest,
                     recipient_id,
                     effective_member_id.as_deref(),
                     due_on,
@@ -3317,8 +3664,8 @@ pub async fn reassign_recipient(
                 &member.member_id,
                 round_id,
                 id,
-                revision,
-                &rev_digest,
+                active_revision,
+                &active_digest,
                 recipient_id,
                 effective_member_id.as_deref(),
                 due_on,
@@ -3477,8 +3824,8 @@ pub async fn reassign_recipient(
                             &member.member_id,
                             round_id,
                             id,
-                            revision,
-                            &rev_digest,
+                            active_revision,
+                            &active_digest,
                             rep_rec_id,
                             rep_member_id.as_deref(),
                             due_on,
@@ -3527,8 +3874,8 @@ pub async fn reassign_recipient(
                         &member.member_id,
                         round_id,
                         id,
-                        revision,
-                        &rev_digest,
+                        active_revision,
+                        &active_digest,
                         created_id,
                         rep_member_id.as_deref(),
                         due_on,
@@ -3559,7 +3906,7 @@ pub async fn reassign_recipient(
         &mut tx,
         &member,
         id,
-        revision,
+        active_revision,
         "policy_acknowledgement_reassigned",
     )
     .await?;
@@ -3575,7 +3922,9 @@ pub async fn reassign_recipient(
     )
     .await?;
 
-    let detail = load_round_detail_in_tx(&mut tx, &member, id, round_id, None, None, None).await?;
+    let detail =
+        load_round_detail_in_tx(&mut tx, &member, id, round_id, RoundDetailFilter::default())
+            .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

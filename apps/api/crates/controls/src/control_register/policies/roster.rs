@@ -17,7 +17,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{acknowledgements::revision_digest, revision_number, validate_calendar_date};
+use super::{
+    acknowledgements::revision_digest, revision_number, timeline::load_published_revision_lifecycle,
+    validate_calendar_date,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -222,21 +225,23 @@ struct RosterDigestPayload<'a> {
     rows: &'a [RosterRow],
 }
 
+/// Resolved distribution round governing a policy revision at a point-in-time cutoff.
 #[derive(FromRow)]
-struct RevisionPublicationRow {
-    title: String,
-    content: String,
-    effective_from: Option<NaiveDate>,
-    superseded_on: Option<NaiveDate>,
+pub struct GoverningRound {
+    pub id: i64,
+    pub revision: i32,
+    pub round_number: i32,
+    pub revision_digest: String,
+    pub issued_at: DateTime<Utc>,
+    pub closed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow)]
-struct RoundHeaderRow {
+struct LiveRoundHeaderRow {
     id: i64,
     revision: i32,
     round_number: i32,
     revision_digest: String,
-    issued_at: DateTime<Utc>,
     effective_day: NaiveDate,
 }
 
@@ -446,56 +451,132 @@ pub fn render_json(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
 }
 
-async fn load_published_revision(
+/// Resolves the distribution round governing `(policy_id, revision)` as of `cutoff`.
+///
+/// A round governs `revision` if it was issued directly on `revision`, or if it was issued on an
+/// earlier revision that remained open when `revision` took effect and every published revision
+/// between `round.revision` and `revision` (inclusive) is a `minor` revision.
+pub async fn resolve_governing_round_in_tx(
     connection: &mut PgConnection,
     workspace_id: &str,
     policy_id: i64,
     revision: i32,
-) -> Result<(String, String, NaiveDate, Option<NaiveDate>), AppError> {
-    let row = sqlx::query_as::<_, RevisionPublicationRow>(
-        "SELECT draft.title,
-                draft.content,
-                publication.effective_from,
-                CASE WHEN publication.revision IS NULL THEN NULL
-                     ELSE least(
-                         (SELECT min(q.effective_from)
-                          FROM program_policy_publications q
-                          WHERE (q.workspace_id, q.policy_id) = (publication.workspace_id, publication.policy_id)
-                            AND (q.effective_from, q.revision) > (publication.effective_from, publication.revision)),
-                         (policy.retired_at AT TIME ZONE 'UTC')::date
-                     )
-                END AS superseded_on
-         FROM program_policy_revisions draft
-         JOIN program_policies policy
-           ON (policy.workspace_id, policy.id) = (draft.workspace_id, draft.policy_id)
-         LEFT JOIN program_policy_publications publication
-           ON (publication.workspace_id, publication.policy_id, publication.revision)
-              = (draft.workspace_id, draft.policy_id, draft.revision)
-         WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
+    effective_from: NaiveDate,
+    cutoff: DateTime<Utc>,
+    explicit_round_id: Option<i64>,
+) -> Result<Option<GoverningRound>, AppError> {
+    const GOVERNING_PREDICATE: &str = "(
+        rd.revision = $3
+        OR (
+            rd.revision < $3
+            AND (rd.closed_at IS NULL OR (rd.closed_at AT TIME ZONE 'UTC')::date >= $4)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM program_policy_publications mp
+                JOIN program_policy_revisions md
+                  ON (md.workspace_id, md.policy_id, md.revision)
+                     = (mp.workspace_id, mp.policy_id, mp.revision)
+                WHERE mp.workspace_id = rd.workspace_id
+                  AND mp.policy_id = rd.policy_id
+                  AND mp.revision > rd.revision
+                  AND mp.revision <= $3
+                  AND md.change_class IS DISTINCT FROM 'minor'
+            )
+        )
+    )";
+
+    if let Some(round_id) = explicit_round_id {
+        let found = sqlx::query_as::<_, GoverningRound>(&format!(
+            "SELECT rd.id, rd.revision, rd.round_number, rd.revision_digest, rd.issued_at,
+                    rd.closed_at
+             FROM policy_distribution_rounds rd
+             WHERE rd.workspace_id = $1
+               AND rd.policy_id = $2
+               AND rd.id = $5
+               AND {GOVERNING_PREDICATE}"
+        ))
+        .bind(workspace_id)
+        .bind(policy_id)
+        .bind(revision)
+        .bind(effective_from)
+        .bind(round_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+        if found.issued_at >= cutoff {
+            return Err(invalid());
+        }
+        Ok(Some(found))
+    } else {
+        sqlx::query_as::<_, GoverningRound>(&format!(
+            "SELECT rd.id, rd.revision, rd.round_number, rd.revision_digest, rd.issued_at,
+                    rd.closed_at
+             FROM policy_distribution_rounds rd
+             WHERE rd.workspace_id = $1
+               AND rd.policy_id = $2
+               AND rd.issued_at < $5
+               AND {GOVERNING_PREDICATE}
+             ORDER BY rd.round_number DESC
+             LIMIT 1"
+        ))
+        .bind(workspace_id)
+        .bind(policy_id)
+        .bind(revision)
+        .bind(effective_from)
+        .bind(cutoff)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)
+    }
+}
+
+async fn load_exclusions_at_cutoff_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+    person_ids: &[i64],
+    cutoff: DateTime<Utc>,
+) -> Result<HashMap<i64, String>, AppError> {
+    let mut exclusions = HashMap::new();
+    if person_ids.is_empty() {
+        return Ok(exclusions);
+    }
+    let excl_rows = sqlx::query_as::<_, ExclusionIntervalRow>(
+        "SELECT person_id, reason
+         FROM policy_directory_exclusions
+         WHERE workspace_id = $1
+           AND person_id = ANY($2::bigint[])
+           AND (policy_id IS NULL OR policy_id = $3)
+           AND excluded_at < $4
+           AND (ended_at IS NULL OR ended_at >= $4)
+         ORDER BY (policy_id IS NULL) ASC, excluded_at DESC, id DESC",
     )
     .bind(workspace_id)
+    .bind(person_ids)
     .bind(policy_id)
-    .bind(revision)
-    .fetch_optional(connection)
+    .bind(cutoff)
+    .fetch_all(&mut *connection)
     .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-
-    let effective_from = row
-        .effective_from
-        .ok_or_else(|| errors::conflict(ErrorCode::PolicyRevisionNotInForce))?;
-    Ok((row.title, row.content, effective_from, row.superseded_on))
+    .map_err(errors::database_unavailable)?;
+    for excl in excl_rows {
+        exclusions.entry(excl.person_id).or_insert(excl.reason);
+    }
+    Ok(exclusions)
 }
 
 /// Computes the exact acknowledgement roster for `(policy_id, revision)` as of end-of-day UTC on
 /// `as_of_on` (cutoff = next-day `00:00:00Z`).
 ///
-/// - Refuses unpublished/draft revisions with `409 policy_revision_not_in_force` and missing /
-///   cross-workspace policies with `404 not_found`.
+/// - Refuses unpublished/draft and zero-day superseded revisions with
+///   `409 policy_revision_not_in_force`, and missing / cross-workspace policies with
+///   `404 not_found`.
 /// - Refuses `as_of_on < effective_from` with `400 invalid_request`.
 /// - Excludes joiners added on or after the cutoff, renders acknowledgements recorded on or after
-///   the cutoff as not yet acknowledged (`pending`/`overdue`), derives historical exclusions from
-///   `policy_directory_exclusions` intervals, and includes legacy `round_id IS NULL` assignments
+///   the cutoff as not yet acknowledged (`pending`/`overdue`), caps overdue evaluation at
+///   `min(as_of_on, closed_day)` for rounds closed before cutoff, derives historical exclusions
+///   from `policy_directory_exclusions` intervals for both round recipients and legacy
+///   `round_id IS NULL` rows linked to a directory person, and includes legacy assignments
 ///   recorded before the cutoff.
 pub async fn snapshot_as_of(
     connection: &mut PgConnection,
@@ -506,8 +587,13 @@ pub async fn snapshot_as_of(
     round_id: Option<i64>,
 ) -> Result<RosterSnapshot, AppError> {
     let as_of_on = validate_calendar_date(as_of_on)?;
-    let (title, content, effective_from, superseded_on) =
-        load_published_revision(connection, workspace_id, policy_id, revision).await?;
+    let lifecycle =
+        load_published_revision_lifecycle(connection, workspace_id, policy_id, revision, true)
+            .await?;
+    let title = lifecycle.title;
+    let content = lifecycle.content;
+    let effective_from = lifecycle.effective_from;
+    let superseded_on = lifecycle.superseded_on;
     if as_of_on < effective_from {
         return Err(invalid());
     }
@@ -515,47 +601,25 @@ pub async fn snapshot_as_of(
     let cutoff = Utc.from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).ok_or_else(invalid)?);
     let rev_digest = revision_digest(workspace_id, policy_id, revision, &title, &content)?;
 
-    let round = if let Some(explicit_round_id) = round_id {
-        let found = sqlx::query_as::<_, RoundHeaderRow>(
-            "SELECT id, revision, round_number, revision_digest, issued_at,
-                    (statement_timestamp() AT TIME ZONE 'UTC')::date AS effective_day
-             FROM policy_distribution_rounds
-             WHERE workspace_id = $1 AND id = $2 AND policy_id = $3 AND revision = $4",
-        )
-        .bind(workspace_id)
-        .bind(explicit_round_id)
-        .bind(policy_id)
-        .bind(revision)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
-        if found.issued_at >= cutoff {
-            return Err(invalid());
-        }
-        Some(found)
-    } else {
-        sqlx::query_as::<_, RoundHeaderRow>(
-            "SELECT id, revision, round_number, revision_digest, issued_at,
-                    (statement_timestamp() AT TIME ZONE 'UTC')::date AS effective_day
-             FROM policy_distribution_rounds
-             WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3 AND issued_at < $4
-             ORDER BY round_number DESC
-             LIMIT 1",
-        )
-        .bind(workspace_id)
-        .bind(policy_id)
-        .bind(revision)
-        .bind(cutoff)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-    };
+    let round = resolve_governing_round_in_tx(
+        connection,
+        workspace_id,
+        policy_id,
+        revision,
+        effective_from,
+        cutoff,
+        round_id,
+    )
+    .await?;
 
     let mut rows = Vec::new();
     let mut covered_members = HashSet::new();
 
     if let Some(ref rd) = round {
+        let overdue_eval_day = match rd.closed_at {
+            Some(closed_at) if closed_at < cutoff => as_of_on.min(closed_at.date_naive()),
+            _ => as_of_on,
+        };
         let recipients = sqlx::query_as::<_, RoundRecipientRecord>(
             "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
                     r.source_kind, r.source_group_name, r.added_at, r.due_on,
@@ -576,29 +640,9 @@ pub async fn snapshot_as_of(
         .map_err(errors::database_unavailable)?;
 
         let person_ids: Vec<i64> = recipients.iter().map(|r| r.person_id).collect();
-        let mut exclusions: HashMap<i64, String> = HashMap::new();
-        if !person_ids.is_empty() {
-            let excl_rows = sqlx::query_as::<_, ExclusionIntervalRow>(
-                "SELECT person_id, reason
-                 FROM policy_directory_exclusions
-                 WHERE workspace_id = $1
-                   AND person_id = ANY($2::bigint[])
-                   AND (policy_id IS NULL OR policy_id = $3)
-                   AND excluded_at < $4
-                   AND (ended_at IS NULL OR ended_at >= $4)
-                 ORDER BY (policy_id IS NULL) ASC, excluded_at DESC, id DESC",
-            )
-            .bind(workspace_id)
-            .bind(&person_ids)
-            .bind(policy_id)
-            .bind(cutoff)
-            .fetch_all(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?;
-            for excl in excl_rows {
-                exclusions.entry(excl.person_id).or_insert(excl.reason);
-            }
-        }
+        let exclusions =
+            load_exclusions_at_cutoff_in_tx(connection, workspace_id, policy_id, &person_ids, cutoff)
+                .await?;
 
         for r in recipients {
             if let Some(ref member_id) = r.member_id {
@@ -640,7 +684,7 @@ pub async fn snapshot_as_of(
                             .filter(|_| r.closed_state.as_deref() == Some("not_required"))
                             .or_else(|| Some(LEFT_WORKSPACE_REASON.to_owned())),
                     )
-                } else if as_of_on > r.due_on {
+                } else if overdue_eval_day > r.due_on {
                     (PolicyRecipientState::Overdue, None, None, None)
                 } else {
                     (PolicyRecipientState::Pending, None, None, None)
@@ -698,6 +742,19 @@ pub async fn snapshot_as_of(
         .await
         .map_err(errors::database_unavailable)?;
 
+        let legacy_person_ids: Vec<i64> = legacy_rows
+            .iter()
+            .filter_map(|leg| leg.person_id)
+            .collect();
+        let legacy_exclusions = load_exclusions_at_cutoff_in_tx(
+            connection,
+            workspace_id,
+            policy_id,
+            &legacy_person_ids,
+            cutoff,
+        )
+        .await?;
+
         for leg in legacy_rows {
             if !covered_members.insert(leg.recipient_member_id.clone()) {
                 continue;
@@ -709,6 +766,16 @@ pub async fn snapshot_as_of(
                         Some(ack_at),
                         Some(leg.revision_digest),
                         None,
+                    )
+                } else if let Some(excl_reason) = leg
+                    .person_id
+                    .and_then(|pid| legacy_exclusions.get(&pid))
+                {
+                    (
+                        PolicyRecipientState::Excluded,
+                        None,
+                        None,
+                        Some(excl_reason.clone()),
                     )
                 } else if leg.person_left_on.is_some_and(|day| day <= as_of_on)
                     || leg.deactivated_at.is_some_and(|ts| ts < cutoff)
@@ -786,8 +853,8 @@ pub(crate) async fn snapshot_for_round_live(
     policy_id: i64,
     round_id: i64,
 ) -> Result<RosterSnapshot, AppError> {
-    let rd = sqlx::query_as::<_, RoundHeaderRow>(
-        "SELECT id, revision, round_number, revision_digest, issued_at,
+    let rd = sqlx::query_as::<_, LiveRoundHeaderRow>(
+        "SELECT id, revision, round_number, revision_digest,
                 COALESCE((closed_at AT TIME ZONE 'UTC')::date,
                          (statement_timestamp() AT TIME ZONE 'UTC')::date) AS effective_day
          FROM policy_distribution_rounds
@@ -801,8 +868,12 @@ pub(crate) async fn snapshot_for_round_live(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
-    let (title, _content, effective_from, superseded_on) =
-        load_published_revision(connection, workspace_id, policy_id, rd.revision).await?;
+    let lifecycle =
+        load_published_revision_lifecycle(connection, workspace_id, policy_id, rd.revision, false)
+            .await?;
+    let title = lifecycle.title;
+    let effective_from = lifecycle.effective_from;
+    let superseded_on = lifecycle.superseded_on;
 
     let recipients = sqlx::query_as::<_, RoundRecipientRecord>(
         "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,

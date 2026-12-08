@@ -18,12 +18,24 @@ use super::{
     require_policy, validate_calendar_date,
 };
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    control_register::{invalid, positive_id},
+    control_register::{invalid, not_found, positive_id},
     errors,
     people::{NamesPeople, PersonRef, person_sql},
 };
+
+/// Canonical SQL expression for the UTC date a published revision `publication` of `policy`
+/// ceased to be in force (either superseded by a later effective publication or retired).
+pub(crate) const SUPERSEDED_ON_SQL: &str = "CASE WHEN publication.revision IS NULL THEN NULL
+             ELSE least(
+                 (SELECT min(q.effective_from)
+                  FROM program_policy_publications q
+                  WHERE (q.workspace_id, q.policy_id) = (publication.workspace_id, publication.policy_id)
+                    AND (q.effective_from, q.revision) > (publication.effective_from, publication.revision)),
+                 (policy.retired_at AT TIME ZONE 'UTC')::date
+             )
+        END";
 
 const TIMELINE_SELECT: &str = concat!(
     "SELECT draft.revision,
@@ -193,6 +205,76 @@ struct TimelineRow {
     approval: Option<PolicyApprovalRecord>,
 }
 
+#[derive(FromRow)]
+struct PublishedRevisionLifecycleRow {
+    title: String,
+    content: String,
+    effective_from: Option<NaiveDate>,
+    superseded_on: Option<NaiveDate>,
+}
+
+/// Canonical published revision lifecycle metadata shared by `timeline` and `roster`.
+pub(crate) struct PublishedRevisionLifecycle {
+    pub title: String,
+    pub content: String,
+    pub effective_from: NaiveDate,
+    pub superseded_on: Option<NaiveDate>,
+}
+
+/// Whether a published revision was superseded or retired on or before its `effective_from` date
+/// (a zero-day revision that was never in force on any UTC date).
+pub fn is_zero_day_revision(effective_from: NaiveDate, superseded_on: Option<NaiveDate>) -> bool {
+    superseded_on.is_some_and(|end| end <= effective_from)
+}
+
+/// Loads one published revision's canonical title, content, `effective_from`, and `superseded_on`
+/// using the same lifecycle rule as [`TIMELINE_SELECT`].
+///
+/// Returns `404 not_found` if the policy or revision does not exist in `workspace_id`, and
+/// `409 policy_revision_not_in_force` if the revision is unpublished (or if `require_in_force_day`
+/// is true and it is a zero-day revision with `superseded_on <= effective_from`).
+pub(crate) async fn load_published_revision_lifecycle(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+    revision: i32,
+    require_in_force_day: bool,
+) -> Result<PublishedRevisionLifecycle, AppError> {
+    let row = sqlx::query_as::<_, PublishedRevisionLifecycleRow>(&format!(
+        "SELECT draft.title,
+                draft.content,
+                publication.effective_from,
+                {SUPERSEDED_ON_SQL} AS superseded_on
+         FROM program_policy_revisions draft
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = (draft.workspace_id, draft.policy_id)
+         LEFT JOIN program_policy_publications publication
+           ON (publication.workspace_id, publication.policy_id, publication.revision)
+              = (draft.workspace_id, draft.policy_id, draft.revision)
+         WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
+    ))
+    .bind(workspace_id)
+    .bind(policy_id)
+    .bind(revision)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    let effective_from = row
+        .effective_from
+        .ok_or_else(|| errors::conflict(ErrorCode::PolicyRevisionNotInForce))?;
+    if require_in_force_day && is_zero_day_revision(effective_from, row.superseded_on) {
+        return Err(errors::conflict(ErrorCode::PolicyRevisionNotInForce));
+    }
+    Ok(PublishedRevisionLifecycle {
+        title: row.title,
+        content: row.content,
+        effective_from,
+        superseded_on: row.superseded_on,
+    })
+}
+
 /// Evaluates whether a revision with `(effective_from, superseded_on, state)` was in force for
 /// `mode`. Drafts (`effective_from == None`) and zero-day superseded revisions never match.
 pub fn in_force_for_mode(
@@ -204,7 +286,7 @@ pub fn in_force_for_mode(
     let Some(effective_from) = effective_from else {
         return false;
     };
-    if superseded_on.is_some_and(|end| end <= effective_from) {
+    if is_zero_day_revision(effective_from, superseded_on) {
         return false;
     }
     match mode {

@@ -33,34 +33,11 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Err
     if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
-    prepare_policy_distribution(&state.pool).await?;
+    let _ = distribution::run_once(&state.pool, None).await?;
     prepare_digests(state, config).await?;
     prepare_collection_alerts(&state.pool, config).await?;
     while deliver_due(&state.pool, config, None).await? > 0 {}
     Ok(())
-}
-
-/// Activates any future-dated material policy revisions whose effective date has arrived and
-/// opens periodic renewal rounds whose renewal date has arrived.
-async fn prepare_policy_distribution(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    let activated = distribution::activate_due_material_revisions_in_tx(&mut tx, None, None).await;
-    if let Err(error) = activated {
-        tracing::warn!(
-            code = error.code().as_str(),
-            "Could not activate due material policy revisions"
-        );
-        return Err(sqlx::Error::Protocol(error.code().as_str().to_owned()));
-    }
-    let renewed = distribution::open_due_renewals_in_tx(&mut tx, None).await;
-    if let Err(error) = renewed {
-        tracing::warn!(
-            code = error.code().as_str(),
-            "Could not open due policy acknowledgement renewals"
-        );
-        return Err(sqlx::Error::Protocol(error.code().as_str().to_owned()));
-    }
-    tx.commit().await
 }
 
 /// Channels on which a message reports something that happened before the channel was set up.

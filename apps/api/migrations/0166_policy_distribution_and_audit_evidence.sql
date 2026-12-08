@@ -104,8 +104,10 @@ CREATE UNIQUE INDEX policy_directory_exclusions_active_policy
 CREATE TABLE policy_distribution_settings (
     workspace_id text NOT NULL,
     policy_id bigint NOT NULL,
-    due_days integer CHECK (due_days BETWEEN 1 AND 365),
-    renewal_interval_months integer CHECK (renewal_interval_months BETWEEN 1 AND 60),
+    due_days integer CHECK (due_days IS NULL OR due_days > 0),
+    renewal_interval_months integer CHECK (
+        renewal_interval_months IS NULL OR renewal_interval_months > 0
+    ),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     updated_by_member_id text NOT NULL,
     PRIMARY KEY (workspace_id, policy_id),
@@ -153,7 +155,7 @@ CREATE TABLE policy_distribution_rounds (
     round_number integer NOT NULL CHECK (round_number > 0),
     trigger text NOT NULL CHECK (trigger IN ('initial', 'material_revision', 'renewal', 'reissue')),
     revision_digest text NOT NULL CHECK (revision_digest ~ '^sha256:[0-9a-f]{64}$'),
-    due_days integer CHECK (due_days BETWEEN 1 AND 365),
+    due_days integer CHECK (due_days IS NULL OR due_days > 0),
     due_on date NOT NULL,
     next_renewal_on date,
     issued_at timestamptz NOT NULL DEFAULT statement_timestamp(),
@@ -173,6 +175,43 @@ CREATE TABLE policy_distribution_rounds (
 
 CREATE INDEX policy_distribution_rounds_policy_rev
     ON policy_distribution_rounds (workspace_id, policy_id, revision, round_number DESC);
+
+-- Open distribution rounds currently active against the policy's in-force revision.
+-- An open round follows minor revisions that take effect after `round.revision` (whether
+-- immediate or future-dated) as long as no non-minor (material) revision took effect after it.
+CREATE VIEW policy_distribution_active_rounds AS
+SELECT rd.workspace_id,
+       rd.id AS round_id,
+       rd.policy_id,
+       rd.revision AS round_revision,
+       lifecycle.revision AS active_revision,
+       rd.round_number
+FROM policy_distribution_rounds rd
+JOIN program_policies policy
+  ON (policy.workspace_id, policy.id) = (rd.workspace_id, rd.policy_id)
+JOIN program_policy_revision_lifecycle lifecycle
+  ON (lifecycle.workspace_id, lifecycle.policy_id) = (rd.workspace_id, rd.policy_id)
+ AND lifecycle.state = 'in_force'
+JOIN program_policy_publications pub
+  ON (pub.workspace_id, pub.policy_id, pub.revision)
+     = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+WHERE rd.closed_at IS NULL
+  AND policy.retired_at IS NULL
+  AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+  AND lifecycle.revision >= rd.revision
+  AND NOT EXISTS (
+      SELECT 1
+      FROM program_policy_publications mp
+      JOIN program_policy_revisions md
+        ON (md.workspace_id, md.policy_id, md.revision)
+           = (mp.workspace_id, mp.policy_id, mp.revision)
+      WHERE mp.workspace_id = rd.workspace_id
+        AND mp.policy_id = rd.policy_id
+        AND mp.revision > rd.revision
+        AND mp.revision <= lifecycle.revision
+        AND mp.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+        AND md.change_class IS DISTINCT FROM 'minor'
+  );
 
 -- 7. Additive nullable columns on existing 0042 tables (zero mutation of existing rows).
 ALTER TABLE policy_acknowledgement_assignments
@@ -215,6 +254,13 @@ CREATE UNIQUE INDEX policy_acknowledgement_grants_legacy_unique
 CREATE UNIQUE INDEX policy_acknowledgement_grants_round_unique
     ON policy_acknowledgement_grants (workspace_id, recipient_member_id, round_id)
     WHERE round_id IS NOT NULL;
+
+ALTER TABLE policy_acknowledgements
+    ADD COLUMN acknowledged_revision integer CHECK (acknowledged_revision > 0),
+    ADD COLUMN acknowledged_revision_digest text CHECK (
+        acknowledged_revision_digest ~ '^sha256:[0-9a-f]{64}$'
+    ),
+    ADD CHECK ((acknowledged_revision IS NULL) = (acknowledged_revision_digest IS NULL));
 
 -- 8. Immutable-history recipient rows in each distribution round.
 CREATE TABLE policy_distribution_recipients (
@@ -288,11 +334,16 @@ CREATE TABLE policy_distribution_events (
 CREATE INDEX policy_distribution_events_round
     ON policy_distribution_events (workspace_id, round_id, id DESC);
 
--- 9b. Idempotency log for mutating distribution actions (reassignment and manual reminders).
+-- 9b. Idempotency log for mutating audience and distribution POST actions.
 CREATE TABLE policy_distribution_requests (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     actor_member_id text NOT NULL,
-    scope_kind text NOT NULL CHECK (scope_kind IN ('reassign', 'remind')),
+    scope_kind text NOT NULL CHECK (scope_kind IN (
+        'reassign', 'remind',
+        'create_person', 'create_group', 'add_group_members',
+        'mark_person_left', 'create_exclusion', 'end_exclusion',
+        'add_round_recipients'
+    )),
     request_id text NOT NULL,
     request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
     response_json jsonb NOT NULL CHECK (jsonb_typeof(response_json) = 'object'),
@@ -391,6 +442,8 @@ CREATE TABLE audit_engagement_policy_rosters (
     round_number integer CHECK (round_number > 0),
     as_of_on date NOT NULL,
     policy_title text NOT NULL,
+    effective_from date NOT NULL,
+    superseded_on date,
     revision_digest text NOT NULL CHECK (revision_digest ~ '^sha256:[0-9a-f]{64}$'),
     roster_digest text NOT NULL CHECK (roster_digest ~ '^sha256:[0-9a-f]{64}$'),
     counts jsonb NOT NULL,
@@ -398,12 +451,16 @@ CREATE TABLE audit_engagement_policy_rosters (
     selected_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     selected_by_member_id text NOT NULL,
     PRIMARY KEY (workspace_id, engagement_id, id),
-    UNIQUE (workspace_id, engagement_id, policy_id, revision, as_of_on),
     FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
     FOREIGN KEY (workspace_id, policy_id, revision)
         REFERENCES program_policy_publications (workspace_id, policy_id, revision),
     FOREIGN KEY (workspace_id, round_id) REFERENCES policy_distribution_rounds (workspace_id, id)
 );
+
+CREATE UNIQUE INDEX audit_engagement_policy_rosters_unique
+    ON audit_engagement_policy_rosters (
+        workspace_id, engagement_id, policy_id, revision, as_of_on, COALESCE(round_id, 0)
+    );
 
 -- 13. Extend audit_engagement_feedback for policy version and policy roster targets.
 DO $$

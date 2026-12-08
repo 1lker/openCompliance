@@ -708,7 +708,7 @@ async fn operating_period_engagement_covers_every_version_in_force_and_refuses_d
             "workspaceId": f.workspace,
             "memberId": "operator",
             "policyRosterSelections": [
-                {"policyId": policy_a, "revision": 2, "asOfOn": "2026-05-01"},
+                {"policyId": policy_a, "revision": 2, "asOfOn": "2026-03-15"},
             ],
         })),
     )
@@ -731,6 +731,165 @@ async fn operating_period_engagement_covers_every_version_in_force_and_refuses_d
         .await,
         &[json!({"kind": "policy_version", "policyId": policy_a, "revision": 3})],
     );
+
+    // Policy C: v1 effective 2025-01-01, superseded on 2025-12-01 by v2 (never in force in H1 2026).
+    let policy_c = f
+        .publish_v1("op-c1", "Legacy Access Policy", "Superseded in 2025.")
+        .await;
+    f.set_effective_from(&policy_c, 1, NaiveDate::from_ymd_opt(2025, 1, 1).unwrap())
+        .await;
+    f.publish_next_material(
+        &policy_c,
+        1,
+        "op-c2",
+        "Legacy Access Policy",
+        "Active from December 2025.",
+    )
+    .await;
+    f.set_effective_from(&policy_c, 2, NaiveDate::from_ymd_opt(2025, 12, 1).unwrap())
+        .await;
+
+    // Policy D: v1 effective 2025-01-01, retired on 2025-12-01 (never in force in H1 2026).
+    let policy_d = f
+        .publish_v1("op-d1", "Retired Policy", "Retired in 2025.")
+        .await;
+    f.set_effective_from(&policy_d, 1, NaiveDate::from_ymd_opt(2025, 1, 1).unwrap())
+        .await;
+    sqlx::query(
+        "UPDATE program_policies
+         SET retired_at = '2025-12-01T12:00:00Z'::timestamptz,
+             retired_by_member_id = 'operator',
+             retirement_request_id = 'op-d1-retire'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(policy_d.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Refuses out-of-period published policyVersionSelections (Policy C v1 superseded in 2025).
+    let mut bad_oop_ver = base_eng("refuse-oop-ver");
+    bad_oop_ver["policyVersionSelections"] = json!([{"policyId": policy_c, "revision": 1}]);
+    assert_refused(
+        call(&f.app, ENGAGEMENTS, &f.operator, Some(bad_oop_ver)).await,
+        &[json!({"kind": "policy_version", "policyId": policy_c, "revision": 1})],
+    );
+
+    // Refuses superseded and retired revisions for policyRosterSelections on BOTH creation and /evidence
+    // (including mid-period superseded Policy A v1 queried after its 2026-03-01 supersession).
+    for (req, pid, rev, as_of) in [
+        ("refuse-sup-c1", &policy_c, 1, "2026-03-15"),
+        ("refuse-sup-a1", &policy_a, 1, "2026-03-15"),
+        ("refuse-ret-d1", &policy_d, 1, "2026-03-15"),
+    ] {
+        let mut bad_create = base_eng(req);
+        bad_create["policyRosterSelections"] =
+            json!([{"policyId": pid, "revision": rev, "asOfOn": as_of}]);
+        assert_refused(
+            call(&f.app, ENGAGEMENTS, &f.operator, Some(bad_create)).await,
+            &[json!({
+                "kind": "policy_roster",
+                "policyId": pid,
+                "revision": rev,
+                "asOfOn": as_of,
+            })],
+        );
+        assert_refused(
+            call(
+                &f.app,
+                &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+                &f.operator,
+                Some(json!({
+                    "workspaceId": f.workspace,
+                    "memberId": "operator",
+                    "policyRosterSelections": [
+                        {"policyId": pid, "revision": rev, "asOfOn": as_of},
+                    ],
+                })),
+            )
+            .await,
+            &[json!({
+                "kind": "policy_roster",
+                "policyId": pid,
+                "revision": rev,
+                "asOfOn": as_of,
+            })],
+        );
+    }
+
+    // Type 1 (soc2_type1) point-in-time engagement on 2026-03-15:
+    // refuses superseded Policy C v1 (at both 2026-03-15 and prior date 2025-06-01),
+    // and accepts in-force Policy A v2 for both policyVersionSelections and policyRosterSelections.
+    let base_type1 = |req: &str| {
+        json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": req,
+            "title": "SOC 2 Type 1 Point-in-Time",
+            "assuranceType": "soc2_type1",
+            "reviewerMemberId": "auditor",
+            "asOfOn": "2026-03-15",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+        })
+    };
+    for (req, as_of) in [
+        ("t1-refuse-sup-now", "2026-03-15"),
+        ("t1-refuse-sup-past", "2025-06-01"),
+    ] {
+        let mut bad_t1 = base_type1(req);
+        bad_t1["policyRosterSelections"] =
+            json!([{"policyId": policy_c, "revision": 1, "asOfOn": as_of}]);
+        assert_refused(
+            call(&f.app, ENGAGEMENTS, &f.operator, Some(bad_t1)).await,
+            &[json!({
+                "kind": "policy_roster",
+                "policyId": policy_c,
+                "revision": 1,
+                "asOfOn": as_of,
+            })],
+        );
+    }
+
+    let mut good_t1 = base_type1("valid-type1");
+    good_t1["policyVersionSelections"] = json!([{"policyId": policy_a, "revision": 2}]);
+    good_t1["policyRosterSelections"] =
+        json!([{"policyId": policy_a, "revision": 2, "asOfOn": "2026-03-15"}]);
+    let t1_eng = f.create_and_release(good_t1).await;
+    let t1_id = t1_eng["id"].as_str().unwrap().to_owned();
+    let (status, t1_detail) = call(&f.app, &format!("{ENGAGEMENTS}/{t1_id}"), &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{t1_detail}");
+    assert_eq!(t1_detail["policies"].as_array().unwrap().len(), 1);
+    assert_eq!(t1_detail["policies"][0]["revision"], 2);
+    assert_eq!(t1_detail["policyRosters"].as_array().unwrap().len(), 1);
+    assert_eq!(t1_detail["policyRosters"][0]["revision"], 2);
+
+    // Type 1 /evidence also refuses superseded Policy C v1.
+    for as_of in ["2026-03-15", "2025-06-01"] {
+        assert_refused(
+            call(
+                &f.app,
+                &format!("{ENGAGEMENTS}/{t1_id}/evidence"),
+                &f.operator,
+                Some(json!({
+                    "workspaceId": f.workspace,
+                    "memberId": "operator",
+                    "policyRosterSelections": [
+                        {"policyId": policy_c, "revision": 1, "asOfOn": as_of},
+                    ],
+                })),
+            )
+            .await,
+            &[json!({
+                "kind": "policy_roster",
+                "policyId": policy_c,
+                "revision": 1,
+                "asOfOn": as_of,
+            })],
+        );
+    }
 }
 
 #[tokio::test]
@@ -1114,6 +1273,7 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     );
 
     // 4. Follow-up -> operator response -> reviewer resolution on BOTH policy_version and policy_roster.
+    let mut follow_up_ids = Vec::new();
     for (tag, target) in [("pol", &policy_target), ("ros", &roster_target)] {
         let (status, fu) = call(
             &f.app,
@@ -1131,6 +1291,7 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
         .await;
         assert_eq!(status, StatusCode::CREATED, "{fu}");
         let fu_id = fu["id"].as_str().unwrap().to_owned();
+        follow_up_ids.push((tag, fu_id.clone()));
 
         let (status, reply) = call(
             &f.app,
@@ -1180,6 +1341,74 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     assert_eq!(entries.len(), 9, "{handoff}");
     assert!(entries.iter().any(|e| e["selection"] == policy_target));
     assert!(entries.iter().any(|e| e["selection"] == roster_target));
+
+    let expected_policy_digest = after_exc["policies"][0]["revisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let expected_roster_digest = after_exc["policyRosters"][0]["rosterDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 5. Completing the engagement blocks further feedback on both policy versions and rosters
+    // with 409 engagement_completed, and frozen snapshots survive complete + reopen intact.
+    let (status, completed) = call(
+        &f.app,
+        &format!("{detail_url}/complete"),
+        &f.operator,
+        Some(json!({"workspaceId": f.workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    assert_eq!(completed["state"], "completed");
+
+    for (tag, fu_id) in &follow_up_ids {
+        let (status, locked) = call(
+            &f.app,
+            &fb_url,
+            &f.operator,
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "requestId": format!("late-resp-{tag}"),
+                "action": "response",
+                "followUpId": fu_id,
+                "note": "Late response after completion.",
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, locked["error"].as_str()),
+            (StatusCode::CONFLICT, Some("engagement_completed")),
+            "{locked}"
+        );
+    }
+
+    let (status, reopened) = call(
+        &f.app,
+        &format!("{detail_url}/reopen"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "reason": "Reviewer requested one more check.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["state"], "in_review");
+
+    let (status, after_reopen) = call(&f.app, &detail_url, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{after_reopen}");
+    assert_eq!(
+        after_reopen["policies"][0]["revisionDigest"],
+        expected_policy_digest
+    );
+    assert_eq!(
+        after_reopen["policyRosters"][0]["rosterDigest"],
+        expected_roster_digest
+    );
 }
 
 #[tokio::test]
@@ -1269,8 +1498,8 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert_eq!(policy_rosters_section["status"], "included");
 
     let policy_file = format!("policies/{policy_id}/r1/policy.md");
-    let roster_csv_file = format!("policy-rosters/{policy_id}/r1/{today_str}/roster.csv");
-    let roster_json_file = format!("policy-rosters/{policy_id}/r1/{today_str}/roster.json");
+    let roster_csv_file = format!("policy-rosters/{policy_id}/r1/{today_str}/round-1/roster.csv");
+    let roster_json_file = format!("policy-rosters/{policy_id}/r1/{today_str}/round-1/roster.json");
 
     let manifest_files = manifest_json["files"].as_array().unwrap();
     for expected_path in [&policy_file, &roster_csv_file, &roster_json_file] {
@@ -1684,4 +1913,293 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{zero_ros_err}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
+    let f = PolicyFixture::new().await;
+    let today = f.today_utc().await;
+    let today_str = today.format("%Y-%m-%d").to_string();
+    let yesterday_str = (today - Days::new(1)).format("%Y-%m-%d").to_string();
+    let future_str = (today + Days::new(5)).format("%Y-%m-%d").to_string();
+    let period_from = (today - Days::new(10)).format("%Y-%m-%d").to_string();
+    let period_until = (today + Days::new(20)).format("%Y-%m-%d").to_string();
+
+    let p1_cookie = f.participant("p1", "Nadia Initial").await;
+    let _ = f.participant("p2", "Tariq Renewal").await;
+
+    let policy_id = f
+        .publish_v1(
+            "mr-pol",
+            "Acceptable Use Policy",
+            "Employees follow acceptable use rules.",
+        )
+        .await;
+    f.set_effective_from(&policy_id, 1, today - Days::new(10))
+        .await;
+    let other_policy_id = f
+        .publish_v1(
+            "mr-other",
+            "Other Security Policy",
+            "Separate policy for mismatched roundId checks.",
+        )
+        .await;
+    f.set_effective_from(&other_policy_id, 1, today - Days::new(10))
+        .await;
+
+    // Issue Round 1 (initial) on policy_id where p1 acknowledges, then Round 2 (reissue) where
+    // nobody has acknowledged yet — both issued on `today` for the same revision.
+    let r1 = f.issue_round(&policy_id, "mr-r1", &["p1", "p2"]).await;
+    let r1_id = r1["round"]["id"].as_str().unwrap().to_owned();
+    let p1_aid = assignment_for(&r1, "p1");
+    f.acknowledge(&p1_cookie, "p1", &p1_aid, "mr-ack-r1").await;
+
+    let (status, r2) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "mr-r2",
+            "trigger": "reissue",
+            "memberIds": ["p1", "p2"],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r2}");
+    let r2_id = r2["round"]["id"].as_str().unwrap().to_owned();
+
+    let other_round = f
+        .issue_round(&other_policy_id, "mr-other-r1", &["p1"])
+        .await;
+    let other_round_id = other_round["round"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Future asOfOn > TODAY_UTC inside an in-progress engagement period is refused across
+    // period-preview, creation, and Add Evidence (353-9).
+    let (status, preview) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/period-preview"),
+        &f.operator,
+        Some(json!({
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "records": [
+                {
+                    "kind": "policy_roster",
+                    "policyId": policy_id,
+                    "revision": 1,
+                    "asOfOn": future_str,
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["records"][0]["status"], "outside_period", "{preview}");
+
+    assert_refused(
+        call(
+            &f.app,
+            ENGAGEMENTS,
+            &f.operator,
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "requestId": "eng-future-roster",
+                "title": "Future Roster Refusal",
+                "reviewerMemberId": "auditor",
+                "periodFrom": period_from,
+                "periodUntil": period_until,
+                "accessStartsOn": period_from,
+                "accessEndsOn": "2999-12-31",
+                "selections": [],
+                "policyRosterSelections": [
+                    {"policyId": policy_id, "revision": 1, "asOfOn": future_str}
+                ],
+            })),
+        )
+        .await,
+        &[json!({
+            "kind": "policy_roster",
+            "policyId": policy_id,
+            "revision": 1,
+            "asOfOn": future_str,
+        })],
+    );
+
+    // 2. Create engagement with Round 1 pinned on `today`.
+    let eng = f
+        .create_and_release(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "eng-mr-single",
+            "title": "Multi-round Audit",
+            "reviewerMemberId": "auditor",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": r1_id}
+            ],
+        }))
+        .await;
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+
+    // Add Evidence refuses future asOfOn > TODAY_UTC as well.
+    assert_refused(
+        call(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+            &f.operator,
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "policyRosterSelections": [
+                    {"policyId": policy_id, "revision": 1, "asOfOn": future_str}
+                ],
+            })),
+        )
+        .await,
+        &[json!({
+            "kind": "policy_roster",
+            "policyId": policy_id,
+            "revision": 1,
+            "asOfOn": future_str,
+        })],
+    );
+
+    // 3. Re-sending the exact same (policy, rev, asOfOn, roundId=r1) returns 200 OK idempotently.
+    let (status, replay) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": r1_id}
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+
+    // 4. Unknown, cross-policy, and post-cutoff roundId on /evidence are ALWAYS refused with 409
+    // selection_unavailable (never 200 OK).
+    for (bad_as_of, bad_round_id) in [
+        (today_str.as_str(), "999999"),
+        (today_str.as_str(), other_round_id.as_str()),
+        (yesterday_str.as_str(), r1_id.as_str()),
+    ] {
+        assert_refused(
+            call(
+                &f.app,
+                &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+                &f.operator,
+                Some(json!({
+                    "workspaceId": f.workspace,
+                    "memberId": "operator",
+                    "policyRosterSelections": [
+                        {
+                            "policyId": policy_id,
+                            "revision": 1,
+                            "asOfOn": bad_as_of,
+                            "roundId": bad_round_id,
+                        }
+                    ],
+                })),
+            )
+            .await,
+            &[json!({
+                "kind": "policy_roster",
+                "policyId": policy_id,
+                "revision": 1,
+                "asOfOn": bad_as_of,
+                "roundId": bad_round_id,
+            })],
+        );
+    }
+
+    // 5. Adding Round 2 on the SAME (policy_id, revision=1, asOfOn=today) succeeds with 201 and
+    // freezes both rounds distinctly (Round 1 has 1 acked, Round 2 has 0 acked).
+    let (status, added_r2) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": r2_id}
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added_r2}");
+
+    let (status, detail) = call(&f.app, &format!("{ENGAGEMENTS}/{eng_id}"), &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let rosters = detail["policyRosters"].as_array().unwrap();
+    assert_eq!(rosters.len(), 2, "{detail}");
+    assert_eq!(rosters[0]["roundNumber"], 1);
+    assert_eq!(rosters[0]["counts"]["acknowledged"], 1);
+    assert_eq!(rosters[1]["roundNumber"], 2);
+    assert_eq!(rosters[1]["counts"]["acknowledged"], 0);
+
+    // 6. Creating an engagement with BOTH rounds simultaneously succeeds and exports deterministic
+    // non-colliding `round-1` and `round-2` ZIP paths that verify offline.
+    let both = f
+        .create_and_release(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "eng-mr-both",
+            "title": "Both Rounds Audit",
+            "reviewerMemberId": "auditor",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": r1_id},
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": r2_id},
+            ],
+        }))
+        .await;
+    let both_id = both["id"].as_str().unwrap().to_owned();
+    let (status, _, zip_bytes) = post_raw(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{both_id}/export"),
+        &f.auditor,
+        json!({"workspaceId": f.workspace, "memberId": "auditor"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, history) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{both_id}/exports"),
+        &f.auditor,
+        None,
+    )
+    .await;
+    let fp = history["signingFingerprint"].as_str().unwrap();
+    let report = verify(&mut Cursor::new(&zip_bytes), Some(fp));
+    assert!(report.passed(), "{}", report.render());
+    let archive_names: Vec<String> = files(&zip_bytes).into_iter().map(|(n, _)| n).collect();
+    for expected in [
+        format!("policy-rosters/{policy_id}/r1/{today_str}/round-1/roster.csv"),
+        format!("policy-rosters/{policy_id}/r1/{today_str}/round-1/roster.json"),
+        format!("policy-rosters/{policy_id}/r1/{today_str}/round-2/roster.csv"),
+        format!("policy-rosters/{policy_id}/r1/{today_str}/round-2/roster.json"),
+    ] {
+        assert!(
+            archive_names.contains(&expected),
+            "missing {expected} in {archive_names:?}"
+        );
+    }
 }

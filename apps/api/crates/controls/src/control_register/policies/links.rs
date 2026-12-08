@@ -1193,17 +1193,17 @@ async fn acknowledgement_counts(
              FROM UNNEST($2::bigint[], $3::integer[]) AS t(policy_id, revision)
          ),
          open_rounds AS (
-             SELECT DISTINCT ON (r.policy_id, r.revision)
-                    r.id AS round_id, r.policy_id, r.revision
-             FROM policy_distribution_rounds r
-             JOIN targets t ON (t.policy_id, t.revision) = (r.policy_id, r.revision)
-             WHERE r.workspace_id = $1 AND r.closed_at IS NULL
-             ORDER BY r.policy_id, r.revision, r.round_number DESC
+             SELECT DISTINCT ON (a.policy_id, a.active_revision)
+                    a.round_id, a.policy_id, a.active_revision AS revision
+             FROM policy_distribution_active_rounds a
+             JOIN targets t ON (t.policy_id, t.revision) = (a.policy_id, a.active_revision)
+             WHERE a.workspace_id = $1
+             ORDER BY a.policy_id, a.active_revision, a.round_number DESC
          ),
          round_counts AS (
              SELECT o.policy_id, o.revision,
-                    count(*) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned,
-                    count(*) FILTER (
+                    count(rec.id) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned,
+                    count(rec.id) FILTER (
                         WHERE rec.closed_state IS NULL AND rec.acknowledged_at IS NOT NULL
                     )::bigint AS acknowledged
              FROM open_rounds o

@@ -1505,6 +1505,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
+    let policy_distribution_schedule = tokio::spawn(
+        control_register::policies::distribution::run_schedule(state.pool.clone()),
+    );
     let dns = email_domain::system_resolver();
     let email_domains = tokio::spawn(email_domain::run_scheduled(
         state.pool.clone(),
@@ -1764,6 +1767,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    policy_distribution_schedule.abort();
+    let _ = policy_distribution_schedule.await;
     email_domains.abort();
     let _ = email_domains.await;
     if let Some(scheduler) = google_scheduler {

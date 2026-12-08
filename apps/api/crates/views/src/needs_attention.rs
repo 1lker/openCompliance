@@ -592,7 +592,7 @@ pub async fn list(
         &format!(
             "(SELECT {}, due_on, policy_id, round_id FROM (
                   SELECT round.policy_id AS policy_id,
-                         round.revision AS revision,
+                         active.active_revision AS revision,
                          round.id AS round_id,
                          draft.title || ' (' || count(*)::text || ' overdue)' AS label,
                          policy.owner_member_id AS owner_member_id,
@@ -600,26 +600,18 @@ pub async fn list(
                   FROM policy_distribution_recipients r
                   JOIN policy_distribution_rounds round
                     ON (round.workspace_id, round.id) = (r.workspace_id, r.round_id)
+                  JOIN policy_distribution_active_rounds active
+                    ON (active.workspace_id, active.round_id) = (round.workspace_id, round.id)
                   JOIN program_policies policy
                     ON (policy.workspace_id, policy.id) = (round.workspace_id, round.policy_id)
-                  JOIN program_policy_revision_lifecycle lifecycle
-                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
-                  JOIN program_policy_publications pub
-                    ON (pub.workspace_id, pub.policy_id, pub.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
                   JOIN program_policy_revisions draft
                     ON (draft.workspace_id, draft.policy_id, draft.revision)
-                     = (round.workspace_id, round.policy_id, round.revision)
+                     = (active.workspace_id, active.policy_id, active.active_revision)
                   WHERE r.workspace_id = $1
-                    AND round.closed_at IS NULL
-                    AND policy.retired_at IS NULL
-                    AND lifecycle.state = 'in_force'
-                    AND pub.effective_from <= {TODAY_UTC}
                     AND r.acknowledged_at IS NULL
                     AND r.closed_state IS NULL
                     AND {recipient_overdue}
-                  GROUP BY round.policy_id, round.revision, round.id, draft.title,
+                  GROUP BY round.policy_id, active.active_revision, round.id, draft.title,
                            policy.owner_member_id
               ) overdue_acknowledgements) source",
             row(
@@ -637,28 +629,20 @@ pub async fn list(
         &format!(
             "(SELECT {}, renewal_on, policy_id, round_id FROM (
                   SELECT round.policy_id AS policy_id,
-                         lifecycle.revision AS revision,
+                         active.active_revision AS revision,
                          round.id AS round_id,
                          draft.title AS label,
                          policy.owner_member_id AS owner_member_id,
                          round.next_renewal_on AS renewal_on
                   FROM policy_distribution_rounds round
+                  JOIN policy_distribution_active_rounds active
+                    ON (active.workspace_id, active.round_id) = (round.workspace_id, round.id)
                   JOIN program_policies policy
                     ON (policy.workspace_id, policy.id) = (round.workspace_id, round.policy_id)
-                  JOIN program_policy_revision_lifecycle lifecycle
-                    ON (lifecycle.workspace_id, lifecycle.policy_id)
-                     = (round.workspace_id, round.policy_id)
-                   AND lifecycle.state = 'in_force'
-                  JOIN program_policy_publications pub
-                    ON (pub.workspace_id, pub.policy_id, pub.revision)
-                     = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
                   JOIN program_policy_revisions draft
                     ON (draft.workspace_id, draft.policy_id, draft.revision)
-                     = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                     = (active.workspace_id, active.policy_id, active.active_revision)
                   WHERE round.workspace_id = $1
-                    AND round.closed_at IS NULL
-                    AND policy.retired_at IS NULL
-                    AND pub.effective_from <= {TODAY_UTC}
                     AND round.next_renewal_on IS NOT NULL
                     AND round.next_renewal_on <= {TODAY_UTC}
               ) renewals_due) source",

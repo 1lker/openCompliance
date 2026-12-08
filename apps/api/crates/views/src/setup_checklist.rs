@@ -588,18 +588,17 @@ async fn count_records(
                AND lifecycle.state = 'in_force'
          ),
          open_rounds AS (
-             SELECT DISTINCT ON (r.policy_id, r.revision)
-                    r.id AS round_id, r.policy_id, r.revision
-             FROM policy_distribution_rounds r
-             JOIN in_force f ON (f.policy_id, f.revision) = (r.policy_id, r.revision)
-             WHERE r.workspace_id = $1 AND r.closed_at IS NULL
-             ORDER BY r.policy_id, r.revision, r.round_number DESC
+             SELECT DISTINCT ON (a.policy_id)
+                    a.round_id, a.policy_id, a.active_revision AS revision
+             FROM policy_distribution_active_rounds a
+             WHERE a.workspace_id = $1
+             ORDER BY a.policy_id, a.round_number DESC
          ),
          round_counts AS (
-             SELECT count(*) FILTER (
+             SELECT count(rec.id) FILTER (
                         WHERE rec.closed_state IS NULL AND rec.acknowledged_at IS NOT NULL
                     )::bigint AS acknowledged,
-                    count(*) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned
+                    count(rec.id) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned
              FROM open_rounds o
              JOIN policy_distribution_recipients rec
                ON (rec.workspace_id, rec.round_id) = ($1, o.round_id)
@@ -615,7 +614,7 @@ async fn count_records(
                AND live.round_id IS NULL
                AND NOT EXISTS (
                    SELECT 1 FROM open_rounds o
-                   WHERE (o.policy_id, o.revision) = (live.policy_id, live.revision)
+                   WHERE o.policy_id = live.policy_id
                )
          )
          SELECT (SELECT acknowledged FROM round_counts) + (SELECT acknowledged FROM legacy_counts),

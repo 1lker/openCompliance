@@ -540,8 +540,17 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
     let fp = fingerprint(&key.public_key);
     let as_of = NaiveDate::from_ymd_opt(2026, 3, 15).unwrap();
     let policy_file = package::policy_path("7", 1);
-    let csv_file = package::policy_roster_path("7", 1, as_of, "csv");
-    let json_file = package::policy_roster_path("7", 1, as_of, "json");
+    let csv_file = package::policy_roster_path("7", 1, as_of, Some(1), "csv");
+    let json_file = package::policy_roster_path("7", 1, as_of, Some(1), "json");
+    assert_eq!(csv_file, "policy-rosters/7/r1/2026-03-15/round-1/roster.csv");
+    assert_eq!(
+        json_file,
+        "policy-rosters/7/r1/2026-03-15/round-1/roster.json"
+    );
+    assert_eq!(
+        package::policy_roster_path("7", 1, as_of, None, "csv"),
+        "policy-rosters/7/r1/2026-03-15/roster.csv"
+    );
     let signed = package::sign(
         header(),
         &Selected {
@@ -672,4 +681,37 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
         ),
         Err(PackageError::Unavailable)
     ));
+}
+
+#[tokio::test]
+async fn pre_pr_format_version_1_package_with_policy_rosters_not_available_verifies_offline() {
+    let package = signed().await;
+    let mut entries = files(&package.bytes);
+    let mut legacy_manifest: Value = serde_json::from_slice(&entries[0].1).unwrap();
+    let sections = legacy_manifest["sections"].as_array_mut().unwrap();
+    let rosters = sections
+        .iter_mut()
+        .find(|section| section["name"] == "policyRosters")
+        .unwrap();
+    *rosters = json!({
+        "name": "policyRosters",
+        "status": "notAvailable",
+        "note": "Policy acknowledgement rosters were not available when this package was exported."
+    });
+    entries[0].1 = serde_json::to_vec_pretty(&legacy_manifest).unwrap();
+    entries[1].1 = package
+        .key
+        .sign(&package.secret, "northwind", &entries[0].1)
+        .unwrap();
+
+    let report = check(&archive(&entries), Some(&package.fingerprint));
+    assert!(report.passed(), "{}", report.render());
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("policyRosters: not in the package")),
+        "{}",
+        report.render()
+    );
 }

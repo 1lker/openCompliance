@@ -404,12 +404,14 @@ pub async fn export(
             &snapshot.policy_id,
             snapshot.revision,
             snapshot.as_of_on,
+            snapshot.round_number,
             "csv",
         );
         let json_file = package::policy_roster_path(
             &snapshot.policy_id,
             snapshot.revision,
             snapshot.as_of_on,
+            snapshot.round_number,
             "json",
         );
         let csv_bytes = render_csv(&snapshot)?;

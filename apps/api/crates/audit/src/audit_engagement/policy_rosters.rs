@@ -26,7 +26,7 @@ use crate::{
     access::{self, Member},
     control_register::policies::roster::{
         PolicyExportFormat, PolicyExportResponse, RosterCounts, RosterRow, RosterSnapshot,
-        render_csv, render_json, snapshot_as_of,
+        render_csv, render_json, resolve_governing_round_in_tx, snapshot_as_of,
     },
     errors::{self, invalid, not_found},
     valid_id,
@@ -50,8 +50,13 @@ impl PolicyRosterSelection {
         self.parsed().is_ok()
     }
 
-    pub(super) fn key(&self) -> (&str, i32, NaiveDate) {
-        (self.policy_id.as_str(), self.revision, self.as_of_on)
+    pub(super) fn key(&self) -> (&str, i32, NaiveDate, Option<&str>) {
+        (
+            self.policy_id.as_str(),
+            self.revision,
+            self.as_of_on,
+            self.round_id.as_deref(),
+        )
     }
 
     pub(super) fn parsed(&self) -> Result<(i64, i32, NaiveDate, Option<i64>), AppError> {
@@ -177,58 +182,22 @@ impl FrozenPolicyRoster {
 const FROZEN_ROSTER_SELECT: &str = "
     SELECT r.id, r.policy_id, r.revision, r.round_id, r.round_number, r.as_of_on,
            r.policy_title, r.revision_digest, r.roster_digest, r.counts, r.rows, r.selected_at,
-           pub.effective_from,
-           least(
-               (SELECT min(q.effective_from)
-                FROM program_policy_publications q
-                WHERE (q.workspace_id, q.policy_id) = (pub.workspace_id, pub.policy_id)
-                  AND (q.effective_from, q.revision) > (pub.effective_from, pub.revision)
-                  AND q.published_at <= r.selected_at),
-               CASE WHEN policy.retired_at <= r.selected_at
-                    THEN (policy.retired_at AT TIME ZONE 'UTC')::date
-               END
-           ) AS superseded_on
-    FROM audit_engagement_policy_rosters r
-    JOIN program_policy_publications pub
-      ON (pub.workspace_id, pub.policy_id, pub.revision)
-       = (r.workspace_id, r.policy_id, r.revision)
-    JOIN program_policies policy
-      ON (policy.workspace_id, policy.id) = (r.workspace_id, r.policy_id)";
+           r.effective_from, r.superseded_on
+    FROM audit_engagement_policy_rosters r";
 
-/// Parameters identifying one dated roster to evaluate against an engagement window.
-pub(super) struct RosterTarget<'a> {
-    pub(super) policy_id: &'a str,
-    pub(super) revision: i32,
-    pub(super) as_of_on: NaiveDate,
-    pub(super) round_id: Option<&'a str>,
-}
-
-/// Evaluates whether a dated roster selection is valid for `window`.
+/// Resolves the effective governing `round_id` (which is `None` for legacy/unrounded rosters) for a
+/// published, non-zero-day `(policy_id, revision)` as of `as_of_on`.
 ///
-/// Refuses drafts/unapproved/unpublished revisions, missing/post-cutoff explicit rounds,
-/// `as_of_on < effective_from`, and `as_of_on` outside the engagement's period/as-of window.
-pub(super) async fn assess_roster(
+/// Returns `Ok(None)` when the revision does not exist, was superseded on its effective day, or an
+/// explicit `round_id` is missing/foreign/mismatched/post-cutoff.
+pub(super) async fn resolve_effective_round(
     connection: &mut PgConnection,
     workspace_id: &str,
-    target: RosterTarget<'_>,
-    window: EvidenceWindow,
-) -> Result<Option<(Governing, bool)>, AppError> {
-    let Ok(policy_id) = positive_id(target.policy_id) else {
-        return Ok(None);
-    };
-    let revision = target.revision;
-    let as_of_on = target.as_of_on;
-    if revision <= 0 {
-        return Ok(None);
-    }
-    let round_id = match target.round_id {
-        Some(raw) => match positive_id(raw) {
-            Ok(id) => Some(id),
-            Err(_) => return Ok(None),
-        },
-        None => None,
-    };
-
+    policy_id: i64,
+    revision: i32,
+    as_of_on: NaiveDate,
+    round_id: Option<i64>,
+) -> Result<Option<Option<i64>>, AppError> {
     let row = sqlx::query_as::<_, (NaiveDate, Option<NaiveDate>)>(
         "SELECT p.effective_from,
                 least(
@@ -255,6 +224,95 @@ pub(super) async fn assess_roster(
     if ends_on.is_some_and(|end| end <= effective_from) {
         return Ok(None);
     }
+    let Some(cutoff) = as_of_on
+        .succ_opt()
+        .and_then(|next_day| next_day.and_hms_opt(0, 0, 0))
+        .map(|midnight| Utc.from_utc_datetime(&midnight))
+    else {
+        return Ok(None);
+    };
+    match resolve_governing_round_in_tx(
+        connection,
+        workspace_id,
+        policy_id,
+        revision,
+        effective_from,
+        cutoff,
+        round_id,
+    )
+    .await
+    {
+        Ok(found) => Ok(Some(found.map(|round| round.id))),
+        Err(error) if error.status().is_server_error() => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
+/// Parameters identifying one dated roster to evaluate against an engagement window.
+pub(super) struct RosterTarget<'a> {
+    pub(super) policy_id: &'a str,
+    pub(super) revision: i32,
+    pub(super) as_of_on: NaiveDate,
+    pub(super) round_id: Option<&'a str>,
+}
+
+/// Evaluates whether a dated roster selection is valid for `window`.
+///
+/// Refuses drafts/unapproved/unpublished revisions, zero-day revisions, missing/post-cutoff
+/// explicit rounds, future dates (`as_of_on > TODAY_UTC`), dates outside the revision's in-force
+/// range, revisions not in force during `window`, and `as_of_on` outside the engagement window.
+pub(super) async fn assess_roster(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    target: RosterTarget<'_>,
+    window: EvidenceWindow,
+) -> Result<Option<(Governing, bool)>, AppError> {
+    let Ok(policy_id) = positive_id(target.policy_id) else {
+        return Ok(None);
+    };
+    let revision = target.revision;
+    let as_of_on = target.as_of_on;
+    if revision <= 0 {
+        return Ok(None);
+    }
+    let round_id = match target.round_id {
+        Some(raw) => match positive_id(raw) {
+            Ok(id) => Some(id),
+            Err(_) => return Ok(None),
+        },
+        None => None,
+    };
+    let Some((from, until)) = super::policies::days(window) else {
+        return Ok(None);
+    };
+
+    let row = sqlx::query_as::<_, (NaiveDate, Option<NaiveDate>, NaiveDate)>(
+        "SELECT p.effective_from,
+                least(
+                    (SELECT min(q.effective_from) FROM program_policy_publications q
+                     WHERE (q.workspace_id, q.policy_id) = (p.workspace_id, p.policy_id)
+                       AND (q.effective_from, q.revision) > (p.effective_from, p.revision)),
+                    (policy.retired_at AT TIME ZONE 'UTC')::date
+                ) AS ends_on,
+                (statement_timestamp() AT TIME ZONE 'UTC')::date AS today_utc
+         FROM program_policy_publications p
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = (p.workspace_id, p.policy_id)
+         WHERE p.workspace_id = $1 AND p.policy_id = $2 AND p.revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(policy_id)
+    .bind(revision)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some((effective_from, ends_on, today_utc)) = row else {
+        return Ok(None);
+    };
+    if ends_on.is_some_and(|end| end <= effective_from) {
+        return Ok(None);
+    }
     if as_of_on < effective_from {
         return Ok(Some((
             Governing {
@@ -265,35 +323,35 @@ pub(super) async fn assess_roster(
         )));
     }
     if let Some(explicit_round_id) = round_id {
-        let Some(next_day) = as_of_on.succ_opt() else {
+        let Some(cutoff) = as_of_on
+            .succ_opt()
+            .and_then(|next_day| next_day.and_hms_opt(0, 0, 0))
+            .map(|midnight| Utc.from_utc_datetime(&midnight))
+        else {
             return Ok(None);
         };
-        let Some(midnight) = next_day.and_hms_opt(0, 0, 0) else {
-            return Ok(None);
-        };
-        let cutoff = Utc.from_utc_datetime(&midnight);
-        let round_valid: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM policy_distribution_rounds
-                 WHERE workspace_id = $1 AND id = $2
-                   AND policy_id = $3 AND revision = $4
-                   AND issued_at < $5
-             )",
+        match resolve_governing_round_in_tx(
+            connection,
+            workspace_id,
+            policy_id,
+            revision,
+            effective_from,
+            cutoff,
+            Some(explicit_round_id),
         )
-        .bind(workspace_id)
-        .bind(explicit_round_id)
-        .bind(policy_id)
-        .bind(revision)
-        .bind(cutoff)
-        .fetch_one(connection)
         .await
-        .map_err(errors::database_unavailable)?;
-        if !round_valid {
-            return Ok(None);
+        {
+            Ok(Some(_)) => {}
+            Ok(None) => return Ok(None),
+            Err(error) if error.status().is_server_error() => return Err(error),
+            Err(_) => return Ok(None),
         }
     }
 
-    let in_period = window.contains(as_of_on);
+    let version_in_window = effective_from < until && ends_on.is_none_or(|end| end > from);
+    let date_in_revision = as_of_on >= effective_from && ends_on.is_none_or(|end| as_of_on < end);
+    let in_period =
+        version_in_window && date_in_revision && window.contains(as_of_on) && as_of_on <= today_utc;
     Ok(Some((
         Governing {
             date: as_of_on,
@@ -312,7 +370,15 @@ pub(super) async fn attach(
     selection: &PolicyRosterSelection,
 ) -> Result<(), AppError> {
     let (policy_id, revision, as_of_on, round_id) = selection.parsed()?;
-    if !engagement.window().contains(as_of_on) {
+    let Some((from, until)) = super::policies::days(engagement.window()) else {
+        return Err(selection_unavailable());
+    };
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if as_of_on > today_utc || !engagement.window().contains(as_of_on) {
         return Err(selection_unavailable());
     }
     let snapshot = match snapshot_as_of(
@@ -329,9 +395,15 @@ pub(super) async fn attach(
         Err(error) if error.status().is_server_error() => return Err(error),
         Err(_) => return Err(selection_unavailable()),
     };
+    let version_in_window =
+        snapshot.effective_from < until && snapshot.superseded_on.is_none_or(|end| end > from);
+    let date_in_revision =
+        as_of_on >= snapshot.effective_from && snapshot.superseded_on.is_none_or(|end| as_of_on < end);
     if snapshot
         .superseded_on
         .is_some_and(|end| end <= snapshot.effective_from)
+        || !version_in_window
+        || !date_in_revision
     {
         return Err(selection_unavailable());
     }
@@ -344,8 +416,9 @@ pub(super) async fn attach(
     sqlx::query(
         "INSERT INTO audit_engagement_policy_rosters
              (workspace_id, engagement_id, policy_id, revision, round_id, round_number, as_of_on,
-              policy_title, revision_digest, roster_digest, counts, rows, selected_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+              effective_from, superseded_on, policy_title, revision_digest, roster_digest, counts,
+              rows, selected_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -354,6 +427,8 @@ pub(super) async fn attach(
     .bind(stored_round_id)
     .bind(snapshot.round_number)
     .bind(snapshot.as_of_on)
+    .bind(snapshot.effective_from)
+    .bind(snapshot.superseded_on)
     .bind(&snapshot.policy_title)
     .bind(&snapshot.revision_digest)
     .bind(&snapshot.roster_digest)
@@ -366,15 +441,17 @@ pub(super) async fn attach(
     Ok(())
 }
 
-/// Keys `(policy_id, revision, as_of_on)` already held in `audit_engagement_policy_rosters`.
+/// Keys `(policy_id, revision, as_of_on, round_id)` already held in
+/// `audit_engagement_policy_rosters`.
 pub(super) async fn held_keys(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<(i64, i32, NaiveDate)>, AppError> {
+) -> Result<Vec<(i64, i32, NaiveDate, Option<i64>)>, AppError> {
     sqlx::query_as(
-        "SELECT policy_id, revision, as_of_on FROM audit_engagement_policy_rosters
+        "SELECT policy_id, revision, as_of_on, round_id
+         FROM audit_engagement_policy_rosters
          WHERE workspace_id = $1 AND engagement_id = $2
-         ORDER BY policy_id, revision, as_of_on",
+         ORDER BY policy_id, revision, as_of_on, round_id NULLS FIRST",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
