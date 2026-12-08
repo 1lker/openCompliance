@@ -1937,6 +1937,49 @@ impl LifecycleCatalog {
         None
     }
 
+    /// Evaluates workspace `support_date_overrides` alone for one Azure virtual machine,
+    /// returning `Some(decision)` when an override matches so offline replay judges apply the
+    /// exact same override precedence as [`LifecycleCatalog::evaluate_azure_vm`].
+    pub fn evaluate_azure_vm_override(
+        os_name: &str,
+        os_version: &str,
+        image_offer: &str,
+        image_sku: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> Option<LifecycleDecision> {
+        let target = extract_azure_vm_target(os_name, os_version, image_offer, image_sku);
+        Self::azure_vm_date_override(&target, run_date, overrides)
+    }
+
+    fn azure_vm_date_override(
+        target: &AzureVmTarget,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> Option<LifecycleDecision> {
+        if let Some(ref lic) = target.license
+            && let Some((key, date)) = find_exact_override(overrides, lic)
+        {
+            return Some(Self::override_decision(
+                key,
+                date,
+                run_date,
+                Some(lic.clone()),
+            ));
+        }
+        for (plat, ver) in &target.pairs {
+            if let Some((key, date)) = find_platform_override(overrides, plat, ver) {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+        }
+        for raw in &target.raw_override_keys {
+            if let Some((key, date)) = find_exact_override(overrides, raw) {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+        }
+        None
+    }
+
     /// Evaluates one Azure virtual machine (`instanceView` `osName`/`osVersion` or deallocated
     /// `storageProfile.imageReference` `offer`/`sku`) against workspace `overrides` first and the
     /// shipped `azure-vm` catalog second (ISM-1501).
@@ -1953,25 +1996,52 @@ impl LifecycleCatalog {
         if target.pairs.is_empty() && target.raw_override_keys.is_empty() {
             return self.unmapped_decision();
         }
-        if let Some(ref lic) = target.license
-            && let Some((key, date)) = find_exact_override(overrides, lic)
-        {
-            return Self::override_decision(key, date, run_date, Some(lic.clone()));
-        }
-        for (plat, ver) in &target.pairs {
-            if let Some((key, date)) = find_platform_override(overrides, plat, ver) {
-                return Self::override_decision(key, date, run_date, None);
-            }
-        }
-        for raw in &target.raw_override_keys {
-            if let Some((key, date)) = find_exact_override(overrides, raw) {
-                return Self::override_decision(key, date, run_date, None);
-            }
+        if let Some(decision) = Self::azure_vm_date_override(&target, run_date, overrides) {
+            return decision;
         }
         match self.find_azure_vm_entry(&target) {
             Some((entry, lic)) => self.decision_from_entry(entry, run_date, lic),
             None => self.unmapped_decision(),
         }
+    }
+
+    /// Evaluates workspace `release_currency_overrides` alone for one Azure virtual machine,
+    /// matching [`LifecycleCatalog::evaluate_azure_vm_currency`] override precedence.
+    pub fn evaluate_azure_vm_currency_override(
+        os_name: &str,
+        os_version: &str,
+        image_offer: &str,
+        image_sku: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> Option<CurrencyDecision> {
+        let target = extract_azure_vm_target(os_name, os_version, image_offer, image_sku);
+        Self::azure_vm_currency_override(&target, overrides)
+    }
+
+    fn azure_vm_currency_override(
+        target: &AzureVmTarget,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> Option<CurrencyDecision> {
+        if let Some(ref lic) = target.license
+            && let Some((key, currency)) = find_exact_override_value(overrides, lic)
+        {
+            return Some(Self::override_currency_decision(
+                key,
+                currency,
+                Some(lic.clone()),
+            ));
+        }
+        for (plat, ver) in &target.pairs {
+            if let Some((key, currency)) = find_platform_override_value(overrides, plat, ver) {
+                return Some(Self::override_currency_decision(key, currency, None));
+            }
+        }
+        for raw in &target.raw_override_keys {
+            if let Some((key, currency)) = find_exact_override_value(overrides, raw) {
+                return Some(Self::override_currency_decision(key, currency, None));
+            }
+        }
+        None
     }
 
     /// Evaluates one Azure virtual machine for N / N-1 release currency against workspace
@@ -1988,25 +2058,69 @@ impl LifecycleCatalog {
         if target.pairs.is_empty() && target.raw_override_keys.is_empty() {
             return self.unmapped_currency_decision();
         }
-        if let Some(ref lic) = target.license
-            && let Some((key, currency)) = find_exact_override_value(overrides, lic)
-        {
-            return Self::override_currency_decision(key, currency, Some(lic.clone()));
-        }
-        for (plat, ver) in &target.pairs {
-            if let Some((key, currency)) = find_platform_override_value(overrides, plat, ver) {
-                return Self::override_currency_decision(key, currency, None);
-            }
-        }
-        for raw in &target.raw_override_keys {
-            if let Some((key, currency)) = find_exact_override_value(overrides, raw) {
-                return Self::override_currency_decision(key, currency, None);
-            }
+        if let Some(decision) = Self::azure_vm_currency_override(&target, overrides) {
+            return decision;
         }
         match self.find_azure_vm_entry(&target) {
             Some((entry, lic)) => self.currency_decision_from_entry(entry, lic),
             None => self.unmapped_currency_decision(),
         }
+    }
+
+    /// Evaluates workspace `support_date_overrides` alone for one Azure managed online-service
+    /// runtime (`"app-service"` or `"aks"`), matching [`LifecycleCatalog::evaluate_azure_runtime`].
+    pub fn evaluate_azure_runtime_override(
+        runtime_service: &str,
+        runtime_id: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> Option<LifecycleDecision> {
+        let service = normalize_identifier(runtime_service);
+        let raw_id = normalize_identifier(runtime_id);
+        if service.is_empty() || raw_id.is_empty() {
+            return None;
+        }
+        if service == "aks" {
+            let ver_part = raw_id.strip_prefix("aks:").unwrap_or(&raw_id).trim();
+            if ver_part.is_empty() {
+                return None;
+            }
+            let full_key = format!("aks:{ver_part}");
+            let minor_key = extract_aks_minor(ver_part);
+            if let Some((key, date)) = find_exact_override(overrides, &full_key) {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+            if let Some(ref minor) = minor_key
+                && let Some((key, date)) = find_exact_override(overrides, minor)
+            {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+            if let Some((key, date)) = find_exact_override(overrides, ver_part) {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+            if let Some(ref minor) = minor_key
+                && let Some(bare) = minor.strip_prefix("aks:")
+                && let Some((key, date)) = find_exact_override(overrides, bare)
+            {
+                return Some(Self::override_decision(key, date, run_date, None));
+            }
+            return None;
+        }
+        if service == "app-service" {
+            let candidates = azure_app_service_lookup_keys(&raw_id);
+            for cand in &candidates {
+                let qualified = format!("app-service:{cand}");
+                if let Some((key, date)) = find_exact_override(overrides, &qualified) {
+                    return Some(Self::override_decision(key, date, run_date, None));
+                }
+            }
+            for cand in &candidates {
+                if let Some((key, date)) = find_exact_override(overrides, cand) {
+                    return Some(Self::override_decision(key, date, run_date, None));
+                }
+            }
+        }
+        None
     }
 
     /// Evaluates one Azure managed online-service runtime (`runtime_service` in `"app-service"`
@@ -2024,6 +2138,11 @@ impl LifecycleCatalog {
         if service.is_empty() || raw_id.is_empty() {
             return self.unmapped_decision();
         }
+        if let Some(decision) =
+            Self::evaluate_azure_runtime_override(&service, &raw_id, run_date, overrides)
+        {
+            return decision;
+        }
 
         if service == "aks" {
             let ver_part = raw_id.strip_prefix("aks:").unwrap_or(&raw_id).trim();
@@ -2032,25 +2151,6 @@ impl LifecycleCatalog {
             }
             let full_key = format!("aks:{ver_part}");
             let minor_key = extract_aks_minor(ver_part);
-
-            if let Some((key, date)) = find_exact_override(overrides, &full_key) {
-                return Self::override_decision(key, date, run_date, None);
-            }
-            if let Some(ref minor) = minor_key
-                && let Some((key, date)) = find_exact_override(overrides, minor)
-            {
-                return Self::override_decision(key, date, run_date, None);
-            }
-            if let Some((key, date)) = find_exact_override(overrides, ver_part) {
-                return Self::override_decision(key, date, run_date, None);
-            }
-            if let Some(ref minor) = minor_key
-                && let Some(bare) = minor.strip_prefix("aks:")
-                && let Some((key, date)) = find_exact_override(overrides, bare)
-            {
-                return Self::override_decision(key, date, run_date, None);
-            }
-
             if let Some(entry) = self.find_azure_runtime_entry("aks", &full_key) {
                 return self.decision_from_entry(entry, run_date, None);
             }
@@ -2063,29 +2163,69 @@ impl LifecycleCatalog {
         }
 
         if service == "app-service" {
-            let candidates = azure_app_service_lookup_keys(&raw_id);
-            for cand in &candidates {
-                let qualified = format!("app-service:{cand}");
-                if let Some((key, date)) = find_exact_override(overrides, &qualified) {
-                    return Self::override_decision(key, date, run_date, None);
-                }
-            }
-            for cand in &candidates {
-                if let Some((key, date)) = find_exact_override(overrides, cand) {
-                    return Self::override_decision(key, date, run_date, None);
-                }
-            }
             if is_azure_custom_container_runtime(&raw_id) {
                 return self.unmapped_decision();
             }
-            for cand in &candidates {
-                if let Some(entry) = self.find_azure_runtime_entry("app-service", cand) {
+            for cand in azure_app_service_lookup_keys(&raw_id) {
+                if let Some(entry) = self.find_azure_runtime_entry("app-service", &cand) {
                     return self.decision_from_entry(entry, run_date, None);
                 }
             }
         }
 
         self.unmapped_decision()
+    }
+
+    /// Evaluates workspace `support_date_overrides` alone for one `(platform, version)` pair
+    /// (used by Entra ID and Google Workspace device offline replay judges).
+    pub fn evaluate_platform_override(
+        platform: &str,
+        version: &str,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> Option<LifecycleDecision> {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return None;
+        }
+        find_platform_override(overrides, &plat, &ver)
+            .map(|(key, date)| Self::override_decision(key, date, run_date, None))
+    }
+
+    /// Evaluates workspace `release_currency_overrides` alone for one `(platform, version)` pair
+    /// (used by Entra ID and Google Workspace device offline replay judges).
+    pub fn evaluate_platform_currency_override(
+        platform: &str,
+        version: &str,
+        overrides: &BTreeMap<String, ReleaseCurrency>,
+    ) -> Option<CurrencyDecision> {
+        let plat = normalize_identifier(platform);
+        let ver = normalize_identifier(version);
+        if plat.is_empty() || ver.is_empty() {
+            return None;
+        }
+        find_platform_override_value(overrides, &plat, &ver)
+            .map(|(key, currency)| Self::override_currency_decision(key, currency, None))
+    }
+
+    /// Evaluates workspace `support_date_overrides` alone for one Google Workspace Chrome major
+    /// version (`chrome:<major>=<YYYY-MM-DD>` or `<major>=<YYYY-MM-DD>`).
+    pub fn evaluate_gws_chrome_override(
+        major: u32,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> Option<LifecycleDecision> {
+        if major == 0 {
+            return None;
+        }
+        let major_str = major.to_string();
+        let qualified_key = format!("chrome:{major_str}");
+        if let Some((key, date)) = find_exact_override(overrides, &qualified_key) {
+            return Some(Self::override_decision(key, date, run_date, None));
+        }
+        find_exact_override(overrides, &major_str)
+            .map(|(key, date)| Self::override_decision(key, date, run_date, None))
     }
 
     /// Evaluates one Microsoft Entra ID directory device (`platform` and `version` in canonical
