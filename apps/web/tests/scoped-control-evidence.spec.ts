@@ -491,6 +491,16 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await page.route(`**/api/controls/${controlCurrent.id}/prowler-evidence*`, (route) =>
     route.fulfill({ json: { access: actor, configuredAccountId: null, evidence: [], nextBefore: null } }),
   );
+  await page.route(`**/api/controls/${controlCurrent.id}/prowler-findings*`, (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+    return route.fulfill({
+      json: {
+        access: actor, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
   await page.route(`**/api/controls/${controlCurrent.id}/evidence-requests/${sampleRequest.id}`, (route) =>
     route.fulfill({ json: { access: actor, request: sampleRequest } }),
   );

@@ -338,7 +338,10 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Digitalocean,
             Provider::MongodbAtlas,
             Provider::Intune,
-            Provider::JamfPro
+            Provider::JamfPro,
+            Provider::AzureDevops,
+            Provider::Bitbucket,
+            Provider::Gitlab,
         ]
     );
     let google_only = assembled(
@@ -744,7 +747,10 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "digitalocean",
             "mongodb_atlas",
             "intune",
-            "jamf_pro"
+            "jamf_pro",
+            "azure_devops",
+            "bitbucket",
+            "gitlab",
         ]
     );
     for provider in providers {
@@ -2583,6 +2589,8 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "aws-ssm-os-version-and-eol",
         "aws-unsupported-online-service-runtimes",
         "microsoft-entra-id-device-os-version-inventory",
+        "ado-advsec-scanning-enabled",
+        "ado-advsec-secret-alerts-resolved",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
@@ -3132,4 +3140,336 @@ async fn platform_connectors_are_gated_by_deployment_config_across_views() {
         .unwrap();
     assert_eq!(systems_step["counts"][0]["done"], 4, "{systems_step}");
     assert_eq!(systems_step["counts"][0]["total"], 4, "{systems_step}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_and_require_config() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let bb_token_file = dir.path().join("bb-token");
+    let gl_token_file = dir.path().join("gl-token");
+    std::fs::write(&bb_token_file, "bb-coverage-token\n").unwrap();
+    std::fs::write(&gl_token_file, "glpat-coverage-token\n").unwrap();
+
+    let policy = access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
+    let no_enc = || Ok(None);
+    let ado_entries = [
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", workspace.as_str()),
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
+    ];
+    let bb_entries = [
+        ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", workspace.as_str()),
+        (
+            "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+            bb_token_file.to_str().unwrap(),
+        ),
+    ];
+    let gl_entries = [
+        ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", workspace.as_str()),
+        (
+            "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+            gl_token_file.to_str().unwrap(),
+        ),
+    ];
+    let find = |entries: &[(&str, &str)]| {
+        let owned: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |key: &str| {
+            owned
+                .iter()
+                .find_map(|(k, v)| (k == key).then(|| v.clone()))
+        }
+    };
+    let ado_config =
+        crate::azure_devops::Config::load_with(&policy, true, &find(&ado_entries), no_enc)
+            .unwrap()
+            .unwrap();
+    let bb_config = crate::bitbucket::Config::load_with(&policy, true, &find(&bb_entries), enc)
+        .unwrap()
+        .unwrap();
+    let gl_config = crate::gitlab::Config::load_with(&policy, true, &find(&gl_entries), enc)
+        .unwrap()
+        .unwrap();
+
+    let plain = app(&pool, None);
+    let configured = app(&pool, None)
+        .layer(axum::Extension(ado_config))
+        .layer(axum::Extension(bb_config))
+        .layer(axum::Extension(gl_config));
+    let operator = sign_in(&pool, &plain, &workspace, "operator", Role::Operator).await;
+
+    let rule_by_id = |id: &str| {
+        SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == id)
+            .unwrap_or_else(|| panic!("missing shipped rule {id}"))
+            .rule
+    };
+
+    // Seed Azure DevOps: one repo-bearing project (proj-git) and one repo-less project (proj-boards).
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, interval_hours, schedule_enabled, connected_by_member_id)
+         VALUES ($1, 'northwind-org', 'entra_managed_identity', 24, true, 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO azure_devops_projects (workspace_id, project_id, name, visibility, state, accessible)
+         VALUES ($1, 'proj-git', 'Git Project', 'private', 'wellFormed', true),
+                ($1, 'proj-boards', 'Boards Only', 'public', 'wellFormed', true)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO azure_devops_repositories
+             (workspace_id, repository_id, project_id, project_name, name, accessible, decision)
+         VALUES ($1, 'repo-1', 'proj-git', 'Git Project', 'api', true, 'selected'),
+                ($1, 'repo-2', 'proj-git', 'Git Project', 'sandbox', true, 'out_of_scope')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Verified,
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("ado-auditing-on"),
+        "northwind-org",
+        Coverage::complete(),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("ado-merged-pr-approved"),
+        "repo-1",
+        Coverage::complete(),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("ado-public-projects-approved"),
+        "proj-git",
+        Coverage::complete(),
+    )
+    .await;
+
+    // Seed Bitbucket Cloud: one selected repo (with nullable is_private = NULL) and one out of scope.
+    sqlx::query(
+        "INSERT INTO bitbucket_connections
+             (workspace_id, bb_workspace, sealed_token, interval_hours, schedule_enabled, connected_by_member_id)
+         VALUES ($1, 'northwind-bb', $2, 24, true, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed-fixture".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_repositories
+             (workspace_id, repository_uuid, slug, full_name, is_private, accessible, decision)
+         VALUES ($1, '{repo-1}', 'core', 'northwind-bb/core', NULL, true, 'selected'),
+                ($1, '{repo-2}', 'docs', 'northwind-bb/docs', true, true, 'out_of_scope')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_health(
+        &pool,
+        &workspace,
+        Provider::Bitbucket,
+        HealthState::Verified,
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("bitbucket-workspace-admins-approved"),
+        "northwind-bb",
+        Coverage::complete(),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("bitbucket-merged-pr-approved"),
+        "{repo-1}",
+        Coverage::complete(),
+    )
+    .await;
+
+    // Seed GitLab: one selected project (101) and one out of scope (102).
+    sqlx::query(
+        "INSERT INTO gitlab_connections
+             (workspace_id, base_url, sealed_token, interval_hours, schedule_enabled, connected_by_member_id)
+         VALUES ($1, 'https://gitlab.example', $2, 24, true, 'operator')",
+    )
+    .bind(&workspace)
+    .bind(b"sealed-fixture".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_projects
+             (workspace_id, project_id, path_with_namespace, accessible, decision)
+         VALUES ($1, 101, 'northwind/api', true, 'selected'),
+                ($1, 102, 'northwind/sandbox', true, 'out_of_scope')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_health(&pool, &workspace, Provider::Gitlab, HealthState::Verified).await;
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("gitlab-merged-mr-approved"),
+        "101",
+        Coverage::complete(),
+    )
+    .await;
+
+    // With deployment configs mounted: org/repo/project scopes resolve accurately, and repo-less
+    // project proj-boards holds ado-public-projects-approved back until it also has a result.
+    let (status, view) = get(&configured, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(connector(&view, "azure_devops")["state"], "healthy");
+    assert_eq!(
+        test_of(&view, "azure_devops", "ado-auditing-on")["covers"],
+        true
+    );
+    assert_eq!(
+        test_of(&view, "azure_devops", "ado-merged-pr-approved")["covers"],
+        true
+    );
+    assert_eq!(
+        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
+        false,
+        "repo-less project proj-boards must be part of ado_projects scope"
+    );
+    assert_eq!(connector(&view, "bitbucket")["state"], "healthy");
+    assert_eq!(
+        test_of(&view, "bitbucket", "bitbucket-workspace-admins-approved")["covers"],
+        true
+    );
+    assert_eq!(
+        test_of(&view, "bitbucket", "bitbucket-merged-pr-approved")["covers"],
+        true
+    );
+    assert_eq!(connector(&view, "gitlab")["state"], "healthy");
+    assert_eq!(
+        test_of(&view, "gitlab", "gitlab-merged-mr-approved")["covers"],
+        true
+    );
+
+    // Once repo-less proj-boards also has a complete result, ado-public-projects-approved covers.
+    record_target_result(
+        &pool,
+        &workspace,
+        rule_by_id("ado-public-projects-approved"),
+        "proj-boards",
+        Coverage::complete(),
+    )
+    .await;
+    let (status, view) = get(&configured, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(
+        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
+        true
+    );
+
+    // Without deployment configs mounted (e.g. secret file removed on restart), all three views
+    // report not_set_up / not_configured rather than stale green coverage.
+    let (status, unconfigured_view) = get(&plain, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unconfigured_view}");
+    for (provider, rule) in [
+        ("azure_devops", "ado-auditing-on"),
+        ("bitbucket", "bitbucket-merged-pr-approved"),
+        ("gitlab", "gitlab-merged-mr-approved"),
+    ] {
+        assert_eq!(
+            connector(&unconfigured_view, provider)["state"],
+            "not_set_up",
+            "{provider}"
+        );
+        assert_eq!(
+            test_of(&unconfigured_view, provider, rule)["covers"],
+            false,
+            "{provider}/{rule}"
+        );
+    }
+    let (status, catalog) = get(&plain, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    for rule in [
+        "ado-auditing-on",
+        "bitbucket-merged-pr-approved",
+        "gitlab-merged-mr-approved",
+    ] {
+        let entry = catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ruleId"] == rule)
+            .unwrap_or_else(|| panic!("missing rule {rule}"));
+        assert_eq!(entry["connectorHealth"], "not_configured", "{rule}");
+        assert_eq!(entry["cadence"], json!({"kind": "on_request"}), "{rule}");
+    }
+    let (status, inv) = get(&plain, "/api/connectors/inventory", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{inv}");
+    let listed: Vec<&str> = inv["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["provider"].as_str())
+        .collect();
+    assert!(!listed.contains(&"azure_devops"));
+    assert!(!listed.contains(&"bitbucket"));
+    assert!(!listed.contains(&"gitlab"));
+    let (status, checklist_plain) = get(&plain, "/api/workspace/setup-checklist", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{checklist_plain}");
+    let (status, checklist_cfg) =
+        get(&configured, "/api/workspace/setup-checklist", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{checklist_cfg}");
+    let connectors_done = |checklist: &Value| -> (i64, i64) {
+        let count = &checklist["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| stage["steps"].as_array().unwrap().iter())
+            .find(|step| step["key"] == "connectors_working")
+            .unwrap()["counts"][0];
+        (
+            count["done"].as_i64().unwrap(),
+            count["total"].as_i64().unwrap(),
+        )
+    };
+    assert_eq!(
+        connectors_done(&checklist_plain),
+        (0, 0),
+        "{checklist_plain}"
+    );
+    assert_eq!(connectors_done(&checklist_cfg), (3, 3), "{checklist_cfg}");
 }

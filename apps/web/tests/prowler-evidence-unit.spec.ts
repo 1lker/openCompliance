@@ -1,19 +1,37 @@
 import { expect, test } from "@playwright/test";
-import type { WorkspaceAccess } from "../src/api";
+import type { Check, WorkspaceAccess } from "../src/api";
 import {
   PROWLER_MAX_REPORT_BYTES,
+  PROWLER_VERIFICATION_FORMAT_V1,
   attachProwlerEvidence,
   coverageToCollectionComplete,
   createProwlerRequestId,
+  decodeControlProwlerFindings,
+  decodeFindingVerificationReceipt,
   decodeProwlerEvidence,
   decodeProwlerEvidencePage,
+  decodeProwlerFinding,
+  decodeProwlerFindingsPage,
   decodeProwlerReportBytes,
+  decodeProwlerScanImportPage,
+  decodeProwlerScanSummary,
+  decodeProwlerScopeAssessment,
+  listControlProwlerFindings,
   listProwlerEvidence,
+  listProwlerScanFindings,
+  listProwlerScanImports,
   mapProwlerAttachError,
   mergeProwlerEvidence,
+  mergeProwlerFindings,
+  parsePinnedProwlerCheck,
   prowlerRetryKey,
+  readProwlerFindingVerification,
   readProwlerReportFile,
+  type FindingVerificationReceipt,
   type ProwlerEvidence,
+  type ProwlerFindingView,
+  type ProwlerScanImportSummary,
+  type ProwlerScopeAssessmentView,
 } from "../src/controls/prowlerEvidenceTransport";
 import { ControlApiError, ControlScopeError } from "../src/controls/transport";
 
@@ -37,6 +55,108 @@ const validRecord: ProwlerEvidence = {
   freshnessAtImport: "recent",
   submittedByMemberId: operator.memberId,
   recordedAt: "2026-12-03T08:30:00Z",
+};
+
+const validFinding: ProwlerFindingView = {
+  id: "901",
+  scanId: "71",
+  findingIndex: 0,
+  findingUid: "prowler-aws-s3_account_level_public_access_blocks-111122223333-us-east-1-account",
+  prowlerCheckId: "s3_account_level_public_access_blocks",
+  catalogRuleId: "prowler.aws.s3_account_level_public_access_blocks",
+  catalogRuleVersion: "1",
+  region: "us-east-1",
+  service: "s3",
+  resourceId: "arn:aws:s3:us-east-1:111122223333:account",
+  resourceType: "AwsS3AccountPublicAccessBlock",
+  checkTitle: "S3 account-level public access block enabled",
+  observedAt: "2026-12-03T08:15:00Z",
+  rawStatusCode: "PASS",
+  scannerSuppressed: false,
+  suppressionNote: null,
+  reportedVerdict: "pass",
+  exceptionActive: false,
+  effectiveVerdict: "passed",
+  countsAsFailure: false,
+  superseded: false,
+  supersededByScanId: null,
+  checkId: `prowler-${"a".repeat(64)}`,
+};
+
+const validScopeAssessed: ProwlerScopeAssessmentView = {
+  itemKind: "check",
+  itemKey: "s3_account_level_public_access_blocks",
+  catalogRuleId: "prowler.aws.s3_account_level_public_access_blocks",
+  assessmentState: "assessed",
+  verdict: "passed",
+  effectiveVerdict: "passed",
+  findingCount: 1,
+  passedCount: 1,
+  failedCount: 0,
+  mutedCount: 0,
+  exceptedCount: 0,
+  insufficientEvidenceCount: 0,
+};
+
+const validScopeNotAssessed: ProwlerScopeAssessmentView = {
+  itemKind: "region",
+  itemKey: "eu-west-1",
+  catalogRuleId: null,
+  assessmentState: "not_assessed",
+  verdict: null,
+  effectiveVerdict: null,
+  findingCount: 0,
+  passedCount: 0,
+  failedCount: 0,
+  mutedCount: 0,
+  exceptedCount: 0,
+  insufficientEvidenceCount: 0,
+};
+
+const validScanSummary: ProwlerScanImportSummary = {
+  id: "71",
+  sourceDigest: `sha256:${"c".repeat(64)}`,
+  sourceSizeBytes: 8192,
+  fileName: "prowler-prod.ocsf.json",
+  scannerVersion: "5.53.0",
+  ocsfSchemaVersion: "1.5.0",
+  accountId: "111122223333",
+  accountSource: "aws_connector",
+  observedFrom: "2026-12-03T08:10:00Z",
+  observedAt: "2026-12-03T08:15:00Z",
+  findingCount: 12,
+  passedCount: 10,
+  failedCount: 1,
+  mutedCount: 1,
+  insufficientEvidenceCount: 0,
+  expectedChecks: ["s3_account_level_public_access_blocks"],
+  expectedRegions: ["us-east-1", "eu-west-1"],
+  expectedServices: ["s3"],
+  importedByMemberId: operator.memberId,
+  importedAt: "2026-12-03T08:30:00Z",
+  isLatestByObservationTime: true,
+  supersededByScanId: null,
+};
+
+const validReceipt: FindingVerificationReceipt = {
+  format: PROWLER_VERIFICATION_FORMAT_V1,
+  finding: {
+    sourceDigest: validScanSummary.sourceDigest,
+    findingIndex: 0,
+    findingUid: validFinding.findingUid,
+    scannerVersion: "5.53.0",
+    ocsfSchemaVersion: "1.5.0",
+    accountId: "111122223333",
+    prowlerCheckId: validFinding.prowlerCheckId,
+    region: "us-east-1",
+    service: "s3",
+    resourceId: validFinding.resourceId,
+    observedAt: validFinding.observedAt,
+    rawStatusCode: "PASS",
+    scannerSuppressed: false,
+    reportedVerdict: "pass",
+    checkId: validFinding.checkId,
+  },
 };
 
 test.describe("prowlerEvidenceTransport unit tests", () => {
@@ -131,7 +251,7 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
   test("strictly decodes records, strips untrusted extra fields, and rejects invalid pages", () => {
     const untrusted = {
       ...validRecord,
-      rawReport: "[{\"secret\":\"synthetic-secret-marker\"}]",
+      rawReport: '[{"secret":"synthetic-secret-marker"}]',
       message: "Synthetic raw message must be stripped",
       unmapped: { token: "synthetic-token" },
     };
@@ -200,6 +320,134 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     expect(merged.map((item) => item.id)).toEqual(["100", "42", "30"]);
   });
 
+  test("strictly decodes PR #330 full-scan findings, scope assessments, scan pages, and verification receipts", () => {
+    expect(decodeProwlerScopeAssessment({ ...validScopeAssessed, rawSecret: "drop-me" })).toEqual(validScopeAssessed);
+    expect(decodeProwlerScopeAssessment(validScopeNotAssessed)).toEqual(validScopeNotAssessed);
+    // not_assessed must never carry a non-null verdict or effectiveVerdict
+    expect(() =>
+      decodeProwlerScopeAssessment({ ...validScopeNotAssessed, verdict: "passed" }),
+    ).toThrow(ControlScopeError);
+    expect(() =>
+      decodeProwlerScopeAssessment({ ...validScopeNotAssessed, effectiveVerdict: "passed" }),
+    ).toThrow(ControlScopeError);
+    expect(() =>
+      decodeProwlerScopeAssessment({ ...validScopeAssessed, itemKind: "account" }),
+    ).toThrow(ControlScopeError);
+
+    const decodedFinding = decodeProwlerFinding({
+      ...validFinding,
+      rawReport: "must-strip-secret",
+      credentials: "must-strip-creds",
+    });
+    expect(decodedFinding).toEqual(validFinding);
+    expect(JSON.stringify(decodedFinding)).not.toContain("must-strip");
+
+    expect(() => decodeProwlerFinding({ ...validFinding, id: "0" })).toThrow(ControlScopeError);
+    expect(() => decodeProwlerFinding({ ...validFinding, effectiveVerdict: "compliant" })).toThrow(ControlScopeError);
+    expect(() => decodeProwlerFinding({ ...validFinding, observedAt: "invalid" })).toThrow(ControlScopeError);
+
+    const decodedControlFindings = decodeControlProwlerFindings(
+      {
+        controlId: "12",
+        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+        summary: {
+          passingCount: 1,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 1,
+          hasPassingEvidence: true,
+        },
+        scopeAssessments: [validScopeAssessed, validScopeNotAssessed],
+        findings: [validFinding],
+        nextAfter: "901",
+        extraField: "drop-me",
+      },
+      operator,
+      "12",
+    );
+    expect(decodedControlFindings.controlId).toBe("12");
+    expect(decodedControlFindings.findings).toHaveLength(1);
+    expect(decodedControlFindings.scopeAssessments).toHaveLength(2);
+    expect(decodedControlFindings.nextAfter).toBe("901");
+    expect("extraField" in decodedControlFindings).toBe(false);
+
+    // Control ID mismatch or non-null nextAfter on empty findings must throw
+    expect(() =>
+      decodeControlProwlerFindings(
+        {
+          controlId: "99",
+          catalogRuleIds: [],
+          summary: {
+            passingCount: 0,
+            failingCount: 0,
+            exceptedCount: 0,
+            insufficientEvidenceCount: 0,
+            notAssessedCount: 0,
+            hasPassingEvidence: false,
+          },
+          scopeAssessments: [],
+          findings: [],
+          nextAfter: null,
+        },
+        operator,
+        "12",
+      ),
+    ).toThrow(ControlScopeError);
+    expect(() =>
+      decodeControlProwlerFindings(
+        {
+          controlId: "12",
+          catalogRuleIds: [],
+          summary: {
+            passingCount: 0,
+            failingCount: 0,
+            exceptedCount: 0,
+            insufficientEvidenceCount: 0,
+            notAssessedCount: 0,
+            hasPassingEvidence: false,
+          },
+          scopeAssessments: [],
+          findings: [],
+          nextAfter: "901",
+        },
+        operator,
+        "12",
+      ),
+    ).toThrow(ControlScopeError);
+
+    expect(decodeProwlerScanSummary({ ...validScanSummary, rawPayload: "strip" })).toEqual(validScanSummary);
+    expect(() => decodeProwlerScanSummary({ ...validScanSummary, accountId: "short" })).toThrow(ControlScopeError);
+    expect(() => decodeProwlerScanSummary({ ...validScanSummary, sourceDigest: "md5:123" })).toThrow(ControlScopeError);
+
+    const scanPage = decodeProwlerScanImportPage({ imports: [validScanSummary], nextAfter: "71" }, operator);
+    expect(scanPage.imports).toHaveLength(1);
+    expect(scanPage.nextAfter).toBe("71");
+    expect(() => decodeProwlerScanImportPage({ imports: [], nextAfter: "71" }, operator)).toThrow(ControlScopeError);
+
+    const findingsPage = decodeProwlerFindingsPage({ findings: [validFinding], nextAfter: null }, operator);
+    expect(findingsPage.findings).toHaveLength(1);
+    expect(() => decodeProwlerFindingsPage({ findings: [], nextAfter: "901" }, operator)).toThrow(ControlScopeError);
+
+    const decodedReceipt = decodeFindingVerificationReceipt({
+      ...validReceipt,
+      finding: { ...validReceipt.finding, secretToken: "strip-me" },
+    });
+    expect(decodedReceipt).toEqual(validReceipt);
+    expect(JSON.stringify(decodedReceipt)).not.toContain("strip-me");
+    expect(() => decodeFindingVerificationReceipt({ ...validReceipt, format: "wrong.format" })).toThrow(ControlScopeError);
+
+    const mergedFindings = mergeProwlerFindings(
+      [validFinding, { ...validFinding, id: "902", region: "us-west-2" }],
+      [{ ...validFinding, id: "902", region: "eu-west-1" }, { ...validFinding, id: "903" }],
+    );
+    expect(mergedFindings.map((item) => `${item.id}:${item.region}`)).toEqual([
+      "901:us-east-1",
+      "902:eu-west-1",
+      "903:us-east-1",
+    ]);
+  });
+
   test("maps all backend attach error codes cleanly without echoing untrusted text", () => {
     expect(mapProwlerAttachError(new ControlApiError(409, "revision_changed"), "111122223333", 2))
       .toEqual({ kind: "revision_changed" });
@@ -236,9 +484,10 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     expect(transient.kind).toBe("transient");
   });
 
-  test("refuses demo/non-operator requests before fetch and enforces exact response binding", async () => {
+  test("refuses demo/non-operator requests before fetch and verifies exact PR #330 endpoint URLs", async () => {
     const originalFetch = globalThis.fetch;
     let fetchCalls = 0;
+    const requestedUrls: string[] = [];
     const controller = new AbortController();
 
     try {
@@ -257,6 +506,21 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
         listProwlerEvidence({ ...operator, workspaceId: "demo" }, "12", null, controller.signal),
       ).rejects.toThrow(ControlScopeError);
       await expect(
+        listControlProwlerFindings({ ...operator, role: "reviewer" }, "12", {}, controller.signal),
+      ).rejects.toThrow(ControlScopeError);
+      await expect(
+        listControlProwlerFindings({ ...operator, workspaceId: "demo" }, "12", {}, controller.signal),
+      ).rejects.toThrow(ControlScopeError);
+      await expect(
+        listProwlerScanImports({ ...operator, role: "tester" }, null, controller.signal),
+      ).rejects.toThrow(ControlScopeError);
+      await expect(
+        listProwlerScanFindings({ ...operator, workspaceId: "demo" }, "71", {}, controller.signal),
+      ).rejects.toThrow(ControlScopeError);
+      await expect(
+        readProwlerFindingVerification({ ...operator, role: "reviewer" }, "71", "901", controller.signal),
+      ).rejects.toThrow(ControlScopeError);
+      await expect(
         attachProwlerEvidence(
           { ...operator, role: "reviewer" },
           "12",
@@ -269,7 +533,77 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
       ).rejects.toThrow(ControlScopeError);
       expect(fetchCalls).toBe(0);
 
-      // Verify exact body sent and strict response binding
+      // Verify exact query URLs on full-scan endpoints and access-free verification receipt decoding
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes("/prowler-findings")) {
+          return new Response(
+            JSON.stringify({
+              access: operator,
+              controlId: "12",
+              catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+              summary: {
+                passingCount: 1,
+                failingCount: 0,
+                exceptedCount: 0,
+                insufficientEvidenceCount: 0,
+                notAssessedCount: 0,
+                hasPassingEvidence: true,
+              },
+              scopeAssessments: [validScopeAssessed],
+              findings: [validFinding],
+              nextAfter: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.includes("/verification")) {
+          return new Response(JSON.stringify(validReceipt), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.includes("/findings")) {
+          return new Response(
+            JSON.stringify({ access: operator, findings: [validFinding], nextAfter: null }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ access: operator, imports: [validScanSummary], nextAfter: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as typeof fetch;
+
+      await listControlProwlerFindings(
+        operator,
+        "12",
+        { includeSuperseded: true, after: "900" },
+        controller.signal,
+      );
+      await listProwlerScanImports(operator, "70", controller.signal);
+      await listProwlerScanFindings(operator, "71", { controlId: "12", after: "900" }, controller.signal);
+      const receipt = await readProwlerFindingVerification(operator, "71", "901", controller.signal);
+      expect(receipt).toEqual(validReceipt);
+      expect(requestedUrls).toEqual([
+        "/api/controls/12/prowler-findings?includeSuperseded=true&after=900",
+        "/api/prowler-imports?after=70",
+        "/api/prowler-imports/71/findings?controlId=12&after=900",
+        "/api/prowler-imports/71/findings/901/verification",
+      ]);
+
+      // Verify verification receipt surfaces HTTP error status/code cleanly
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ error: "conflict" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        })) as typeof fetch;
+      await expect(
+        readProwlerFindingVerification(operator, "71", "901", controller.signal),
+      ).rejects.toMatchObject({ status: 409, code: "conflict" });
+
+      // Verify exact legacy attach body sent and strict response binding
       let sentBody: Record<string, unknown> | undefined;
       globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
         fetchCalls += 1;
@@ -327,5 +661,66 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("parses pinned Prowler check observations defensively including muted suppressions", () => {
+    const pinnedCheck: Check = {
+      id: validFinding.checkId,
+      title: "Prowler: S3 account-level public access block enabled",
+      description: "Imported Prowler AWS finding.",
+      repository: "111122223333 · us-east-1 · s3 · arn:aws:s3:us-east-1:111122223333:account",
+      checkedAt: "2026-12-03T08:15:00Z",
+      status: "failed",
+      rule: "prowler.aws.s3_account_level_public_access_blocks",
+      bundleAvailable: null,
+      observations: [
+        {
+          id: "obs-1",
+          label: "Prowler finding",
+          detail:
+            "Finding #3 (uid-abc-123): check s3_account_level_public_access_blocks on arn:aws:s3:us-east-1:111122223333:account (us-east-1, s3) reported FAIL",
+          recordedAt: "2026-12-03T08:15:00Z",
+          source: `Prowler 5.53.0 JSON-OCSF (${validScanSummary.sourceDigest})`,
+        },
+        {
+          id: "obs-2",
+          label: "Scanner suppression (muted)",
+          detail: "Muted in Prowler allowlist; still counts as a failure in openCompliance.",
+          recordedAt: "2026-12-03T08:15:00Z",
+          source: "Prowler 5.53.0",
+        },
+      ],
+    };
+
+    const parsed = parsePinnedProwlerCheck(pinnedCheck);
+    expect(parsed).toEqual({
+      title: pinnedCheck.title,
+      status: "failed",
+      checkedAt: "2026-12-03T08:15:00Z",
+      scannerVersion: "5.53.0",
+      sourceDigest: validScanSummary.sourceDigest,
+      findingIndex: 3,
+      findingUid: "uid-abc-123",
+      prowlerCheckId: "s3_account_level_public_access_blocks",
+      accountId: "111122223333",
+      region: "us-east-1",
+      service: "s3",
+      resourceId: "arn:aws:s3:us-east-1:111122223333:account",
+      rawStatusCode: "FAIL",
+      scannerSuppressed: true,
+      suppressionNote: "Muted in Prowler allowlist; still counts as a failure in openCompliance.",
+    });
+
+    // Minimal/unrecognized observation format still parses gracefully
+    const minimalCheck: Check = {
+      ...pinnedCheck,
+      repository: "custom-resource",
+      observations: [],
+    };
+    const minimalParsed = parsePinnedProwlerCheck(minimalCheck);
+    expect(minimalParsed.resourceId).toBe("custom-resource");
+    expect(minimalParsed.accountId).toBeUndefined();
+    expect(minimalParsed.sourceDigest).toBeUndefined();
+    expect(minimalParsed.scannerSuppressed).toBe(false);
   });
 });

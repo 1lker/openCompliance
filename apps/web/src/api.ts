@@ -40,6 +40,7 @@ const validProviders = new Set<string>([
   "supabase", "vercel", "cloudflare", "netlify",
   "heroku", "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro",
+  "azure_devops", "bitbucket", "gitlab",
 ]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);

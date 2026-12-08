@@ -893,6 +893,53 @@ test("Microsoft Intune and Jamf Pro runs and schedule changes read as their own 
   await expect(rows.nth(3)).toContainText("Jamf Pro schedule updated");
 });
 
+test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its own action, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const kinds = [
+    "azure_devops_connected",
+    "azure_devops_disconnected",
+    "azure_devops_collected",
+    "azure_devops_schedule_configured",
+    "azure_devops_repository_decided",
+    "azure_devops_retrospective_approved",
+    "bitbucket_connected",
+    "bitbucket_disconnected",
+    "bitbucket_collected",
+    "bitbucket_schedule_configured",
+    "bitbucket_repository_decided",
+    "bitbucket_retrospective_approved",
+    "bitbucket_manual_evidence_recorded",
+    "gitlab_connected",
+    "gitlab_disconnected",
+    "gitlab_collected",
+    "gitlab_schedule_configured",
+    "gitlab_project_decided",
+    "gitlab_retrospective_approved",
+  ] as const;
+  const events = kinds.map((kind, index) => ({
+    ...first,
+    id: String(9007199254740999n - BigInt(index)),
+    kind,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  }));
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(kinds.length);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const actionTexts = await rows.evaluateAll((items) =>
+    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+  );
+  expect(actionTexts.every((text) => text.length > 0)).toBe(true);
+  expect(new Set(actionTexts).size).toBe(kinds.length);
+  expect(actionTexts).toContain("Azure DevOps connected");
+  expect(actionTexts).toContain("Bitbucket Cloud manual evidence recorded");
+  expect(actionTexts).toContain("GitLab retrospective approval recorded");
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

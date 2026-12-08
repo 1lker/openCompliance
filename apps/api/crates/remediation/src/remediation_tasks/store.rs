@@ -609,7 +609,8 @@ fn task_select() -> String {
          CROSS JOIN LATERAL (
              SELECT connector_disconnected_at(
                  task.workspace_id,
-                 CASE WHEN task.source_kind = 'connector_check' THEN record.provider
+                 CASE WHEN task.source_kind = 'connector_check'
+                           AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
                       WHEN task.source_kind = 'github_scheduled_check' THEN 'github' END
              ) AS disconnected_at
          ) connector_state
@@ -1584,7 +1585,8 @@ pub(crate) async fn close(
                     Some(check_id) => {
                         sqlx::query_scalar::<_, String>(
                             "SELECT provider FROM connector_check_records
-                             WHERE workspace_id = $1 AND check_id = $2",
+                             WHERE workspace_id = $1 AND check_id = $2
+                               AND target_id NOT LIKE 'prowler:%'",
                         )
                         .bind(workspace)
                         .bind(check_id)

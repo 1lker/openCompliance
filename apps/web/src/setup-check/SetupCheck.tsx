@@ -58,6 +58,12 @@ const probeLabels: Record<ProbeId, string> = {
   intune_workspace: "Microsoft Intune connector workspace",
   jamf_pro_connection: "Jamf Pro connection",
   jamf_pro_workspace: "Jamf Pro connector workspace",
+  azure_devops_connection: "Azure DevOps connection",
+  azure_devops_workspace: "Azure DevOps connector workspace",
+  bitbucket_connection: "Bitbucket Cloud connection",
+  bitbucket_workspace: "Bitbucket Cloud connector workspace",
+  gitlab_connection: "GitLab connection",
+  gitlab_workspace: "GitLab connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -69,7 +75,9 @@ const connectorIds: readonly ProbeId[] = [
   "jumpcloud_connection", "jumpcloud_workspace", "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
-  "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace", "prowler_workspace",
+  "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
+  "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
+  "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -110,6 +118,12 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   intune_workspace: "intune",
   jamf_pro_connection: "jamf_pro",
   jamf_pro_workspace: "jamf_pro",
+  azure_devops_connection: "azure_devops",
+  azure_devops_workspace: "azure_devops",
+  bitbucket_connection: "bitbucket",
+  bitbucket_workspace: "bitbucket",
+  gitlab_connection: "gitlab",
+  gitlab_workspace: "gitlab",
   prowler_workspace: "prowler",
 };
 

@@ -1378,4 +1378,74 @@ mod tests {
         entry.automated_rule = None;
         assert!(validate(type_without_rule, catalogue::all()).is_err());
     }
+
+    #[test]
+    fn code_host_security_and_inventory_tests_map_to_matching_controls() {
+        let library = parse(SHIPPED).unwrap();
+        let tests_of = |control_id: &str| -> &[String] {
+            &library
+                .entry(control_id)
+                .unwrap_or_else(|| panic!("missing starter control {control_id}"))
+                .connector_tests
+        };
+
+        let endpoint = tests_of("endpoint-management");
+        assert!(
+            endpoint.iter().all(|rule| !rule.starts_with("ado-advsec-")),
+            "repository code/secret scanning rules must not appear on endpoint-management: {endpoint:?}"
+        );
+
+        let security_testing = tests_of("security-testing");
+        assert!(
+            security_testing
+                .iter()
+                .any(|r| r == "ado-advsec-scanning-enabled@1")
+        );
+        assert!(
+            security_testing
+                .iter()
+                .any(|r| r == "ado-advsec-critical-high-within-sla@1")
+        );
+
+        let vulnerability = tests_of("vulnerability-management");
+        assert!(
+            vulnerability
+                .iter()
+                .any(|r| r == "ado-advsec-scanning-enabled@1")
+        );
+        assert!(
+            vulnerability
+                .iter()
+                .any(|r| r == "ado-advsec-critical-high-within-sla@1")
+        );
+        assert!(
+            vulnerability
+                .iter()
+                .any(|r| r == "ado-advsec-secret-alerts-resolved@1")
+        );
+
+        let auth_standard = tests_of("authentication-standard");
+        assert!(
+            auth_standard
+                .iter()
+                .any(|r| r == "ado-advsec-secret-alerts-resolved@1")
+        );
+
+        let dlp = tests_of("data-leakage-prevention");
+        assert!(dlp.iter().any(|r| r == "ado-advsec-scanning-enabled@1"));
+
+        let change_approval = tests_of("change-approval");
+        assert!(
+            !change_approval
+                .iter()
+                .any(|r| r == "bitbucket-in-scope-repositories-covered@1"),
+            "asset-inventory coverage rule must not appear on change-approval"
+        );
+        let asset_inventory = tests_of("asset-inventory");
+        assert!(
+            asset_inventory
+                .iter()
+                .any(|r| r == "bitbucket-in-scope-repositories-covered@1")
+        );
+    }
 }

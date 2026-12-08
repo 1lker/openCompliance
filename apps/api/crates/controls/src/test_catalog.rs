@@ -17,6 +17,8 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
+    azure_devops::rules as ado,
+    bitbucket::rules as bitbucket,
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
@@ -24,6 +26,7 @@ use crate::{
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
+    gitlab::rules as gitlab,
     google_cloud::rules as gcp,
     heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector,
     netlify::rules as netlify,
@@ -543,6 +546,30 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[2],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
+    ado::CATALOG[0],
+    ado::CATALOG[1],
+    ado::CATALOG[2],
+    ado::CATALOG[3],
+    ado::CATALOG[4],
+    ado::CATALOG[5],
+    ado::CATALOG[6],
+    ado::CATALOG[7],
+    ado::CATALOG[8],
+    ado::CATALOG[9],
+    ado::CATALOG[10],
+    bitbucket::CATALOG[0],
+    bitbucket::CATALOG[1],
+    bitbucket::CATALOG[2],
+    bitbucket::CATALOG[3],
+    bitbucket::CATALOG[4],
+    bitbucket::CATALOG[5],
+    bitbucket::CATALOG[6],
+    bitbucket::CATALOG[7],
+    bitbucket::CATALOG[8],
+    gitlab::CATALOG[0],
+    gitlab::CATALOG[1],
+    gitlab::CATALOG[2],
+    gitlab::CATALOG[3],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -590,6 +617,9 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(render_connector::rules::RULES.iter().copied())
     .chain(digitalocean_connector::rules::RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
+    .chain(ado::RULES)
+    .chain(bitbucket::RULES)
+    .chain(gitlab::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -614,6 +644,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(vercel::PARAMETERS)
         .chain(cloudflare::PARAMETERS)
         .chain(netlify::PARAMETERS)
+        .chain(ado::PARAMETERS)
+        .chain(bitbucket::PARAMETERS)
+        .chain(gitlab::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -663,6 +696,9 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(vercel::JUDGES)
         .chain(cloudflare::JUDGES)
         .chain(netlify::JUDGES)
+        .chain(ado::JUDGES)
+        .chain(bitbucket::JUDGES)
+        .chain(gitlab::JUDGES)
         .collect()
 }
 

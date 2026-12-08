@@ -104,6 +104,11 @@ GOOGLE_APPLICATION_CREDENTIALS
 OPEN_COMPLIANCE_AWS_EXTERNAL_ID
 OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE
 OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE
+OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE
+OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE
+OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE
 OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE
 OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY
 OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE
@@ -114,6 +119,7 @@ OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE
 OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY
 OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE
+OPEN_COMPLIANCE_GITLAB_TOKEN_FILE
 OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_HEROKU_TOKEN_FILE
 OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE
@@ -922,8 +928,14 @@ run_pg_dump() {
 
 capture_digests() {
     awk_prog='
-        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files) \(/ {
-            wanted = ($0 ~ /^COPY public\.github_change_captures /) ? "artifact_digest" : "content_digest"
+        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files|prowler_scan_imports) \(/ {
+            if ($0 ~ /^COPY public\.github_change_captures /) {
+                wanted = "artifact_digest"
+            } else if ($0 ~ /^COPY public\.prowler_scan_imports /) {
+                wanted = "source_sha256"
+            } else {
+                wanted = "content_digest"
+            }
             column_list = $0
             sub(/^.*\(/, "", column_list)
             sub(/\).*$/, "", column_list)
@@ -943,6 +955,7 @@ capture_digests() {
                 set -o pipefail
                 pg_restore --format=custom --data-only --table=github_change_captures \
                     --table=evidence_document_versions --table=external_finding_report_files \
+                    --table=prowler_scan_imports \
                     --file=- | awk -F "\t" "$1"
             ' sh "$awk_prog" <"$archive"
             ;;
@@ -950,6 +963,7 @@ capture_digests() {
             data_sql="$work_dir/evidence_refs.sql"
             pg_restore --format=custom --data-only --table=github_change_captures \
                 --table=evidence_document_versions --table=external_finding_report_files \
+                --table=prowler_scan_imports \
                 --file="$data_sql" "$archive"
             awk -F "\t" "$awk_prog" <"$data_sql"
             rm -f "$data_sql"
@@ -959,6 +973,7 @@ capture_digests() {
                 set -o pipefail
                 pg_restore --format=custom --data-only --table=github_change_captures \
                     --table=evidence_document_versions --table=external_finding_report_files \
+                    --table=prowler_scan_imports \
                     --file=- | awk -F "\t" "$1"
             ' sh "$awk_prog" <"$archive"
             ;;

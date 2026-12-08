@@ -36,6 +36,12 @@ pub enum Purpose {
     DigitaloceanToken,
     /// The MongoDB Atlas OAuth service account secrets that Atlas tests use.
     MongodbAtlasSecret,
+    /// The Azure DevOps credentials that scheduled Azure DevOps tests use.
+    AzureDevopsCredential,
+    /// The Bitbucket Cloud scoped API tokens that scheduled Bitbucket tests use.
+    BitbucketToken,
+    /// The GitLab read-only access tokens that scheduled GitLab tests use.
+    GitlabToken,
 }
 
 impl Purpose {
@@ -50,6 +56,9 @@ impl Purpose {
             Self::RenderToken => b"open-compliance/render-token/v1",
             Self::DigitaloceanToken => b"open-compliance/digitalocean-token/v1",
             Self::MongodbAtlasSecret => b"open-compliance/mongodb-atlas-secret/v1",
+            Self::AzureDevopsCredential => b"open-compliance/azure-devops-credential/v1",
+            Self::BitbucketToken => b"open-compliance/bitbucket-token/v1",
+            Self::GitlabToken => b"open-compliance/gitlab-token/v1",
         }
     }
 }

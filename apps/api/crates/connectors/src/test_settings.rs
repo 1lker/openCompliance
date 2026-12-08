@@ -252,7 +252,7 @@ impl Parameter {
         match value {
             Value::Days { days } => (self.valid_name)(&days.to_string()),
             Value::Names { names } => self.accepts_names(names),
-            Value::Range { min, max } => min <= max,
+            Value::Range { min, max } => min <= max && vendor_range_accepts(self.key, *min, *max),
             Value::Label { label } => {
                 let trimmed = label.trim();
                 !trimmed.is_empty()
@@ -713,6 +713,31 @@ pub enum Change {
 pub enum Refusal {
     /// The value does not fit the parameter.
     Invalid,
+    /// A range value fell outside the vendor-documented bounds for this parameter; carries the
+    /// machine-readable error code naming the parameter.
+    OutOfVendorRange(&'static str),
+}
+
+/// Vendor-documented bounds on `Kind::Range` parameters (no invented caps):
+/// - `minimum_approver_count` (Azure DevOps): active minimum-reviewers branch policy requires at
+///   least 1 reviewer with no documented REST API maximum
+///   (<https://learn.microsoft.com/en-us/cli/azure/repos/policy/approver-count?view=azure-cli-latest>).
+/// - `required_approvals` (GitLab): approval rules accept 0..=100, and mandatory approval rules
+///   require at least 1 reviewer (<https://docs.gitlab.com/user/project/merge_requests/approvals/rules/>).
+fn vendor_range_bounds(parameter_key: &str) -> Option<(u16, Option<u16>, &'static str)> {
+    match parameter_key {
+        "minimum_approver_count" => Some((1, None, "invalid_minimum_approver_count")),
+        "required_approvals" => Some((1, Some(100), "invalid_required_approvals")),
+        _ => None,
+    }
+}
+
+fn vendor_range_accepts(parameter_key: &str, min: u16, max: u16) -> bool {
+    match vendor_range_bounds(parameter_key) {
+        Some((lower, Some(upper), _)) => min >= lower && max <= upper,
+        Some((lower, None, _)) => min >= lower,
+        None => true,
+    }
 }
 
 /// Applies `change` to `parameter` of `rule_id` and returns the state before and after it.
@@ -754,6 +779,11 @@ pub async fn change(
     if let Some(value) = &value
         && !parameter.accepts(value)
     {
+        if let Value::Range { .. } = value
+            && let Some((_, _, code)) = vendor_range_bounds(parameter.key)
+        {
+            return Ok(Err(Refusal::OutOfVendorRange(code)));
+        }
         return Ok(Err(Refusal::Invalid));
     }
     let value = value.map(|value| parameter.normalized(value));

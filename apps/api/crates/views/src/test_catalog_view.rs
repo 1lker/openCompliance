@@ -84,6 +84,12 @@ pub struct Sources {
     /// The interval of the Jamf Pro schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub jamf_pro_interval_hours: Option<i32>,
+    /// The interval of the Azure DevOps schedule, when connected with schedule enabled.
+    pub azure_devops_interval_hours: Option<i32>,
+    /// The interval of the Bitbucket Cloud schedule, when connected with schedule enabled.
+    pub bitbucket_interval_hours: Option<i32>,
+    /// The interval of the GitLab schedule, when connected with schedule enabled.
+    pub gitlab_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -469,7 +475,8 @@ async fn visible_rules(
     viewer: Viewer<'_>,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
     let rules: Vec<String> = sqlx::query_scalar(&format!(
-        "SELECT DISTINCT record.rule_id FROM connector_check_records record WHERE {VISIBLE}"
+        "SELECT DISTINCT record.rule_id FROM connector_check_records record
+         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'"
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -486,7 +493,7 @@ async fn any_visible(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(&format!(
         "SELECT EXISTS (SELECT 1 FROM connector_check_records record
-                        WHERE {VISIBLE} AND record.rule_id = $3)"
+                        WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3)"
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -515,7 +522,8 @@ async fn latest_results(
                     {UNSET_SETTINGS_SQL} AS unset_settings
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE {VISIBLE} AND ($3::text IS NULL OR record.rule_id = $3)
+             WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+               AND ($3::text IS NULL OR record.rule_id = $3)
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link
                                WHERE (link.workspace_id, link.check_id)
@@ -571,6 +579,9 @@ fn entry(
         Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
         Provider::Intune => sources.intune_interval_hours,
         Provider::JamfPro => sources.jamf_pro_interval_hours,
+        Provider::AzureDevops => sources.azure_devops_interval_hours,
+        Provider::Bitbucket => sources.bitbucket_interval_hours,
+        Provider::Gitlab => sources.gitlab_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };
@@ -932,7 +943,7 @@ pub async fn rule(
             sqlx::query_as::<_, (DateTime<Utc>, String)>(&format!(
                 "SELECT checks.checked_at, checks.id FROM connector_check_records record
                  JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-                 WHERE {VISIBLE} AND record.rule_id = $3 AND record.check_id = $4"
+                 WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3 AND record.check_id = $4"
             ))
             .bind(viewer.workspace)
             .bind(viewer.reviewer)
@@ -951,7 +962,7 @@ pub async fn rule(
                 {UNSET_SETTINGS_SQL} AS unset_settings
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE {VISIBLE} AND record.rule_id = $3
+         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3
            AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
          ORDER BY checks.checked_at DESC, checks.id DESC
          LIMIT $6"
@@ -999,6 +1010,7 @@ pub async fn rule(
              JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
              {LATEST_CONTROL_REVISION}
              WHERE link.workspace_id = $1 AND record.rule_id = $2
+               AND record.target_id NOT LIKE 'prowler:%'
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
         ))
         .bind(viewer.workspace)

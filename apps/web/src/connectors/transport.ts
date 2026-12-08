@@ -22,11 +22,26 @@ export const INVENTORY_PROVIDERS = [
   "supabase", "vercel", "cloudflare", "netlify",
   "heroku", "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro",
+  "azure_devops", "bitbucket", "gitlab",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 
 export function isInventoryProvider(provider: ConnectorProvider): provider is InventoryProvider {
   return (INVENTORY_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
+}
+
+/**
+ * Inventory providers that delete stored credentials on disconnect and refuse inventory `/reconnect`
+ * with 409 `unsupported_for_provider`: operators must reconnect them on their own provider screen.
+ */
+const RECONNECT_ON_OWN_SCREEN: ReadonlySet<ConnectorProvider> = new Set([
+  "azure_devops",
+  "bitbucket",
+  "gitlab",
+]);
+
+export function reconnectsOnOwnScreen(provider: ConnectorProvider): boolean {
+  return RECONNECT_ON_OWN_SCREEN.has(provider);
 }
 
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];

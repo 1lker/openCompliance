@@ -59,3 +59,27 @@ pub fn verify(attachment: impl Read, source: impl Read) -> io::Result<&'static s
         ReportedVerdict::Fail => "fail",
     })
 }
+
+pub fn verify_json(attachment: impl Read, mut source: impl Read) -> io::Result<serde_json::Value> {
+    let bytes = bounded(attachment, crate::control_register::BODY_LIMIT)?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| io::Error::other("Invalid Prowler verification receipt"))?;
+    if value
+        .as_object()
+        .is_some_and(|object| object.contains_key("format"))
+    {
+        return match value.get("format").and_then(serde_json::Value::as_str) {
+            Some(crate::prowler_imports::offline::VERIFICATION_FORMAT_V1) => {
+                crate::prowler_imports::offline::verify_slice(&bytes, &mut source)
+            }
+            _ => Err(io::Error::other(
+                "Unsupported Prowler verification receipt format",
+            )),
+        };
+    }
+    let verdict = verify(io::Cursor::new(&bytes), source)?;
+    Ok(serde_json::json!({
+        "sourceVerified": true,
+        "reportedVerdict": verdict,
+    }))
+}

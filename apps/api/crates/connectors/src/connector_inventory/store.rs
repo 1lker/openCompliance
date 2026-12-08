@@ -77,6 +77,59 @@ pub async fn lock(
         .await
 }
 
+/// Locks the inventory row `FOR UPDATE` (creating it from `bootstrap_resources` when absent)
+/// only if its `updated_at` still matches `expected_updated_at` captured before an upstream HTTP
+/// call via [`crate::connector_inventory::changed_at`]. Returns `Ok(None)` when another
+/// transaction created or modified the row in between.
+///
+/// Acquires `FOR UPDATE` directly without holding `FOR SHARE` first, preventing lock-upgrade
+/// deadlocks and preserving the canonical lock order (`connector_inventory` before provider
+/// connection tables).
+pub async fn lock_if_unchanged(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    bootstrap_resources: &[String],
+    member: &str,
+    expected_updated_at: Option<DateTime<Utc>>,
+) -> Result<Option<Row>, sqlx::Error> {
+    let inserted = sqlx::query_scalar::<_, bool>(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id, provider) DO NOTHING
+         RETURNING true",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(bootstrap_resources)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?
+    .is_some();
+    let current_updated_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "SELECT updated_at FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_one(&mut *connection)
+    .await?;
+    let unchanged = if inserted {
+        expected_updated_at.is_none()
+    } else {
+        expected_updated_at == Some(current_updated_at)
+    };
+    if !unchanged {
+        return Ok(None);
+    }
+    sqlx::query_as::<_, Row>(ROW)
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_one(connection)
+        .await
+        .map(Some)
+}
+
 pub async fn set_resources(
     connection: &mut PgConnection,
     workspace: &str,
@@ -426,6 +479,65 @@ pub(crate) async fn run_times(
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 (SELECT next_due_at FROM jamf_pro_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::AzureDevops => {
+            "SELECT
+                (SELECT max(r.finished_at) FROM azure_devops_runs r
+                 JOIN azure_devops_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.organization) = lower(c.organization))
+                    AS last_attempt_at,
+                (SELECT max(r.finished_at) FROM azure_devops_runs r
+                 JOIN azure_devops_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.organization) = lower(c.organization)
+                   AND r.complete)
+                    AS last_complete_run_at,
+                (SELECT r.complete FROM azure_devops_runs r
+                 JOIN azure_devops_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.organization) = lower(c.organization)
+                 ORDER BY r.id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM azure_devops_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL)
+                    AS next_run_at"
+        }
+        Provider::Bitbucket => {
+            "SELECT
+                (SELECT max(r.finished_at) FROM bitbucket_runs r
+                 JOIN bitbucket_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.bb_workspace) = lower(c.bb_workspace))
+                    AS last_attempt_at,
+                (SELECT max(r.finished_at) FROM bitbucket_runs r
+                 JOIN bitbucket_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.bb_workspace) = lower(c.bb_workspace)
+                   AND r.complete)
+                    AS last_complete_run_at,
+                (SELECT r.complete FROM bitbucket_runs r
+                 JOIN bitbucket_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND lower(r.bb_workspace) = lower(c.bb_workspace)
+                 ORDER BY r.id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM bitbucket_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL)
+                    AS next_run_at"
+        }
+        Provider::Gitlab => {
+            "SELECT
+                (SELECT max(r.finished_at) FROM gitlab_runs r
+                 JOIN gitlab_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND r.base_url = c.base_url)
+                    AS last_attempt_at,
+                (SELECT max(r.finished_at) FROM gitlab_runs r
+                 JOIN gitlab_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND r.base_url = c.base_url AND r.complete)
+                    AS last_complete_run_at,
+                (SELECT r.complete FROM gitlab_runs r
+                 JOIN gitlab_connections c ON c.workspace_id = r.workspace_id
+                 WHERE r.workspace_id = $1 AND r.base_url = c.base_url
+                 ORDER BY r.id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM gitlab_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL)
+                    AS next_run_at"
         }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);

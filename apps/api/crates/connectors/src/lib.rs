@@ -8,6 +8,7 @@ pub mod connector_contract;
 pub mod connector_inventory;
 pub mod hr_roster;
 pub mod lifecycle_catalog;
+pub mod secret_file;
 pub mod test_settings;
 
 use open_compliance_core::{

@@ -237,6 +237,24 @@ mod jamf_pro {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_azure_devops::azure_devops`, with router tests for Azure DevOps routes.
+mod azure_devops {
+    pub(crate) use open_compliance_azure_devops::azure_devops::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_bitbucket::bitbucket`, with router tests for Bitbucket Cloud routes.
+mod bitbucket {
+    pub(crate) use open_compliance_bitbucket::bitbucket::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_gitlab::gitlab`, with router tests for GitLab routes.
+mod gitlab {
+    pub(crate) use open_compliance_gitlab::gitlab::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -328,6 +346,13 @@ mod framework_packs {
 /// example.
 mod check_review {
     pub(crate) use open_compliance_controls::check_review::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_controls::prowler_imports`, with the full-scan import acceptance tests that
+/// drive the router, PostgreSQL, and `EvidenceStore`.
+mod prowler_imports {
+    pub(crate) use open_compliance_controls::prowler_imports::*;
     #[cfg(test)]
     mod tests;
 }
@@ -572,7 +597,7 @@ use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
     ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
-    READ_RESTORE_DRILLS, READ_TESTS,
+    READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -930,6 +955,28 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         jamf_pro::routes::read,
         jamf_pro::routes::run_now,
         jamf_pro::routes::configure_schedule,
+        azure_devops::routes::read,
+        azure_devops::routes::connect,
+        azure_devops::routes::disconnect,
+        azure_devops::routes::run_now,
+        azure_devops::routes::configure_schedule,
+        azure_devops::routes::decide_repository,
+        azure_devops::routes::record_retrospective_approval,
+        bitbucket::routes::read,
+        bitbucket::routes::connect,
+        bitbucket::routes::disconnect,
+        bitbucket::routes::run_now,
+        bitbucket::routes::configure_schedule,
+        bitbucket::routes::decide_repository,
+        bitbucket::routes::record_retrospective_approval,
+        bitbucket::routes::record_manual_evidence,
+        gitlab::routes::read,
+        gitlab::routes::connect,
+        gitlab::routes::disconnect,
+        gitlab::routes::run_now,
+        gitlab::routes::configure_schedule,
+        gitlab::routes::decide_project,
+        gitlab::routes::record_retrospective_approval,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1065,7 +1112,19 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         restore_drills::read,
         restore_drills::record,
         restore_drills::list_for_control,
-        restore_drills::attach_to_control
+        restore_drills::attach_to_control,
+        prowler_imports::routes::get_settings,
+        prowler_imports::routes::update_settings,
+        prowler_imports::routes::list_catalog,
+        prowler_imports::routes::list_imports,
+        prowler_imports::routes::import_scan,
+        prowler_imports::routes::read_import,
+        prowler_imports::routes::list_findings,
+        prowler_imports::routes::get_finding_verification,
+        prowler_imports::routes::download_source,
+        prowler_imports::routes::list_framework_suggestions,
+        prowler_imports::routes::decide_framework_suggestion,
+        prowler_imports::routes::list_control_findings
     ),
     components(schemas(
         ops_health::Health,
@@ -1166,12 +1225,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let [command, receipt, source] = arguments.as_slice()
         && command == "verify-prowler-evidence"
     {
-        let verdict =
-            control_register::prowler::offline::verify(File::open(receipt)?, File::open(source)?)?;
-        println!(
-            "{}",
-            serde_json::json!({ "sourceVerified": true, "reportedVerdict": verdict })
-        );
+        let result = control_register::prowler::offline::verify_json(
+            File::open(receipt)?,
+            File::open(source)?,
+        )?;
+        println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
     match arguments.as_slice() {
@@ -1310,7 +1368,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let digests = sqlx::query_scalar::<_, String>(
             "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
              UNION SELECT content_digest FROM evidence_document_versions
-             UNION SELECT content_digest FROM external_finding_report_files",
+             UNION SELECT content_digest FROM external_finding_report_files
+             UNION SELECT source_sha256 FROM prowler_scan_imports",
         )
         .fetch_all(&pool)
         .await?;
@@ -1320,7 +1379,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else if sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
              OR EXISTS (SELECT 1 FROM evidence_document_versions)
-             OR EXISTS (SELECT 1 FROM external_finding_report_files)",
+             OR EXISTS (SELECT 1 FROM external_finding_report_files)
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports)",
     )
     .fetch_one(&pool)
     .await?
@@ -1500,6 +1560,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let jamf_pro_schedule = jamf_pro
         .clone()
         .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
+    let azure_devops = azure_devops::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_devops_schedule = azure_devops
+        .clone()
+        .map(|config| tokio::spawn(azure_devops::schedule(state.pool.clone(), config)));
+    let bitbucket = bitbucket::Config::load(&state.access, state.oidc.is_some())?;
+    let bitbucket_schedule = bitbucket
+        .clone()
+        .map(|config| tokio::spawn(bitbucket::schedule(state.pool.clone(), config)));
+    let gitlab = gitlab::Config::load(&state.access, state.oidc.is_some())?;
+    let gitlab_schedule = gitlab
+        .clone()
+        .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1609,6 +1681,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = jamf_pro {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = azure_devops {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = bitbucket {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = gitlab {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1703,6 +1784,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = jamf_pro_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = azure_devops_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bitbucket_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = gitlab_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1822,7 +1915,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -2365,6 +2458,109 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/jamf-pro/schedule",
             route_guard::post(Members(ADMINISTER), jamf_pro::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/azure-devops",
+            route_guard::get(Members(ADMINISTER), azure_devops::routes::read),
+        )
+        .route(
+            "/connectors/azure-devops/connect",
+            route_guard::post_collecting(Members(ADMINISTER), azure_devops::routes::connect),
+        )
+        .route(
+            "/connectors/azure-devops/disconnect",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::disconnect),
+        )
+        .route(
+            "/connectors/azure-devops/runs",
+            route_guard::post_collecting(Members(ADMINISTER), azure_devops::routes::run_now),
+        )
+        .route(
+            "/connectors/azure-devops/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/azure-devops/repositories/{repositoryId}",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::decide_repository),
+        )
+        .route(
+            "/connectors/azure-devops/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket",
+            route_guard::get(Members(ADMINISTER), bitbucket::routes::read),
+        )
+        .route(
+            "/connectors/bitbucket/connect",
+            route_guard::post_collecting(Members(ADMINISTER), bitbucket::routes::connect),
+        )
+        .route(
+            "/connectors/bitbucket/disconnect",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::disconnect),
+        )
+        .route(
+            "/connectors/bitbucket/runs",
+            route_guard::post_collecting(Members(ADMINISTER), bitbucket::routes::run_now),
+        )
+        .route(
+            "/connectors/bitbucket/schedule",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/bitbucket/repositories/{repositoryUuid}",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::decide_repository),
+        )
+        .route(
+            "/connectors/bitbucket/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket/manual-evidence",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_manual_evidence,
+            ),
+        )
+        .route(
+            "/connectors/gitlab",
+            route_guard::get(Members(ADMINISTER), gitlab::routes::read),
+        )
+        .route(
+            "/connectors/gitlab/connect",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::connect),
+        )
+        .route(
+            "/connectors/gitlab/disconnect",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::disconnect),
+        )
+        .route(
+            "/connectors/gitlab/runs",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::run_now),
+        )
+        .route(
+            "/connectors/gitlab/schedule",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/gitlab/projects/{projectId}",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::decide_project),
+        )
+        .route(
+            "/connectors/gitlab/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                gitlab::routes::record_retrospective_approval,
+            ),
         )
         .route(
             "/connectors/inventory",
@@ -4597,6 +4793,87 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                     "serves a published Trust Center document attachment to anonymous visitors while published",
                 ),
                 trust_center::public_download,
+            ),
+        )
+        .route(
+            "/prowler-imports/settings",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::get_settings,
+            )
+            .put(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                prowler_imports::routes::update_settings,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/prowler-imports/catalog",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_catalog,
+            ),
+        )
+        .route(
+            "/prowler-imports",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_imports,
+            )
+            .post(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                prowler_imports::routes::import_scan,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/prowler-imports/{id}",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::read_import,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/findings",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_findings,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/findings/{finding_id}/verification",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::get_finding_verification,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/source",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::download_source,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/framework-suggestions",
+            route_guard::get(
+                Members(READ_PROWLER_IMPORTS),
+                prowler_imports::routes::list_framework_suggestions,
+            ),
+        )
+        .route(
+            "/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                prowler_imports::routes::decide_framework_suggestion,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/prowler-findings",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                prowler_imports::routes::list_control_findings,
             ),
         )
 }
