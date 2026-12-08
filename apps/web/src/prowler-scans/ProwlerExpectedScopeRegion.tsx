@@ -128,10 +128,10 @@ export function ProwlerExpectedScopeRegion({
   const columns: TableColumn<ProwlerScopeAssessmentView>[] = useMemo(
     () => [
       {
-        id: "item",
+        key: "item",
         header: "Scope item",
         width: proportional(3),
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={(
               <MachineText>
@@ -147,25 +147,25 @@ export function ProwlerExpectedScopeRegion({
         ),
       },
       {
-        id: "coverage",
+        key: "coverage",
         header: "Coverage",
         width: proportional(1.3),
-        cell: (row) =>
+        renderCell: (row) =>
           row.assessmentState === "not_assessed"
             ? <CoverageText coverage="not_assessed" />
             : <StatusMark form="done" label="Assessed" />,
       },
       {
-        id: "verdict",
+        key: "verdict",
         header: "Verdict",
         width: proportional(1.5),
-        cell: (row) => renderScopeVerdict(row),
+        renderCell: (row) => renderScopeVerdict(row),
       },
       {
-        id: "findings",
+        key: "findings",
         header: "Findings",
         width: proportional(1.4),
-        cell: (row) =>
+        renderCell: (row) =>
           row.assessmentState === "not_assessed" ? (
             <Text color="secondary" hasTabularNumbers>0 findings</Text>
           ) : (
@@ -180,11 +180,11 @@ export function ProwlerExpectedScopeRegion({
           ),
       },
       {
-        id: "action",
+        key: "action",
         header: "",
         align: "end",
         width: proportional(1.1),
-        cell: (row) =>
+        renderCell: (row) =>
           row.assessmentState === "assessed" ? (
             <Button
               label="View findings"
@@ -200,9 +200,9 @@ export function ProwlerExpectedScopeRegion({
   const narrowColumns: TableColumn<ProwlerScopeAssessmentView>[] = useMemo(
     () => [
       {
-        id: "summary",
+        key: "summary",
         header: "Expected scope",
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={(
               <MachineText>

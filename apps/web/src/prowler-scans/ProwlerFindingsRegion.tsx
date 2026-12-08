@@ -5,7 +5,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, prowlerScanRecordHref } from "../routes/paths";
@@ -224,10 +223,10 @@ export function ProwlerFindingsRegion({
   const columns: TableColumn<ProwlerFindingView>[] = useMemo(
     () => [
       {
-        id: "finding",
+        key: "finding",
         header: "Finding",
         width: proportional(3.2),
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={(
               <Link
@@ -262,10 +261,10 @@ export function ProwlerFindingsRegion({
         ),
       },
       {
-        id: "verdict",
+        key: "verdict",
         header: "Verdict",
         width: proportional(1.8),
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={renderEffectiveVerdict(row.effectiveVerdict)}
             supporting={suppressionSummary(row)}
@@ -273,10 +272,10 @@ export function ProwlerFindingsRegion({
         ),
       },
       {
-        id: "observed",
+        key: "observed",
         header: "Observed",
         width: proportional(1.3),
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={<DateText value={row.observedAt} withTime />}
             supporting={
@@ -303,11 +302,11 @@ export function ProwlerFindingsRegion({
         ),
       },
       {
-        id: "verification",
+        key: "verification",
         header: "",
         align: "end",
         width: proportional(0.9),
-        cell: (row) => (
+        renderCell: (row) => (
           <Button
             label="Verify"
             variant="ghost"
@@ -322,9 +321,9 @@ export function ProwlerFindingsRegion({
   const narrowColumns: TableColumn<ProwlerFindingView>[] = useMemo(
     () => [
       {
-        id: "summary",
+        key: "summary",
         header: "Findings",
-        cell: (row) => (
+        renderCell: (row) => (
           <ItemLines
             lead={(
               <Link

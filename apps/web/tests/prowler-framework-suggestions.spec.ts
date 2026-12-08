@@ -401,7 +401,7 @@ test("confirms a pending suggestion to a selected control with the exact decisio
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole("combobox", { name: /^Control/ }).click();
+  await dialog.getByRole("button", { name: /^Control/ }).click();
   await page.getByRole("option", { name: /S3 Public Access Controls/ }).click();
   await dialog.getByRole("button", { name: "Confirm mapping" }).click();
 
@@ -564,7 +564,7 @@ test("handles 409 conflicts (inactive pack, stale control revision with reload, 
   // 1) 409 framework_pack_not_active -> shows alert, keeps dialog open
   await region.getByRole("button", { name: /Confirm SOC 2 CC6\.1/ }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: /^Control/ }).click();
+  await dialog.getByRole("button", { name: /^Control/ }).click();
   await page.getByRole("option", { name: /Encryption Control/ }).click();
   await dialog.getByRole("button", { name: "Confirm mapping" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();

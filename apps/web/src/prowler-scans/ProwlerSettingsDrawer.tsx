@@ -103,13 +103,18 @@ export function ProwlerSettingsDrawer({
       settings.updatedAt,
     ]);
     if (initializedKey === signature) return;
-    setAwsAccountId(settings.declaredAccountId ?? settings.expectedAccountId ?? "");
-    setExpectedChecks([...settings.expectedChecks]);
-    setExpectedRegions([...settings.expectedRegions]);
-    setExpectedServices([...settings.expectedServices]);
+    const isInitialOpen = initializedKey === "";
+    if (isInitialOpen) {
+      setAwsAccountId(settings.declaredAccountId ?? settings.expectedAccountId ?? "");
+      setExpectedChecks([...settings.expectedChecks]);
+      setExpectedRegions([...settings.expectedRegions]);
+      setExpectedServices([...settings.expectedServices]);
+      setProblem(null);
+      setSubmitError("");
+    } else if (settings.accountLocked || settings.configuredAwsConnectorAccountId) {
+      setAwsAccountId(settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "");
+    }
     setInitializedKey(signature);
-    setProblem(null);
-    setSubmitError("");
   }, [isOpen, settings, initializedKey]);
 
   useEffect(() => {

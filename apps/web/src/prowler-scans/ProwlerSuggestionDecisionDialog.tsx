@@ -167,7 +167,7 @@ function ConfirmSuggestionDialog({
           placeholder="Choose a control"
           hasSearch
           options={controlOptions}
-          value={selectedControlId ?? null}
+          value={selectedControlId}
           isDisabled={isSubmitting}
           description={selectedControl
             ? `Maps revision ${selectedControl.revision} to ${frameworkName} ${suggestion.suggestedRequirementIdentifier}.`

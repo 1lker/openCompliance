@@ -2,7 +2,11 @@ import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, ty
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import type { components, paths } from "../generated/schema";
-import { withRequestTimeout } from "../requestTimeout";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
+
+function boundedSignal(signal?: AbortSignal): AbortSignal {
+  return signal ? withRequestTimeout(signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+}
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
 export type ProwlerImportSettings = components["schemas"]["ProwlerImportSettings"];
@@ -311,7 +315,7 @@ export async function listProwlerScans(
   if (after) params.set("after", after);
   const query = params.toString();
   const url = query ? `${IMPORTS_PATH}?${query}` : IMPORTS_PATH;
-  const response = await fetch(url, { signal: withRequestTimeout(signal), cache: "no-store" });
+  const response = await fetch(url, { signal: boundedSignal(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "scanPage");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -329,7 +333,7 @@ export async function getProwlerImportSettings(
   access: WorkspaceAccess,
   signal?: AbortSignal,
 ): Promise<ProwlerSettingsReply> {
-  const response = await fetch(SETTINGS_PATH, { signal: withRequestTimeout(signal), cache: "no-store" });
+  const response = await fetch(SETTINGS_PATH, { signal: boundedSignal(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "settingsResponse");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -352,7 +356,7 @@ export async function updateProwlerImportSettings(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    signal: withRequestTimeout(signal),
+    signal: boundedSignal(signal),
   });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "updateSettingsResponse");
@@ -371,7 +375,7 @@ export async function listProwlerImportCatalog(
   access: WorkspaceAccess,
   signal?: AbortSignal,
 ): Promise<ProwlerCatalogReply> {
-  const response = await fetch(CATALOG_PATH, { signal: withRequestTimeout(signal), cache: "no-store" });
+  const response = await fetch(CATALOG_PATH, { signal: boundedSignal(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "catalogResponse");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -403,7 +407,7 @@ export async function importProwlerScan(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: bytes,
-    signal: withRequestTimeout(signal),
+    signal: boundedSignal(signal),
   });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "importScanResponse");
