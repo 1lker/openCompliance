@@ -2873,9 +2873,17 @@ pub async fn execute_erasure(
     let mut retained_item_ids: Vec<i64> = Vec::new();
     let mut candidate_digests = Vec::new();
 
+    // Process non-ActivityLog classes before ActivityLog so advisory/row lock ordering stays a DAG
+    // with `rules::update_rule` and `evidence_set_retention_due_at`.
+    plans.sort_by_key(|plan| match plan.target.evidence_class {
+        EvidenceRetentionClass::ConnectorReceipts => 0,
+        EvidenceRetentionClass::UploadedDocuments => 1,
+        EvidenceRetentionClass::PeopleRecords => 2,
+        EvidenceRetentionClass::ActivityLog => 3,
+    });
+
     for plan in plans {
-        if !plan.blockers.is_empty() {
-            let legal_basis = plan.legal_basis.ok_or_else(invalid)?;
+        if let Some(legal_basis) = plan.legal_basis {
             let (original_digest, _, _) = compute_original_digest(
                 &mut *connection,
                 &member.workspace_id,

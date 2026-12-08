@@ -1031,6 +1031,15 @@ pub async fn delete_record_to_tombstone(
             let Some(event_id) = parse_positive_id(params.record_id) else {
                 return Err(not_found());
             };
+            sqlx::query(
+                "SELECT pg_advisory_xact_lock_shared(
+                     hashtextextended('evidence-retention-rule:' || $1 || ':activity_log', 0)
+                 )",
+            )
+            .bind(params.workspace_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(database_unavailable)?;
             let locked: Option<bool> = sqlx::query_scalar(
                 "SELECT true FROM access_events
                  WHERE workspace_id = $1 AND id = $2
@@ -1194,9 +1203,15 @@ pub async fn execute_retention_run_in_tx(
         .await
         .map_err(database_unavailable)?;
 
-    let candidates = due_candidates(tx, params.workspace_id, params.evidence_class)
+    let mut candidates = due_candidates(tx, params.workspace_id, params.evidence_class)
         .await
         .map_err(database_unavailable)?;
+    candidates.sort_by_key(|candidate| match candidate.evidence_class {
+        EvidenceRetentionClass::ConnectorReceipts => 0,
+        EvidenceRetentionClass::UploadedDocuments => 1,
+        EvidenceRetentionClass::PeopleRecords => 2,
+        EvidenceRetentionClass::ActivityLog => 3,
+    });
 
     let mut tombstones = Vec::new();
     let mut candidate_digests = Vec::new();

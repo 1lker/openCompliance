@@ -5033,8 +5033,8 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
     assert_eq!(status, StatusCode::OK, "{before_detail}");
     assert_eq!(before_detail["results"].as_array().unwrap().len(), 1);
 
-    // Configure 1-day retention on automated_checks and uploaded_documents, backdate, and run.
-    for class in ["automated_checks", "uploaded_documents"] {
+    // Configure 1-day retention on connector_receipts and uploaded_documents, backdate, and run.
+    for class in ["connector_receipts", "uploaded_documents"] {
         let (status, resp) = send_json(
             &app,
             Method::PUT,
@@ -5357,4 +5357,70 @@ async fn challenger_p2_1_tombstoned_legal_holds_and_dsr_erasure_validation() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{stray_basis}");
+
+    // 4. Release the class-wide hold so live_doc:v1 is unblocked, then verify an unblocked,
+    //    non-tombstoned target explicitly passed in retainedLegalBases is retained (NOT deleted).
+    let class_hold_id = class_hold["hold"]["id"].as_str().unwrap();
+    let (status, rel_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{class_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "reason": "Hold lifted before statutory retention check",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rel_resp}");
+
+    let basis_text = "GDPR Art. 17(3)(b) statutory tax and accounting retention";
+    let (status, statutory_retain) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "p21-erase-statutory-retain",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{live_doc}:v1") }
+            ],
+            "retainedLegalBases": [
+                {
+                    "evidenceClass": "uploaded_documents",
+                    "recordId": format!("{live_doc}:v1"),
+                    "legalBasis": basis_text,
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{statutory_retain}");
+    assert!(
+        statutory_retain["tombstones"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "unblocked target with explicit legalBasis must not be tombstoned: {statutory_retain}"
+    );
+    let retained = statutory_retain["retainedItems"].as_array().unwrap();
+    assert_eq!(retained.len(), 1, "{statutory_retain}");
+    assert_eq!(retained[0]["recordId"], format!("{live_doc}:v1"));
+    assert_eq!(retained[0]["holdBlockers"], json!([]));
+    assert_eq!(retained[0]["legalBasis"], basis_text);
+
+    let (status, _, live_dl) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{live_doc}/versions/1/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(live_dl, PDF_SECOND);
 }

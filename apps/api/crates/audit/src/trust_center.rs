@@ -616,7 +616,8 @@ pub async fn publish_document(
             let (version, content_digest, tombstoned_at): (i32, String, Option<DateTime<Utc>>) =
                 sqlx::query_as(
                     "SELECT version, content_digest, tombstoned_at FROM evidence_document_versions
-                     WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+                     WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+                     FOR SHARE",
                 )
                 .bind(&member.workspace_id)
                 .bind(document_id)
@@ -634,7 +635,8 @@ pub async fn publish_document(
             let active: Option<(i32, String)> = sqlx::query_as(
                 "SELECT version, content_digest FROM evidence_document_versions
                  WHERE workspace_id = $1 AND document_id = $2 AND tombstoned_at IS NULL
-                 ORDER BY version DESC LIMIT 1",
+                 ORDER BY version DESC LIMIT 1
+                 FOR SHARE",
             )
             .bind(&member.workspace_id)
             .bind(document_id)
