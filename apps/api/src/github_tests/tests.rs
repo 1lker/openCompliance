@@ -6,7 +6,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU64,
     path::Path as FsPath,
-    process::Command,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -1762,18 +1761,7 @@ async fn conversion(Path(code): Path<String>) -> Response {
 }
 
 fn private_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 async fn serve(

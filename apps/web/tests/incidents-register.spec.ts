@@ -475,7 +475,7 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   await expect(alert).toHaveCount(0);
 });
 
-test("opens the side peek on desktop with J/K/Esc navigation and links directly to the record page on narrow viewports", { tag: "@matrix" }, async ({ page }) => {
+test("opens the side peek on desktop with J/K/Esc navigation and links directly to the record page on narrow viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route(/\/api\/incidents(?:\?|$)/, (route) =>
     route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));

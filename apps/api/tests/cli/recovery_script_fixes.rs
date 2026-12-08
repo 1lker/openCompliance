@@ -82,181 +82,229 @@ fn prepend_path(bin_dir: &Path) -> String {
 }
 
 fn install_stub_docker(bin_dir: &Path) {
-    let stub = r#"#!/usr/bin/env python3
-import json
-import os
-import sys
+    let stub = r#"#!/bin/sh
+set -eu
 
-args = sys.argv[1:]
-log_path = os.environ.get("STUB_DOCKER_LOG")
-if log_path:
-    with open(log_path, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(args) + "\n")
+if [ -n "${STUB_DOCKER_LOG:-}" ]; then
+    if [ "$#" -gt 0 ]; then
+        printf '%s\037' "$@" >> "$STUB_DOCKER_LOG"
+    fi
+    printf '\036' >> "$STUB_DOCKER_LOG"
+fi
 
-if not args:
-    sys.exit(1)
+if [ "$#" -eq 0 ]; then
+    exit 1
+fi
 
-if args[0] == "compose":
-    if "config" in args:
-        with open(os.environ["STUB_COMPOSE_JSON"], "r", encoding="utf-8") as handle:
-            sys.stdout.write(handle.read())
-        sys.exit(0)
-    if "ps" in args:
-        sys.exit(0)
-    sys.exit(0)
+case "$1" in
+    compose)
+        for tok in "$@"; do
+            if [ "$tok" = "config" ]; then
+                cat "$STUB_COMPOSE_JSON"
+                exit 0
+            fi
+        done
+        exit 0
+        ;;
+    network)
+        if [ "$#" -ge 3 ] && [ "$2" = "inspect" ]; then
+            if [ "${STUB_NETWORK_EXISTS:-0}" = "1" ]; then
+                exit 0
+            else
+                exit 1
+            fi
+        fi
+        exit 0
+        ;;
+    run)
+        if [ -n "${STUB_DOCKER_SERVICE_LOG:-}" ]; then
+            prev=""
+            for tok in "$@"; do
+                if [ "$prev" = "-v" ]; then
+                    case "$tok" in
+                        *:/tmp/pg_service.conf:ro*)
+                            host_file="${tok%%:*}"
+                            if [ -f "$host_file" ]; then
+                                cp "$host_file" "$STUB_DOCKER_SERVICE_LOG"
+                            fi
+                            ;;
+                    esac
+                fi
+                prev="$tok"
+            done
+        fi
 
-if args[0] == "network" and len(args) >= 3 and args[1] == "inspect":
-    exists = os.environ.get("STUB_NETWORK_EXISTS", "0") == "1"
-    sys.exit(0 if exists else 1)
+        shift
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --network|-v|-e)
+                    if [ "$#" -ge 2 ]; then
+                        shift 2
+                    else
+                        shift
+                    fi
+                    ;;
+                -*)
+                    shift
+                    ;;
+                *)
+                    shift
+                    break
+                    ;;
+            esac
+        done
 
-if args[0] == "run":
-    # Inspect the mounted pg_service.conf if requested.
-    service_log = os.environ.get("STUB_DOCKER_SERVICE_LOG")
-    if service_log:
-        for i, tok in enumerate(args):
-            if tok == "-v" and i + 1 < len(args) and ":/tmp/pg_service.conf:ro" in args[i + 1]:
-                host_file = args[i + 1].split(":", 1)[0]
-                if os.path.isfile(host_file):
-                    with open(host_file, "r", encoding="utf-8") as src, open(service_log, "w", encoding="utf-8") as dst:
-                        dst.write(src.read())
+        if [ "$#" -eq 0 ]; then
+            exit 1
+        fi
 
-    # Locate the image and command inside `docker run`.
-    cmd_start = None
-    i = 1
-    while i < len(args):
-        tok = args[i]
-        if tok in ("--network", "-v", "-e"):
-            i += 2
-            continue
-        if tok.startswith("-"):
-            i += 1
-            continue
-        # tok is the image name; command starts at i + 1.
-        cmd_start = i + 1
-        break
-    cmd = args[cmd_start:] if cmd_start is not None else []
-    if not cmd:
-        sys.exit(1)
+        case "$1" in
+            psql)
+                sql=""
+                for tok in "$@"; do
+                    case "$tok" in
+                        --command=*) sql="${tok#--command=}" ;;
+                    esac
+                done
+                case "$sql" in
+                    *server_version_num*)
+                        printf '%s\n' "${STUB_SERVER_VERSION_NUM:-160004}"
+                        exit 0
+                        ;;
+                    *_sqlx_migrations*)
+                        printf 't\n'
+                        exit 0
+                        ;;
+                    *"statement_timestamp()"*)
+                        printf '2026-12-07T00:00:00Z\n'
+                        exit 0
+                        ;;
+                    *connector_inventory*)
+                        printf '%s\n' "${STUB_DB_SECRET_REFS:-}"
+                        exit 0
+                        ;;
+                    *pg_catalog.pg_namespace*)
+                        printf 't\n'
+                        exit 0
+                        ;;
+                esac
+                exit 0
+                ;;
+            pg_dump)
+                printf 'STUB_PG_DUMP_BYTES'
+                exit 0
+                ;;
+            sh)
+                script="${3:-}"
+                case "$script" in
+                    *pg_restore*awk*|*awk*pg_restore*|*pg_restore*--single-transaction*|*--single-transaction*pg_restore*)
+                        cat >/dev/null
+                        exit 0
+                        ;;
+                esac
+                exit 0
+                ;;
+        esac
+        exit 0
+        ;;
+esac
 
-    if cmd[0] == "psql":
-        sql = ""
-        for tok in cmd:
-            if tok.startswith("--command="):
-                sql = tok[len("--command="):]
-        if "server_version_num" in sql:
-            print(os.environ.get("STUB_SERVER_VERSION_NUM", "160004"))
-            sys.exit(0)
-        if "_sqlx_migrations" in sql:
-            print("t")
-            sys.exit(0)
-        if "statement_timestamp()" in sql:
-            print("2026-12-07T00:00:00Z")
-            sys.exit(0)
-        if "connector_inventory" in sql:
-            print(os.environ.get("STUB_DB_SECRET_REFS", ""))
-            sys.exit(0)
-        if "pg_catalog.pg_namespace" in sql:
-            print("t")
-            sys.exit(0)
-        sys.exit(0)
-
-    if cmd[0] == "pg_dump":
-        sys.stdout.buffer.write(b"STUB_PG_DUMP_BYTES")
-        sys.exit(0)
-
-    if cmd[0] == "sh":
-        # Used by capture_digests and docker_postgres restore.
-        script = cmd[2] if len(cmd) > 2 else ""
-        if "pg_restore" in script and "awk" in script:
-            sys.stdin.buffer.read()
-            sys.exit(0)
-        if "pg_restore" in script and "--single-transaction" in script:
-            sys.stdin.buffer.read()
-            sys.exit(0)
-        sys.exit(0)
-
-sys.exit(0)
+exit 0
 "#;
     write_executable(&bin_dir.join("docker"), stub);
 }
 
 fn install_stub_host_pg(bin_dir: &Path) {
-    let psql = r#"#!/usr/bin/env python3
-import os
-import sys
+    let psql = r#"#!/bin/sh
+set -eu
 
-args = sys.argv[1:]
-service_log = os.environ.get("STUB_HOST_SERVICE_LOG")
-service_file = os.environ.get("PGSERVICEFILE")
-if service_log and service_file and os.path.isfile(service_file):
-    with open(service_file, "r", encoding="utf-8") as src, open(service_log, "w", encoding="utf-8") as dst:
-        dst.write(src.read())
+if [ -n "${STUB_HOST_SERVICE_LOG:-}" ] && [ -n "${PGSERVICEFILE:-}" ] && [ -f "$PGSERVICEFILE" ]; then
+    cp "$PGSERVICEFILE" "$STUB_HOST_SERVICE_LOG"
+fi
 
-if "--version" in args:
-    print(f"psql (PostgreSQL) {os.environ.get('STUB_HOST_PG_VERSION', '16.4')}")
-    sys.exit(0)
+sql=""
+for tok in "$@"; do
+    if [ "$tok" = "--version" ]; then
+        printf 'psql (PostgreSQL) %s\n' "${STUB_HOST_PG_VERSION:-16.4}"
+        exit 0
+    fi
+    case "$tok" in
+        --command=*) sql="${tok#--command=}" ;;
+    esac
+done
 
-sql = ""
-for tok in args:
-    if tok.startswith("--command="):
-        sql = tok[len("--command="):]
+case "$sql" in
+    *server_version_num*)
+        printf '%s\n' "${STUB_SERVER_VERSION_NUM:-160004}"
+        exit 0
+        ;;
+    *_sqlx_migrations*)
+        printf 't\n'
+        exit 0
+        ;;
+    *"statement_timestamp()"*)
+        printf '2026-12-07T00:00:00Z\n'
+        exit 0
+        ;;
+    *connector_inventory*)
+        printf '%s\n' "${STUB_DB_SECRET_REFS:-}"
+        exit 0
+        ;;
+    *pg_catalog.pg_namespace*)
+        printf 't\n'
+        exit 0
+        ;;
+esac
 
-if "server_version_num" in sql:
-    print(os.environ.get("STUB_SERVER_VERSION_NUM", "160004"))
-    sys.exit(0)
-if "_sqlx_migrations" in sql:
-    print("t")
-    sys.exit(0)
-if "statement_timestamp()" in sql:
-    print("2026-12-07T00:00:00Z")
-    sys.exit(0)
-if "connector_inventory" in sql:
-    print(os.environ.get("STUB_DB_SECRET_REFS", ""))
-    sys.exit(0)
-if "pg_catalog.pg_namespace" in sql:
-    print("t")
-    sys.exit(0)
-sys.exit(0)
+exit 0
 "#;
-    let pg_dump = r#"#!/usr/bin/env python3
-import os
-import sys
+    let pg_dump = r#"#!/bin/sh
+set -eu
 
-args = sys.argv[1:]
-if "--version" in args:
-    print(f"pg_dump (PostgreSQL) {os.environ.get('STUB_HOST_PG_VERSION', '16.4')}")
-    sys.exit(0)
+for tok in "$@"; do
+    if [ "$tok" = "--version" ]; then
+        printf 'pg_dump (PostgreSQL) %s\n' "${STUB_HOST_PG_VERSION:-16.4}"
+        exit 0
+    fi
+done
 
-log_path = os.environ.get("STUB_PG_DUMP_LOG")
-if log_path:
-    with open(log_path, "a", encoding="utf-8") as handle:
-        handle.write(" ".join(args) + "\n")
+if [ -n "${STUB_PG_DUMP_LOG:-}" ]; then
+    (IFS=' '; printf '%s\n' "$*") >> "$STUB_PG_DUMP_LOG"
+fi
 
-sys.stdout.buffer.write(b"STUB_PG_DUMP_BYTES")
-sys.exit(0)
+printf 'STUB_PG_DUMP_BYTES'
+exit 0
 "#;
-    let pg_restore = r#"#!/usr/bin/env python3
-import os
-import sys
+    let pg_restore = r#"#!/bin/sh
+set -eu
 
-args = sys.argv[1:]
-if "--version" in args:
-    print(f"pg_restore (PostgreSQL) {os.environ.get('STUB_HOST_PG_VERSION', '16.4')}")
-    sys.exit(0)
+for tok in "$@"; do
+    if [ "$tok" = "--version" ]; then
+        printf 'pg_restore (PostgreSQL) %s\n' "${STUB_HOST_PG_VERSION:-16.4}"
+        exit 0
+    fi
+done
 
-if "--list" in args:
-    print("1; 0 0 TABLE DATA public _sqlx_migrations postgres")
-    sys.exit(0)
+for tok in "$@"; do
+    if [ "$tok" = "--list" ]; then
+        printf '1; 0 0 TABLE DATA public _sqlx_migrations postgres\n'
+        exit 0
+    fi
+done
 
-for tok in args:
-    if tok.startswith("--file="):
-        out_path = tok[len("--file="):]
-        if out_path != "-":
-            with open(out_path, "w", encoding="utf-8") as handle:
-                handle.write("-- stub restore sql\n")
-        sys.exit(0)
+for tok in "$@"; do
+    case "$tok" in
+        --file=*)
+            out_path="${tok#--file=}"
+            if [ "$out_path" != "-" ]; then
+                printf '%s\n' '-- stub restore sql' > "$out_path"
+            fi
+            exit 0
+            ;;
+    esac
+done
 
-sys.exit(0)
+exit 0
 "#;
     write_executable(&bin_dir.join("psql"), psql);
     write_executable(&bin_dir.join("pg_dump"), pg_dump);
@@ -266,8 +314,12 @@ sys.exit(0)
 fn read_docker_runs(log_path: &Path) -> Vec<Vec<String>> {
     fs::read_to_string(log_path)
         .unwrap_or_default()
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Vec<String>>(line).ok())
+        .split('\x1e')
+        .filter(|record| !record.is_empty())
+        .map(|record| {
+            let trimmed = record.strip_suffix('\x1f').unwrap_or(record);
+            trimmed.split('\x1f').map(str::to_owned).collect::<Vec<_>>()
+        })
         .filter(|args| args.first().is_some_and(|cmd| cmd == "run"))
         .collect()
 }

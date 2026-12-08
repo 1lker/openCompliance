@@ -551,21 +551,25 @@ pub fn secret_file() -> (tempfile::TempDir, PathBuf) {
     (directory, path)
 }
 
-/// Generates a fresh 2048-bit RSA private key and self-signed X.509 certificate in one PEM string.
+/// Generates a cached 2048-bit RSA private key and self-signed X.509 certificate in one PEM string.
 pub fn rsa_certificate_pem() -> String {
-    let directory = tempfile::tempdir().unwrap();
-    let key = directory.path().join("key.pem");
-    let certificate = directory.path().join("certificate.pem");
-    let generated = std::process::Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-defender-test", "-days", "1"])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+    static PEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PEM.get_or_init(|| {
+        let directory = tempfile::tempdir().unwrap();
+        let key = directory.path().join("key.pem");
+        let certificate = directory.path().join("certificate.pem");
+        let generated = std::process::Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .args(["-subj", "/CN=open-compliance-defender-test", "-days", "1"])
+            .output()
+            .unwrap();
+        assert!(generated.status.success());
+        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+    })
+    .clone()
 }
 
 /// Writes a fresh RSA private key and X.509 certificate PEM to a temporary file.

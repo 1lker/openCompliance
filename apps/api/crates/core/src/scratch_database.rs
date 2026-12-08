@@ -17,7 +17,10 @@ use std::{
     task::{Context, Poll},
 };
 
-use sqlx::{Connection, PgConnection, PgPool, postgres::PgConnectOptions};
+use sqlx::{
+    Connection, PgConnection, PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 
 use crate::access;
 
@@ -41,9 +44,40 @@ impl ScratchDatabase {
         F: FnOnce(PgPool) -> Fut,
         Fut: Future<Output = T>,
     {
-        let db = Self::create(admin_url, prefix).await;
+        Self::run_with_max_connections(admin_url, prefix, 10, body).await
+    }
+
+    /// Like [`ScratchDatabase::run`], configuring the pool's `max_connections`.
+    pub async fn run_with_max_connections<F, Fut, T>(
+        admin_url: &str,
+        prefix: &str,
+        max_connections: u32,
+        body: F,
+    ) -> T
+    where
+        F: FnOnce(PgPool) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        Self::run_with_options(admin_url, prefix, max_connections, |pool, _| body(pool)).await
+    }
+
+    /// Like [`ScratchDatabase::run_with_max_connections`], also handing `body` the scratch
+    /// database's [`PgConnectOptions`] for tests that open a tagged secondary pool. Callers must
+    /// close any secondary pool before `body` completes so plain `DROP DATABASE` succeeds.
+    pub async fn run_with_options<F, Fut, T>(
+        admin_url: &str,
+        prefix: &str,
+        max_connections: u32,
+        body: F,
+    ) -> T
+    where
+        F: FnOnce(PgPool, PgConnectOptions) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        let db = Self::create_with_max_connections(admin_url, prefix, max_connections).await;
         let pool = db.pool.clone();
-        match catch_unwind(body(pool)).await {
+        let options = db.admin.clone().database(&db.name);
+        match catch_unwind(body(pool, options)).await {
             Ok(value) => {
                 db.close().await;
                 value
@@ -55,7 +89,16 @@ impl ScratchDatabase {
         }
     }
 
+    #[cfg(test)]
     async fn create(admin_url: &str, prefix: &str) -> Self {
+        Self::create_with_max_connections(admin_url, prefix, 10).await
+    }
+
+    async fn create_with_max_connections(
+        admin_url: &str,
+        prefix: &str,
+        max_connections: u32,
+    ) -> Self {
         let name = database_name(prefix);
         let admin: PgConnectOptions = admin_url.parse().unwrap();
         let mut connection = PgConnection::connect_with(&admin).await.unwrap();
@@ -64,7 +107,9 @@ impl ScratchDatabase {
             .await
             .unwrap();
         connection.close().await.unwrap();
-        let pool = PgPool::connect_with(admin.clone().database(&name))
+        let pool = PgPoolOptions::new()
+            .max_connections(max_connections)
+            .connect_with(admin.clone().database(&name))
             .await
             .unwrap();
         Self { admin, name, pool }

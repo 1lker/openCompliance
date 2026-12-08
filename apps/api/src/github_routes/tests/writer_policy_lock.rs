@@ -1191,6 +1191,7 @@ async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
 #[ignore = "requires openssl and OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL for a database the test may switch to another sign-in mode"]
 async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode() {
     let pool = scratch_pool(POLICY_DATABASE).await;
+    let base_router = router(&pool, None);
     let (api, source) = github_source().await;
     let mut failures = Vec::new();
 
@@ -1199,7 +1200,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
             .unwrap();
-        let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        let (workspace, member, cookie) = signed_in_operator(&pool, &base_router).await;
         let (_jumpcloud_key_dir, app) = if writer.path.starts_with(SLACK_ROUTES) {
             connected_to_slack(&pool, &workspace, &cookie).await;
             (None, slack_router(&pool, &workspace, None).await.0)
@@ -1244,7 +1245,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 if blocked_by(&pool, change_pid).await {
                     return true;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                tokio::time::sleep(Duration::from_millis(3)).await;
             }
         })
         .await
@@ -1867,7 +1868,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 if blocked_by(&pool, change_pid).await {
                     return true;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                tokio::time::sleep(Duration::from_millis(3)).await;
             }
         })
         .await
@@ -2250,7 +2251,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                     if blocked_by(&pool, change_pid).await {
                         return true;
                     }
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    tokio::time::sleep(Duration::from_millis(3)).await;
                 }
             })
             .await

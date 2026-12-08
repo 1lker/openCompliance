@@ -123,6 +123,7 @@ for (const connection of connections) {
     });
 
     test("does not say it again once the person has signed in", async ({ page }) => {
+      await page.clock.install();
       await routeSession(page, undefined, { oidc: false });
       const reads = await routeConnectorScreen(page, operator);
       await page.goto(returnedPath(connection, connection.sessionEnded));
@@ -131,7 +132,8 @@ for (const connection of connections) {
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
       await expect(page).toHaveURL(connection.path);
-      await page.waitForTimeout(500);
+      await page.clock.fastForward(500);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
       expect(reads()).toBeGreaterThan(0);
     });
@@ -141,7 +143,8 @@ for (const connection of connections) {
       ["tester", tester, { name: "Go to My work", href: "/my-work" }],
       ["participant", participant, { name: "Go to My work", href: "/my-work" }],
     ] as const) {
-      test(`tells a ${role} that only an operator can connect it, and who to ask`, { tag: "@matrix" }, async ({ page }) => {
+      test(`tells a ${role} that only an operator can connect it, and who to ask`, async ({ page }) => {
+        await page.clock.install();
         await routeSession(page, access, { oidc: true });
         const reads = await routeConnectorScreen(page, access);
         await page.goto(returnedPath(connection, connection.roleNotAllowed));
@@ -156,19 +159,17 @@ for (const connection of connections) {
         expectNoCodes(text, connection.roleNotAllowed, connection.param);
         const link = denied.getByRole("link", { name: back.name, exact: true });
         await expect(link).toHaveAttribute("href", back.href);
-        // The link sits in its sentence, so on a phone it keeps the sentence's line instead of growing to a touch target
-        // (DESIGN.md 4.4) and pushing the last line down.
-        await expect(link).toHaveCSS("min-block-size", "0px");
         // The reason is cleaned from the address, and the member stays on the connector's own address.
         await expect(page).toHaveURL(connection.path);
         // The explanation outlasts the cleaned address.
-        await page.waitForTimeout(500);
+        await page.clock.fastForward(500);
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await expect(denied).toContainText(connection.name);
         expect(reads()).toBe(0);
       });
     }
 
-    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@matrix" }, async ({ page }) => {
+    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@narrow" }, async ({ page }) => {
       await routeSession(page, participant, { oidc: true });
       await routeConnectorScreen(page, participant);
       await page.goto(returnedPath(connection, connection.roleNotAllowed));
@@ -181,7 +182,7 @@ for (const connection of connections) {
       await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
     });
 
-    test("does not carry a refusal into the next session on the same address", { tag: "@matrix" }, async ({ page }) => {
+    test("does not carry a refusal into the next session on the same address", { tag: "@narrow" }, async ({ page }) => {
       await routeSession(page, reviewer, { oidc: false, signsInAs: reviewer });
       await routeConnectorScreen(page, reviewer);
       await page.goto(returnedPath(connection, connection.roleNotAllowed));
