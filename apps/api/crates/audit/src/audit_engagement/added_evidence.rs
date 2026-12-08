@@ -208,7 +208,7 @@ pub async fn add(
         )
         .await?
         {
-            Some(effective_round_id) => {
+            policy_rosters::ResolvedRound::Valid(effective_round_id) => {
                 let key = (policy_id, revision, as_of_on, effective_round_id);
                 if !seen_rosters.insert(key) {
                     return Err(invalid());
@@ -217,7 +217,7 @@ pub async fn add(
                     policy_rosters_to_add.push(selection);
                 }
             }
-            None => {
+            policy_rosters::ResolvedRound::Unavailable => {
                 // Leave unknown, foreign, mismatched, or post-cutoff selections in the refusal
                 // pipeline so `period::refusals` rejects them with `409 selection_unavailable`.
                 policy_rosters_to_add.push(selection);

@@ -185,11 +185,20 @@ const FROZEN_ROSTER_SELECT: &str = "
            r.effective_from, r.superseded_on
     FROM audit_engagement_policy_rosters r";
 
+/// Canonical identity of one frozen policy roster row `(policy_id, revision, as_of_on, round_id)`.
+pub(super) type HeldRosterKey = (i64, i32, NaiveDate, Option<i64>);
+
+/// Outcome of resolving a roster selection's effective governing distribution round.
+pub(super) enum ResolvedRound {
+    /// Revision is published and valid; carries the governing `round_id` (or `None` for legacy
+    /// unrounded rosters).
+    Valid(Option<i64>),
+    /// Revision is missing/draft/zero-day or the explicit `round_id` is invalid/foreign/post-cutoff.
+    Unavailable,
+}
+
 /// Resolves the effective governing `round_id` (which is `None` for legacy/unrounded rosters) for a
 /// published, non-zero-day `(policy_id, revision)` as of `as_of_on`.
-///
-/// Returns `Ok(None)` when the revision does not exist, was superseded on its effective day, or an
-/// explicit `round_id` is missing/foreign/mismatched/post-cutoff.
 pub(super) async fn resolve_effective_round(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -197,7 +206,7 @@ pub(super) async fn resolve_effective_round(
     revision: i32,
     as_of_on: NaiveDate,
     round_id: Option<i64>,
-) -> Result<Option<Option<i64>>, AppError> {
+) -> Result<ResolvedRound, AppError> {
     let row = sqlx::query_as::<_, (NaiveDate, Option<NaiveDate>)>(
         "SELECT p.effective_from,
                 least(
@@ -219,17 +228,17 @@ pub(super) async fn resolve_effective_round(
     .map_err(errors::database_unavailable)?;
 
     let Some((effective_from, ends_on)) = row else {
-        return Ok(None);
+        return Ok(ResolvedRound::Unavailable);
     };
     if ends_on.is_some_and(|end| end <= effective_from) {
-        return Ok(None);
+        return Ok(ResolvedRound::Unavailable);
     }
     let Some(cutoff) = as_of_on
         .succ_opt()
         .and_then(|next_day| next_day.and_hms_opt(0, 0, 0))
         .map(|midnight| Utc.from_utc_datetime(&midnight))
     else {
-        return Ok(None);
+        return Ok(ResolvedRound::Unavailable);
     };
     match resolve_governing_round_in_tx(
         connection,
@@ -242,9 +251,9 @@ pub(super) async fn resolve_effective_round(
     )
     .await
     {
-        Ok(found) => Ok(Some(found.map(|round| round.id))),
+        Ok(found) => Ok(ResolvedRound::Valid(found.map(|round| round.id))),
         Err(error) if error.status().is_server_error() => Err(error),
-        Err(_) => Ok(None),
+        Err(_) => Ok(ResolvedRound::Unavailable),
     }
 }
 
@@ -446,7 +455,7 @@ pub(super) async fn attach(
 pub(super) async fn held_keys(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<(i64, i32, NaiveDate, Option<i64>)>, AppError> {
+) -> Result<Vec<HeldRosterKey>, AppError> {
     sqlx::query_as(
         "SELECT policy_id, revision, as_of_on, round_id
          FROM audit_engagement_policy_rosters

@@ -578,6 +578,15 @@ pub(crate) async fn ensure_workspace_members_present_in_tx(
     Ok(inserted.rows_affected())
 }
 
+#[derive(FromRow)]
+struct WorkspaceMemberProfileRow {
+    display_name: String,
+    email: Option<String>,
+    joined_on: NaiveDate,
+    created_at: Option<DateTime<Utc>>,
+    deactivated_at: Option<DateTime<Utc>>,
+}
+
 /// Ensures `member_id` in `workspace_id` has a directory person row and returns its ID.
 /// Returns `404 not_found` if the member does not exist in `workspace_members` or the directory.
 pub(crate) async fn ensure_member_person_in_tx(
@@ -598,17 +607,11 @@ pub(crate) async fn ensure_member_person_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let in_workspace: Option<(
-        String,
-        Option<String>,
-        NaiveDate,
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
-    )> = sqlx::query_as(
-        "SELECT COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id),
-                prof.contact_email,
+    let in_workspace = sqlx::query_as::<_, WorkspaceMemberProfileRow>(
+        "SELECT COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id) AS display_name,
+                prof.contact_email AS email,
                 COALESCE((prof.created_at AT TIME ZONE 'UTC')::date,
-                         (statement_timestamp() AT TIME ZONE 'UTC')::date),
+                         (statement_timestamp() AT TIME ZONE 'UTC')::date) AS joined_on,
                 prof.created_at,
                 prof.deactivated_at
          FROM workspace_members wm
@@ -624,16 +627,14 @@ pub(crate) async fn ensure_member_person_in_tx(
 
     match (existing, in_workspace) {
         (Some((id, true, _)), _) => Ok(id),
-        (
-            Some((id, false, left_at)),
-            Some((display_name, email, _, prof_created_at, prof_deactivated_at)),
-        ) => {
+        (Some((id, false, left_at)), Some(profile)) => {
             // Only reactivate a previously left member-linked directory row when the workspace
             // membership itself was genuinely re-created after `left_at` (`save_profile` sets
             // `created_at = statement_timestamp()` and clears `deactivated_at`). Never resurrect
             // directory or HR leavers on routine lookups.
-            if prof_deactivated_at.is_none()
-                && prof_created_at
+            if profile.deactivated_at.is_none()
+                && profile
+                    .created_at
                     .is_some_and(|created| left_at.is_some_and(|left| created > left))
             {
                 sqlx::query(
@@ -645,8 +646,8 @@ pub(crate) async fn ensure_member_person_in_tx(
                 )
                 .bind(workspace_id)
                 .bind(id)
-                .bind(display_name)
-                .bind(email)
+                .bind(profile.display_name)
+                .bind(profile.email)
                 .execute(&mut *connection)
                 .await
                 .map_err(errors::database_unavailable)?;
@@ -654,7 +655,7 @@ pub(crate) async fn ensure_member_person_in_tx(
             Ok(id)
         }
         (Some((id, false, _)), None) => Ok(id),
-        (None, Some((display_name, email, joined_on, _, _))) => {
+        (None, Some(profile)) => {
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO policy_directory_people
                      (workspace_id, member_id, display_name, email, active, joined_on)
@@ -665,9 +666,9 @@ pub(crate) async fn ensure_member_person_in_tx(
             )
             .bind(workspace_id)
             .bind(member_id)
-            .bind(display_name)
-            .bind(email)
-            .bind(joined_on)
+            .bind(profile.display_name)
+            .bind(profile.email)
+            .bind(profile.joined_on)
             .fetch_one(&mut *connection)
             .await
             .map_err(errors::database_unavailable)?;

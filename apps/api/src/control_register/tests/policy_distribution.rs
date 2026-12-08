@@ -3268,7 +3268,7 @@ async fn minor_revision_keeps_open_round_completable_consistent_and_manageable()
             "trigger": "initial",
             "groupIds": [group_id],
             "dueDays": 14,
-            "saveAudienceRules": true,
+            "saveAsPolicyDefaults": true,
         })),
     )
     .await;
@@ -3646,7 +3646,7 @@ async fn same_day_material_revision_and_due_renewal_opens_single_material_round(
             "trigger": "initial",
             "groupIds": [group_id],
             "dueDays": 14,
-            "saveAudienceRules": true,
+            "saveAsPolicyDefaults": true,
         })),
     )
     .await;
@@ -3853,7 +3853,7 @@ async fn sync_people_preserves_manual_and_hr_leavers_until_membership_reactivate
             "trigger": "initial",
             "groupIds": [group_id],
             "dueDays": 14,
-            "saveAudienceRules": true,
+            "saveAsPolicyDefaults": true,
         })),
     )
     .await;
@@ -4421,7 +4421,7 @@ async fn audience_and_round_post_idempotency_pagination_and_uncapped_windows() {
             "trigger": "initial",
             "groupIds": [group_id],
             "dueOn": today_str,
-            "saveAudienceRules": true,
+            "saveAsPolicyDefaults": true,
         })),
     )
     .await;
