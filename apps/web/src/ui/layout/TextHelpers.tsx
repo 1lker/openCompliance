@@ -1,7 +1,6 @@
 import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
@@ -224,17 +223,54 @@ export function SelectionToolbarFrame({
   children?: ReactNode;
 }) {
   return (
-    <HStack
-      gap={3}
-      wrap="wrap"
-      vAlign="center"
-      justify="between"
-      role="region"
+    <div
+      role={ariaLabel ? "region" : undefined}
       aria-label={ariaLabel}
       className="oc-selection-toolbar"
     >
-      {children}
-    </HStack>
+      <div className="oc-selection-toolbar-inner">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Swaps a register's filter bar and desktop bulk-selection toolbar inside one CSS Grid cell
+ * at >= 640 px so toggling selection never changes header height or moves the table
+ * (DESIGN pattern 10). Below 640 px, renders only `filterBar` (the narrow sticky toolbar sits
+ * after the table).
+ */
+export function SelectionToolbarSlot({
+  filterBar,
+  selectionToolbar,
+}: {
+  filterBar?: ReactNode;
+  selectionToolbar?: ReactNode;
+}) {
+  const narrow = useIsNarrow();
+  if (!filterBar && !selectionToolbar) return null;
+  if (narrow) return <>{filterBar}</>;
+  const hasSelection = Boolean(selectionToolbar);
+  return (
+    <div className="oc-selection-toolbar-slot">
+      {filterBar && (
+        <div
+          className={
+            hasSelection
+              ? "oc-selection-toolbar-slot-layer oc-selection-toolbar-slot-hidden"
+              : "oc-selection-toolbar-slot-layer"
+          }
+          aria-hidden={hasSelection || undefined}
+          inert={hasSelection || undefined}
+        >
+          {filterBar}
+        </div>
+      )}
+      {selectionToolbar && (
+        <div className="oc-selection-toolbar-slot-layer oc-selection-toolbar-slot-active">
+          {selectionToolbar}
+        </div>
+      )}
+    </div>
   );
 }
 

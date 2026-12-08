@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::{
     Extension, Json,
     extract::{
@@ -8,13 +10,14 @@ use axum::{
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
     Applicability, CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery,
-    ControlResponse, CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_derived_joins,
-    control_fields, due_soon_days,
+    ControlResponse, CreateControl, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
+    control_derived_joins, control_fields, due_soon_days,
     evidence_schedule::{EvidenceCadence, EvidenceInterval},
     finish_write, record_activity,
 };
@@ -22,8 +25,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     config::DueSoonWindow,
-    errors::{self, conflict, invalid, not_found},
+    errors::{self, conflict, forbidden, invalid, not_found},
     people::PersonRef,
+    valid_id,
     validation::positive_id,
 };
 
@@ -117,6 +121,55 @@ pub struct RevisionPage {
     revisions: Vec<ControlRevision>,
     #[schema(required = true)]
     next_before: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BulkReassignControlOwner {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    /// One to 30 distinct control IDs.
+    control_ids: Vec<String>,
+    /// Active member admitted to own controls.
+    owner_member_id: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReassignedControl {
+    id: String,
+    revision: i32,
+}
+
+/// Why a bulk control owner reassignment left a control as it was.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlOwnerSkipReason {
+    /// The control already had the requested owner.
+    Unchanged,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedControlOwner {
+    id: String,
+    reason: ControlOwnerSkipReason,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkOwnerResult {
+    updated: Vec<ReassignedControl>,
+    skipped: Vec<SkippedControlOwner>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkControlOwnerOutcome {
+    access: Member,
+    updated: Vec<ReassignedControl>,
+    skipped: Vec<SkippedControlOwner>,
 }
 
 fn parse_cadence(value: &str) -> Option<EvidenceCadence> {
@@ -388,6 +441,196 @@ pub async fn append(
         .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
+}
+
+fn batch_control_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
+    if raw.is_empty() || raw.len() > PAGE_SIZE {
+        return Err(invalid());
+    }
+    let ids = raw
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, AppError>>()?;
+    if ids.iter().copied().collect::<BTreeSet<_>>().len() != ids.len() {
+        return Err(invalid());
+    }
+    Ok(ids)
+}
+
+async fn current_definition(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(i32, ControlDefinition), AppError> {
+    let (revision, DbJson(definition)) =
+        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>)>(&format!(
+            "SELECT COALESCE(latest.revision, 1), COALESCE(latest.definition, {ORIGINAL_DEFINITION})
+             FROM program_controls c
+             {LATEST_CONTROL_REVISION}
+             WHERE c.workspace_id = $1 AND c.id = $2"
+        ))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    Ok((revision, definition))
+}
+
+async fn replay_batch(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+    digest: &[u8],
+) -> Result<Option<BulkOwnerResult>, AppError> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('control-owner-batch'::text, $1::text, $2::text, $3::text)::text, 0))",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let recorded: Option<(Vec<u8>, DbJson<BulkOwnerResult>)> = sqlx::query_as(
+        "SELECT request_digest, result FROM program_control_owner_batches
+         WHERE (workspace_id, member_id, request_id) = ($1, $2, $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    match recorded {
+        None => Ok(None),
+        Some((saved_digest, DbJson(result))) if saved_digest == digest => Ok(Some(result)),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
+    }
+}
+
+async fn record_batch(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+    digest: &[u8],
+    result: &BulkOwnerResult,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO program_control_owner_batches
+             (workspace_id, member_id, request_id, request_digest, result)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(digest)
+    .bind(DbJson(result))
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
+fn owner_batch_outcome(member: Member, result: BulkOwnerResult) -> Json<BulkControlOwnerOutcome> {
+    Json(BulkControlOwnerOutcome {
+        access: member,
+        updated: result.updated,
+        skipped: result.skipped,
+    })
+}
+
+#[utoipa::path(
+    post, path = "/api/controls/reassign-owner", operation_id = "reassignControlOwners",
+    request_body = BulkReassignControlOwner,
+    responses(
+        (status = 200, description = "Original answer for an exact retry", body = BulkControlOwnerOutcome),
+        (status = 201, description = "Each control with a different owner moved to the new owner as a new revision recorded in Activity; controls already owned by that member are listed as skipped", body = BulkControlOwnerOutcome),
+        (status = 400, description = "Invalid owner, request ID or control list", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "A control or the requested owner is unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID reused or a control reached the revision limit", body = ApiError),
+        (status = 500, description = "The reassignment could not be recorded", body = ApiError)
+    )
+)]
+pub async fn bulk_reassign_owner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<BulkReassignControlOwner>, JsonRejection>,
+) -> Result<(StatusCode, Json<BulkControlOwnerOutcome>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    if !valid_id(&input.request_id) || !valid_id(&input.owner_member_id) {
+        return Err(invalid());
+    }
+    let control_ids = batch_control_ids(&input.control_ids)?;
+    let digest = Sha256::digest(
+        serde_json::to_vec(&(&input.owner_member_id, &control_ids)).map_err(|_| invalid())?,
+    );
+    if let Some(result) = replay_batch(&mut tx, &member, &input.request_id, &digest).await? {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, owner_batch_outcome(member, result)));
+    }
+    access::require_admitted_member(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        &CONTROL_OWNERS,
+    )
+    .await?;
+    let sorted_ids: BTreeSet<i64> = control_ids.iter().copied().collect();
+    for control_id in sorted_ids {
+        require_control(&mut tx, &member, control_id, true).await?;
+    }
+    let mut result = BulkOwnerResult::default();
+    for control_id in control_ids {
+        let (current, mut definition) = current_definition(&mut tx, &member, control_id).await?;
+        if definition.owner_member_id == input.owner_member_id {
+            result.skipped.push(SkippedControlOwner {
+                id: control_id.to_string(),
+                reason: ControlOwnerSkipReason::Unchanged,
+            });
+            continue;
+        }
+        let next_rev = current
+            .checked_add(1)
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+        definition.owner_member_id = input.owner_member_id.clone();
+        let per_control_req_id = format!("{}:control:{control_id}", input.request_id);
+        insert_revision_row(
+            &mut tx,
+            &member,
+            control_id,
+            next_rev,
+            &definition,
+            &per_control_req_id,
+        )
+        .await?;
+        record_activity(
+            &mut tx,
+            &member,
+            control_id,
+            next_rev,
+            ControlActivity::Revised,
+        )
+        .await?;
+        result.updated.push(ReassignedControl {
+            id: control_id.to_string(),
+            revision: next_rev,
+        });
+    }
+    record_batch(&mut tx, &member, &input.request_id, &digest, &result).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, owner_batch_outcome(member, result)))
 }
 
 /// Appends a revision of a control whose row the caller has locked.
@@ -718,5 +961,22 @@ mod tests {
                 after: "Title rev 2".to_owned(),
             }]
         );
+    }
+
+    #[test]
+    fn batch_control_ids_validates_bounds_uniqueness_and_order() {
+        assert_eq!(
+            batch_control_ids(&["12".to_owned(), "3".to_owned(), "7".to_owned()]).unwrap(),
+            vec![12, 3, 7]
+        );
+        assert!(batch_control_ids(&[]).is_err());
+        let max: Vec<String> = (1..=PAGE_SIZE).map(|id| id.to_string()).collect();
+        assert_eq!(batch_control_ids(&max).unwrap().len(), PAGE_SIZE);
+        let too_many: Vec<String> = (1..=(PAGE_SIZE + 1)).map(|id| id.to_string()).collect();
+        assert!(batch_control_ids(&too_many).is_err());
+        assert!(batch_control_ids(&["1".to_owned(), "2".to_owned(), "1".to_owned()]).is_err());
+        for bad in ["", "0", "-1", "01", "abc"] {
+            assert!(batch_control_ids(&[bad.to_owned()]).is_err(), "{bad}");
+        }
     }
 }
