@@ -3109,6 +3109,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         schemas["TestParameterControl"]["enum"],
         json!([
             "days",
+            "count",
             "hours",
             "boolean",
             "choice",
