@@ -3384,6 +3384,7 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
         cloud_provider: "AWS".to_owned(),
         region_name: "US_EAST_1".to_owned(),
         should_copy_oplogs: Some(true),
+        zone_id: None,
     }];
     assert_eq!(
         eval_single(&multi_primary_copy, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
@@ -3434,6 +3435,110 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
     assert_eq!(ambiguous_res.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(ambiguous_res, CoverageReason::SourceUnavailable));
 
+    // 1d. Multi-region replicationSpec with tied highest priority across two distinct electable
+    //     regions (US_EAST_1 prio 7, EU_WEST_1 prio 7) -> primary is ambiguous and must fail
+    //     closed to SourceUnavailable for BOTH a third-region copy target and a tied-region target.
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-multi-tied-prio",
+            "name": CLUSTER_NAME,
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": true,
+            "pitEnabled": true,
+            "encryptionAtRestProvider": "AWS",
+            "effectiveDatabaseEdition": "CORE",
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "versionReleaseSystem": "LTS",
+            "terminationProtectionEnabled": true,
+            "redactClientLogData": true,
+            "replicationSpecs": [{
+                "zoneId": "66c000000000000000000010",
+                "regionConfigs": [
+                    {
+                        "providerName": "AWS",
+                        "regionName": "US_EAST_1",
+                        "priority": 7,
+                        "electableSpecs": { "instanceSize": "M30", "nodeCount": 2 }
+                    },
+                    {
+                        "providerName": "AWS",
+                        "regionName": "EU_WEST_1",
+                        "priority": 7,
+                        "electableSpecs": { "instanceSize": "M30", "nodeCount": 1 }
+                    }
+                ]
+            }]
+        })]),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/schedule"),
+        json!({
+            "restoreWindowDays": 14,
+            "policies": [{
+                "policyItems": [{
+                    "frequencyType": "daily",
+                    "frequencyInterval": 1,
+                    "retentionUnit": "days",
+                    "retentionValue": 35
+                }]
+            }],
+            "copySettings": [{
+                "cloudProvider": "AWS",
+                "regionName": "AP_SOUTHEAST_1",
+                "shouldCopyOplogs": true,
+                "zoneId": "66c000000000000000000010"
+            }]
+        }),
+    );
+    let tied_third = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert!(
+        tied_third.receipt.inputs.groups[0].clusters[0]
+            .primary_region_names
+            .is_empty(),
+        "tied highest priority across distinct electable regions must clear primary_region_names"
+    );
+    assert!(
+        tied_third.receipt.inputs.groups[0].clusters[0]
+            .replication_zones
+            .is_empty(),
+        "tied highest priority across distinct electable regions must clear replication_zones"
+    );
+    let tied_third_res = find_result(&tied_third.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        tied_third_res.outcome(),
+        Outcome::InsufficientEvidence,
+        "tied highest priority with third-region copy must end undecided, not pass"
+    );
+    assert!(has_reason(
+        tied_third_res,
+        CoverageReason::SourceUnavailable
+    ));
+
+    let mut tied_self_inputs = tied_third.receipt.inputs.clone();
+    tied_self_inputs.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "EU_WEST_1".to_owned(),
+        should_copy_oplogs: Some(true),
+        zone_id: Some("66c000000000000000000010".to_owned()),
+    }];
+    let tied_self_res = eval_single(&tied_self_inputs, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        tied_self_res.outcome(),
+        Outcome::InsufficientEvidence,
+        "tied highest priority with tied-region copy must end undecided, not fail"
+    );
+    assert!(has_reason(
+        &tied_self_res,
+        CoverageReason::SourceUnavailable
+    ));
+
     let base = baseline_inputs().await;
     assert_eq!(
         base.groups[0].clusters[0].region_names,
@@ -3454,6 +3559,7 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
         cloud_provider: "AWS".to_owned(),
         region_name: "us_east_1".to_owned(),
         should_copy_oplogs: Some(true),
+        zone_id: None,
     }];
     assert_eq!(
         eval_single(&same_region, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
@@ -3470,6 +3576,7 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
         cloud_provider: "AWS".to_owned(),
         region_name: "US_WEST_2".to_owned(),
         should_copy_oplogs: Some(false),
+        zone_id: None,
     }];
     assert_eq!(
         eval_single(&oplogs_false, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
@@ -3486,6 +3593,7 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
         cloud_provider: "AWS".to_owned(),
         region_name: "US_WEST_2".to_owned(),
         should_copy_oplogs: None,
+        zone_id: None,
     }];
     let res_none = eval_single(&oplogs_none, rules::BACKUP_PITR_AND_RETENTION.id);
     assert_eq!(res_none.outcome(), Outcome::InsufficientEvidence);
@@ -3537,11 +3645,13 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
             cloud_provider: "AWS".to_owned(),
             region_name: "US_EAST_1".to_owned(),
             should_copy_oplogs: Some(false),
+            zone_id: None,
         },
         rules::BackupCopySetting {
             cloud_provider: "AWS".to_owned(),
             region_name: "us_west_2".to_owned(),
             should_copy_oplogs: Some(true),
+            zone_id: None,
         },
     ];
     let res_pass = eval_single(&mixed_pass, rules::BACKUP_PITR_AND_RETENTION.id);
@@ -3550,6 +3660,202 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
         res_pass.collection().coverage.state(),
         CoverageState::Complete
     );
+}
+
+#[tokio::test]
+async fn f20_global_cluster_cross_region_copy_verifies_each_zone_by_zone_id() {
+    const ZONE_A: &str = "66c000000000000000000001";
+    const ZONE_B: &str = "66c000000000000000000002";
+
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-global-01",
+            "name": CLUSTER_NAME,
+            "clusterType": "GEOSHARDED",
+            "paused": false,
+            "backupEnabled": true,
+            "pitEnabled": true,
+            "encryptionAtRestProvider": "AWS",
+            "effectiveDatabaseEdition": "CORE",
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "versionReleaseSystem": "LTS",
+            "terminationProtectionEnabled": true,
+            "redactClientLogData": true,
+            "replicationSpecs": [
+                {
+                    "zoneId": ZONE_A,
+                    "regionConfigs": [
+                        {
+                            "providerName": "AWS",
+                            "regionName": "US_EAST_1",
+                            "priority": 7,
+                            "electableSpecs": { "instanceSize": "M30", "nodeCount": 2 }
+                        },
+                        {
+                            "providerName": "AWS",
+                            "regionName": "EU_WEST_1",
+                            "priority": 6,
+                            "electableSpecs": { "instanceSize": "M30", "nodeCount": 1 }
+                        }
+                    ]
+                },
+                {
+                    "zoneId": ZONE_B,
+                    "regionConfigs": [
+                        {
+                            "providerName": "AWS",
+                            "regionName": "EU_WEST_1",
+                            "priority": 7,
+                            "electableSpecs": { "instanceSize": "M30", "nodeCount": 2 }
+                        },
+                        {
+                            "providerName": "AWS",
+                            "regionName": "US_EAST_1",
+                            "priority": 6,
+                            "electableSpecs": { "instanceSize": "M30", "nodeCount": 1 }
+                        }
+                    ]
+                }
+            ]
+        })]),
+    );
+    // 1) Compliant cross-zone copies: Zone A (primary US_EAST_1) -> EU_WEST_1 and
+    //    Zone B (primary EU_WEST_1) -> US_EAST_1, both with shouldCopyOplogs=true -> Passed!
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/schedule"),
+        json!({
+            "restoreWindowDays": 14,
+            "policies": [{
+                "policyItems": [{
+                    "frequencyType": "daily",
+                    "frequencyInterval": 1,
+                    "retentionUnit": "days",
+                    "retentionValue": 35
+                }]
+            }],
+            "copySettings": [
+                {
+                    "cloudProvider": "AWS",
+                    "regionName": "EU_WEST_1",
+                    "shouldCopyOplogs": true,
+                    "zoneId": ZONE_A
+                },
+                {
+                    "cloudProvider": "AWS",
+                    "regionName": "US_EAST_1",
+                    "shouldCopyOplogs": true,
+                    "zoneId": ZONE_B
+                }
+            ]
+        }),
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    let global_cluster = &collected.receipt.inputs.groups[0].clusters[0];
+    assert_eq!(
+        global_cluster.replication_zones,
+        vec![
+            rules::ClusterReplicationZone {
+                zone_id: Some(ZONE_A.to_owned()),
+                primary_region_names: vec!["US_EAST_1".to_owned()],
+            },
+            rules::ClusterReplicationZone {
+                zone_id: Some(ZONE_B.to_owned()),
+                primary_region_names: vec!["EU_WEST_1".to_owned()],
+            },
+        ]
+    );
+    let cross_zone_pass = find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        cross_zone_pass.outcome(),
+        Outcome::Passed,
+        "compliant per-zone cross-zone copies on a GEOSHARDED cluster must pass"
+    );
+    assert_eq!(
+        cross_zone_pass.collection().coverage.state(),
+        CoverageState::Complete
+    );
+
+    // 2) Uncopied zone fails: Zone A copies to AP_SOUTHEAST_1 while Zone B has no copySettings.
+    let mut uncopied_zone = collected.receipt.inputs.clone();
+    uncopied_zone.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "AP_SOUTHEAST_1".to_owned(),
+        should_copy_oplogs: Some(true),
+        zone_id: Some(ZONE_A.to_owned()),
+    }];
+    assert_eq!(
+        eval_single(&uncopied_zone, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Failed,
+        "a Global cluster zone with no off-primary copySettings entry must fail"
+    );
+
+    // 3) Copy to own zone's primary fails even if another zone copies to that region.
+    let mut same_zone_primary = collected.receipt.inputs.clone();
+    same_zone_primary.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![
+        rules::BackupCopySetting {
+            cloud_provider: "AWS".to_owned(),
+            region_name: "US_EAST_1".to_owned(),
+            should_copy_oplogs: Some(true),
+            zone_id: Some(ZONE_A.to_owned()),
+        },
+        rules::BackupCopySetting {
+            cloud_provider: "AWS".to_owned(),
+            region_name: "US_EAST_1".to_owned(),
+            should_copy_oplogs: Some(true),
+            zone_id: Some(ZONE_B.to_owned()),
+        },
+    ];
+    assert_eq!(
+        eval_single(&same_zone_primary, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Failed,
+        "a copy targeting a zone's own primary region must not satisfy that zone"
+    );
+
+    // 4) Missing zoneId on copySettings fails closed to SourceUnavailable.
+    let mut missing_copy_zone = collected.receipt.inputs.clone();
+    missing_copy_zone.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings[1]
+        .zone_id = None;
+    let missing_copy_zone_res =
+        eval_single(&missing_copy_zone, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        missing_copy_zone_res.outcome(),
+        Outcome::InsufficientEvidence,
+        "missing copySettings.zoneId on a GEOSHARDED cluster must fail closed"
+    );
+    assert!(has_reason(
+        &missing_copy_zone_res,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // 5) Missing zoneId on replicationSpecs fails closed to SourceUnavailable.
+    let mut missing_spec_zone = collected.receipt.inputs.clone();
+    missing_spec_zone.groups[0].clusters[0].replication_zones[1].zone_id = None;
+    let missing_spec_zone_res =
+        eval_single(&missing_spec_zone, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        missing_spec_zone_res.outcome(),
+        Outcome::InsufficientEvidence,
+        "missing replicationSpecs.zoneId on a GEOSHARDED cluster must fail closed"
+    );
+    assert!(has_reason(
+        &missing_spec_zone_res,
+        CoverageReason::SourceUnavailable
+    ));
 }
 
 #[tokio::test]
@@ -3703,6 +4009,7 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
     }];
     f17_f20.groups[0].clusters[0].region_names.clear();
     f17_f20.groups[0].clusters[0].primary_region_names.clear();
+    f17_f20.groups[0].clusters[0].replication_zones.clear();
     f17_f20.groups[0].clusters[0]
         .backup_schedule
         .as_mut()
@@ -3711,6 +4018,7 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
         cloud_provider: "AWS".to_owned(),
         region_name: "US_EAST_1".to_owned(),
         should_copy_oplogs: Some(false),
+        zone_id: None,
     }];
 
     let pinned_f17_f20 = make_pinned_legacy_v1_receipt(

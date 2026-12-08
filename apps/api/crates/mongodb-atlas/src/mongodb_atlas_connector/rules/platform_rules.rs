@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Days, Duration, Utc};
 
 use super::{
-    BackupCopySetting, BackupPolicyItem, BackupSnapshot, EvalCtx, RestoreJob, RestoreScopeLevel,
-    SourceError, access_rules::project_scope, catalog, cidr_prefix_length, coverage_reason,
-    error_detail, major_minor_version, slug,
+    BackupCopySetting, BackupPolicyItem, BackupSnapshot, Cluster, EvalCtx, Facts, GroupData,
+    RestoreJob, RestoreScopeLevel, SourceError, access_rules::project_scope, catalog,
+    cidr_prefix_length, coverage_reason, error_detail, major_minor_version, slug,
 };
 use crate::connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome};
 
@@ -2088,6 +2088,10 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         );
                     }
                 } else {
+                    let is_geosharded = cluster
+                        .cluster_type
+                        .trim()
+                        .eq_ignore_ascii_case("GEOSHARDED");
                     let primary_regions: BTreeSet<String> = cluster
                         .primary_region_names
                         .iter()
@@ -2110,82 +2114,152 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                             "GET /api/atlas/v2/groups/{groupId}/clusters",
                         );
                     } else {
-                        let off_primary_copies: Vec<&BackupCopySetting> = schedule
-                            .copy_settings
-                            .iter()
-                            .filter(|copy| {
-                                let target = copy.region_name.trim().to_ascii_uppercase();
-                                !target.is_empty() && !primary_regions.contains(&target)
-                            })
-                            .collect();
-                        if off_primary_copies.is_empty() {
-                            let primary_list: Vec<&str> =
-                                primary_regions.iter().map(String::as_str).collect();
-                            violations = violations.saturating_add(1);
-                            facts.push_failure(
-                                format!("copy-region-{}-{}", slug(&group.id), slug(&cluster.name)),
-                                "Missing off-primary snapshot copy",
-                                format!(
-                                    "Cluster {} in project {} (primary region(s): {}) has no copySettings entry targeting a different region while requireCrossRegionCopy is true.",
-                                    cluster.name,
-                                    group.name,
-                                    primary_list.join(", ")
-                                ),
-                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
-                            );
-                        } else if off_primary_copies
-                            .iter()
-                            .any(|copy| copy.should_copy_oplogs == Some(true))
-                        {
-                            let targets: Vec<&str> = off_primary_copies
-                                .iter()
-                                .filter(|copy| copy.should_copy_oplogs == Some(true))
-                                .map(|copy| copy.region_name.trim())
-                                .collect();
-                            facts.push(
-                                format!("copy-region-ok-{}-{}", slug(&group.id), slug(&cluster.name)),
-                                "Cross-region snapshot and oplog copy enabled",
-                                format!(
-                                    "Cluster {} in project {} copies snapshots and PITR oplogs from primary region(s) to target(s): {}.",
-                                    cluster.name,
-                                    group.name,
-                                    targets.join(", ")
-                                ),
-                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
-                            );
-                        } else if off_primary_copies
-                            .iter()
-                            .any(|copy| copy.should_copy_oplogs.is_none())
+                        let raw_zones: Vec<(Option<String>, BTreeSet<String>)> =
+                            if !cluster.replication_zones.is_empty() {
+                                cluster
+                                    .replication_zones
+                                    .iter()
+                                    .map(|zone| {
+                                        let zone_id = zone
+                                            .zone_id
+                                            .as_deref()
+                                            .map(str::trim)
+                                            .filter(|id| !id.is_empty())
+                                            .map(ToOwned::to_owned);
+                                        let primaries = zone
+                                            .primary_region_names
+                                            .iter()
+                                            .map(|region| region.trim().to_ascii_uppercase())
+                                            .filter(|region| !region.is_empty())
+                                            .collect();
+                                        (zone_id, primaries)
+                                    })
+                                    .collect()
+                            } else if !is_geosharded && primary_regions.len() == 1 {
+                                vec![(None, primary_regions.clone())]
+                            } else {
+                                Vec::new()
+                            };
+
+                        let require_zone_ids = is_geosharded || raw_zones.len() > 1;
+                        if raw_zones.is_empty()
+                            || raw_zones.iter().any(|(_, primaries)| primaries.is_empty())
                         {
                             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                             facts.push_gap(
                                 format!(
-                                    "copy-oplogs-missing-{}-{}",
+                                    "copy-region-zone-missing-{}-{}",
                                     slug(&group.id),
                                     slug(&cluster.name)
                                 ),
-                                "Off-primary copySettings omitted shouldCopyOplogs",
+                                "Cluster zone primary metadata unavailable for cross-region copy check",
                                 format!(
-                                    "Cluster {} in project {} has off-primary copySettings entry/entries with omitted shouldCopyOplogs; cannot verify PITR oplog replication.",
+                                    "Cluster {} in project {} is missing zone-level primary region metadata; cannot verify per-zone copySettings targets.",
                                     cluster.name, group.name
                                 ),
-                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                                "GET /api/atlas/v2/groups/{groupId}/clusters",
                             );
-                        } else {
-                            violations = violations.saturating_add(1);
-                            facts.push_failure(
-                                format!(
-                                    "copy-oplogs-off-{}-{}",
-                                    slug(&group.id),
-                                    slug(&cluster.name)
-                                ),
-                                "Off-primary PITR oplog copy disabled",
-                                format!(
-                                    "Cluster {} in project {} has off-primary copySettings entries, but all set shouldCopyOplogs = false while requireCrossRegionCopy is true.",
-                                    cluster.name, group.name
-                                ),
-                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
-                            );
+                        } else if require_zone_ids {
+                            let missing_spec_zone_id =
+                                raw_zones.iter().any(|(zone_id, _)| zone_id.is_none());
+                            let missing_copy_zone_id = schedule.copy_settings.iter().any(|copy| {
+                                copy.zone_id
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|id| !id.is_empty())
+                                    .is_none()
+                            });
+                            if missing_spec_zone_id || missing_copy_zone_id {
+                                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                                facts.push_gap(
+                                    format!(
+                                        "copy-region-zone-id-missing-{}-{}",
+                                        slug(&group.id),
+                                        slug(&cluster.name)
+                                    ),
+                                    "Zone linkage metadata missing for multi-zone cross-region copy check",
+                                    format!(
+                                        "Cluster {} in project {} omitted zoneId on replicationSpecs or copySettings; cannot match cross-region snapshot copies to their source zones.",
+                                        cluster.name, group.name
+                                    ),
+                                    "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+                                );
+                            } else {
+                                let mut zones_by_id: BTreeMap<String, BTreeSet<String>> =
+                                    BTreeMap::new();
+                                for (zone_id, primaries) in raw_zones {
+                                    if let Some(zone_id) = zone_id {
+                                        zones_by_id
+                                            .entry(zone_id)
+                                            .or_default()
+                                            .extend(primaries);
+                                    }
+                                }
+                                for (zone_id, zone_primaries) in &zones_by_id {
+                                    let zone_copies: Vec<&BackupCopySetting> = schedule
+                                        .copy_settings
+                                        .iter()
+                                        .filter(|copy| {
+                                            copy.zone_id
+                                                .as_deref()
+                                                .map(str::trim)
+                                                .is_some_and(|copy_zone| {
+                                                    copy_zone == zone_id.as_str()
+                                                })
+                                        })
+                                        .collect();
+                                    match evaluate_zone_cross_region_copy(
+                                        group,
+                                        cluster,
+                                        Some(zone_id.as_str()),
+                                        zone_primaries,
+                                        &zone_copies,
+                                        &mut facts,
+                                    ) {
+                                        ZoneCopyOutcome::Passed => {}
+                                        ZoneCopyOutcome::Failed => {
+                                            violations = violations.saturating_add(1);
+                                        }
+                                        ZoneCopyOutcome::SourceUnavailable => {
+                                            coverage = coverage
+                                                .and(true, CoverageReason::SourceUnavailable);
+                                        }
+                                    }
+                                }
+                            }
+                        } else if let Some((sole_zone_id, sole_primaries)) = raw_zones.first() {
+                            let zone_copies: Vec<&BackupCopySetting> = schedule
+                                .copy_settings
+                                .iter()
+                                .filter(|copy| {
+                                    let copy_zone = copy
+                                        .zone_id
+                                        .as_deref()
+                                        .map(str::trim)
+                                        .filter(|id| !id.is_empty());
+                                    match (sole_zone_id.as_deref(), copy_zone) {
+                                        (Some(expected), Some(actual)) => expected == actual,
+                                        _ => true,
+                                    }
+                                })
+                                .collect();
+                            match evaluate_zone_cross_region_copy(
+                                group,
+                                cluster,
+                                None,
+                                sole_primaries,
+                                &zone_copies,
+                                &mut facts,
+                            ) {
+                                ZoneCopyOutcome::Passed => {}
+                                ZoneCopyOutcome::Failed => {
+                                    violations = violations.saturating_add(1);
+                                }
+                                ZoneCopyOutcome::SourceUnavailable => {
+                                    coverage =
+                                        coverage.and(true, CoverageReason::SourceUnavailable);
+                                }
+                            }
                         }
                     }
                 }
@@ -2211,6 +2285,96 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
         _ => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, Atlas Infinite cross-region preview limitation, paused, omitted field, or read error).".to_owned(),
     };
     ctx.finish(rule, scope, None, coverage, outcome, facts, description)
+}
+
+enum ZoneCopyOutcome {
+    Passed,
+    Failed,
+    SourceUnavailable,
+}
+
+fn evaluate_zone_cross_region_copy(
+    group: &GroupData,
+    cluster: &Cluster,
+    zone_id: Option<&str>,
+    primary_regions: &BTreeSet<String>,
+    zone_copies: &[&BackupCopySetting],
+    facts: &mut Facts,
+) -> ZoneCopyOutcome {
+    let id_suffix = match zone_id {
+        Some(zone) => format!("{}-{}-{}", slug(&group.id), slug(&cluster.name), slug(zone)),
+        None => format!("{}-{}", slug(&group.id), slug(&cluster.name)),
+    };
+    let scope_label = match zone_id {
+        Some(zone) => format!(
+            "Cluster {} zone {zone} in project {}",
+            cluster.name, group.name
+        ),
+        None => format!("Cluster {} in project {}", cluster.name, group.name),
+    };
+    let off_primary_copies: Vec<&BackupCopySetting> = zone_copies
+        .iter()
+        .copied()
+        .filter(|copy| {
+            let target = copy.region_name.trim().to_ascii_uppercase();
+            !target.is_empty() && !primary_regions.contains(&target)
+        })
+        .collect();
+    if off_primary_copies.is_empty() {
+        let primary_list: Vec<&str> = primary_regions.iter().map(String::as_str).collect();
+        facts.push_failure(
+            format!("copy-region-{id_suffix}"),
+            "Missing off-primary snapshot copy",
+            format!(
+                "{scope_label} (primary region(s): {}) has no copySettings entry targeting a different region while requireCrossRegionCopy is true.",
+                primary_list.join(", ")
+            ),
+            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+        );
+        ZoneCopyOutcome::Failed
+    } else if off_primary_copies
+        .iter()
+        .any(|copy| copy.should_copy_oplogs == Some(true))
+    {
+        let targets: Vec<&str> = off_primary_copies
+            .iter()
+            .filter(|copy| copy.should_copy_oplogs == Some(true))
+            .map(|copy| copy.region_name.trim())
+            .collect();
+        facts.push(
+            format!("copy-region-ok-{id_suffix}"),
+            "Cross-region snapshot and oplog copy enabled",
+            format!(
+                "{scope_label} copies snapshots and PITR oplogs from primary region(s) to target(s): {}.",
+                targets.join(", ")
+            ),
+            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+        );
+        ZoneCopyOutcome::Passed
+    } else if off_primary_copies
+        .iter()
+        .any(|copy| copy.should_copy_oplogs.is_none())
+    {
+        facts.push_gap(
+            format!("copy-oplogs-missing-{id_suffix}"),
+            "Off-primary copySettings omitted shouldCopyOplogs",
+            format!(
+                "{scope_label} has off-primary copySettings entry/entries with omitted shouldCopyOplogs; cannot verify PITR oplog replication."
+            ),
+            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+        );
+        ZoneCopyOutcome::SourceUnavailable
+    } else {
+        facts.push_failure(
+            format!("copy-oplogs-off-{id_suffix}"),
+            "Off-primary PITR oplog copy disabled",
+            format!(
+                "{scope_label} has off-primary copySettings entries, but all set shouldCopyOplogs = false while requireCrossRegionCopy is true."
+            ),
+            "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule",
+        );
+        ZoneCopyOutcome::Failed
+    }
 }
 
 fn retention_days(item: &BackupPolicyItem) -> Option<u64> {

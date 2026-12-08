@@ -23,12 +23,12 @@ use url::Url;
 use super::rules::{
     AccessListEntry, ActivityEvent, Alert, AlertConfig, AlertNotification, ApiKey, AwsKms,
     AzureKeyVault, BackupCopySetting, BackupPolicy, BackupPolicyItem, BackupSchedule,
-    BackupSnapshot, Cluster, CustomDbRole, CustomDbRoleInherited, DatabaseUser, DatabaseUserRole,
-    DatabaseUserScope, EncryptionAtRest, FlexCluster, GcpKms, GroupData, GroupSettings, GroupUser,
-    Inputs, NetworkPeer, NonCompliantResource, OrgSettings, OrgUser, Parameters,
-    PrivateEndpointService, ProcessArgs, ResourcePolicy, RestoreJob, RoleAssignment,
-    ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError, SupportGrant,
-    TRACKED_WEAKENING_PAIRS, X509Cert,
+    BackupSnapshot, Cluster, ClusterReplicationZone, CustomDbRole, CustomDbRoleInherited,
+    DatabaseUser, DatabaseUserRole, DatabaseUserScope, EncryptionAtRest, FlexCluster, GcpKms,
+    GroupData, GroupSettings, GroupUser, Inputs, NetworkPeer, NonCompliantResource, OrgSettings,
+    OrgUser, Parameters, PrivateEndpointService, ProcessArgs, ResourcePolicy, RestoreJob,
+    RoleAssignment, ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError,
+    SupportGrant, TRACKED_WEAKENING_PAIRS, X509Cert,
 };
 use crate::{hr_roster, oidc_provider::REQUEST_TIMEOUT};
 
@@ -2228,6 +2228,8 @@ struct WireRegionConfig {
 #[serde(rename_all = "camelCase")]
 struct WireReplicationSpec {
     #[serde(default)]
+    zone_id: Option<String>,
+    #[serde(default)]
     region_configs: Vec<WireRegionConfig>,
 }
 
@@ -2298,6 +2300,8 @@ impl WireCluster {
         let mut cloud_providers = BTreeSet::new();
         let mut region_names = BTreeSet::new();
         let mut primary_region_names = BTreeSet::new();
+        let mut keyed_zone_primaries: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut unkeyed_zone_primaries: Vec<String> = Vec::new();
         let specs = if self.replication_specs.is_empty() {
             &self.effective_replication_specs
         } else {
@@ -2358,36 +2362,81 @@ impl WireCluster {
                 .iter()
                 .filter_map(|(region_name, _)| region_name.as_deref())
                 .collect();
-            if distinct_regions.len() == 1 {
-                if let Some(&sole_region) = distinct_regions.iter().next() {
-                    primary_region_names.insert(sole_region.to_owned());
-                }
+            let spec_primary: Option<String> = if distinct_regions.len() == 1 {
+                distinct_regions
+                    .iter()
+                    .next()
+                    .map(|sole_region| (*sole_region).to_owned())
             } else if electable_candidates
                 .iter()
                 .any(|(_, priority)| priority.is_none())
             {
                 // Multi-region replicationSpec without priorities on every electable regionConfig:
                 // cannot unambiguously identify which region hosts the primary snapshot source.
-                primary_metadata_complete = false;
+                None
             } else if let Some(max_priority) = electable_candidates
                 .iter()
                 .filter_map(|(_, priority)| *priority)
                 .max()
             {
-                for (region_name, priority) in electable_candidates {
-                    if priority == Some(max_priority)
-                        && let Some(name) = region_name
-                    {
-                        primary_region_names.insert(name);
-                    }
+                let top_regions: BTreeSet<String> = electable_candidates
+                    .into_iter()
+                    .filter_map(|(region_name, priority)| {
+                        (priority == Some(max_priority))
+                            .then_some(region_name)
+                            .flatten()
+                    })
+                    .collect();
+                if top_regions.len() == 1 {
+                    top_regions.into_iter().next()
+                } else {
+                    // Tied highest priority across 2+ distinct electable regions leaves the
+                    // primary snapshot source region ambiguous; fail closed.
+                    None
                 }
             } else {
+                None
+            };
+
+            let Some(primary_region) = spec_primary else {
                 primary_metadata_complete = false;
+                continue;
+            };
+            primary_region_names.insert(primary_region.clone());
+            let normalized_zone_id = spec
+                .zone_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(ToOwned::to_owned);
+            if let Some(zone_id) = normalized_zone_id {
+                keyed_zone_primaries
+                    .entry(zone_id)
+                    .or_default()
+                    .insert(primary_region);
+            } else {
+                unkeyed_zone_primaries.push(primary_region);
             }
         }
-        if !primary_metadata_complete {
+        let replication_zones: Vec<ClusterReplicationZone> = if primary_metadata_complete {
+            let mut zones: Vec<ClusterReplicationZone> = keyed_zone_primaries
+                .into_iter()
+                .map(|(zone_id, primaries)| ClusterReplicationZone {
+                    zone_id: Some(zone_id),
+                    primary_region_names: primaries.into_iter().collect(),
+                })
+                .collect();
+            for primary_region in unkeyed_zone_primaries {
+                zones.push(ClusterReplicationZone {
+                    zone_id: None,
+                    primary_region_names: vec![primary_region],
+                });
+            }
+            zones
+        } else {
             primary_region_names.clear();
-        }
+            Vec::new()
+        };
         let tags = self
             .tags
             .into_iter()
@@ -2404,6 +2453,7 @@ impl WireCluster {
             cloud_providers: cloud_providers.into_iter().collect(),
             region_names: region_names.into_iter().collect(),
             primary_region_names: primary_region_names.into_iter().collect(),
+            replication_zones,
             backup_enabled: self.backup_enabled,
             pit_enabled: self.pit_enabled,
             encryption_at_rest_provider: self.encryption_at_rest_provider,
@@ -2589,6 +2639,8 @@ struct WireBackupCopySetting {
     region_name: String,
     #[serde(default)]
     should_copy_oplogs: Option<bool>,
+    #[serde(default)]
+    zone_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -2631,6 +2683,12 @@ impl WireBackupSchedule {
                     cloud_provider: copy.cloud_provider,
                     region_name: copy.region_name,
                     should_copy_oplogs: copy.should_copy_oplogs,
+                    zone_id: copy
+                        .zone_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|id| !id.is_empty())
+                        .map(ToOwned::to_owned),
                 })
                 .collect(),
             auto_export_enabled: self.auto_export_enabled,

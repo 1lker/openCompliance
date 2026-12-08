@@ -813,6 +813,23 @@ pub struct BackupCopySetting {
     pub region_name: String,
     #[serde(default)]
     pub should_copy_oplogs: Option<bool>,
+    /// Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)
+    /// identifying the zone whose snapshots are copied to `regionName`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = MongodbAtlasReplicationZone)]
+pub struct ClusterReplicationZone {
+    /// Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_id: Option<String>,
+    /// Sorted unique unambiguous primary (highest-priority electable) Atlas region names for
+    /// this zone's replication spec(s). Empty when omitted or ambiguous.
+    #[serde(default)]
+    pub primary_region_names: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -875,6 +892,11 @@ pub struct Cluster {
     /// where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
     #[serde(default)]
     pub primary_region_names: Vec<String>,
+    /// Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,
+    /// used to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.
+    /// Empty when omitted or ambiguous.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replication_zones: Vec<ClusterReplicationZone>,
     #[serde(default)]
     pub backup_enabled: Option<bool>,
     #[serde(default)]
