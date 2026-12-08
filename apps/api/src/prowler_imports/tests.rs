@@ -3420,7 +3420,10 @@ async fn resets_exception_coverage_after_unmuted_pass_and_enforces_muted_variant
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{check_detail}");
-        assert_eq!(check_detail["check"]["status"], check_status, "{check_detail}");
+        assert_eq!(
+            check_detail["check"]["status"], check_status,
+            "{check_detail}"
+        );
 
         let finding_id = row["id"].as_str().unwrap();
         let (status, receipt) = send_json(
@@ -5125,7 +5128,8 @@ async fn unmapped_overclaiming_prowler_checks_never_auto_link_to_stricter_aws_co
     gd_spec.version = "5.54.0";
     specs.push(gd_spec);
 
-    let (status, imported) = upload_report(&f.app, &f.operator, None, encode_findings(&specs)).await;
+    let (status, imported) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&specs)).await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
     let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
 

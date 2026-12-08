@@ -1679,7 +1679,8 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     );
     assert!(
         res.observations().iter().all(|o| {
-            !o.detail.contains("Grant `Postgres > Postgres instances: Read`")
+            !o.detail
+                .contains("Grant `Postgres > Postgres instances: Read`")
                 && !o.detail.contains("Grant `Postgres > Postgres credentials")
         }),
         "403 on /credentials must not instruct granting Postgres instances or credential-secret scopes: {:?}",
@@ -3304,7 +3305,10 @@ fn web_ip_allowlist_four_state_evaluation_and_unknown_plan_guard() {
     for svc in &mut unknown_empty.services {
         svc.ip_allow_list = Some(vec![]);
     }
-    let res = check_of(&unknown_empty, "render-web-services-ip-allowlist-restricted");
+    let res = check_of(
+        &unknown_empty,
+        "render-web-services-ip-allowlist-restricted",
+    );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         res.collection().coverage.reasons(),
@@ -3328,7 +3332,10 @@ fn web_ip_allowlist_four_state_evaluation_and_unknown_plan_guard() {
         explicit_open.owner.as_mut().unwrap().ip_allow_list = Some(open_cidrs.clone());
         explicit_open.environments[0].ip_allow_list = Some(open_cidrs.clone());
         explicit_open.services[0].ip_allow_list = Some(open_cidrs.clone());
-        let res = check_of(&explicit_open, "render-web-services-ip-allowlist-restricted");
+        let res = check_of(
+            &explicit_open,
+            "render-web-services-ip-allowlist-restricted",
+        );
         assert_eq!(res.outcome(), Outcome::Failed);
         assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
     }

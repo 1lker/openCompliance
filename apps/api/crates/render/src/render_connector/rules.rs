@@ -1378,11 +1378,10 @@ impl Inputs {
             .chain(self.service_custom_domains.values().map(|r| r.error))
             .chain(self.service_headers.values().map(|r| r.error))
             .chain(self.postgres_recovery.values().map(|r| r.error))
-            .chain(
-                self.postgres_credentials
-                    .values()
-                    .map(|r| r.error.filter(|error| *error != SourceError::PermissionDenied)),
-            )
+            .chain(self.postgres_credentials.values().map(|r| {
+                r.error
+                    .filter(|error| *error != SourceError::PermissionDenied)
+            }))
             .chain(self.disk_snapshots.values().map(|r| r.error));
         for error in all.flatten() {
             if error == SourceError::PlanNotIncluded {

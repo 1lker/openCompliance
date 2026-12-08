@@ -978,15 +978,17 @@ async fn rule_09_database_users_auth_method_enforces_all_tiers_including_m0_and_
     );
 
     let mut flex_scram = flex_iam.clone();
-    flex_scram.groups[0].database_users.push(rules::DatabaseUser {
-        username: "flex-static".to_owned(),
-        database_name: "admin".to_owned(),
-        x509_type: "NONE".to_owned(),
-        aws_iam_type: "NONE".to_owned(),
-        ldap_auth_type: "NONE".to_owned(),
-        oidc_auth_type: "NONE".to_owned(),
-        ..Default::default()
-    });
+    flex_scram.groups[0]
+        .database_users
+        .push(rules::DatabaseUser {
+            username: "flex-static".to_owned(),
+            database_name: "admin".to_owned(),
+            x509_type: "NONE".to_owned(),
+            aws_iam_type: "NONE".to_owned(),
+            ldap_auth_type: "NONE".to_owned(),
+            oidc_auth_type: "NONE".to_owned(),
+            ..Default::default()
+        });
     assert_eq!(
         eval_single(&flex_scram, rules::DATABASE_USERS_AUTH_METHOD.id).outcome(),
         Outcome::Failed
@@ -1782,7 +1784,8 @@ async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
     assert!(has_reason(&res, CoverageReason::SourceUnavailable));
     let js_text = observation_text(&res);
     assert!(
-        js_text.contains("8.0") && !js_text.contains("MongoDB defaults security.javascriptEnabled to true"),
+        js_text.contains("8.0")
+            && !js_text.contains("MongoDB defaults security.javascriptEnabled to true"),
         "expected accurate Atlas 8.0+ vs pre-8.0 default note: {js_text}"
     );
 
@@ -2981,8 +2984,14 @@ async fn f18_atlas_infinite_backup_enabled_false_preserves_24h_continuous_backup
     params_1d.require_cross_region_copy = Some(false);
 
     let collected = collect_with(&fake, params_1d.clone(), Some(compliant_hr_roster())).await;
-    assert!(fake.hits(&snaps_path) >= 1, "expected snapshot fetch on Infinite");
-    assert!(fake.hits(&sched_path) >= 1, "expected schedule fetch on Infinite");
+    assert!(
+        fake.hits(&snaps_path) >= 1,
+        "expected snapshot fetch on Infinite"
+    );
+    assert!(
+        fake.hits(&sched_path) >= 1,
+        "expected schedule fetch on Infinite"
+    );
     assert_eq!(collected.failure, None);
     assert!(
         collected.complete,
@@ -3097,12 +3106,14 @@ async fn f19_org_owners_records_programmatic_group_owners_and_project_errors_wit
     );
 
     let mut inputs = baseline_inputs().await;
-    inputs.groups[0].service_accounts.push(rules::ServiceAccount {
-        client_id: "mdb_sa_proj_owner_01".to_owned(),
-        name: "proj-deployer".to_owned(),
-        atlas_roles: vec!["GROUP_OWNER".to_owned()],
-        ..Default::default()
-    });
+    inputs.groups[0]
+        .service_accounts
+        .push(rules::ServiceAccount {
+            client_id: "mdb_sa_proj_owner_01".to_owned(),
+            name: "proj-deployer".to_owned(),
+            atlas_roles: vec!["GROUP_OWNER".to_owned()],
+            ..Default::default()
+        });
     inputs.org_api_keys.push(rules::ApiKey {
         id: "apikey-proj-owner-01".to_owned(),
         public_key: "pub-proj-owner".to_owned(),

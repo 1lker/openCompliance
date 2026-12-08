@@ -75,7 +75,11 @@ fn verifies_report_fields_and_rejects_changed_source_or_verdict() {
         let out: serde_json::Value = serde_json::from_slice(&ok.stdout).unwrap();
         assert_eq!(out, json!({"sourceVerified":true,"reportedVerdict":"pass"}));
 
-        let other_version = if version == "5.54.0" { "5.53.0" } else { "5.54.0" };
+        let other_version = if version == "5.54.0" {
+            "5.53.0"
+        } else {
+            "5.54.0"
+        };
         let mut mismatched = versioned_receipt.clone();
         mismatched["evidence"]["scannerVersion"] = json!(other_version);
         fs::write(&receipt, mismatched.to_string()).unwrap();

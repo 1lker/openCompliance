@@ -342,7 +342,10 @@ async fn attaches_supported_prowler_versions_5_51_through_5_54_and_rejects_out_o
         .await
         .unwrap();
 
-    for (idx, version) in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"].into_iter().enumerate() {
+    for (idx, version) in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"]
+        .into_iter()
+        .enumerate()
+    {
         let raw = json!([report_with_version(
             now - TimeDelta::minutes(10 + idx as i64),
             "PASS",

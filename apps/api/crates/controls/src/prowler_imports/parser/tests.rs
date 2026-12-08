@@ -2160,7 +2160,11 @@ fn parses_four_unmapped_prowler_checks_without_catalog_rule_and_preserves_valid_
     assert_eq!(parsed.findings.len(), 5);
 
     for finding in &parsed.findings[..4] {
-        assert_eq!(finding.catalog_rule_id, None, "{}", finding.prowler_check_id);
+        assert_eq!(
+            finding.catalog_rule_id, None,
+            "{}",
+            finding.prowler_check_id
+        );
         assert_eq!(
             finding.catalog_rule_version, None,
             "{}",
