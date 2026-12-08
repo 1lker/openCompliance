@@ -550,6 +550,83 @@ fn shipped_catalog_is_valid() {
 }
 
 #[test]
+fn saas_platform_bumped_rules_preserve_v1_catalog_replay_and_judges() {
+    const BUMPED_RULES: [(&str, bool); 6] = [
+        ("jumpcloud.users-mfa-configured", true),
+        ("supabase-security-advisor-rls-protected", false),
+        ("supabase-security-advisor-no-critical-findings", false),
+        ("vercel-env-no-readable-secrets", true),
+        ("vercel-waf-enabled", false),
+        ("cloudflare-waf-managed-rules-enabled", false),
+    ];
+
+    let replayable_versions: BTreeSet<&'static str> =
+        super::replayable_rules().map(|rule| rule.version).collect();
+    let judges = super::replay_judges();
+    let judge_versions: BTreeSet<(&'static str, &'static str)> = judges
+        .iter()
+        .map(|judge| (judge.rule_id, judge.rule_version))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 38,
+        "bumped rule versions require starter library version 38 or newer"
+    );
+
+    for (rule_id, has_judge) in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let entry = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(entry.rule.version, v2, "{rule_id} must run at @2");
+        assert!(
+            entry.versions.len() >= 2,
+            "{rule_id} must retain historical @1 alongside @2"
+        );
+        assert_eq!(
+            entry.versions[0].version, v2,
+            "{rule_id} versions[0] must be @2"
+        );
+        assert_eq!(
+            entry.versions[1].version, v1,
+            "{rule_id} versions[1] must retain @1"
+        );
+
+        assert!(
+            replayable_versions.contains(v2.as_str()),
+            "{v2} missing from replayable_rules"
+        );
+        assert!(
+            replayable_versions.contains(v1.as_str()),
+            "{v1} missing from replayable_rules"
+        );
+
+        if has_judge {
+            assert!(
+                judge_versions.contains(&(rule_id, v2.as_str())),
+                "{v2} missing from replay_judges"
+            );
+            assert!(
+                judge_versions.contains(&(rule_id, v1.as_str())),
+                "{v1} missing from replay_judges"
+            );
+        }
+
+        let names_v2 = library
+            .entries
+            .iter()
+            .any(|starter| starter.named_rules().any(|rule| rule == v2.as_str()));
+        let names_v1 = library
+            .entries
+            .iter()
+            .any(|starter| starter.named_rules().any(|rule| rule == v1.as_str()));
+        assert!(names_v2, "{v2} must be named by the starter library");
+        assert!(!names_v1, "{v1} must not remain in the starter library");
+    }
+}
+
+#[test]
 fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayable_and_linked() {
     let azure_ids = [
         "azure-defender-vulnerability-sla",
