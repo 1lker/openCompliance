@@ -432,5 +432,33 @@ async fn put_in_force(
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
-    record_event(connection, member, id, number, "policy_revision_published").await
+    record_event(connection, member, id, number, "policy_revision_published").await?;
+    let (change_class, effective_from, today): (Option<String>, NaiveDate, NaiveDate) =
+        sqlx::query_as(
+            "SELECT draft.change_class,
+                    publication.effective_from,
+                    (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
+             FROM program_policy_revisions draft
+             JOIN program_policy_publications publication
+               USING (workspace_id, policy_id, revision)
+             WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(number)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if change_class.as_deref() == Some("material") && effective_from <= today {
+        super::distribution::auto_reissue_material_revision_in_tx(
+            connection,
+            &member.workspace_id,
+            &member.member_id,
+            id,
+            number,
+            effective_from,
+        )
+        .await?;
+    }
+    Ok(())
 }

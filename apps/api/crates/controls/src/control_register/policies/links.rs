@@ -1188,14 +1188,48 @@ async fn acknowledgement_counts(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query_as::<_, (i64, i32, i64, i64)>(
-        "SELECT live.policy_id, live.revision, count(*), count(ack.assignment_id)
-         FROM policy_acknowledgement_grants live
-         JOIN UNNEST($2::bigint[], $3::integer[]) AS in_force (policy_id, revision)
-           ON (in_force.policy_id, in_force.revision) = (live.policy_id, live.revision)
-         LEFT JOIN policy_acknowledgements ack
-           ON (ack.workspace_id, ack.assignment_id) = (live.workspace_id, live.assignment_id)
-         WHERE live.workspace_id = $1
-         GROUP BY live.policy_id, live.revision",
+        "WITH targets AS (
+             SELECT DISTINCT policy_id, revision
+             FROM UNNEST($2::bigint[], $3::integer[]) AS t(policy_id, revision)
+         ),
+         open_rounds AS (
+             SELECT DISTINCT ON (r.policy_id, r.revision)
+                    r.id AS round_id, r.policy_id, r.revision
+             FROM policy_distribution_rounds r
+             JOIN targets t ON (t.policy_id, t.revision) = (r.policy_id, r.revision)
+             WHERE r.workspace_id = $1 AND r.closed_at IS NULL
+             ORDER BY r.policy_id, r.revision, r.round_number DESC
+         ),
+         round_counts AS (
+             SELECT o.policy_id, o.revision,
+                    count(*) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned,
+                    count(*) FILTER (
+                        WHERE rec.closed_state IS NULL AND rec.acknowledged_at IS NOT NULL
+                    )::bigint AS acknowledged
+             FROM open_rounds o
+             LEFT JOIN policy_distribution_recipients rec
+               ON (rec.workspace_id, rec.round_id) = ($1, o.round_id)
+             GROUP BY o.policy_id, o.revision
+         ),
+         legacy_counts AS (
+             SELECT live.policy_id, live.revision,
+                    count(*)::bigint AS assigned,
+                    count(ack.assignment_id)::bigint AS acknowledged
+             FROM policy_acknowledgement_grants live
+             JOIN targets t ON (t.policy_id, t.revision) = (live.policy_id, live.revision)
+             LEFT JOIN policy_acknowledgements ack
+               ON (ack.workspace_id, ack.assignment_id) = (live.workspace_id, live.assignment_id)
+             WHERE live.workspace_id = $1
+               AND live.round_id IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM open_rounds o
+                   WHERE (o.policy_id, o.revision) = (live.policy_id, live.revision)
+               )
+             GROUP BY live.policy_id, live.revision
+         )
+         SELECT policy_id, revision, assigned, acknowledged FROM round_counts
+         UNION ALL
+         SELECT policy_id, revision, assigned, acknowledged FROM legacy_counts",
     )
     .bind(&member.workspace_id)
     .bind(&policies)

@@ -171,6 +171,12 @@ pub async fn retire(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            super::distribution::close_open_rounds_for_policy_in_tx(
+                &mut tx,
+                &member.workspace_id,
+                id,
+            )
+            .await?;
             StatusCode::CREATED
         }
     };

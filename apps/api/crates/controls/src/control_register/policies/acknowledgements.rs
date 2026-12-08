@@ -6,7 +6,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -23,16 +23,34 @@ use crate::{
     valid_id,
 };
 
-pub const ASSIGNMENT_SELECT:&str=concat!("SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
+/// Statement participants confirm before recording a policy acknowledgement.
+pub const AGREEMENT_STATEMENT: &str = "I have read and understood this policy.";
+
+pub const ASSIGNMENT_SELECT: &str = concat!(
+    "SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
     assignment.revision,draft.title,publication.published_at,assignment.recipient_member_id,",
-    person_sql!("assignment.workspace_id", "assignment.recipient_member_id"), " AS recipient,assignment.assigned_at,
-    grant_row.assignment_id IS NOT NULL AS active,ack.acknowledged_at
+    person_sql!("assignment.workspace_id", "assignment.recipient_member_id"),
+    " AS recipient,assignment.assigned_at,
+    grant_row.assignment_id IS NOT NULL AS active,ack.acknowledged_at,
+    assignment.due_on,round.round_number,assignment.revision_digest,
+    CASE
+        WHEN ack.acknowledged_at IS NOT NULL THEN 'acknowledged'
+        WHEN assignment.due_on IS NOT NULL
+             AND assignment.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN 'overdue'
+        ELSE 'pending'
+    END AS state
     FROM policy_acknowledgement_assignments assignment
     JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
     JOIN program_policy_revisions draft USING (workspace_id,policy_id,revision)
-    LEFT JOIN policy_acknowledgement_grants grant_row ON (grant_row.workspace_id,grant_row.assignment_id)=(assignment.workspace_id,assignment.id)
-    LEFT JOIN policy_acknowledgements ack ON (ack.workspace_id,ack.assignment_id)=(assignment.workspace_id,assignment.id)
-    WHERE assignment.workspace_id=$1");
+    LEFT JOIN policy_distribution_rounds round
+      ON (round.workspace_id,round.id)=(assignment.workspace_id,assignment.round_id)
+    LEFT JOIN policy_acknowledgement_grants grant_row
+      ON (grant_row.workspace_id,grant_row.assignment_id)=(assignment.workspace_id,assignment.id)
+    LEFT JOIN policy_acknowledgements ack
+      ON (ack.workspace_id,ack.assignment_id)=(assignment.workspace_id,assignment.id)
+    WHERE assignment.workspace_id=$1"
+);
 /// Participants read and acknowledge only the revision currently in force.
 pub const IN_FORCE: &str = "EXISTS (SELECT 1 FROM program_policy_revision_lifecycle lifecycle
     WHERE (lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)=(assignment.workspace_id,assignment.policy_id,assignment.revision)
@@ -56,6 +74,15 @@ pub struct AcknowledgePolicy {
     revision_digest: String,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ParticipantAcknowledgementState {
+    Pending,
+    Overdue,
+    Acknowledged,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct PolicyAcknowledgementAssignment {
@@ -72,6 +99,12 @@ struct PolicyAcknowledgementAssignment {
     active: bool,
     #[schema(required = true)]
     acknowledged_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    due_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    round_number: Option<i32>,
+    revision_digest: String,
+    state: ParticipantAcknowledgementState,
 }
 
 impl NamesPeople for PolicyAcknowledgementAssignment {
@@ -100,6 +133,7 @@ struct PublishedText {
     title: String,
     content: String,
     published_at: DateTime<Utc>,
+    effective_from: NaiveDate,
 }
 
 #[derive(FromRow)]
@@ -107,6 +141,8 @@ struct LiveAssignment {
     policy_id: i64,
     revision: i32,
     revision_digest: String,
+    due_on: Option<NaiveDate>,
+    round_id: Option<i64>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -117,7 +153,11 @@ struct AssignedPolicyText {
     title: String,
     content: String,
     published_at: DateTime<Utc>,
+    effective_from: NaiveDate,
+    #[schema(required = true)]
+    due_on: Option<NaiveDate>,
     revision_digest: String,
+    agreement_statement: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -230,7 +270,8 @@ pub async fn assign(
         eligible?;
         let duplicate: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM policy_acknowledgement_grants WHERE
-             workspace_id=$1 AND policy_id=$2 AND revision=$3 AND recipient_member_id=$4)",
+             workspace_id=$1 AND policy_id=$2 AND revision=$3 AND recipient_member_id=$4
+             AND round_id IS NULL)",
         )
         .bind(&member.workspace_id)
         .bind(id)
@@ -244,7 +285,13 @@ pub async fn assign(
                 ErrorCode::PolicyAcknowledgementAlreadyAssigned,
             ));
         }
-        let digest = revision_digest(&member.workspace_id, id, revision, &policy)?;
+        let digest = revision_digest(
+            &member.workspace_id,
+            id,
+            revision,
+            &policy.title,
+            &policy.content,
+        )?;
         let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO policy_acknowledgement_assignments
                  (workspace_id,policy_id,revision,recipient_member_id,revision_digest,assigned_by_member_id,request_id)
@@ -322,7 +369,9 @@ pub async fn list_mine(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let assignments = sqlx::query_as::<_, PolicyAcknowledgementAssignment>(&format!(
-        "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2 AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
+        "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2
+         AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
+         AND (round.id IS NULL OR round.closed_at IS NULL)
          AND {IN_FORCE}
          ORDER BY grant_row.assignment_id DESC LIMIT $4",
     ))
@@ -418,15 +467,51 @@ pub async fn acknowledge(
         }
         StatusCode::OK
     } else {
-        sqlx::query(
-            "INSERT INTO policy_acknowledgements (workspace_id,assignment_id,request_id) VALUES ($1,$2,$3)",
+        let acknowledged_at: DateTime<Utc> = sqlx::query_scalar(
+            "INSERT INTO policy_acknowledgements (workspace_id,assignment_id,request_id)
+             VALUES ($1,$2,$3) RETURNING acknowledged_at",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .bind(&input.request_id)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        if grant.round_id.is_some() {
+            let updated: Option<(i64, i64)> = sqlx::query_as(
+                "UPDATE policy_distribution_recipients
+                 SET acknowledged_at = $3,
+                     acknowledged_revision_digest = $4
+                 WHERE workspace_id = $1
+                   AND assignment_id = $2
+                   AND acknowledged_at IS NULL
+                   AND closed_state IS NULL
+                 RETURNING id, round_id",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(acknowledged_at)
+            .bind(&grant.revision_digest)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if let Some((recipient_id, round_id)) = updated {
+                sqlx::query(
+                    "INSERT INTO policy_distribution_events
+                         (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
+                     VALUES ($1, $2, $3, 'recipient_acknowledged', $4, $5, $6)",
+                )
+                .bind(&member.workspace_id)
+                .bind(round_id)
+                .bind(recipient_id)
+                .bind("Acknowledged by recipient")
+                .bind(&member.member_id)
+                .bind(acknowledged_at)
+                .execute(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+        }
         record_event(
             &mut tx,
             &member,
@@ -457,9 +542,19 @@ async fn live_assignment(
 ) -> Result<LiveAssignment, AppError> {
     let lock = if write { "UPDATE" } else { "SHARE" };
     sqlx::query_as(&format!(
-        "SELECT assignment.policy_id,assignment.revision,assignment.revision_digest FROM policy_acknowledgement_grants grant_row
-         JOIN policy_acknowledgement_assignments assignment ON (assignment.workspace_id,assignment.id)=(grant_row.workspace_id,grant_row.assignment_id)
-         WHERE grant_row.workspace_id=$1 AND grant_row.assignment_id=$2 AND grant_row.recipient_member_id=$3 AND {IN_FORCE}
+        "SELECT assignment.policy_id,assignment.revision,assignment.revision_digest,
+                assignment.due_on,assignment.round_id
+         FROM policy_acknowledgement_grants grant_row
+         JOIN policy_acknowledgement_assignments assignment
+           ON (assignment.workspace_id,assignment.id)=(grant_row.workspace_id,grant_row.assignment_id)
+         WHERE grant_row.workspace_id=$1 AND grant_row.assignment_id=$2
+           AND grant_row.recipient_member_id=$3
+           AND (assignment.round_id IS NULL OR EXISTS (
+               SELECT 1 FROM policy_distribution_rounds rd
+               WHERE (rd.workspace_id,rd.id)=(assignment.workspace_id,assignment.round_id)
+                 AND rd.closed_at IS NULL
+           ))
+           AND {IN_FORCE}
          FOR {lock} OF grant_row",
     ))
     .bind(&member.workspace_id)
@@ -478,7 +573,8 @@ async fn published_text(
     revision: i32,
 ) -> Result<PublishedText, AppError> {
     sqlx::query_as(
-        "SELECT draft.title,draft.content,publication.published_at FROM program_policy_publications publication
+        "SELECT draft.title,draft.content,publication.published_at,publication.effective_from
+         FROM program_policy_publications publication
          JOIN program_policy_revisions draft USING (workspace_id,policy_id,revision)
          WHERE publication.workspace_id=$1 AND publication.policy_id=$2 AND publication.revision=$3",
     )
@@ -501,7 +597,8 @@ async fn pinned_text(
         &member.workspace_id,
         grant.policy_id,
         grant.revision,
-        &policy,
+        &policy.title,
+        &policy.content,
     )?;
     if digest != grant.revision_digest {
         return Err(AppError::internal(ErrorCode::PolicyRevisionUnavailable));
@@ -512,17 +609,22 @@ async fn pinned_text(
         title: policy.title,
         content: policy.content,
         published_at: policy.published_at,
+        effective_from: policy.effective_from,
+        due_on: grant.due_on,
         revision_digest: digest,
+        agreement_statement: AGREEMENT_STATEMENT.to_owned(),
     })
 }
 
-fn revision_digest(
+/// Deterministic SHA-256 digest of a policy revision's identity, title, and body text.
+pub fn revision_digest(
     workspace: &str,
     id: i64,
     revision: i32,
-    policy: &PublishedText,
+    title: &str,
+    content: &str,
 ) -> Result<String, AppError> {
-    let bytes = serde_json::to_vec(&(workspace, id, revision, &policy.title, &policy.content))
+    let bytes = serde_json::to_vec(&(workspace, id, revision, title, content))
         .map_err(|_| AppError::internal(ErrorCode::PolicyRevisionUnavailable))?;
     let mut digest = Sha256::new();
     digest.update(b"oc-policy-acknowledgement-v1\0");
