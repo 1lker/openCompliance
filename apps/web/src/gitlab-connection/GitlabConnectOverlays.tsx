@@ -251,7 +251,7 @@ export function TokenExpiryWarningDialog({
         onChange={setValue}
         isDisabled={busy}
       />
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         Leave empty to clear the threshold.
       </Text>
     </FormDialog>

@@ -6,7 +6,7 @@ import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -206,7 +206,7 @@ export function GitlabTestsRegion({
   const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
 
   const resultCell = (row: GitlabTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) {
       return <Text color="secondary">Not available</Text>;
     }
@@ -234,7 +234,7 @@ export function GitlabTestsRegion({
   );
 
   const checkedCell = (row: GitlabTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
     return row.checkedAt ? (
       <TightStack>

@@ -138,7 +138,7 @@ export function ConnectWorkspaceDrawer({
           status={submitted && intervalError ? { type: "error", message: intervalError } : undefined}
         />
       )}
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         The API token is read on the server from <SettingCode value="OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE" /> and sealed at rest.
       </Text>
     </FormDrawer>

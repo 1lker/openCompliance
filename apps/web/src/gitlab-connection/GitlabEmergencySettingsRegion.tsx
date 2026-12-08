@@ -50,7 +50,7 @@ function SettingOrigin({ setting }: { setting: TestSetting }) {
   const { current, setBy, setAt } = setting;
   if (current.state === "unset") {
     return (
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         No default: set explicitly before checks can rely on this value.
       </Text>
     );
@@ -176,7 +176,7 @@ export function GitlabSettingDialog({
           />
         </>
       )}
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         The next collection run evaluates with the new value; earlier check records keep theirs.
       </Text>
     </FormDialog>
@@ -230,7 +230,7 @@ export function GitlabEmergencySettingsRegion({
   const aboutCell = (row: SettingRow) => (
     <TightStack>
       <Text weight="semibold">{row.setting.label}</Text>
-      <Text type="supporting" color="secondary">{row.setting.description}</Text>
+      <Text color="secondary">{row.setting.description}</Text>
     </TightStack>
   );
 

@@ -342,7 +342,7 @@ export function ManualEvidenceDrawer({
         onChange={(value) => setRuleId(value as ManualRuleId)}
       />
       {isWorkspaceRule ? (
-        <Facts placement="peek">
+        <Facts placement="stack">
           <MetadataListItem label="Workspace">
             <MachineText>{bbWorkspace}</MachineText>
           </MetadataListItem>

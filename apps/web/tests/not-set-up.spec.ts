@@ -232,6 +232,34 @@ const notSetUpConnectors: ReadonlyArray<{
       permissions: [], latestRun: null,
     },
   },
+  {
+    name: "Azure DevOps",
+    path: viewPaths["azure-devops"],
+    apiPath: "**/api/connectors/azure-devops",
+    payload: {
+      access: operator, configured: false, configuredAuthKind: null, connection: null, health: "not_configured",
+      scopes: [], repositories: [], notCovered: [], latestRun: null,
+    },
+  },
+  {
+    name: "Bitbucket Cloud",
+    path: viewPaths.bitbucket,
+    apiPath: "**/api/connectors/bitbucket",
+    payload: {
+      access: operator, configured: false, encryptionConfigured: false, requiredScopes: [], connection: null,
+      repositories: [], notCovered: [], retrospectiveApprovals: [], manualEvidence: [], latestRun: null,
+      health: "not_configured",
+    },
+  },
+  {
+    name: "GitLab",
+    path: viewPaths.gitlab,
+    apiPath: "**/api/connectors/gitlab",
+    payload: {
+      access: operator, configured: false, connected: false, requiredScopes: ["read_api"], connection: null,
+      projects: [], latestRun: null, health: "not_configured", healthReason: null,
+    },
+  },
 ];
 
 test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {

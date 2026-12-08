@@ -252,7 +252,7 @@ export function RepositoriesSection({
       <TightStack>
         <LifecycleText kind="repository" state={state} />
         {repo.decision === "out_of_scope" && repo.outOfScopeReason && (
-          <Text type="supporting" color="secondary">{repo.outOfScopeReason}</Text>
+          <Text color="secondary">{repo.outOfScopeReason}</Text>
         )}
       </TightStack>
     );
@@ -272,7 +272,7 @@ export function RepositoriesSection({
     if (repo.decision === "selected") {
       return <CoverageText coverage="covered" />;
     }
-    return <Text type="supporting" color="secondary">Out of scope</Text>;
+    return <Text color="secondary">Out of scope</Text>;
   };
 
   const rowMenu = (repo: AzureDevopsRepository) => (
@@ -353,7 +353,7 @@ export function RepositoriesSection({
 function SettingOrigin({ setting }: { setting: TestSetting }) {
   if (setting.current.state === "unset") {
     return (
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         No default: set a value before labelled emergency pull requests can pass.
       </Text>
     );
@@ -426,7 +426,7 @@ export function EmergencyChangesSection({
   const settingAbout = (setting: TestSetting) => (
     <TightStack>
       <Text weight="semibold">{setting.label}</Text>
-      <Text type="supporting" color="secondary">{setting.description}</Text>
+      <Text color="secondary">{setting.description}</Text>
     </TightStack>
   );
 

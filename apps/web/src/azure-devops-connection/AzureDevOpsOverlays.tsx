@@ -309,7 +309,7 @@ export function RepositoryDecisionDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
-      <Facts placement="peek">
+      <Facts placement="stack">
         <MetadataListItem label="Project">{repository.projectName}</MetadataListItem>
         <MetadataListItem label="Repository">
           <MachineText>{repository.name}</MachineText>
@@ -591,7 +591,7 @@ export function EmergencySettingDialog({
           isDisabled={busy}
         />
       )}
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         The next run judges with the new value; earlier results keep theirs.
       </Text>
     </FormDialog>

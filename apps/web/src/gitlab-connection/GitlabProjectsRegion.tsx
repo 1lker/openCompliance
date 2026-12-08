@@ -265,7 +265,7 @@ export function GitlabProjectDecisionDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
-      <Facts placement="peek">
+      <Facts placement="stack">
         <MetadataListItem label="Project">
           <MachineText>{project.pathWithNamespace}</MachineText>
         </MetadataListItem>

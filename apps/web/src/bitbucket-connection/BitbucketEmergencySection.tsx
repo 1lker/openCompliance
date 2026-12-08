@@ -56,7 +56,7 @@ function EmergencyOrigin({ setting }: { setting: TestSetting }) {
   const { current, setBy, setAt } = setting;
   if (current.state === "unset") {
     return (
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         No default: set a value so emergency pull requests can be judged.
       </Text>
     );
@@ -155,7 +155,7 @@ function EmergencySettingDialog({
           isDisabled={busy}
         />
       )}
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         The next collection run judges with the new value; earlier results keep theirs.
       </Text>
     </FormDialog>
@@ -235,7 +235,7 @@ export function BitbucketEmergencySettingsSection({
   const aboutCell = (setting: TestSetting) => (
     <TightStack>
       <Text weight="semibold">{setting.label}</Text>
-      <Text type="supporting" color="secondary">{setting.description}</Text>
+      <Text color="secondary">{setting.description}</Text>
     </TightStack>
   );
 
@@ -365,7 +365,7 @@ export function BitbucketRetrospectiveApprovalsSection({
     return (
       <TightStack>
         <MachineText>{`${repoName ?? truncateMiddle(row.repositoryUuid)} #${row.pullRequestId}`}</MachineText>
-        <Text type="supporting" color="secondary">{row.reason}</Text>
+        <Text color="secondary">{row.reason}</Text>
       </TightStack>
     );
   };

@@ -111,7 +111,7 @@ export function BitbucketRepositoriesSection({
         }
       />
       {repo.decision === "out_of_scope" && repo.outOfScopeReason && (
-        <Text type="supporting" color="secondary">{repo.outOfScopeReason}</Text>
+        <Text color="secondary">{repo.outOfScopeReason}</Text>
       )}
       {repo.decidedBy && (
         <Person
@@ -311,7 +311,7 @@ export function RepositoryDecisionDrawer({
       onClose={onClose}
     >
       {notCovered && <Text color="secondary">{notCovered.detail}</Text>}
-      <Facts placement="peek">
+      <Facts placement="stack">
         <MetadataListItem label="Repository">
           <MachineText>{repository.fullName}</MachineText>
         </MetadataListItem>
