@@ -701,13 +701,18 @@ pub async fn publish_document(
         ));
     };
 
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        EVENT_DOCUMENT_PUBLISHED,
-        None,
+    sqlx::query(
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(EVENT_DOCUMENT_PUBLISHED)
+    .bind(document_id)
+    .bind(version)
+    .bind(&inserted_id)
+    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
 
@@ -749,27 +754,33 @@ pub async fn withdraw_document(
         return Err(not_found());
     }
 
-    let updated = sqlx::query(
+    let withdrawn: Option<(i64, i32)> = sqlx::query_as(
         "UPDATE trust_center_documents
          SET withdrawn_at = statement_timestamp(),
              withdrawn_by_member_id = $3
-         WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
+         WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL
+         RETURNING document_id, document_version",
     )
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
 
-    if updated.rows_affected() == 1 {
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            EVENT_DOCUMENT_WITHDRAWN,
-            None,
+    if let Some((document_id, document_version)) = withdrawn {
+        sqlx::query(
+            "INSERT INTO access_events
+                 (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
+             VALUES ($1, $2, $3, $4, $5, $6)",
         )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(EVENT_DOCUMENT_WITHDRAWN)
+        .bind(document_id)
+        .bind(document_version)
+        .bind(&id)
+        .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
     }

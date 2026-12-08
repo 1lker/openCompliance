@@ -47453,7 +47453,85 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Comma-separated actor member IDs (matches the actor who performed the event).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Specific record ID when a single `recordType` is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive UTC start date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive UTC end date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reads",
+            "in": "query",
+            "description": "Read/\"viewed\" event filter: `exclude` (default), `include`, or `only`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Whether read/\"viewed\" events are excluded (default), included, or shown exclusively.",
+              "enum": [
+                "exclude",
+                "include",
+                "only"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across record titles, IDs, details, and actor names.",
             "required": false,
             "schema": {
               "type": "string"
@@ -47462,7 +47540,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 recorded workspace events, newest IDs first",
+            "description": "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.",
             "content": {
               "application/json": {
                 "schema": {
@@ -47472,7 +47550,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid filter or page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -47492,7 +47570,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -47513,6 +47591,186 @@
           },
           "500": {
             "description": "Activity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/activity/export": {
+      "get": {
+        "tags": [
+          "workspace_activity"
+        ],
+        "operationId": "exportWorkspaceActivity",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Export format: `csv` or `json`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Output format for `/api/workspace/activity/export`.",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Comma-separated actor member IDs.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "Comma-separated record types.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Specific record ID when a single `recordType` is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated event kinds.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive UTC start date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive UTC end date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reads",
+            "in": "query",
+            "description": "Read/\"viewed\" event filter: `exclude` (default), `include`, or `only`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Whether read/\"viewed\" events are excluded (default), included, or shown exclusively.",
+              "enum": [
+                "exclude",
+                "include",
+                "only"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered workspace activity attachment in CSV or JSON format, newest IDs first",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid format or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Export exceeds the maximum object size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Activity export could not be generated",
             "content": {
               "application/json": {
                 "schema": {
@@ -48797,6 +49055,13 @@
             ],
             "description": "Title of the control the event is about, in the revision the event names."
           },
+          "customRuleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the custom rule the event is about."
+          },
           "customRuleTitle": {
             "type": [
               "string",
@@ -48815,7 +49080,7 @@
               "string",
               "null"
             ],
-            "description": "Title of the evidence document the event is about."
+            "description": "Title of the evidence document or Trust Center publication the event is about."
           },
           "documentVersion": {
             "type": [
@@ -48823,6 +49088,13 @@
               "null"
             ],
             "format": "int32"
+          },
+          "dsrRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Requester reference of a data subject request event."
           },
           "dueChangeReason": {
             "type": [
@@ -48901,8 +49173,34 @@
           "id": {
             "type": "string"
           },
+          "incidentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Incident ID and title when the event concerns an incident."
+          },
+          "incidentTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internalAuditTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of an internal audit, management review, or nonconformity event."
+          },
           "kind": {
             "type": "string"
+          },
+          "managementReviewTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "member": {
             "$ref": "#/components/schemas/PersonRef",
@@ -48911,6 +49209,12 @@
           "memberId": {
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
+          },
+          "nonconformityTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "policyId": {
             "type": [
@@ -49036,6 +49340,17 @@
               }
             ]
           },
+          "signInThrottle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivitySignInThrottle",
+                "description": "Summarized sign-in throttling details for `sign_in_throttled` (never contains codes)."
+              }
+            ]
+          },
           "statementTitle": {
             "type": [
               "string",
@@ -49097,6 +49412,19 @@
               "null"
             ],
             "description": "Name of the vendor an audit reviewer's vendor read is about."
+          },
+          "vulnerabilityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vulnerability ID and title when the event concerns a vulnerability."
+          },
+          "vulnerabilityTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -49204,6 +49532,33 @@
           "singleOperator": {
             "type": "boolean",
             "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal and a rejection."
+          }
+        }
+      },
+      "ActivitySignInThrottle": {
+        "type": "object",
+        "required": [
+          "scope",
+          "attempts",
+          "windowSeconds"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windowSeconds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
