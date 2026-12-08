@@ -450,6 +450,25 @@ test("refused token and missing permissions surface without raw API failure code
   await expect(page.getByRole("status").filter({ hasText: "ipBlocking:list,read" })).toBeVisible();
   await expect(accessList.getByRole("listitem").filter({ hasText: "ipBlocking:list,read" })).toContainText("Missing");
   await expect(accessList.getByRole("listitem").filter({ hasText: "team:read" })).toContainText("Granted");
+
+  // Mid-run revocation: GET /v2/teams/{teamId} succeeded (failure is null) before a later endpoint refused the token.
+  current = connection({
+    health: "revoked",
+    latestRun: run({
+      complete: false,
+      failure: null,
+      checks: CHECKS.map((check) => ({
+        ...check,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+      })),
+    }),
+  }, ["samlConfig:read"]);
+  await page.goto("/vercel");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "samlConfig:read" })).toHaveCount(0);
+  await expect(page.getByText("token_refused")).toHaveCount(0);
 });
 
 test("handles 409 conflicts and 404 on run and schedule without exposing API codes", async ({ page }) => {

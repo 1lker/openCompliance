@@ -60,7 +60,7 @@ const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         USERS_SCOPE,
-        "Lists system users with activated, suspended, mfa, totp_enabled, enable_user_portal_multifactor, and mfaEnrollment states (Conditional Access Policies are not read).",
+        "Lists active and suspended users with MFA enrollment and per-user User Portal MFA requirements (Conditional Access Policies are not read).",
     ),
     (
         DIRECTORY_INSIGHTS_SCOPE,

@@ -13,6 +13,8 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -23,6 +25,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -235,6 +238,7 @@ function PageNotice({
 /** The JumpCloud connection: its state, organization, tests, provider administrators and access. */
 export default function JumpcloudConnection({ access }: { access: WorkspaceAccess }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [connectDrawer, setConnectDrawer] = useState<ConnectDrawerMode | null>(null);
   const [connectSession, setConnectSession] = useState(0);
@@ -681,19 +685,28 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           )}
         </Facts>
         <Rows aria-label="JumpCloud access">
-          {connection.scopes.map((scope) => (
-            <ListItem
-              key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
-              endContent={(
-                <LifecycleText
-                  kind="connector_scope"
-                  state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
-                />
-              )}
-            />
-          ))}
+          {connection.scopes.map((scope) => {
+            const status = (
+              <LifecycleText
+                kind="connector_scope"
+                state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
+              />
+            );
+            return (
+              <ListItem
+                key={scope.scope}
+                align="first-line"
+                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+                description={(
+                  <TightStack>
+                    <Text color="secondary">{scope.purpose}</Text>
+                    {narrow && status}
+                  </TightStack>
+                )}
+                endContent={narrow ? undefined : status}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </Page>
