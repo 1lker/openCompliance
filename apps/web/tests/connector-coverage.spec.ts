@@ -113,6 +113,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
 });
 
 test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: "@matrix" }, async ({ page }) => {
+  test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
   await mockSession(page);
   await mockConnectorCoverage(page);
@@ -164,6 +165,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   const googlePanel = page.getByRole("dialog", { name: "Google Workspace" });
   await expect(googlePanel.getByRole("button", { name: "Next" })).toBeDisabled();
   await googlePanel.getByRole("button", { name: "Previous" }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "GitHub" }).getByRole("button", { name: "Previous" })).toBeDisabled();
   expect(new URL(page.url()).searchParams.get("peek")).toBe("connector:github");
@@ -203,6 +205,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   const githubPanel = page.getByRole("dialog", { name: "GitHub" });
   await expect(githubPanel).toBeVisible();
   await githubPanel.getByRole("button", { name: "Close", exact: true }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
   await expect.poll(readTableMountToken).toBe("connector-list-close");

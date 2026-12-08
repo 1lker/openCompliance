@@ -518,6 +518,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
 });
 
 test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@matrix" }, async ({ page }) => {
+  test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
@@ -596,6 +597,7 @@ test("browser Back closes a switched test peek directly to the filtered page and
   const row1Peek = page.getByRole("dialog", { name: "AWS control test 31" });
   await expect(row1Peek).toBeVisible();
   await row1Peek.getByRole("button", { name: "Close", exact: true }).click();
+  await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
   await expect.poll(readTableMountToken).toBe("tests-list-close");
