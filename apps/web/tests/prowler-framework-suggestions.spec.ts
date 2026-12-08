@@ -763,7 +763,7 @@ test("renders alert Banner instead of EmptyState on scope mismatch, 404, 403, an
     route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
 
   await page.goto(`/prowler-scans/${SCAN_ID}`);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
 
   // 4) 401 routes through sign-in expiry without rendering suggestions.

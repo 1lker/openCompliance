@@ -647,12 +647,13 @@ test("combines simultaneous scan and settings load failures into one page banner
 
   await page.goto("/prowler-scans");
 
-  const alerts = page.getByRole("alert");
+  const main = page.getByRole("main");
+  const alerts = main.getByRole("alert");
   await expect(alerts).toHaveCount(1);
   await expect(alerts.first()).toContainText(/Prowler scans/i);
   await expect(alerts.first()).toContainText(/import settings/i);
 
-  const retryButtons = page.getByRole("button", { name: "Retry" });
+  const retryButtons = main.getByRole("button", { name: "Retry" });
   await expect(retryButtons).toHaveCount(1);
 
   const scansBeforeRetry = scanRequests;
@@ -688,9 +689,10 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
   );
 
   await page.goto("/prowler-scans");
+  const main = page.getByRole("main");
   const settingsList = page.getByRole("list", { name: "Prowler import settings" });
   await expect(settingsList.getByText("111122223333")).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveCount(0);
 
   // Trigger a background refresh where only settings fails with 500.
   const requestsBeforeRefresh = settingsRequests;
@@ -701,16 +703,18 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
   });
 
   await expect.poll(() => settingsRequests).toBeGreaterThan(requestsBeforeRefresh);
-  const alerts = page.getByRole("alert");
+  const alerts = main.getByRole("alert");
   await expect(alerts).toHaveCount(1);
   await expect(alerts.first()).toContainText(/import settings/i);
   // Last loaded settings stay visible during the refresh failure.
   await expect(settingsList.getByText("111122223333")).toBeVisible();
 
   // Retry refetches settings and clears the banner.
+  const retryButtons = main.getByRole("button", { name: "Retry" });
+  await expect(retryButtons).toHaveCount(1);
   failSettings = false;
   expectedRegions = ["eu-west-1"];
-  await alerts.first().getByRole("button", { name: "Retry" }).click();
+  await retryButtons.first().click();
 
   await expect(alerts).toHaveCount(0);
   await expect(settingsList.getByText("eu-west-1")).toBeVisible();

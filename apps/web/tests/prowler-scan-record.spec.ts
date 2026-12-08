@@ -926,7 +926,7 @@ test("withdraws previously rendered scan record, findings, and verification rece
   await expect.poll(() => verificationCount).toBeGreaterThan(prevVerificationCount);
   await expect(drawer.getByRole("alert")).toBeVisible();
   await expect(drawer).not.toContainText("open-compliance.prowler-finding.v1");
-  await drawer.getByRole("button", { name: "Close" }).click();
+  await drawer.getByRole("button", { name: "Close" }).first().click();
 
   // Mid-session 404 on findings withdraws cached findings rows immediately.
   findingsMode = "404";
@@ -958,7 +958,7 @@ test("withdraws previously rendered scan record, findings, and verification rece
   const prev403DetailCount = detailCount;
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect.poll(() => detailCount).toBeGreaterThan(prev403DetailCount);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
   await expect(page.getByText(findingPassed.checkTitle)).toHaveCount(0);
 });
@@ -986,7 +986,7 @@ test("fails closed on access scope mismatch in scan record detail, findings, and
 
   // 1) Detail scope mismatch fails closed and renders no scan facts or scope.
   await page.goto("/prowler-scans/77");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Expected scope" })).toHaveCount(0);
 
@@ -1013,7 +1013,7 @@ test("fails closed on access scope mismatch in scan record detail, findings, and
   const prevDetailCount = detailCount;
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect.poll(() => detailCount).toBeGreaterThan(prevDetailCount);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
   await expect(page.getByText(findingPassed.checkTitle)).toHaveCount(0);
 });
