@@ -53,6 +53,8 @@ export type WorkspaceView =
   | "mongodb-atlas"
   | "intune"
   | "jamf-pro"
+  | "crowdstrike-falcon"
+  | "microsoft-defender-endpoint"
   | "setup-check"
   | "migrations"
   | "connectors"

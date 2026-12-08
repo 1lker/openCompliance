@@ -99,6 +99,8 @@ for (const mode of modes) {
         ["/heroku", "Heroku", "heroku"], ["/render", "Render", "render"], ["/digitalocean", "DigitalOcean", "digitalocean"],
         ["/mongodb-atlas", "MongoDB Atlas", "mongodb_atlas"],
         ["/intune", "Microsoft Intune", "intune"], ["/jamf-pro", "Jamf Pro", "jamf_pro"],
+        ["/crowdstrike-falcon", "CrowdStrike Falcon", "crowdstrike_falcon"],
+        ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint", "microsoft_defender_endpoint"],
       ] as const;
       for (const [path, title, provider] of others) {
         await page.goto(path);

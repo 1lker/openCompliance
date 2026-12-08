@@ -53,6 +53,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",
   intune: "Sign in to view Microsoft Intune",
   "jamf-pro": "Sign in to view Jamf Pro",
+  "crowdstrike-falcon": "Sign in to view CrowdStrike Falcon",
+  "microsoft-defender-endpoint": "Sign in to view Microsoft Defender for Endpoint",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

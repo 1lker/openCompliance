@@ -39,6 +39,8 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },
   intune: { route: "GET /api/connectors/intune", requires: "workspace_administration:workspace" },
   "jamf-pro": { route: "GET /api/connectors/jamf-pro", requires: "workspace_administration:workspace" },
+  "crowdstrike-falcon": { route: "GET /api/connectors/crowdstrike-falcon", requires: "workspace_administration:workspace" },
+  "microsoft-defender-endpoint": { route: "GET /api/connectors/microsoft-defender-endpoint", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

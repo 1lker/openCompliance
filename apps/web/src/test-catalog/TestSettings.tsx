@@ -14,6 +14,7 @@ import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } f
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
+import CountSettingField, { parseCountValue } from "./CountSettingField";
 import {
   changeSetting, MAX_WHOLE_NUMBER, originText, stateValueText,
   type ParameterValue, type SettingChange, type TestSetting,
@@ -45,6 +46,7 @@ function initial(setting: TestSetting) {
   const value = setting.current.state === "operator" || setting.current.state === "default" ? setting.current.value : null;
   return {
     days: value?.kind === "days" ? String(value.days) : "",
+    count: value?.kind === "count" ? String(value.count) : "",
     names: value?.kind === "names" ? value.names.join("\n") : "",
     min: value?.kind === "range" ? String(value.min) : "",
     max: value?.kind === "range" ? String(value.max) : "",
@@ -61,6 +63,10 @@ function formValue(setting: TestSetting, form: ReturnType<typeof initial>): Para
     case "days": {
       const days = whole(form.days);
       return days === null ? null : { kind: "days", days };
+    }
+    case "count": {
+      const count = parseCountValue(form.count);
+      return count === null ? null : { kind: "count", count };
     }
     case "names": {
       const names = form.names.split(/[\n,]/).map((name) => name.trim()).filter((name) => name.length > 0);
@@ -112,6 +118,9 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
       {setting.kind === "days" && (
         <TextInput label="Days" type="text" inputMode="numeric" description={DAYS_RULE}
           value={form.days} onChange={edit("days")} isDisabled={busy} />
+      )}
+      {setting.kind === "count" && (
+        <CountSettingField value={form.count} onChange={edit("count")} isDisabled={busy} />
       )}
       {setting.kind === "names" && (
         <TextArea label={setting.label} description={namesRule(setting)}

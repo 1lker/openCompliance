@@ -1548,6 +1548,8 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     "mongodb-atlas": "mongodb_atlas",
     "microsoft-intune": "intune",
     jamf: "jamf_pro",
+    crowdstrike: "crowdstrike_falcon",
+    "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

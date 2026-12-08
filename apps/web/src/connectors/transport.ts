@@ -22,6 +22,7 @@ export const INVENTORY_PROVIDERS = [
   "supabase", "vercel", "cloudflare", "netlify",
   "heroku", "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro",
+  "crowdstrike_falcon", "microsoft_defender_endpoint",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

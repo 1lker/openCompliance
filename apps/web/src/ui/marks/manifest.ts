@@ -490,6 +490,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Jamf's own blue icon symbol from its media kit, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-07",
   },
+  crowdstrike_falcon: {
+    decision: "file",
+    tile: "directory",
+    researchId: "crowdstrike-falcon",
+    researchDecision: "use-official-mark",
+    owner: "CrowdStrike, Inc.",
+    sourceUrl: "https://github.com/CrowdStrike/falcon-helm/blob/main/images/crowdstrike-logo.svg",
+    guidelinesUrl: "https://www.crowdstrike.com/en-us/legal/website-terms-of-use/",
+    rule: "CrowdStrike's own red Falcon emblem from its official CrowdStrike/falcon-helm repository, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-08",
+  },
+  microsoft_defender_endpoint: {
+    decision: "file",
+    tile: "directory",
+    researchId: "microsoft-defender-endpoint",
+    researchDecision: "use-official-mark",
+    owner: "Microsoft Corporation",
+    sourceUrl: "https://www.microsoft.com/en-us/security/business/microsoft-defender",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-08",
+  },
 };
 
 /**
@@ -571,6 +593,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "mongodb_atlas", connectorMarks.mongodb_atlas, "mongodb-atlas-dark.svg", "dark", 51.56, 111.39),
   assetOf("connector", "intune", connectorMarks.intune, "intune.svg", "any", 18, 18),
   assetOf("connector", "jamf_pro", connectorMarks.jamf_pro, "jamf-pro.svg", "any", 43, 42),
+  assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon.svg", "any", 900.3, 599.8),
+  assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

@@ -46,6 +46,8 @@ export const viewPaths = {
   "mongodb-atlas": "/mongodb-atlas",
   intune: "/intune",
   "jamf-pro": "/jamf-pro",
+  "crowdstrike-falcon": "/crowdstrike-falcon",
+  "microsoft-defender-endpoint": "/microsoft-defender-endpoint",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

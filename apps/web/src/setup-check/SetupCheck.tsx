@@ -58,6 +58,10 @@ const probeLabels: Record<ProbeId, string> = {
   intune_workspace: "Microsoft Intune connector workspace",
   jamf_pro_connection: "Jamf Pro connection",
   jamf_pro_workspace: "Jamf Pro connector workspace",
+  crowdstrike_falcon_connection: "CrowdStrike Falcon connection",
+  crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
+  microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
+  microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -69,7 +73,9 @@ const connectorIds: readonly ProbeId[] = [
   "jumpcloud_connection", "jumpcloud_workspace", "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
-  "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace", "prowler_workspace",
+  "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
+  "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
+  "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -110,6 +116,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   intune_workspace: "intune",
   jamf_pro_connection: "jamf_pro",
   jamf_pro_workspace: "jamf_pro",
+  crowdstrike_falcon_connection: "crowdstrike_falcon",
+  crowdstrike_falcon_workspace: "crowdstrike_falcon",
+  microsoft_defender_endpoint_connection: "microsoft_defender_endpoint",
+  microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
   prowler_workspace: "prowler",
 };
 

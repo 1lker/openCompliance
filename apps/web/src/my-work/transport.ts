@@ -109,6 +109,8 @@ const connectionViews = {
   mongodb_atlas: "mongodb-atlas",
   intune: "intune",
   jamf_pro: "jamf-pro",
+  crowdstrike_falcon: "crowdstrike-falcon",
+  microsoft_defender_endpoint: "microsoft-defender-endpoint",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

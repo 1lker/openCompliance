@@ -228,6 +228,16 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Jamf Pro connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
   },
+  {
+    name: "CrowdStrike Falcon, connected", path: viewPaths["crowdstrike-falcon"], title: "CrowdStrike Falcon",
+    actions: ["Run again", "CrowdStrike Falcon connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.crowdstrikeFalcon.path, (route) => route.fulfill({ json: connections.crowdstrikeFalcon.connected })),
+  },
+  {
+    name: "Microsoft Defender for Endpoint, connected", path: viewPaths["microsoft-defender-endpoint"], title: "Microsoft Defender for Endpoint",
+    actions: ["Run again", "Microsoft Defender for Endpoint connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
     name: "Changes",

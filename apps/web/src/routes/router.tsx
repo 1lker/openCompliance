@@ -375,6 +375,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
   });
+  const crowdStrikeFalconRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["crowdstrike-falcon"],
+    validateSearch: searchParams(),
+    ...screenOptions("crowdstrike-falcon", () => import("./screens/CrowdStrikeFalconScreen")),
+  });
+  const microsoftDefenderEndpointRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["microsoft-defender-endpoint"],
+    validateSearch: searchParams(),
+    ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -546,6 +558,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       mongodbAtlasRoute,
       intuneRoute,
       jamfProRoute,
+      crowdStrikeFalconRoute,
+      microsoftDefenderEndpointRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

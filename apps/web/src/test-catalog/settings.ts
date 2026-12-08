@@ -1,6 +1,7 @@
 import { isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { MAX_COUNT } from "./CountSettingField";
 import type { PersonRecord } from "../ui/Person";
 
 type Schemas = components["schemas"];
@@ -25,14 +26,18 @@ export type SettingChange = Schemas["TestSettingChange"];
 /** The most a whole-number parameter holds (days, or the bounds of a count): the API stores each as a 16-bit whole number. */
 export const MAX_WHOLE_NUMBER = 65535;
 
-const kinds: ReadonlySet<string> = new Set(["days", "names", "range", "label"]);
+const kinds: ReadonlySet<string> = new Set(["days", "count", "names", "range", "label"]);
 
 const wholeNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_WHOLE_NUMBER;
 
+const countNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_COUNT;
+
 export function decodeValue(value: unknown): ParameterValue {
   if (!isRecord(value)) throw new Error("Invalid test setting");
   if (value.kind === "days" && wholeNumber(value.days)) return { kind: "days", days: value.days };
+  if (value.kind === "count" && countNumber(value.count)) return { kind: "count", count: value.count };
   if (value.kind === "names" && Array.isArray(value.names) && value.names.every((name) => typeof name === "string")) {
     return { kind: "names", names: value.names as string[] };
   }
@@ -93,6 +98,7 @@ export function decodeSettings(value: unknown): TestSetting[] {
 export function valueText(value: ParameterValue): string {
   switch (value.kind) {
     case "days": return value.days === 1 ? "1 day" : `${value.days} days`;
+    case "count": return String(value.count);
     case "names": return value.names.length === 0 ? "None" : value.names.join(", ");
     case "range": return `${value.min} to ${value.max}`;
     case "label": return value.label;

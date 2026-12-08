@@ -187,6 +187,30 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "CrowdStrike Falcon",
+    path: viewPaths["crowdstrike-falcon"],
+    apiPath: "**/api/connectors/crowdstrike-falcon",
+    payload: {
+      access: operator, configured: false, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "Hosts: READ", purpose: "List every host in the Falcon tenant with its serial number, hostname, agent version and last_seen timestamp.", granted: null }],
+      parameters: { maxDaysSinceLastSeen: null, maxComputersWithoutSerial: null, excludedSerialNumbers: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "Microsoft Defender for Endpoint",
+    path: viewPaths["microsoft-defender-endpoint"],
+    apiPath: "**/api/connectors/microsoft-defender-endpoint",
+    payload: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: null }],
+      settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
