@@ -22,7 +22,7 @@ export const statementKeys = {
     [...statementKeys.detail(access, statementId), before] as const,
 };
 
-function isNotFoundError(failure: unknown): boolean {
+function isMissingStatementError(failure: unknown): boolean {
   return failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
 }
 
@@ -250,16 +250,16 @@ export function useStatementDetail(
     if (!failure) return;
     if (isAuthError(failure)) {
       rejectScope(failure);
-    } else if (isNotFoundError(failure) && !kept.current) {
+    } else if (isMissingStatementError(failure) && !kept.current) {
       setNotFound(true);
     } else if (isScopeFailure(failure)) {
       rejectScope(failure);
     }
   }, [failure, rejectScope]);
 
-  const outOfScope = unavailable || (failure !== null && !isNotFoundError(failure) && isScopeFailure(failure))
-    || (failure !== null && isNotFoundError(failure) && Boolean(kept.current));
-  const missing = notFound || (failure !== null && isNotFoundError(failure) && !kept.current);
+  const outOfScope = unavailable || (failure !== null && !isMissingStatementError(failure) && isScopeFailure(failure))
+    || (failure !== null && isMissingStatementError(failure) && Boolean(kept.current));
+  const missing = notFound || (failure !== null && isMissingStatementError(failure) && !kept.current);
   if (!outOfScope && !missing) hydrateFromCache();
   const shown = outOfScope || missing
     ? undefined

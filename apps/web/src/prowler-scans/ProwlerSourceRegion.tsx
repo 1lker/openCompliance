@@ -18,7 +18,6 @@ import { StatusMark } from "../ui/status/StatusMark";
 import {
   canReadProwlerImports,
   downloadProwlerScanSource,
-  ProwlerRecordApiError,
   type ProwlerScanImportSummary,
 } from "./prowlerRecordTransport";
 
@@ -118,7 +117,7 @@ export function ProwlerSourceRegion({
         }
         if (
           error.status === 503
-          || (error instanceof ProwlerRecordApiError && error.code === "prowler_storage_unavailable")
+          || error.code === "prowler_storage_unavailable"
         ) {
           setStorageUnavailable(true);
           return;

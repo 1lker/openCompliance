@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../../shared/apiError";
-import { codePointLength, trimProgramText } from "../../shared/decoders";
+import { codePointLength, isValidText, trimProgramText } from "../../shared/decoders";
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
@@ -15,14 +15,13 @@ export const trimText = trimProgramText;
 
 export const charCount = codePointLength;
 
-export function isValidText(value: string, maxChars: number): boolean {
-  const trimmed = trimText(value);
-  return trimmed.length > 0 && !trimmed.includes("\0") && charCount(trimmed) <= maxChars;
+export function isValidIncidentText(value: string, maxChars: number): boolean {
+  return isValidText(trimProgramText(value), maxChars);
 }
 
 export function isValidOptionalText(value: string, maxChars: number): boolean {
-  const trimmed = trimText(value);
-  return !trimmed.includes("\0") && charCount(trimmed) <= maxChars;
+  const trimmed = trimProgramText(value);
+  return trimmed.length === 0 || isValidText(trimmed, maxChars);
 }
 
 export function parseTagList(raw: string): string[] {
