@@ -1133,7 +1133,7 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
             "expiredChromeos": 0,
             "missingTelemetry": 0,
             "oldestLastSync": "2026-12-05T10:00:00Z",
-            "observedVersions": [{ "platform": "chromeos", "major": 132, "minor": 0 }]
+            "observedVersions": [{ "platform": "chrome_os", "major": 132, "minor": 0 }]
         });
     });
     assert_eq!(

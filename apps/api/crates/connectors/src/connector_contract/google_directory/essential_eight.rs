@@ -687,7 +687,7 @@ impl RecordedOsCatalogVersion {
     }
 
     fn consistent(&self) -> bool {
-        if !(1..=9999).contains(&self.major) || !self.minor.is_none_or(|m| m <= 9999) {
+        if !(1..=9999).contains(&self.major) || self.minor.is_some_and(|m| m > 9999) {
             return false;
         }
         match &self.catalog_entry_id {
@@ -822,7 +822,7 @@ impl RecordedOsCurrencyVersion {
     }
 
     fn consistent(&self) -> bool {
-        if !(1..=9999).contains(&self.major) || !self.minor.is_none_or(|m| m <= 9999) {
+        if !(1..=9999).contains(&self.major) || self.minor.is_some_and(|m| m > 9999) {
             return false;
         }
         match &self.catalog_entry_id {
