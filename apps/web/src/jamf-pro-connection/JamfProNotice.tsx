@@ -41,8 +41,8 @@ const FAILURES: Record<NonNullable<JamfProRun["failure"]>, { title: string; desc
     title: "Jamf Pro refused the API client credentials",
     description: (
       <>
-        Nothing was read. The API client secret may have been revoked or invalidated by changing its API role: rotate
-        the secret, update <SettingCode value={SECRET_FILE_SETTING} />, then run again.
+        Nothing was read. The API client may have been disabled or its client secret revoked or rotated: verify the API
+        client is enabled, update <SettingCode value={SECRET_FILE_SETTING} />, then run again.
       </>
     ),
   },
@@ -203,7 +203,7 @@ export default function JamfProNotice({ connection, dataFailure }: {
         title={`Jamf Pro did not grant ${missingPrivileges.join(", ")}`}
         description={
           diagnostic
-            ?? "Both checks record insufficient evidence until a Jamf Pro administrator grants the privilege to the API role and rotates the client secret."
+            ?? "Both checks record insufficient evidence until a Jamf Pro administrator adds the privilege to the existing API role (takes effect on new tokens without rotating the client secret; rotate the secret only if changing which API roles are assigned to the API client)."
         }
       />
     );
