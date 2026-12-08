@@ -28,16 +28,6 @@ impl ApiError {
     }
 }
 
-/// Transitional tuple alias kept only for the six connector crates migrating in a follow-up PR
-/// (`aws`, `azure`, `entra`, `google-cloud`, `google-workspace`, and `slack`).
-pub type ApiFailure = (StatusCode, Json<ApiError>);
-
-/// Transitional constructor kept only for the six connector crates migrating in a follow-up PR.
-/// New and migrated code constructs [`AppError`] with a typed [`ErrorCode`].
-pub fn api_error(status: StatusCode, error: &'static str) -> ApiFailure {
-    (status, Json(ApiError { error }))
-}
-
 /// The API's single HTTP error type.
 ///
 /// Every error response flows through [`AppError::into_response`], which maps the status code,
@@ -177,11 +167,6 @@ impl AppError {
     pub fn is_not_found(&self) -> bool {
         self.status == StatusCode::NOT_FOUND
     }
-
-    /// Converts to the transitional tuple alias used by the six untouched connector crates.
-    pub fn into_legacy(self) -> ApiFailure {
-        (self.status, Json(ApiError::new(self.code)))
-    }
 }
 
 /// Maps a PostgreSQL SQLSTATE from a client-input write to a 4xx [`AppError`], or returns `None`
@@ -211,19 +196,6 @@ impl IntoResponse for AppError {
             response.headers_mut().insert(name, value);
         }
         response
-    }
-}
-
-impl From<ApiFailure> for AppError {
-    fn from((status, Json(ApiError { error })): ApiFailure) -> Self {
-        let code = ErrorCode::parse(error).unwrap_or(ErrorCode::AccessUnavailable);
-        Self::new(status, code)
-    }
-}
-
-impl From<AppError> for ApiFailure {
-    fn from(error: AppError) -> Self {
-        error.into_legacy()
     }
 }
 
@@ -461,16 +433,5 @@ mod tests {
         assert_eq!(conflict.code(), ErrorCode::Conflict);
         let recorded = codes.lock().expect("capture lock");
         assert_eq!(*recorded, vec!["review_unavailable".to_owned()]);
-    }
-
-    #[test]
-    fn legacy_api_failure_round_trips_through_app_error() {
-        let legacy = api_error(StatusCode::BAD_GATEWAY, "aws_region_missing");
-        let app = AppError::from(legacy);
-        assert_eq!(app.status(), StatusCode::BAD_GATEWAY);
-        assert_eq!(app.code(), ErrorCode::AwsRegionMissing);
-        let back: ApiFailure = app.into();
-        assert_eq!(back.0, StatusCode::BAD_GATEWAY);
-        assert_eq!(back.1.0.error, "aws_region_missing");
     }
 }

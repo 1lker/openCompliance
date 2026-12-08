@@ -111,6 +111,10 @@ fn body<T: serde::Serialize>(value: T) -> Value {
 
 type Refusal = (StatusCode, Value);
 
+fn refusal(error: crate::AppError) -> Refusal {
+    (error.status(), json!({ "error": error.code() }))
+}
+
 async fn shown(state: &AppState, config: &Arc<Config>, headers: &HeaderMap) -> Value {
     serving(
         &state.access,
@@ -124,7 +128,7 @@ async fn shown(state: &AppState, config: &Arc<Config>, headers: &HeaderMap) -> V
     )
     .await
     .map(|Json(connection)| body(connection))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(refusal)
     .unwrap()
 }
 
@@ -149,7 +153,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(refusal)
 }
 
 async fn scheduled(
@@ -175,7 +179,7 @@ async fn scheduled(
     )
     .await
     .map(|Json(connection)| body(connection))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(refusal)
     .unwrap()
 }
 
@@ -516,7 +520,7 @@ async fn another_workspace_reads_as_not_configured() {
             )
             .await
             .err()
-            .map(|(status, Json(error))| (status, body(error)));
+            .map(refusal);
             let ran = serving(
                 &state.access,
                 Method::POST,
@@ -530,7 +534,7 @@ async fn another_workspace_reads_as_not_configured() {
             )
             .await
             .err()
-            .map(|(status, Json(error))| (status, body(error)));
+            .map(refusal);
             (verified, ran)
         }
     };
