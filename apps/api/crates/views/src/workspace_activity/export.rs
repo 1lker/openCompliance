@@ -1,0 +1,939 @@
+//! Deterministic CSV and JSON export rendering for filtered workspace activity ranges.
+
+use std::{
+    fmt,
+    io::{self, Write},
+};
+
+use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use super::{
+    ActivityEvent,
+    filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
+    labels::event_label,
+};
+
+pub(crate) const AUDITOR_NOTICE: &str = "Recorded workspace activity for operator and auditor review. Open Compliance does not issue a compliance or certification verdict.";
+
+const CSV_HEADER: &[&str] = &[
+    "id",
+    "recorded_at",
+    "kind",
+    "action",
+    "actor_id",
+    "actor_name",
+    "member_id",
+    "member_name",
+    "record_type",
+    "record_id",
+    "record_title",
+    "engagement_id",
+    "engagement_title",
+    "summary",
+];
+
+fn slice_is_empty<T>(items: &&[T]) -> bool {
+    items.is_empty()
+}
+
+pub(crate) struct RenderedActivityExport {
+    pub bytes: Vec<u8>,
+    pub content_digest: String,
+    pub filename: String,
+}
+
+#[derive(Debug)]
+struct ExportTooLarge;
+
+impl fmt::Display for ExportTooLarge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("activity export exceeds maximum size")
+    }
+}
+
+impl std::error::Error for ExportTooLarge {}
+
+/// Bounded in-memory writer that fails immediately with [`ExportTooLarge`] instead of allocating
+/// past `limit` bytes.
+struct CappedWriter {
+    buf: Vec<u8>,
+    limit: usize,
+    overflowed: bool,
+}
+
+impl CappedWriter {
+    fn new(limit: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            limit,
+            overflowed: false,
+        }
+    }
+
+    fn into_inner(self) -> Vec<u8> {
+        self.buf
+    }
+}
+
+impl Write for CappedWriter {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let next_len = self.buf.len().checked_add(data.len()).ok_or_else(|| {
+            self.overflowed = true;
+            io::Error::other(ExportTooLarge)
+        })?;
+        if next_len > self.limit {
+            self.overflowed = true;
+            return Err(io::Error::other(ExportTooLarge));
+        }
+        if next_len > self.buf.capacity() {
+            let target = next_len
+                .max(self.buf.capacity().saturating_mul(2))
+                .min(self.limit);
+            self.buf.reserve_exact(target - self.buf.len());
+        }
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Prefixes each pretty-printed JSON line with four spaces so individual events match
+/// `serde_json::to_vec_pretty` indentation inside the top-level `"events"` array.
+struct IndentingWriter<'a, W> {
+    inner: &'a mut W,
+    at_line_start: bool,
+}
+
+impl<'a, W> IndentingWriter<'a, W> {
+    fn new(inner: &'a mut W) -> Self {
+        Self {
+            inner,
+            at_line_start: true,
+        }
+    }
+}
+
+impl<W: Write> Write for IndentingWriter<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        for chunk in buf.split_inclusive(|&byte| byte == b'\n') {
+            if self.at_line_start {
+                self.inner.write_all(b"    ")?;
+            }
+            self.inner.write_all(chunk)?;
+            self.at_line_start = chunk.ends_with(b"\n");
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn writer_error(writer: &CappedWriter) -> AppError {
+    if writer.overflowed {
+        unprocessable(ErrorCode::ExportTooLarge)
+    } else {
+        AppError::internal(ErrorCode::ExportUnavailable)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportFiltersSummary<'a> {
+    #[serde(skip_serializing_if = "slice_is_empty")]
+    actors: &'a [String],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    record_types: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record_id: Option<String>,
+    #[serde(skip_serializing_if = "slice_is_empty")]
+    kinds: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
+    reads: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    q: Option<&'a str>,
+}
+
+impl<'a> ExportFiltersSummary<'a> {
+    fn from_filters(filters: &'a ParsedActivityFilters) -> Self {
+        Self {
+            actors: &filters.actors,
+            record_types: filters.record_types.iter().map(|t| t.as_str()).collect(),
+            record_id: filters.record_id.as_ref().map(|(_, id)| match id {
+                RecordIdFilter::BigInt(v) => v.to_string(),
+                RecordIdFilter::Text(v) => v.clone(),
+            }),
+            kinds: &filters.kinds,
+            from: filters.from_date.map(|d| d.format("%Y-%m-%d").to_string()),
+            to: filters.to_date.map(|d| d.format("%Y-%m-%d").to_string()),
+            reads: filters.effective_reads().as_str(),
+            q: filters.search.as_deref(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActivityExportDocument<'a> {
+    format_version: u8,
+    notice: &'static str,
+    workspace_id: &'a str,
+    filters: ExportFiltersSummary<'a>,
+    event_count: usize,
+    events: &'a [ActivityEvent],
+}
+
+fn serialize_json_envelope(
+    workspace_id: &str,
+    filters: &ParsedActivityFilters,
+    event_count: usize,
+) -> Result<Vec<u8>, AppError> {
+    let document = ActivityExportDocument {
+        format_version: 1,
+        notice: AUDITOR_NOTICE,
+        workspace_id,
+        filters: ExportFiltersSummary::from_filters(filters),
+        event_count,
+        events: &[],
+    };
+    serde_json::to_vec_pretty(&document)
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+}
+
+/// Incrementally encodes batched activity rows into a size-capped CSV or JSON payload without
+/// retaining unbounded events in memory.
+pub(crate) struct ActivityExportEncoder<'a> {
+    workspace_id: &'a str,
+    format: ActivityExportFormat,
+    filters: &'a ParsedActivityFilters,
+    limit: usize,
+    event_count: usize,
+    writer: CappedWriter,
+}
+
+impl<'a> ActivityExportEncoder<'a> {
+    pub(crate) fn new(
+        workspace_id: &'a str,
+        format: ActivityExportFormat,
+        filters: &'a ParsedActivityFilters,
+        limit: usize,
+    ) -> Result<Self, AppError> {
+        let writer = match format {
+            ActivityExportFormat::Csv => {
+                let mut writer = CappedWriter::new(limit);
+                if write_csv_row(&mut writer, CSV_HEADER).is_err() {
+                    return Err(writer_error(&writer));
+                }
+                writer
+            }
+            ActivityExportFormat::Json => {
+                let empty_envelope = serialize_json_envelope(workspace_id, filters, 0)?;
+                if empty_envelope.len() > limit {
+                    return Err(unprocessable(ErrorCode::ExportTooLarge));
+                }
+                // A non-empty pretty JSON events array adds at least `\n` + `\n  ` (4 bytes)
+                // relative to the empty `"events": []` envelope.
+                let events_limit = limit.saturating_sub(empty_envelope.len().saturating_add(4));
+                CappedWriter::new(events_limit)
+            }
+        };
+        Ok(Self {
+            workspace_id,
+            format,
+            filters,
+            limit,
+            event_count: 0,
+            writer,
+        })
+    }
+
+    pub(crate) fn push_batch(&mut self, events: &[ActivityEvent]) -> Result<(), AppError> {
+        match self.format {
+            ActivityExportFormat::Csv => {
+                for event in events {
+                    if write_csv_event(&mut self.writer, event).is_err() {
+                        return Err(writer_error(&self.writer));
+                    }
+                    self.event_count += 1;
+                }
+            }
+            ActivityExportFormat::Json => {
+                for event in events {
+                    if self.event_count > 0 && self.writer.write_all(b",\n").is_err() {
+                        return Err(writer_error(&self.writer));
+                    }
+                    let mut indented = IndentingWriter::new(&mut self.writer);
+                    if serde_json::to_writer_pretty(&mut indented, event).is_err() {
+                        return Err(writer_error(&self.writer));
+                    }
+                    self.event_count += 1;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> Result<RenderedActivityExport, AppError> {
+        let bytes = match self.format {
+            ActivityExportFormat::Csv => self.writer.into_inner(),
+            ActivityExportFormat::Json => {
+                if self.event_count == 0 {
+                    let envelope = serialize_json_envelope(self.workspace_id, self.filters, 0)?;
+                    if envelope.len() > self.limit {
+                        return Err(unprocessable(ErrorCode::ExportTooLarge));
+                    }
+                    envelope
+                } else {
+                    let envelope =
+                        serialize_json_envelope(self.workspace_id, self.filters, self.event_count)?;
+                    let prefix = envelope
+                        .strip_suffix(b"]\n}")
+                        .ok_or_else(|| AppError::internal(ErrorCode::ExportUnavailable))?;
+                    let events_bytes = self.writer.into_inner();
+                    let mut final_writer = CappedWriter::new(self.limit);
+                    let write_result = (|| -> io::Result<()> {
+                        final_writer.write_all(prefix)?;
+                        final_writer.write_all(b"\n")?;
+                        final_writer.write_all(&events_bytes)?;
+                        final_writer.write_all(b"\n  ]\n}")?;
+                        Ok(())
+                    })();
+                    if write_result.is_err() {
+                        return Err(writer_error(&final_writer));
+                    }
+                    final_writer.into_inner()
+                }
+            }
+        };
+
+        let digest = Sha256::digest(&bytes);
+        let mut hex = String::with_capacity(7 + 64);
+        hex.push_str("sha256:");
+        for byte in digest {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+        }
+
+        let filename = export_filename(self.format, self.filters);
+        Ok(RenderedActivityExport {
+            bytes,
+            content_digest: hex,
+            filename,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn render_export_with_limit(
+    workspace_id: &str,
+    format: ActivityExportFormat,
+    filters: &ParsedActivityFilters,
+    events: &[ActivityEvent],
+    limit: usize,
+) -> Result<RenderedActivityExport, AppError> {
+    let mut encoder = ActivityExportEncoder::new(workspace_id, format, filters, limit)?;
+    encoder.push_batch(events)?;
+    encoder.finish()
+}
+
+fn export_filename(format: ActivityExportFormat, filters: &ParsedActivityFilters) -> String {
+    let range = match (filters.from_date, filters.to_date) {
+        (Some(from), Some(to)) => {
+            format!("-{}-to-{}", from.format("%Y-%m-%d"), to.format("%Y-%m-%d"))
+        }
+        (Some(from), None) => format!("-from-{}", from.format("%Y-%m-%d")),
+        (None, Some(to)) => format!("-until-{}", to.format("%Y-%m-%d")),
+        (None, None) => String::new(),
+    };
+    format!("workspace-activity{range}.{}", format.extension())
+}
+
+fn csv_person_name<'a>(id: &str, display_name: &'a str) -> &'a str {
+    if id == "system" && display_name.trim().is_empty() {
+        "System"
+    } else {
+        display_name
+    }
+}
+
+fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()> {
+    let recorded_at = event
+        .recorded_at
+        .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
+    let action = event_label(&event.kind);
+    let (actor_id, raw_actor_name) = match (&event.actor_member_id, &event.actor) {
+        (Some(id), Some(person)) => (id.as_str(), person.display_name.as_str()),
+        (Some(id), None) => (id.as_str(), ""),
+        (None, _) => (event.member_id.as_str(), event.member.display_name.as_str()),
+    };
+    let actor_name = csv_person_name(actor_id, raw_actor_name);
+    let member_name = csv_person_name(&event.member_id, &event.member.display_name);
+    let (record_type, record_id, record_title) = primary_record(event);
+    let engagement_id = event.audit_engagement_id.as_deref().unwrap_or("");
+    let engagement_title = event.audit_engagement_title.as_deref().unwrap_or("");
+    let summary = event_summary(event);
+    write_csv_row(
+        out,
+        &[
+            &event.id,
+            &recorded_at,
+            &event.kind,
+            action,
+            actor_id,
+            actor_name,
+            &event.member_id,
+            member_name,
+            record_type,
+            &record_id,
+            &record_title,
+            engagement_id,
+            engagement_title,
+            &summary,
+        ],
+    )
+}
+
+fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
+    if let Some(id) = &event.control_id {
+        return (
+            "control",
+            id.clone(),
+            event.control_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.policy_id {
+        return (
+            "policy",
+            id.clone(),
+            event.policy_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.document_id {
+        return (
+            "document",
+            id.clone(),
+            event.document_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.custom_rule_id {
+        return (
+            "custom_rule",
+            id.clone(),
+            event.custom_rule_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.check_id {
+        return (
+            "check",
+            id.clone(),
+            event.check_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.external_finding_id {
+        return (
+            "finding",
+            id.clone(),
+            event.external_finding_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.applicability_statement_id {
+        return (
+            "statement",
+            id.clone(),
+            event.statement_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.risk_id {
+        return (
+            "risk",
+            id.clone(),
+            event.risk_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.incident_id {
+        return (
+            "incident",
+            id.clone(),
+            event.incident_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(id) = &event.vulnerability_id {
+        return (
+            "vulnerability",
+            id.clone(),
+            event.vulnerability_title.clone().unwrap_or_default(),
+        );
+    }
+    if event.vendor_name.is_some()
+        || matches!(
+            event.kind.as_str(),
+            "audit_vendor_read" | "audit_vendor_revisions_read"
+        )
+    {
+        return (
+            "vendor",
+            event.audit_item_id.clone().unwrap_or_default(),
+            event.vendor_name.clone().unwrap_or_default(),
+        );
+    }
+    if event.dsr_ref.is_some() || event.kind.starts_with("dsr_") || event.kind == "audit_dsr_read" {
+        return (
+            "dsr",
+            event.audit_item_id.clone().unwrap_or_default(),
+            event.dsr_ref.clone().unwrap_or_default(),
+        );
+    }
+    if event.internal_audit_title.is_some()
+        || event.kind.starts_with("internal_audit_")
+        || event.kind == "audit_internal_audit_read"
+    {
+        return (
+            "internal_audit",
+            event.audit_item_id.clone().unwrap_or_default(),
+            event.internal_audit_title.clone().unwrap_or_default(),
+        );
+    }
+    if event.management_review_title.is_some()
+        || event.kind.starts_with("management_review_")
+        || event.kind == "audit_management_review_read"
+    {
+        return (
+            "management_review",
+            event.audit_item_id.clone().unwrap_or_default(),
+            event.management_review_title.clone().unwrap_or_default(),
+        );
+    }
+    if event.nonconformity_title.is_some()
+        || event.kind.starts_with("nonconformity_")
+        || event.kind == "audit_nonconformity_read"
+    {
+        return (
+            "nonconformity",
+            event.audit_item_id.clone().unwrap_or_default(),
+            event.nonconformity_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(rule) = &event.custom_rule_title {
+        return ("custom_rule", String::new(), rule.clone());
+    }
+    if let Some(token) = &event.api_token_name {
+        return ("api_token", String::new(), token.clone());
+    }
+    if let Some(rule_id) = &event.test_rule_id {
+        return (
+            "test",
+            rule_id.clone(),
+            event.test_title.clone().unwrap_or_default(),
+        );
+    }
+    if let Some(repo) = &event.github_repository_name {
+        return ("connector", String::new(), repo.clone());
+    }
+    if let Some(drill) = &event.restore_drill {
+        return ("restore_drill", drill.id.clone(), String::new());
+    }
+    if event.kind.starts_with("trust_center_") {
+        return ("trust_center", String::new(), "Trust Center".to_owned());
+    }
+    if let Some(id) = &event.audit_engagement_id {
+        return (
+            "engagement",
+            id.clone(),
+            event.audit_engagement_title.clone().unwrap_or_default(),
+        );
+    }
+    ("workspace", String::new(), String::new())
+}
+
+fn event_summary(event: &ActivityEvent) -> String {
+    let mut parts = Vec::new();
+    if let Some(throttle) = &event.sign_in_throttle {
+        let window = format_window(throttle.window_seconds);
+        let attempts = if throttle.attempts == 1 {
+            "1 attempt".to_owned()
+        } else {
+            format!("{} attempts", throttle.attempts)
+        };
+        if let Some(source) = &throttle.source {
+            parts.push(format!("{attempts} in {window} from {source}"));
+        } else {
+            parts.push(format!("{attempts} in {window}"));
+        }
+    }
+    if event.kind == "oidc_policy_invalidated" {
+        parts.push("Existing sign-in sessions and access codes ended".to_owned());
+    }
+    if let Some(rev) = event.control_revision {
+        parts.push(format!("Control revision {rev}"));
+    }
+    if let Some(rev) = event.policy_revision {
+        parts.push(format!("Policy revision {rev}"));
+    }
+    if let Some(ver) = event.document_version {
+        parts.push(format!("Document version {ver}"));
+    }
+    if let Some(reason) = &event.access_change_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if let Some(reason) = &event.due_change_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if let Some(refusal) = &event.api_token_refusal {
+        parts.push(format!("Refusal: {refusal}"));
+    }
+    parts.join("; ")
+}
+
+fn format_window(seconds: i32) -> String {
+    if seconds >= 3600 && seconds % 3600 == 0 {
+        let hours = seconds / 3600;
+        if hours == 1 {
+            "1 hour".to_owned()
+        } else {
+            format!("{hours} hours")
+        }
+    } else if seconds >= 60 && seconds % 60 == 0 {
+        let minutes = seconds / 60;
+        if minutes == 1 {
+            "1 minute".to_owned()
+        } else {
+            format!("{minutes} minutes")
+        }
+    } else if seconds == 1 {
+        "1 second".to_owned()
+    } else {
+        format!("{seconds} seconds")
+    }
+}
+
+/// Writes one RFC 4180 CSV row terminated with `\n`, neutralizing leading spreadsheet formula
+/// prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
+fn write_csv_row(out: &mut impl Write, fields: &[&str]) -> io::Result<()> {
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            out.write_all(b",")?;
+        }
+        let neutralized = matches!(
+            field.as_bytes().first(),
+            Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')
+        );
+        let needs_quotes = neutralized || field.contains([',', '"', '\n', '\r']);
+        if needs_quotes {
+            out.write_all(b"\"")?;
+            if neutralized {
+                out.write_all(b"'")?;
+            }
+            for (part_index, part) in field.split('"').enumerate() {
+                if part_index > 0 {
+                    out.write_all(b"\"\"")?;
+                }
+                out.write_all(part.as_bytes())?;
+            }
+            out.write_all(b"\"")?;
+        } else {
+            out.write_all(field.as_bytes())?;
+        }
+    }
+    out.write_all(b"\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use chrono::{TimeZone, Utc};
+    use open_compliance_core::people::PersonRef;
+
+    use super::super::filters::RawActivityFilterParams;
+    use super::*;
+
+    fn sample_event(id: &str, kind: &str, member_id: &str, member_name: &str) -> ActivityEvent {
+        ActivityEvent {
+            id: id.to_owned(),
+            recorded_at: Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap(),
+            kind: kind.to_owned(),
+            member_id: member_id.to_owned(),
+            check_id: None,
+            external_finding_id: None,
+            audit_engagement_id: None,
+            audit_item_id: None,
+            control_id: None,
+            control_revision: None,
+            applicability_statement_id: None,
+            policy_id: None,
+            policy_revision: None,
+            actor_member_id: None,
+            previous_role: None,
+            role: None,
+            document_id: None,
+            document_version: None,
+            previous_member_id: None,
+            member: PersonRef {
+                id: member_id.to_owned(),
+                display_name: member_name.to_owned(),
+                active: Some(true),
+            },
+            actor: None,
+            previous_member: None,
+            report_file_id: None,
+            audit_engagement_title: None,
+            reviewer: None,
+            access_change_reason: None,
+            access_ends_on: None,
+            vendor_name: None,
+            google_administrator: None,
+            google_roster_decision: None,
+            google_roster_reason: None,
+            check_title: None,
+            external_finding_title: None,
+            control_title: None,
+            policy_title: None,
+            document_title: None,
+            statement_title: None,
+            github_repository_name: None,
+            api_token_name: None,
+            api_token_refusal: None,
+            test_rule_id: None,
+            test_title: None,
+            test_setting: None,
+            test_setting_label: None,
+            test_setting_before: None,
+            test_setting_after: None,
+            custom_rule_id: None,
+            custom_rule_title: None,
+            previous_due_on: None,
+            due_on: None,
+            due_change_reason: None,
+            evidence_request_prompt: None,
+            exception_decision: None,
+            risk_id: None,
+            risk_title: None,
+            risk_acceptance: None,
+            restore_drill: None,
+            sign_in_throttle: None,
+            incident_id: None,
+            incident_title: None,
+            vulnerability_id: None,
+            vulnerability_title: None,
+            dsr_ref: None,
+            internal_audit_title: None,
+            management_review_title: None,
+            nonconformity_title: None,
+        }
+    }
+
+    #[test]
+    fn csv_neutralizes_spreadsheet_formulas_and_escapes_quotes() {
+        let mut out = Vec::new();
+        write_csv_row(
+            &mut out,
+            &["=CMD()", "+SUM(A1)", "safe, \"quoted\"", "plain"],
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\"'=CMD()\",\"'+SUM(A1)\",\"safe, \"\"quoted\"\"\",plain\n"
+        );
+    }
+
+    #[test]
+    fn formats_throttle_windows_in_plain_units() {
+        assert_eq!(format_window(60), "1 minute");
+        assert_eq!(format_window(900), "15 minutes");
+        assert_eq!(format_window(3600), "1 hour");
+        assert_eq!(format_window(45), "45 seconds");
+    }
+
+    #[test]
+    fn capped_writer_rejects_overflow_without_allocating_past_limit() {
+        let mut writer = CappedWriter::new(10);
+        writer.write_all(b"123456").unwrap();
+        assert!(!writer.overflowed);
+        assert!(writer.buf.capacity() <= 10);
+        let err = writer.write_all(b"78901").unwrap_err();
+        assert!(writer.overflowed);
+        assert!(err.get_ref().is_some_and(|e| e.is::<ExportTooLarge>()));
+        assert_eq!(writer.buf, b"123456");
+        assert!(writer.buf.capacity() <= 10);
+    }
+
+    #[test]
+    fn render_export_with_limit_returns_422_export_too_large_for_csv_and_json() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let events = vec![
+            sample_event("1", "signed_in", "owner", "Priya Shah"),
+            sample_event("2", "signed_out", "owner", "Priya Shah"),
+        ];
+
+        for format in [ActivityExportFormat::Csv, ActivityExportFormat::Json] {
+            let full = render_export_with_limit("ws-1", format, &filters, &events, 64 * 1024)
+                .expect("export within limit");
+            let err = match render_export_with_limit(
+                "ws-1",
+                format,
+                &filters,
+                &events,
+                full.bytes.len() - 1,
+            ) {
+                Ok(_) => panic!("export past limit must fail for {format:?}"),
+                Err(err) => err,
+            };
+            assert_eq!(err.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.code(), ErrorCode::ExportTooLarge);
+
+            let exact =
+                render_export_with_limit("ws-1", format, &filters, &events, full.bytes.len())
+                    .expect("export at exact limit");
+            assert_eq!(exact.bytes, full.bytes);
+        }
+    }
+
+    #[test]
+    fn streaming_json_export_matches_serde_json_pretty_exactly() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+            record_type: Some("custom_rule"),
+            record_id: Some("backup.verified"),
+            from: Some("2026-12-01"),
+            to: Some("2026-12-07"),
+            reads: Some(super::super::filters::ActivityReadFilter::Include),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let mut e1 = sample_event("10", "custom_rule_created", "owner", "Priya Shah");
+        e1.custom_rule_id = Some("backup.verified".to_owned());
+        e1.custom_rule_title = Some("Backup verified".to_owned());
+        let e2 = sample_event("9", "oidc_policy_invalidated", "system", "");
+
+        let batches = [
+            vec![],
+            vec![e1],
+            vec![sample_event("11", "signed_in", "owner", "Priya Shah"), e2],
+        ];
+        for events in batches {
+            let rendered = render_export_with_limit(
+                "ws-1",
+                ActivityExportFormat::Json,
+                &filters,
+                &events,
+                64 * 1024,
+            )
+            .unwrap();
+            let expected = serde_json::to_vec_pretty(&ActivityExportDocument {
+                format_version: 1,
+                notice: AUDITOR_NOTICE,
+                workspace_id: "ws-1",
+                filters: ExportFiltersSummary::from_filters(&filters),
+                event_count: events.len(),
+                events: &events,
+            })
+            .unwrap();
+            assert_eq!(
+                std::str::from_utf8(&rendered.bytes).unwrap(),
+                std::str::from_utf8(&expected).unwrap()
+            );
+            let digest = Sha256::digest(&rendered.bytes);
+            let mut expected_digest = String::from("sha256:");
+            for byte in digest {
+                use std::fmt::Write as _;
+                let _ = write!(expected_digest, "{byte:02x}");
+            }
+            assert_eq!(rendered.content_digest, expected_digest);
+        }
+    }
+
+    #[test]
+    fn primary_record_prefers_viewed_record_and_custom_rule_and_handles_deleted_targets() {
+        // Pushed custom rule result carries both custom_rule_id and check_id: custom_rule wins.
+        let mut pushed = sample_event("1", "api_token_result_pushed", "owner", "Priya Shah");
+        pushed.custom_rule_id = Some("backup.verified".to_owned());
+        pushed.custom_rule_title = Some("Backup verified".to_owned());
+        pushed.check_id = Some("custom-abc".to_owned());
+        assert_eq!(
+            primary_record(&pushed),
+            (
+                "custom_rule",
+                "backup.verified".to_owned(),
+                "Backup verified".to_owned()
+            )
+        );
+
+        // Engagement-scoped vendor read with deleted vendor (vendor_name: None): vendor wins over engagement.
+        let mut vendor_read = sample_event("2", "audit_vendor_read", "rev", "Reviewer");
+        vendor_read.audit_engagement_id = Some("eng-1".to_owned());
+        vendor_read.audit_engagement_title = Some("SOC 2 Type II".to_owned());
+        vendor_read.audit_item_id = Some("7".to_owned());
+        assert_eq!(
+            primary_record(&vendor_read),
+            ("vendor", "7".to_owned(), String::new())
+        );
+
+        // Deleted governance record retains its specific split type.
+        let mut nc = sample_event("3", "nonconformity_created", "owner", "Priya Shah");
+        nc.audit_item_id = Some("4".to_owned());
+        assert_eq!(
+            primary_record(&nc),
+            ("nonconformity", "4".to_owned(), String::new())
+        );
+
+        // Engagement-only event falls back to engagement.
+        let mut eng = sample_event("4", "audit_engagement_released", "owner", "Priya Shah");
+        eng.audit_engagement_id = Some("eng-1".to_owned());
+        eng.audit_engagement_title = Some("SOC 2 Type II".to_owned());
+        assert_eq!(
+            primary_record(&eng),
+            ("engagement", "eng-1".to_owned(), "SOC 2 Type II".to_owned())
+        );
+    }
+
+    #[test]
+    fn csv_export_emits_14_columns_engagement_context_and_system_actor_name() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let mut vendor_read = sample_event("20", "audit_vendor_read", "rev", "Alex Auditor");
+        vendor_read.audit_engagement_id = Some("eng-1".to_owned());
+        vendor_read.audit_engagement_title = Some("FY26 SOC 2".to_owned());
+        vendor_read.audit_item_id = Some("9".to_owned());
+        vendor_read.vendor_name = Some("Acme Cloud".to_owned());
+        let system_event = sample_event("19", "oidc_policy_invalidated", "system", "");
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[vendor_read, system_event],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 3, "{csv}");
+        assert_eq!(
+            lines[0],
+            "id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
+        );
+        let row1: Vec<&str> = lines[1].split(',').collect();
+        assert_eq!(row1[8], "vendor");
+        assert_eq!(row1[9], "9");
+        assert_eq!(row1[10], "Acme Cloud");
+        assert_eq!(row1[11], "eng-1");
+        assert_eq!(row1[12], "FY26 SOC 2");
+
+        let row2: Vec<&str> = lines[2].split(',').collect();
+        assert_eq!(
+            row2[3],
+            "Sign-in sessions ended by identity provider policy change"
+        );
+        assert_eq!(row2[4], "system");
+        assert_eq!(row2[5], "System");
+        assert_eq!(row2[6], "system");
+        assert_eq!(row2[7], "System");
+    }
+}

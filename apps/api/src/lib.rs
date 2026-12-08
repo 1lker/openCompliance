@@ -654,6 +654,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         evidence_upload::upload_to_control,
         evidence_upload::upload_to_evidence_request,
         workspace_activity::list,
+        workspace_activity::export,
         control_register::list,
         control_register::policies::list,
         control_register::policies::create,
@@ -3707,6 +3708,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/workspace/activity",
             route_guard::get(Members(ADMINISTER), workspace_activity::list),
+        )
+        .route(
+            "/workspace/activity/export",
+            route_guard::get(Members(ADMINISTER), workspace_activity::export),
         )
         .route(
             "/workspace/setup-check",
