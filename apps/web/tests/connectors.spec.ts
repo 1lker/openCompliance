@@ -556,6 +556,130 @@ test("Azure DevOps, Bitbucket Cloud and GitLab are listed from the inventory wit
   await expectAccessible(page);
 });
 
+test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes credentials and point disconnected rows to their own page while other providers still reconnect here", async ({ page }) => {
+  const makeCodeHost = (
+    provider: "azure_devops" | "bitbucket" | "gitlab",
+    resources: string[],
+    secretFile: string,
+  ): Connector => ({
+    ...okta,
+    provider,
+    resources,
+    secretReference: { source: "file", reference: secretFile },
+  });
+  const azureDevOps = makeCodeHost("azure_devops", ["northwind-org", "payments/api"], "/run/secrets/azure_devops_pat");
+  const bitbucket = makeCodeHost("bitbucket", ["northwind-ws", "northwind-ws/core"], "/run/secrets/bitbucket_token");
+  const gitlab = makeCodeHost("gitlab", ["https://gitlab.example.com", "northwind/api"], "/run/secrets/gitlab_token");
+  const disconnectedOkta: Connector = {
+    ...okta,
+    collection: "disconnected",
+    health: "disconnected",
+    nextRunAt: null,
+    disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+  };
+  const disconnectedGoogle: Connector = {
+    ...google,
+    collection: "disconnected",
+    health: "disconnected",
+    nextRunAt: null,
+    disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+  };
+  const byProvider = new Map<string, Connector>([
+    ["azure_devops", azureDevOps],
+    ["bitbucket", bitbucket],
+    ["gitlab", gitlab],
+    ["okta", disconnectedOkta],
+    ["google_workspace", disconnectedGoogle],
+    ["github", github],
+  ]);
+
+  await openInventory(page, [github, disconnectedGoogle, disconnectedOkta, azureDevOps, bitbucket, gitlab]);
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/([a-z_]+)\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const match = /\/api\/connectors\/inventory\/([a-z_]+)\/(disconnect|reconnect)$/.exec(path);
+    const provider = match?.[1] ?? "";
+    const action = match?.[2] ?? "";
+    if (action === "reconnect" && ["azure_devops", "bitbucket", "gitlab"].includes(provider)) {
+      return route.fulfill({ status: 409, json: { error: "unsupported_for_provider" } });
+    }
+    const base = byProvider.get(provider)!;
+    const connector: Connector = action === "disconnect"
+      ? {
+        ...base,
+        collection: "disconnected",
+        health: "disconnected",
+        nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+        actions: { validate: false, changeScope: false, rotateSecret: false },
+      }
+      : {
+        ...base,
+        collection: "connected",
+        health: "healthy",
+        nextRunAt: "2026-12-06T09:00:00Z",
+        disconnected: null,
+      };
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+
+  // Other inventory providers still offer Reconnect (Okta, Google Workspace) and GitHub keeps its existing actions.
+  await openMenu(page, "GitHub");
+  for (const action of ["Validate", "Change scope", "Rotate secret", "Disconnect"]) {
+    await expect(page.getByRole("menuitem", { name: action, exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Validate", exact: true })).toBeHidden();
+
+  await openMenu(page, "Google Workspace");
+  await expect(page.getByRole("menuitem", { name: "Reconnect", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Reconnect", exact: true })).toBeHidden();
+
+  await openMenu(page, "Okta");
+  await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
+  await expect.poll(() => posted).toContain("/api/connectors/inventory/okta/reconnect");
+  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "on");
+
+  const codeHosts = [
+    ["azure_devops", "Azure DevOps", "/azure-devops"],
+    ["bitbucket", "Bitbucket Cloud", "/bitbucket"],
+    ["gitlab", "GitLab", "/gitlab"],
+  ] as const;
+
+  for (const [provider, label, href] of codeHosts) {
+    await openMenu(page, label);
+    await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Disconnect ${label}?` });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(/credential/i);
+    await expect(dialog).toContainText(/delet|remov|wip/i);
+    await expect(dialog).toContainText(new RegExp(`${label}.*page`, "i"));
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
+
+    await openMenu(page, label);
+    await expect(page.getByRole("menuitem", { name: "Reconnect", exact: true })).toHaveCount(0);
+    const openPage = page.getByRole("menuitem", { name: new RegExp(label, "i") });
+    await expect(openPage).toHaveAttribute("href", href);
+    if (provider === "gitlab") {
+      await page.route("**/api/connectors/gitlab**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+      await page.route("**/api/test-catalog/**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+      await openPage.click();
+      await expect(page).toHaveURL(href);
+      await expect(page.getByRole("heading", { name: "GitLab", level: 1 })).toBeVisible();
+    } else {
+      await page.keyboard.press("Escape");
+      await expect(openPage).toBeHidden();
+    }
+  }
+
+  expect(posted.filter((path) => /\/(azure_devops|bitbucket|gitlab)\/reconnect$/.test(path))).toEqual([]);
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });

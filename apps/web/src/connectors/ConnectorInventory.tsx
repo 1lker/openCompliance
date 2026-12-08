@@ -17,6 +17,7 @@ import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction, type ConnectorLayout } from "./ConnectorTable";
 import { providerDisplay } from "./providerDisplay";
 import {
+  reconnectsOnOwnScreen,
   type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
 import { useConnectorRows } from "./useConnectorRows";
@@ -34,6 +35,18 @@ type Task =
   | { kind: "disconnect"; connector: Connector; error: string };
 
 type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
+
+function disconnectDescription(provider: ConnectorProvider): string {
+  const base = "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable.";
+  if (provider === "google_workspace") {
+    return `${base} You can reconnect later. Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again.`;
+  }
+  if (reconnectsOnOwnScreen(provider)) {
+    const label = providerDisplay[provider].label;
+    return `${base} Stored credentials are deleted; reconnect on the ${label} page to collect again.`;
+  }
+  return `${base} You can reconnect later.`;
+}
 
 function ValidationResult({ result }: { result: Result }) {
   return (
@@ -99,6 +112,7 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   }
 
   async function reconnect(connector: Connector) {
+    if (reconnectsOnOwnScreen(connector.provider)) return;
     const outcome = await vm.setConnected(connector.provider, true);
     if (isFailure(outcome)) {
       if (outcome.message) setError(outcome.message);
@@ -168,12 +182,7 @@ export default function ConnectorInventory({ access, onAccessChange }: {
         <ConfirmDialog
           onClose={() => setTask(undefined)}
           title={`Disconnect ${providerDisplay[task.connector.provider].label}?`}
-          description={[
-            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
-            task.connector.provider === "google_workspace"
-              ? "Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again."
-              : "",
-          ].filter(Boolean).join(" ")}
+          description={disconnectDescription(task.connector.provider)}
           actionLabel="Disconnect"
           isBusy={vm.busy}
           error={task.error || undefined}

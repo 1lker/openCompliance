@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { providerDisplay } from "./providerDisplay";
 import {
   changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
   type Connector, type ConnectorProvider, type Validation,
@@ -72,7 +73,10 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   const replace = (connector: Connector) => setConnectors((current) =>
     current?.map((item) => (item.provider === connector.provider ? connector : item)));
 
-  async function run<T extends Connector | Validation>(action: () => Promise<T>): Promise<T | Failure> {
+  async function run<T extends Connector | Validation>(
+    action: () => Promise<T>,
+    onUnsupported?: string,
+  ): Promise<T | Failure> {
     setBusy(true);
     try {
       const result = await action();
@@ -81,6 +85,9 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };
       const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "unsupported_for_provider" && onUnsupported) {
+        return { failed: true, message: onUnsupported };
+      }
       return { failed: true, message: (code && refusals[code]) || GENERIC };
     } finally {
       setBusy(false);
@@ -95,6 +102,9 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     validate: (provider: ConnectorProvider) => run(() => validateConnector(access, provider)),
     changeScope: (provider: ConnectorProvider, resources: string[]) => run(() => changeScope(access, provider, resources)),
     rotate: (provider: ConnectorProvider, reference: string) => run(() => rotateSecretReference(access, provider, reference)),
-    setConnected: (provider: ConnectorProvider, connected: boolean) => run(() => setConnected(access, provider, connected)),
+    setConnected: (provider: ConnectorProvider, connected: boolean) => run(
+      () => setConnected(access, provider, connected),
+      connected ? `Reconnect ${providerDisplay[provider].label} on the ${providerDisplay[provider].label} page.` : undefined,
+    ),
   };
 }

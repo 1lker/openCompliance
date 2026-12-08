@@ -26,6 +26,20 @@ export function isInventoryProvider(provider: ConnectorProvider): provider is In
   return (INVENTORY_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
 }
 
+/**
+ * Inventory providers that delete stored credentials on disconnect and refuse inventory `/reconnect`
+ * with 409 `unsupported_for_provider`: operators must reconnect them on their own provider screen.
+ */
+const RECONNECT_ON_OWN_SCREEN: ReadonlySet<ConnectorProvider> = new Set([
+  "azure_devops",
+  "bitbucket",
+  "gitlab",
+]);
+
+export function reconnectsOnOwnScreen(provider: ConnectorProvider): boolean {
+  return RECONNECT_ON_OWN_SCREEN.has(provider);
+}
+
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
