@@ -107,7 +107,7 @@ impl Fixture {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn vendor_finding_opens_a_task_that_closes_only_by_a_decision_with_a_note() {
+async fn vendor_finding_opens_a_task_that_closes_by_decision_with_a_note_when_no_fix_is_recorded() {
     let fx = fixture(None).await;
     sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
     let (vendor, finding) = fx.vendor_with_finding("Payroll provider").await;
