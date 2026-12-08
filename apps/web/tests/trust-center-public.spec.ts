@@ -246,7 +246,7 @@ function createTrustCenterHarness() {
 
 test(
   "anonymous visitor reads published documents and downloads via direct href",
-  { tag: "@matrix" },
+  { tag: ["@narrow", "@webkit"] },
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
@@ -376,7 +376,6 @@ test(
 
 test(
   "subprocessor list is hidden by default, read-only once enabled, and reflects live vendor changes",
-  { tag: "@matrix" },
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });

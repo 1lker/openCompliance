@@ -4,14 +4,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { riskRegisterKeys } from "./queries";
 import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
@@ -22,43 +22,10 @@ import { readRisk, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
 
-/**
- * Tracks browser history indices of `/risk-register` list entries so dismissing a peek opened from the list
- * pops that single peek history entry via `history.back()` instead of pushing or leaving a duplicate list
- * entry (DESIGN.md 1.4). Kept at module scope because `RiskRegisterScreen` unmounts `RiskRegister` while
- * `verifyingNavigation` revalidates the session across same-view search changes.
- */
-const listHistoryIndexes = new Set<number>();
-
-function historyIndex(): number | null {
-  const state: unknown = window.history.state;
-  if (typeof state === "object" && state !== null) {
-    const record = state as Record<string, unknown>;
-    const index = record.__TSR_index ?? record.index;
-    if (typeof index === "number" && Number.isInteger(index)) return index;
-  }
-  return null;
-}
-
-function recordListHistory(isList: boolean) {
-  const index = historyIndex();
-  if (index === null) return;
-  for (const recorded of listHistoryIndexes) {
-    if (recorded > index) listHistoryIndexes.delete(recorded);
-  }
-  if (isList) listHistoryIndexes.add(index);
-  else listHistoryIndexes.delete(index);
-}
-
-function peekHasListHistoryBehind(): boolean {
-  const index = historyIndex();
-  return index !== null && listHistoryIndexes.has(index - 1);
-}
-
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useRiskRegister(access, onAccessChange);
@@ -68,7 +35,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const wasReceipt = useRef(false);
-  const closingPeek = useRef(false);
   const formOpen = vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
@@ -83,7 +49,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const needsDetailRead = Boolean(activeId && records.page && !listed && records.status !== "unavailable");
   const detailQuery = useQuery({
     queryKey: riskRegisterKeys.detail(access, activeId ?? ""),
-    queryFn: ({ signal }) => readRisk(access, activeId!, bounded(signal)),
+    queryFn: ({ signal }) => readRisk(access, activeId!, withRequestTimeout(signal)),
     enabled: needsDetailRead,
   });
 
@@ -91,8 +57,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const { rejectScope } = records;
   useEffect(() => {
     if (!detailError) return;
-    if (detailError instanceof ControlScopeError
-      || (detailError instanceof ApiError && (detailError.status === 401 || detailError.status === 403))) {
+    if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
       rejectScope(detailError);
     }
   }, [detailError, rejectScope]);
@@ -105,11 +70,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       : detailQuery.isError || (!records.page && records.status === "error")
         ? "error"
         : "loading";
-
-  useLayoutEffect(() => {
-    closingPeek.current = false;
-    recordListHistory(route.peekId === null && route.riskId === null);
-  }, [route]);
 
   useLayoutEffect(() => {
     let frame: number | undefined;
@@ -132,14 +92,16 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     vm.openForm(risk);
   }
 
+  function openPeek(riskId: string) {
+    onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: route.peekId !== null, settled: true });
+  }
+
+  function stepPeek(riskId: string) {
+    onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: true, settled: true });
+  }
+
   function closePeek() {
-    if (closingPeek.current) return;
-    closingPeek.current = true;
-    if (peekHasListHistoryBehind()) {
-      window.history.back();
-    } else {
-      onNavigateSearch(buildRiskSearch({}), { replace: true });
-    }
+    onNavigateSearch(buildRiskSearch({}), { unwindPeek: true, settled: true });
   }
 
   function selectTab(tab: RiskTab) {
@@ -219,30 +181,30 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       disabled={formOpen} load={() => void records.load(cursor)} />
   );
 
+  const items = records.page?.items ?? [];
+  const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
+  const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
+  const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
+
   const overlays = (
     <>
       {route.peekId !== null && !formOpen && (
-        activeRisk ? (
-          <RiskPeek
-            risk={activeRisk}
-            isOpen
-            disabled={loading}
-            onClose={closePeek}
-            onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
-          />
-        ) : (
-          <InfoDrawer title="Risk" isOpen onClose={closePeek}>
-            {detailStatus === "missing" ? (
-              <EmptyState isCompact headingLevel={2} title="Risk not found"
-                description="It may not exist in this workspace." />
-            ) : detailStatus === "error" ? (
-              <Banner status="error" role="alert" title="Could not load this risk."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />} />
-            ) : (
-              <PeekSkeleton label="Loading risk" />
-            )}
-          </InfoDrawer>
-        )
+        <RiskPeek
+          risk={activeRisk}
+          status={detailStatus}
+          isOpen
+          disabled={loading}
+          focusKey={route.peekId}
+          onClose={closePeek}
+          onPrevious={previousRisk ? () => stepPeek(previousRisk.id) : undefined}
+          onNext={nextRisk ? () => stepPeek(nextRisk.id) : undefined}
+          hasNavigation={peekIndex >= 0 && items.length > 1}
+          onRetry={() => {
+            if (!records.page) void records.load(null);
+            else void detailQuery.refetch();
+          }}
+          onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
+        />
       )}
       {formDrawer}
     </>
@@ -258,7 +220,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       overlays={overlays}
     >
       {records.page?.items.length ? (
-        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} pagination={pageActions} />
+        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} onOpenPeek={openPeek} pagination={pageActions} />
       ) : (
         <ContentStack>
           {records.page && (

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { listManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError, listControls, type Control, type ControlPage } from "../controls/transport";
-import { isAuthError } from "./helpers";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export function useManualEvidenceCandidates(access: WorkspaceAccess, onAuthFailure: (error?: ApiError) => void) {
   const [controls, setControls] = useState<ControlPage>();
@@ -38,7 +37,7 @@ export function useManualEvidenceCandidates(access: WorkspaceAccess, onAuthFailu
     setLoadingControls(true);
     setControlsError("");
     try {
-      const page = await listControls(access, before, bounded(signal));
+      const page = await listControls(access, before, withRequestTimeout(signal));
       if (!signal.aborted) setControls((current) => before && current ? {
         ...page, controls: [...current.controls, ...page.controls.filter((item) => !current.controls.some(({ id }) => id === item.id))],
       } : page);
@@ -68,7 +67,7 @@ export function useManualEvidenceCandidates(access: WorkspaceAccess, onAuthFailu
     setLoadingRecords(true);
     setRecordsError("");
     try {
-      const page = await listManualEvidence(access, control.id, before, bounded(signal));
+      const page = await listManualEvidence(access, control.id, before, withRequestTimeout(signal));
       if (!signal.aborted) setRecords((current) => before && current ? {
         ...page, evidence: [...current.evidence, ...page.evidence.filter((item) => !current.evidence.some(({ id }) => id === item.id))],
       } : page);

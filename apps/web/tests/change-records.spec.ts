@@ -447,7 +447,7 @@ test("opens peek from row title href, moves with Next and K, closes on Back, and
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/changes/102");
   await expect(peek.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
 
-  await peek.getByRole("button", { name: "Next change", exact: true }).click();
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL("/changes?peek=change%3A101");
   const secondPeek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
   await expect(secondPeek).toBeVisible();
@@ -464,7 +464,7 @@ test("opens peek from row title href, moves with Next and K, closes on Back, and
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("links row titles directly to the full record page below 640 px and to the peek at desktop width", { tag: "@matrix" }, async ({ page }) => {
+test("links row titles directly to the full record page below 640 px and to the peek at desktop width", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
     pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
@@ -562,7 +562,7 @@ test("enforces role visibility and independent approval boundaries across operat
   }
 });
 
-test("shows separate Planned and Actual columns on wide screens and collapses secondary filters below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("shows separate Planned and Actual columns on wide screens and collapses secondary filters below 640 px", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
     pages: (params) => {

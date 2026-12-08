@@ -2,9 +2,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Field } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ExactControlPicker from "../controls/ExactControlPicker";
 import type { Control } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
 import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 

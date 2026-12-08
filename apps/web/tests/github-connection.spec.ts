@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
 });
 
-test("records one scoped pull request and opens its exact evidence", { tag: "@matrix" }, async ({ page }) => {
+test("records one scoped pull request and opens its exact evidence", { tag: "@narrow" }, async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({
     json: { workspaceId: "example", memberId: "operator", configured: true, repository: "example/dispatch" },
   }));
@@ -152,7 +152,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
   }
 });
 
-test("verifies repository reachability and displays complete, incomplete and never-run coverage", { tag: "@matrix" }, async ({ page }) => {
+test("verifies repository reachability and displays complete, incomplete and never-run coverage", async ({ page }) => {
   let calls = 0;
   await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
   await page.route(verificationPath, (route) => {
@@ -377,7 +377,7 @@ for (const [reason, item] of [
     nextRunAt: null,
   })],
 ] as const) {
-  test(`turns off collection and links to Connectors when ${reason}`, { tag: "@matrix" }, async ({ page }) => {
+  test(`turns off collection and links to Connectors when ${reason}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
     await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
     const reads = await routeInventory(page, operatorAccess, () => [item]);

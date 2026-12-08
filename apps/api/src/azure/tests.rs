@@ -1120,10 +1120,18 @@ async fn a_parameter_an_operator_emptied_leaves_its_test_undecided() {
     ] {
         assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
     }
-    // Coverage is complete: the subscription was read, the operator has not decided.
+    // Coverage is partial with setting_not_set: the subscription was read, the operator has not set
+    // the parameter.
     assert_eq!(
         of(&found, rules::NSG_NO_RDP).collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
+    );
+    assert_eq!(
+        of(&found, rules::NSG_NO_RDP)
+            .collection()
+            .coverage
+            .reasons(),
+        &[CoverageReason::SettingNotSet]
     );
 }
 
@@ -1552,32 +1560,13 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
 
 #[test]
 fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
-    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
-    // files in a fresh directory.
-    let dir = std::env::temp_dir().join(format!(
-        "open-compliance-azure-{}",
-        crate::access::random_token().unwrap()
-    ));
-    std::fs::create_dir(&dir).unwrap();
-    let (key, certificate) = (dir.join("key.pem"), dir.join("certificate.pem"));
-    let generated = std::process::Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-test", "-days", "1"])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    let pem =
-        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
+    let pem = crate::test_support::rsa_certificate_pem();
     let audience = auth::token_endpoint(TENANT);
     let client = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
-    let assertion = auth::client_assertion(&pem, client, &audience).unwrap();
+    let assertion = auth::client_assertion(pem, client, &audience).unwrap();
     let header = jsonwebtoken::decode_header(&assertion).unwrap();
     assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
-    assert_eq!(header.x5t_s256, auth::thumbprint(&pem));
+    assert_eq!(header.x5t_s256, auth::thumbprint(pem));
     assert_eq!(header.x5t_s256.as_deref().map(str::len), Some(43));
     let payload = assertion.split('.').nth(1).unwrap();
     use base64::Engine;
@@ -2213,7 +2202,7 @@ mod routes {
         essential_eight_settings, parameters,
     };
     use crate::{
-        ApiFailure, AppState,
+        AppError, AppState,
         access::{self, AccessPolicy, Role},
         azure::{
             Config, Credentials,
@@ -2246,7 +2235,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<Json<Connection>, ApiFailure> {
+    ) -> Result<Json<Connection>, AppError> {
         let call = read(State(state.clone()), settings, headers);
         serving(&state.access, Method::GET, "/connectors/azure", call).await
     }
@@ -2255,7 +2244,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<Json<Verification>, ApiFailure> {
+    ) -> Result<Json<Verification>, AppError> {
         let call = verify(State(state.clone()), settings, headers);
         serving(
             &state.access,
@@ -2270,7 +2259,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+    ) -> Result<(StatusCode, Json<RunStarted>), AppError> {
         let call = run_now(State(state.clone()), settings, None, headers);
         serving(&state.access, Method::POST, "/connectors/azure/runs", call).await
     }
@@ -2280,7 +2269,7 @@ mod routes {
         settings: Settings,
         headers: HeaderMap,
         payload: Result<Json<ScheduleRequest>, JsonRejection>,
-    ) -> Result<Json<Connection>, ApiFailure> {
+    ) -> Result<Json<Connection>, AppError> {
         let call = configure_schedule(State(state.clone()), settings, headers, payload);
         serving(
             &state.access,
@@ -2324,10 +2313,8 @@ mod routes {
         headers
     }
 
-    fn status<T>(
-        result: Result<T, (StatusCode, axum::Json<crate::ApiError>)>,
-    ) -> Option<StatusCode> {
-        result.err().map(|(status, _)| status)
+    fn status<T>(result: Result<T, AppError>) -> Option<StatusCode> {
+        result.err().map(|error| error.status())
     }
 
     fn every(
@@ -2349,13 +2336,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_subscription()
     {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -2401,7 +2382,7 @@ mod routes {
         let seen = serde_json::to_value(
             read_as(&state, with(), foreign.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2435,7 +2416,7 @@ mod routes {
         let unconfigured = serde_json::to_value(
             read_as(&state, None, operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2457,7 +2438,7 @@ mod routes {
         let saved = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, true))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2488,7 +2469,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2521,7 +2502,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2553,7 +2534,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2573,7 +2554,7 @@ mod routes {
         let off = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, false))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2588,7 +2569,7 @@ mod routes {
         let on = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, true))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2634,7 +2615,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2653,13 +2634,7 @@ mod routes {
     }
 
     async fn setup() -> (PgPool, AppState) {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -2693,7 +2668,7 @@ mod routes {
         serde_json::to_value(
             read_as(state, Some(Extension(settings.clone())), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -3009,7 +2984,7 @@ mod routes {
         assert_eq!(
             started
                 .map(|(status, _)| status)
-                .map_err(|(status, _)| status),
+                .map_err(|error| error.status()),
             Ok(StatusCode::ACCEPTED)
         );
         assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
@@ -3105,7 +3080,7 @@ mod routes {
             assert_eq!(
                 started
                     .map(|(status, _)| status)
-                    .map_err(|(status, _)| status),
+                    .map_err(|error| error.status()),
                 Ok(StatusCode::ACCEPTED)
             );
         }
@@ -3126,7 +3101,7 @@ mod routes {
                 &operator,
                 async |config: &Config| {
                     reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    Ok::<_, ApiFailure>((
+                    Ok::<_, AppError>((
                         CredentialState::Accepted,
                         verify_with(&compliant(), config).await,
                     ))
@@ -3215,7 +3190,10 @@ mod routes {
         );
 
         let first = requested(&pool, &settings).await;
-        let complete = run::collect(&compliant(), &settings, None).await.unwrap();
+        let complete =
+            run::collect_with_settings(&compliant(), &settings, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &settings, &first, &complete, false)
             .await
             .unwrap();
@@ -3231,9 +3209,14 @@ mod routes {
         let mut storage_refused = compliant();
         storage_refused.fail(STORAGE, collect::STORAGE_API, SourceError::PermissionDenied);
         let second = requested(&pool, &settings).await;
-        let partial = run::collect(&storage_refused, &settings, None)
-            .await
-            .unwrap();
+        let partial = run::collect_with_settings(
+            &storage_refused,
+            &settings,
+            &essential_eight_settings(),
+            None,
+        )
+        .await
+        .unwrap();
         run::record_run(&pool, &settings, &second, &partial, false)
             .await
             .unwrap();
@@ -3261,7 +3244,10 @@ mod routes {
 
         let first = settings_reading(&workspace, &[SUBSCRIPTION]);
         let claim = requested(&pool, &first).await;
-        let results = run::collect(&compliant(), &first, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &first, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &first, &claim, &results, false)
             .await
             .unwrap();
@@ -3293,7 +3279,10 @@ mod routes {
         // so every test of it is insufficient evidence.
         let both = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
         let claim = requested(&pool, &both).await;
-        let results = run::collect(&compliant(), &both, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &both, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         run::record_run(&pool, &both, &claim, &results, false)
             .await
             .unwrap();
@@ -3487,7 +3476,7 @@ mod routes {
         );
         let (status, _) = serving(&state.access, Method::POST, "/connectors/azure/runs", call)
             .await
-            .map_err(|(status, _)| status)
+            .map_err(|error| error.status())
             .unwrap();
         assert_eq!(status, StatusCode::ACCEPTED);
         done_rx.await.unwrap().unwrap()
@@ -3882,7 +3871,7 @@ mod routes {
             let foreign_seen = serde_json::to_value(
                 read_as(&state, with(), foreign_operator)
                     .await
-                    .map_err(|(status, _)| status)
+                    .map_err(|error| error.status())
                     .unwrap()
                     .0,
             )

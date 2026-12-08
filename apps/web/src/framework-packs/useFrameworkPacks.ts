@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type LoadStatus = "loading" | "ready" | "error" | "unavailable";
 
@@ -26,7 +26,7 @@ export function useFrameworkResource<T>(
     lifetime.current?.abort();
     setData(undefined);
     setStatus("unavailable");
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange]);
 
@@ -35,14 +35,14 @@ export function useFrameworkResource<T>(
     if (!signal || signal.aborted) return;
     setStatus("loading");
     try {
-      const value = await read(bounded(signal));
+      const value = await read(withRequestTimeout(signal));
       if (signal.aborted) return;
       setData({ value, loadedAt: new Date() });
       setFailureCode(undefined);
       setStatus("ready");
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
-      setFailureCode(failure instanceof ApiError && "code" in failure ? String(failure.code) : undefined);
+      setFailureCode(apiErrorCode(failure));
       setStatus("error");
     }
   }, [read, rejectScope]);

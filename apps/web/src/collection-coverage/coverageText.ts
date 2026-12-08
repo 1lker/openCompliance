@@ -1,4 +1,5 @@
 import type { components } from "../generated/schema";
+import { isNonNegativeSafeInteger, isNullableString, isRecord } from "../shared/decoders";
 import { parseInstant } from "../ui/format";
 
 export type CoverageLag = components["schemas"]["CoverageLag"];
@@ -41,17 +42,14 @@ export function formatBehind(sinceValue: string, asOfValue: string): string {
 }
 
 export function isCoverageLag(value: unknown): value is CoverageLag {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const coverage = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
   const instant = (input: unknown) => typeof input === "string" && parseInstant(input) !== null;
   return (
-    (coverage.state === "not_started" || coverage.state === "current" || coverage.state === "behind") &&
-    (coverage.coveredThrough === null || instant(coverage.coveredThrough)) &&
-    instant(coverage.behindSince) &&
-    instant(coverage.asOf) &&
-    typeof coverage.incompleteRuns === "number" &&
-    Number.isInteger(coverage.incompleteRuns) &&
-    coverage.incompleteRuns >= 0 &&
-    (coverage.lastIncompleteReason === null || typeof coverage.lastIncompleteReason === "string")
+    (value.state === "not_started" || value.state === "current" || value.state === "behind") &&
+    (value.coveredThrough === null || instant(value.coveredThrough)) &&
+    instant(value.behindSince) &&
+    instant(value.asOf) &&
+    isNonNegativeSafeInteger(value.incompleteRuns) &&
+    isNullableString(value.lastIncompleteReason)
   );
 }

@@ -47,12 +47,17 @@ pub const PERMISSIONS: [&str; 4] = [
 pub const CLOUDFLARE_MANAGED_RULESET_ID: &str = "efb7b8c949ac4650a09736fc376e9aee";
 /// Cloudflare OWASP Core Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).
 pub const CLOUDFLARE_OWASP_RULESET_ID: &str = "4814384a9e5d4991b9815dcfc25d2f1f";
+/// Cloudflare OWASP Core Ruleset scoring rule ID (`949110: Inbound Anomaly Score Exceeded`)
+/// whose `overrides.rules[]` entry controls OWASP enforcement action
+/// (`https://developers.cloudflare.com/waf/managed-rules/reference/owasp-core-ruleset/configure-api/`).
+pub const CLOUDFLARE_OWASP_SCORING_RULE_ID: &str = "6179ae15870a4bb7b2d480d4843b323c";
 /// Suffix of Cloudflare's Free Managed Ruleset (not a paid WAF managed ruleset).
 const FREE_MANAGED_RULESET_SUFFIX: &str = "dfb893ba";
 
 pub const SOURCE: &str = "Cloudflare Client API v4";
 pub const COLLECTOR_VERSION: &str = "cloudflare-collector@1";
-pub const RECEIPT_VERSION: &str = "cloudflare-receipt@1";
+pub const RECEIPT_VERSION_V1: &str = "cloudflare-receipt@1";
+pub const RECEIPT_VERSION: &str = "cloudflare-receipt@2";
 const SETTINGS_SOURCE: &str = "Open Compliance test settings";
 
 const EMAIL_2FA_CAVEAT: &str = "Note: Cloudflare's 2FA status covers dashboard logins only (not API authentication) and counts Cloudflare Email 2FA alongside WebAuthn security keys and TOTP; factor strength is not exposed by the API.";
@@ -150,11 +155,24 @@ pub const MIN_TLS_VERSION: RuleIdentity = rule(
 
 pub const WAF_MANAGED_RULES_ENABLED: RuleIdentity = rule(
     "cloudflare-waf-managed-rules-enabled",
+    "cloudflare-waf-managed-rules-enabled@2",
+    &[ZONE_READ, ZONE_WAF_READ],
+    "Cloudflare WAF Managed Rulesets are deployed and enforcing",
+    "Every active, unpaused Cloudflare zone entitled to paid WAF managed rulesets must have Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset deployed for full-zone traffic and actively enforcing.",
+);
+
+/// Previous version of [`WAF_MANAGED_RULES_ENABLED`], retained so historical `@1` portable check
+/// exports remain replayable offline.
+pub const WAF_MANAGED_RULES_ENABLED_V1: RuleIdentity = rule(
+    "cloudflare-waf-managed-rules-enabled",
     "cloudflare-waf-managed-rules-enabled@1",
     &[ZONE_READ, ZONE_WAF_READ],
     "Cloudflare WAF Managed Rulesets are deployed and enforcing",
     "Every active, unpaused Cloudflare zone entitled to paid WAF managed rulesets must have Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset deployed and enforcing.",
 );
+
+/// Historical Cloudflare rule versions retained for offline portable bundle replay.
+pub const V1_RULES: [RuleIdentity; 1] = [WAF_MANAGED_RULES_ENABLED_V1];
 
 /// Every Wave-1 Cloudflare rule identity, in canonical run order.
 pub const RULES: [RuleIdentity; 10] = [
@@ -282,14 +300,23 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: WAF_MANAGED_RULES_ENABLED,
         resource_scope: "Active, unpaused Cloudflare zones entitled to paid WAF managed rulesets (Pro, Business, or Enterprise).",
-        how_to_fix: "Deploy the Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset in phase http_request_firewall_managed without disabling it or overriding its action to 'log'. Free-plan zones lack paid WAF managed rulesets and report insufficient evidence.",
-        versions: &[RuleVersion {
-            version: WAF_MANAGED_RULES_ENABLED.version,
-            checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing zone-level ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing.",
-            passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset.",
-            fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no enforcing paid WAF managed ruleset deployed (or disables/overrides it to 'log').",
-            insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks zone-level WAF) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
-        }],
+        how_to_fix: "Deploy the Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset in phase http_request_firewall_managed with a full-zone expression (such as 'true') without disabling it, overriding its action to 'log' or 'skip', or overriding the OWASP scoring rule (6179ae15870a4bb7b2d480d4843b323c) to 'log' or disabled. Free-plan zones lack paid WAF managed rulesets and report insufficient evidence.",
+        versions: &[
+            RuleVersion {
+                version: WAF_MANAGED_RULES_ENABLED.version,
+                checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing full-zone ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing across all zone traffic, including inspecting OWASP scoring rule (6179ae15870a4bb7b2d480d4843b323c) overrides and full-zone expression scope.",
+                passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset across full zone traffic (with neither ruleset-level nor OWASP scoring-rule monitor-only overrides).",
+                fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no active enforcing paid WAF managed ruleset covering full zone traffic (including rulesets disabled, overridden to 'log'/'skip', with the OWASP scoring rule 6179ae15870a4bb7b2d480d4843b323c disabled or set to 'log'/'skip', or scoped to a subset of zone traffic).",
+                insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks an enforcing zone-level WAF ruleset) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
+            },
+            RuleVersion {
+                version: WAF_MANAGED_RULES_ENABLED_V1.version,
+                checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing zone-level ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing.",
+                passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset.",
+                fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no enforcing paid WAF managed ruleset deployed (or disables/overrides it to 'log').",
+                insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks zone-level WAF) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
+            },
+        ],
     },
 ];
 
@@ -831,6 +858,17 @@ pub struct ZoneSettingValue {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CloudflareWafRuleOverride)]
+pub struct WafRuleOverride {
+    pub id: String,
+    #[schema(required = true)]
+    pub enabled: Option<bool>,
+    #[schema(required = true)]
+    pub action: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = CloudflareWafRule)]
 pub struct WafRule {
     pub id: String,
@@ -845,6 +883,8 @@ pub struct WafRule {
     pub override_enabled: Option<bool>,
     #[schema(required = true)]
     pub override_action: Option<String>,
+    #[serde(default)]
+    pub override_rules: Vec<WafRuleOverride>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -994,10 +1034,9 @@ impl Inputs {
                     && zone_waf_entitlement(entry) == WafEntitlement::Entitled
                     && entry.waf_checked
                     && entry.waf_error.is_none()
-                    && entry
-                        .waf_ruleset
-                        .as_ref()
-                        .is_none_or(|rs| ruleset_enforces_paid_waf(rs).is_empty())
+                    && entry.waf_ruleset.as_ref().is_none_or(|rs| {
+                        ruleset_enforces_paid_waf(rs, &entry.zone.name, true).is_empty()
+                    })
             })
     }
 }
@@ -1036,10 +1075,15 @@ impl Receipt {
         }
     }
 
-    /// Replays the receipt offline: recomputes all 10 rule outcomes strictly from `self.inputs`.
-    /// Returns `None` for an unknown receipt version.
+    /// Replays the receipt offline: recomputes all 10 rule outcomes strictly from `self.inputs`,
+    /// preserving historical `@1` WAF evaluation semantics for stored `cloudflare-receipt@1`
+    /// receipts. Returns `None` for an unknown receipt version.
     pub fn replay(&self) -> Option<BTreeMap<String, Outcome>> {
-        (self.receipt_version == RECEIPT_VERSION).then(|| assess(&self.inputs))
+        match self.receipt_version.as_str() {
+            RECEIPT_VERSION => Some(assess(&self.inputs)),
+            RECEIPT_VERSION_V1 => Some(assess_v1(&self.inputs)),
+            _ => None,
+        }
     }
 }
 
@@ -1847,6 +1891,8 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         ));
     }
     if excluded.is_none() && !judged_inputs.disabled.is_empty() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-excluded-member-emails".to_owned(),
             label: "Setting not set".to_owned(),
@@ -1931,6 +1977,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
                 members.len()
             ),
         )
+        .with_blocking_settings([EXCLUDED_MEMBER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -1989,7 +2036,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
         format!("account:{}:members", inputs.account_id),
         format!("account:{}:iam/user_groups", inputs.account_id),
     ];
-    let (admins, coverage) = resolve_admins(inputs);
+    let (admins, mut coverage) = resolve_admins(inputs);
     let super_admins: Vec<&AdminMatch<'_>> =
         admins.iter().filter(|admin| admin.is_super_admin).collect();
     let listed =
@@ -2018,6 +2065,8 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
         observed_at,
     }];
     if settings.range(SUPER_ADMIN_COUNT_RANGE.key).is_none() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-super-admin-range".to_owned(),
             label: "Setting not set".to_owned(),
@@ -2100,6 +2149,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
             observations,
             format!("{count} active Cloudflare Super Administrators (allowed: {range_text})."),
         )
+        .with_blocking_settings([SUPER_ADMIN_COUNT_RANGE.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2505,7 +2555,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let waiting = count(LeaverStanding::GraceNotSet);
     let mut coverage = Coverage::complete();
     if waiting > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !members_without_email.is_empty() {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
@@ -2712,6 +2762,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 "Cloudflare account memberships of the {total} people who left from the {source} roster."
             ),
         )
+        .with_blocking_settings([LEAVER_GRACE_DAYS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -3184,6 +3235,8 @@ fn check_zone_setting(
         ));
     }
     if exempt.is_none() && !judged_inputs.non_compliant.is_empty() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-exempt-zones".to_owned(),
             label: "Setting not set".to_owned(),
@@ -3290,6 +3343,7 @@ fn check_zone_setting(
             observations,
             format!("{setting_label} across {active_zones} active Cloudflare zones."),
         )
+        .with_blocking_settings([EXEMPT_ZONES.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -3426,9 +3480,39 @@ pub(crate) fn zone_waf_entitlement(zone: &ZoneObservation) -> WafEntitlement {
     WafEntitlement::Unknown
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WafRuleVersion {
+    V1,
+    V2,
+}
+
+fn is_monitor_only_action(action: &str) -> bool {
+    let action = action.trim();
+    action.eq_ignore_ascii_case("log") || action.eq_ignore_ascii_case("skip")
+}
+
+/// True when `rule` targets the OWASP Core Ruleset and overrides its anomaly scoring rule
+/// (`6179ae15870a4bb7b2d480d4843b323c`, rule 949110) to disabled (`enabled: false`) or a
+/// monitor-only action (`log` or `skip`).
+fn owasp_scoring_rule_is_non_enforcing(rule: &WafRule) -> bool {
+    rule.override_rules.iter().any(|entry| {
+        entry
+            .id
+            .trim()
+            .eq_ignore_ascii_case(CLOUDFLARE_OWASP_SCORING_RULE_ID)
+            && (entry.enabled == Some(false)
+                || entry.action.as_deref().is_some_and(is_monitor_only_action))
+    })
+}
+
 /// Returns the paid managed WAF ruleset ID executed by `rule` when the rule is an enabled,
 /// non-log/non-skip `execute` rule targeting Cloudflare Managed Ruleset or OWASP Core Ruleset.
-fn paid_waf_execute_ruleset_id(rule: &WafRule) -> Option<&str> {
+/// Under `V2`, also rejects OWASP Core Ruleset rules whose scoring rule
+/// (`6179ae15870a4bb7b2d480d4843b323c`) is disabled or overridden to `log`/`skip`.
+fn paid_waf_execute_ruleset_id_with_version(
+    rule: &WafRule,
+    version: WafRuleVersion,
+) -> Option<&str> {
     if !rule.action.trim().eq_ignore_ascii_case("execute") {
         return None;
     }
@@ -3450,35 +3534,185 @@ fn paid_waf_execute_ruleset_id(rule: &WafRule) -> Option<&str> {
     if rule.override_enabled == Some(false) {
         return None;
     }
-    if rule.override_action.as_deref().is_some_and(|action| {
-        let action = action.trim();
-        action.eq_ignore_ascii_case("log") || action.eq_ignore_ascii_case("skip")
-    }) {
+    if rule
+        .override_action
+        .as_deref()
+        .is_some_and(is_monitor_only_action)
+    {
+        return None;
+    }
+    if version == WafRuleVersion::V2
+        && target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID)
+        && owasp_scoring_rule_is_non_enforcing(rule)
+    {
         return None;
     }
     Some(target_id)
 }
 
-fn ruleset_enforces_paid_waf(ruleset: &WafRuleset) -> Vec<String> {
+fn ruleset_enforces_paid_waf_with_version(
+    ruleset: &WafRuleset,
+    zone_name: &str,
+    is_enterprise: bool,
+    version: WafRuleVersion,
+) -> Vec<String> {
     let mut active = Vec::new();
     for rule in &ruleset.rules {
-        if rule
-            .expression
-            .as_deref()
-            .is_some_and(|expr| expr.trim().eq_ignore_ascii_case("false"))
-        {
-            continue;
+        match version {
+            WafRuleVersion::V1 => {
+                if rule
+                    .expression
+                    .as_deref()
+                    .is_some_and(|expr| expr.trim().eq_ignore_ascii_case("false"))
+                {
+                    continue;
+                }
+            }
+            WafRuleVersion::V2 => {
+                if zone_waf_expression_scope(rule.expression.as_deref(), zone_name, is_enterprise)
+                    != TriState::True
+                {
+                    continue;
+                }
+            }
         }
-        if let Some(target_id) = paid_waf_execute_ruleset_id(rule) {
+        if let Some(target_id) = paid_waf_execute_ruleset_id_with_version(rule, version) {
             active.push(target_id.to_owned());
         }
     }
     active
 }
 
-/// Three-valued Kleene logic used to evaluate Cloudflare account-level WAF Wirefilter
-/// `execute` rule expressions for a specific Enterprise-plan zone
-/// (`https://developers.cloudflare.com/waf/account/managed-rulesets/`,
+fn ruleset_enforces_paid_waf(
+    ruleset: &WafRuleset,
+    zone_name: &str,
+    is_enterprise: bool,
+) -> Vec<String> {
+    ruleset_enforces_paid_waf_with_version(ruleset, zone_name, is_enterprise, WafRuleVersion::V2)
+}
+
+#[derive(Default)]
+struct WafNonEnforcingNotes {
+    owasp_scoring_monitor_or_disabled: bool,
+    ruleset_override_monitor_only: bool,
+    narrow_expression: bool,
+    expression_does_not_match: bool,
+    disabled_rule_or_override: bool,
+}
+
+impl WafNonEnforcingNotes {
+    fn record_rule_overrides(&mut self, rule: &WafRule, target_id: &str) {
+        if rule.enabled == Some(false) || rule.override_enabled == Some(false) {
+            self.disabled_rule_or_override = true;
+            return;
+        }
+        if rule
+            .override_action
+            .as_deref()
+            .is_some_and(is_monitor_only_action)
+        {
+            self.ruleset_override_monitor_only = true;
+        }
+        if target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID)
+            && owasp_scoring_rule_is_non_enforcing(rule)
+        {
+            self.owasp_scoring_monitor_or_disabled = true;
+        }
+    }
+
+    fn record_zone_ruleset(&mut self, ruleset: &WafRuleset, zone_name: &str, is_enterprise: bool) {
+        for rule in &ruleset.rules {
+            if !rule.action.trim().eq_ignore_ascii_case("execute") {
+                continue;
+            }
+            let Some(target_id) = rule.ruleset_id.as_deref().map(str::trim) else {
+                continue;
+            };
+            if target_id
+                .to_ascii_lowercase()
+                .ends_with(FREE_MANAGED_RULESET_SUFFIX)
+            {
+                continue;
+            }
+            if !target_id.eq_ignore_ascii_case(CLOUDFLARE_MANAGED_RULESET_ID)
+                && !target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID)
+            {
+                continue;
+            }
+            self.record_rule_overrides(rule, target_id);
+            if rule.enabled != Some(false) && rule.override_enabled != Some(false) {
+                match zone_waf_expression_scope(
+                    rule.expression.as_deref(),
+                    zone_name,
+                    is_enterprise,
+                ) {
+                    TriState::True => {}
+                    TriState::Unknown => self.narrow_expression = true,
+                    TriState::False => self.expression_does_not_match = true,
+                }
+            }
+        }
+    }
+
+    fn record_account_ruleset(&mut self, ruleset: &WafRuleset, zone_name: &str) {
+        for rule in &ruleset.rules {
+            if !rule.action.trim().eq_ignore_ascii_case("execute") {
+                continue;
+            }
+            let Some(target_id) = rule.ruleset_id.as_deref().map(str::trim) else {
+                continue;
+            };
+            if target_id
+                .to_ascii_lowercase()
+                .ends_with(FREE_MANAGED_RULESET_SUFFIX)
+            {
+                continue;
+            }
+            if !target_id.eq_ignore_ascii_case(CLOUDFLARE_MANAGED_RULESET_ID)
+                && !target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID)
+            {
+                continue;
+            }
+            if account_waf_expression_scope(rule.expression.as_deref(), zone_name)
+                == TriState::False
+            {
+                continue;
+            }
+            self.record_rule_overrides(rule, target_id);
+        }
+    }
+
+    fn suffix(&self) -> String {
+        let mut reasons = Vec::new();
+        if self.owasp_scoring_monitor_or_disabled {
+            reasons.push(
+                "OWASP scoring rule 6179ae15870a4bb7b2d480d4843b323c is disabled or overridden to monitor-only ('log'/'skip')",
+            );
+        }
+        if self.ruleset_override_monitor_only {
+            reasons.push("ruleset override action is monitor-only ('log'/'skip')");
+        }
+        if self.narrow_expression {
+            reasons.push("zone execute rule expression is scoped to a traffic subset rather than full zone traffic ('true')");
+        }
+        if self.expression_does_not_match {
+            reasons.push("zone execute rule expression evaluates to false for this zone");
+        }
+        if self.disabled_rule_or_override {
+            reasons.push("paid WAF execute rule or ruleset override is disabled");
+        }
+        if reasons.is_empty() {
+            ".".to_owned()
+        } else {
+            format!(" ({}).", reasons.join("; "))
+        }
+    }
+}
+
+/// Three-valued Kleene logic used to evaluate Cloudflare zone-level and account-level WAF
+/// Wirefilter `execute` rule expressions for a specific zone
+/// (`https://developers.cloudflare.com/waf/managed-rules/reference/cloudflare-managed-ruleset/`,
+/// `https://developers.cloudflare.com/waf/account/managed-rulesets/`,
 /// `https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TriState {
@@ -3627,14 +3861,18 @@ fn parse_string_set(inner: &[ExprToken]) -> Option<Vec<&str>> {
     Some(values)
 }
 
-fn eval_waf_atom(atom: &[ExprToken], zone_name: &str) -> TriState {
+fn eval_waf_atom(atom: &[ExprToken], zone_name: &str, is_enterprise: bool) -> TriState {
     match atom {
         [ExprToken::Word(word)] if word.eq_ignore_ascii_case("true") => TriState::True,
         [ExprToken::Word(word)] if word.eq_ignore_ascii_case("false") => TriState::False,
         [ExprToken::Word(field), ExprToken::Eq, ExprToken::Str(value)]
         | [ExprToken::Str(value), ExprToken::Eq, ExprToken::Word(field)] => {
             if field.eq_ignore_ascii_case("cf.zone.plan") {
-                TriState::from_bool(value.eq_ignore_ascii_case("ENT"))
+                if is_enterprise {
+                    TriState::from_bool(value.eq_ignore_ascii_case("ENT"))
+                } else {
+                    TriState::Unknown
+                }
             } else if field.eq_ignore_ascii_case("cf.zone.name") {
                 TriState::from_bool(value.eq_ignore_ascii_case(zone_name))
             } else {
@@ -3644,7 +3882,11 @@ fn eval_waf_atom(atom: &[ExprToken], zone_name: &str) -> TriState {
         [ExprToken::Word(field), ExprToken::Ne, ExprToken::Str(value)]
         | [ExprToken::Str(value), ExprToken::Ne, ExprToken::Word(field)] => {
             if field.eq_ignore_ascii_case("cf.zone.plan") {
-                TriState::from_bool(!value.eq_ignore_ascii_case("ENT"))
+                if is_enterprise {
+                    TriState::from_bool(!value.eq_ignore_ascii_case("ENT"))
+                } else {
+                    TriState::Unknown
+                }
             } else if field.eq_ignore_ascii_case("cf.zone.name") {
                 TriState::from_bool(!value.eq_ignore_ascii_case(zone_name))
             } else {
@@ -3662,7 +3904,11 @@ fn eval_waf_atom(atom: &[ExprToken], zone_name: &str) -> TriState {
                 return TriState::Unknown;
             };
             if field.eq_ignore_ascii_case("cf.zone.plan") {
-                TriState::from_bool(values.iter().any(|v| v.eq_ignore_ascii_case("ENT")))
+                if is_enterprise {
+                    TriState::from_bool(values.iter().any(|v| v.eq_ignore_ascii_case("ENT")))
+                } else {
+                    TriState::Unknown
+                }
             } else if field.eq_ignore_ascii_case("cf.zone.name") {
                 TriState::from_bool(values.iter().any(|v| v.eq_ignore_ascii_case(zone_name)))
             } else {
@@ -3680,6 +3926,7 @@ struct WafExprParser<'a> {
     pos: usize,
     depth: usize,
     zone_name: &'a str,
+    is_enterprise: bool,
 }
 
 impl<'a> WafExprParser<'a> {
@@ -3761,15 +4008,15 @@ impl<'a> WafExprParser<'a> {
         if nesting != 0 || self.pos == start {
             return None;
         }
-        Some(eval_waf_atom(&self.tokens[start..self.pos], self.zone_name))
+        Some(eval_waf_atom(
+            &self.tokens[start..self.pos],
+            self.zone_name,
+            self.is_enterprise,
+        ))
     }
 }
 
-/// Evaluates whether an account-level WAF `execute` rule expression applies to all traffic of an
-/// Enterprise-plan zone named `zone_name`. Unrecognized predicates (such as `http.host` or URI
-/// path filters) evaluate to `TriState::Unknown` so partial or unparseable expressions never
-/// falsely pass a zone.
-fn account_waf_expression_scope(expression: Option<&str>, zone_name: &str) -> TriState {
+fn eval_waf_expression(expression: Option<&str>, zone_name: &str, is_enterprise: bool) -> TriState {
     let Some(expression) = expression.map(str::trim).filter(|expr| !expr.is_empty()) else {
         return TriState::Unknown;
     };
@@ -3784,11 +4031,35 @@ fn account_waf_expression_scope(expression: Option<&str>, zone_name: &str) -> Tr
         pos: 0,
         depth: 0,
         zone_name,
+        is_enterprise,
     };
     match parser.parse_or() {
         Some(result) if parser.pos == tokens.len() => result,
         _ => TriState::Unknown,
     }
+}
+
+/// Evaluates whether a zone-level WAF `execute` rule expression covers all incoming traffic for
+/// `zone_name`. Omitted or blank expressions apply to full zone traffic (`TriState::True`);
+/// `cf.zone.plan` predicates evaluate to `TriState::Unknown` on non-Enterprise zones so
+/// `cf.zone.plan eq "ENT"` or `cf.zone.plan ne "PRO"` never falsely pass a Pro or Business zone.
+fn zone_waf_expression_scope(
+    expression: Option<&str>,
+    zone_name: &str,
+    is_enterprise: bool,
+) -> TriState {
+    if expression.map(str::trim).is_none_or(str::is_empty) {
+        return TriState::True;
+    }
+    eval_waf_expression(expression, zone_name, is_enterprise)
+}
+
+/// Evaluates whether an account-level WAF `execute` rule expression applies to all traffic of an
+/// Enterprise-plan zone named `zone_name`. Unrecognized predicates (such as `http.host` or URI
+/// path filters) evaluate to `TriState::Unknown` so partial or unparseable expressions never
+/// falsely pass a zone.
+fn account_waf_expression_scope(expression: Option<&str>, zone_name: &str) -> TriState {
+    eval_waf_expression(expression, zone_name, true)
 }
 
 enum AccountWafMatch {
@@ -3801,11 +4072,15 @@ enum AccountWafMatch {
     NotCovering,
 }
 
-fn account_ruleset_paid_waf_for_zone(ruleset: &WafRuleset, zone_name: &str) -> AccountWafMatch {
+fn account_ruleset_paid_waf_for_zone_with_version(
+    ruleset: &WafRuleset,
+    zone_name: &str,
+    version: WafRuleVersion,
+) -> AccountWafMatch {
     let mut enforcing = Vec::new();
     let mut unproven = Vec::new();
     for rule in &ruleset.rules {
-        let Some(target_id) = paid_waf_execute_ruleset_id(rule) else {
+        let Some(target_id) = paid_waf_execute_ruleset_id_with_version(rule, version) else {
             continue;
         };
         match account_waf_expression_scope(rule.expression.as_deref(), zone_name) {
@@ -3838,7 +4113,15 @@ struct WafZoneEval<'a> {
     detail: String,
 }
 
-fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckResult {
+fn check_waf_managed_rules_enabled_with_version(
+    workspace: &str,
+    inputs: &Inputs,
+    version: WafRuleVersion,
+) -> CheckResult {
+    let rule_identity = match version {
+        WafRuleVersion::V1 => WAF_MANAGED_RULES_ENABLED_V1,
+        WafRuleVersion::V2 => WAF_MANAGED_RULES_ENABLED,
+    };
     let observed_at = inputs.observed_at;
     let scope = vec![
         format!("account:{}:zones", inputs.account_id),
@@ -3916,12 +4199,19 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                 });
             }
             WafEntitlement::Entitled => {
+                let zone_is_enterprise = entry.zone.is_enterprise_plan();
                 let zone_waf_ids: Vec<String> = entry
                     .waf_ruleset
                     .as_ref()
-                    .map(ruleset_enforces_paid_waf)
+                    .map(|rs| {
+                        ruleset_enforces_paid_waf_with_version(
+                            rs,
+                            &entry.zone.name,
+                            zone_is_enterprise,
+                            version,
+                        )
+                    })
                     .unwrap_or_default();
-                let zone_is_enterprise = entry.zone.is_enterprise_plan();
                 if !zone_waf_ids.is_empty() {
                     enforcing_count = enforcing_count.saturating_add(1);
                     evals.push(WafZoneEval {
@@ -4019,11 +4309,13 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             ),
                         });
                     } else {
-                        match inputs
-                            .account_waf_ruleset
-                            .as_ref()
-                            .map(|rs| account_ruleset_paid_waf_for_zone(rs, &entry.zone.name))
-                        {
+                        match inputs.account_waf_ruleset.as_ref().map(|rs| {
+                            account_ruleset_paid_waf_for_zone_with_version(
+                                rs,
+                                &entry.zone.name,
+                                version,
+                            )
+                        }) {
                             Some(AccountWafMatch::Enforcing(ids)) => {
                                 enforcing_count = enforcing_count.saturating_add(1);
                                 evals.push(WafZoneEval {
@@ -4043,7 +4335,7 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                                     zone: &entry.zone,
                                     standing: WafZoneStanding::Unreadable,
                                     detail: format!(
-                                        "Zone {} (id {}, plan {plan_label}): no zone-level WAF managed ruleset deployed, and Enterprise account-level WAF rule(s) ({}) use a scoping expression that cannot be proven to cover all traffic for this zone.",
+                                        "Zone {} (id {}, plan {plan_label}): no enforcing full-zone WAF managed ruleset deployed, and Enterprise account-level WAF rule(s) ({}) use a scoping expression that cannot be proven to cover all traffic for this zone.",
                                         entry.zone.name,
                                         entry.zone.id,
                                         ids.join(", ")
@@ -4052,11 +4344,23 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             }
                             Some(AccountWafMatch::NotCovering) | None => {
                                 failing_count = failing_count.saturating_add(1);
+                                let suffix = if version == WafRuleVersion::V2 {
+                                    let mut notes = WafNonEnforcingNotes::default();
+                                    if let Some(rs) = entry.waf_ruleset.as_ref() {
+                                        notes.record_zone_ruleset(rs, &entry.zone.name, true);
+                                    }
+                                    if let Some(rs) = inputs.account_waf_ruleset.as_ref() {
+                                        notes.record_account_ruleset(rs, &entry.zone.name);
+                                    }
+                                    notes.suffix()
+                                } else {
+                                    ".".to_owned()
+                                };
                                 evals.push(WafZoneEval {
                                     zone: &entry.zone,
                                     standing: WafZoneStanding::NotEnforcing,
                                     detail: format!(
-                                        "Zone {} (id {}, plan {plan_label}): no active enforcing Cloudflare Managed Ruleset or OWASP Core Ruleset deployed at zone or Enterprise account scope for this zone.",
+                                        "Zone {} (id {}, plan {plan_label}): no active enforcing Cloudflare Managed Ruleset or OWASP Core Ruleset deployed for full zone traffic at zone or Enterprise account scope for this zone{suffix}",
                                         entry.zone.name, entry.zone.id
                                     ),
                                 });
@@ -4065,11 +4369,20 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                     }
                 } else {
                     failing_count = failing_count.saturating_add(1);
+                    let suffix = if version == WafRuleVersion::V2 {
+                        let mut notes = WafNonEnforcingNotes::default();
+                        if let Some(rs) = entry.waf_ruleset.as_ref() {
+                            notes.record_zone_ruleset(rs, &entry.zone.name, false);
+                        }
+                        notes.suffix()
+                    } else {
+                        ".".to_owned()
+                    };
                     evals.push(WafZoneEval {
                         zone: &entry.zone,
                         standing: WafZoneStanding::NotEnforcing,
                         detail: format!(
-                            "Zone {} (id {}, plan {plan_label}): no active enforcing Cloudflare Managed Ruleset or OWASP Core Ruleset deployed in http_request_firewall_managed.",
+                            "Zone {} (id {}, plan {plan_label}): no active enforcing Cloudflare Managed Ruleset or OWASP Core Ruleset deployed for full zone traffic in http_request_firewall_managed{suffix}",
                             entry.zone.name, entry.zone.id
                         ),
                     });
@@ -4188,13 +4501,7 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
             });
         }
         CheckResult::new(
-            collection_for(
-                inputs,
-                WAF_MANAGED_RULES_ENABLED,
-                scope.clone(),
-                None,
-                coverage.clone(),
-            ),
+            collection_for(inputs, rule_identity, scope.clone(), None, coverage.clone()),
             evaluated,
             observations,
             format!("WAF managed rulesets across {active_zones} active Cloudflare zones."),
@@ -4202,8 +4509,16 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
     })
 }
 
-/// All 10 Wave-1 [`CheckResult`]s for one run in `workspace`, in [`RULES`] order.
-pub fn results(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
+#[cfg(test)]
+pub(crate) fn check_waf_managed_rules_enabled_v1(workspace: &str, inputs: &Inputs) -> CheckResult {
+    check_waf_managed_rules_enabled_with_version(workspace, inputs, WafRuleVersion::V1)
+}
+
+fn results_with_waf_version(
+    workspace: &str,
+    inputs: &Inputs,
+    waf_version: WafRuleVersion,
+) -> Vec<CheckResult> {
     vec![
         check_account_2fa_enforced(inputs),
         check_admins_2fa(workspace, inputs),
@@ -4214,13 +4529,20 @@ pub fn results(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
         check_ssl_mode_full_strict(workspace, inputs),
         check_always_use_https(workspace, inputs),
         check_min_tls_version(workspace, inputs),
-        check_waf_managed_rules_enabled(workspace, inputs),
+        check_waf_managed_rules_enabled_with_version(workspace, inputs, waf_version),
     ]
 }
 
-/// Pure outcome map (rule ID -> [`Outcome`]) of all 10 Wave-1 checks for offline receipt replay.
-pub fn assess(inputs: &Inputs) -> BTreeMap<String, Outcome> {
-    results("replay", inputs)
+/// All 10 Wave-1 [`CheckResult`]s for one run in `workspace`, in [`RULES`] order.
+pub fn results(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
+    results_with_waf_version(workspace, inputs, WafRuleVersion::V2)
+}
+
+fn assess_with_waf_version(
+    inputs: &Inputs,
+    waf_version: WafRuleVersion,
+) -> BTreeMap<String, Outcome> {
+    results_with_waf_version("replay", inputs, waf_version)
         .into_iter()
         .map(|check| {
             (
@@ -4229,4 +4551,15 @@ pub fn assess(inputs: &Inputs) -> BTreeMap<String, Outcome> {
             )
         })
         .collect()
+}
+
+/// Pure outcome map (rule ID -> [`Outcome`]) of all 10 Wave-1 checks for offline receipt replay.
+pub fn assess(inputs: &Inputs) -> BTreeMap<String, Outcome> {
+    assess_with_waf_version(inputs, WafRuleVersion::V2)
+}
+
+/// Legacy `@1` outcome map preserving `cloudflare-receipt@1` replay semantics for
+/// `cloudflare-waf-managed-rules-enabled@1`.
+pub fn assess_v1(inputs: &Inputs) -> BTreeMap<String, Outcome> {
+    assess_with_waf_version(inputs, WafRuleVersion::V1)
 }

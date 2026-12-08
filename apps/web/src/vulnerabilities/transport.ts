@@ -1,7 +1,16 @@
-import { ApiError, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isProgramRecordId } from "../program-scope/transport";
-import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import type {
   CreateVulnerabilityInput,
@@ -52,23 +61,18 @@ import type {
 } from "./types";
 
 const BASE_PATH = "/api/vulnerabilities";
-export const VULNERABILITY_PAGE_SIZE = 30;
+export const VULNERABILITY_PAGE_SIZE = REGISTER_PAGE_SIZE;
 
 export class VulnerabilityApiError extends ApiError {
   constructor(
     status: number,
-    readonly code?: string,
+    code?: string,
     readonly serverMessage?: string,
-    readonly payload?: unknown,
+    payload?: unknown,
   ) {
-    super(status);
+    super(status, code, payload);
     this.name = "VulnerabilityApiError";
   }
-}
-
-/** Generates a 32-character lowercase hex request ID matching `^[a-z0-9_-]{1,64}$`. */
-export function vulnerabilityRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const SOURCES = new Set<VulnerabilitySource>(["scanner_import", "penetration_test", "manual"]);
@@ -120,7 +124,7 @@ function asBoolean(value: unknown, context: string): boolean {
 }
 
 function asTimestamp(value: unknown, context: string): string {
-  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) failDecode(context);
+  if (!isTimestamp(value)) failDecode(context);
   return value;
 }
 
@@ -135,7 +139,7 @@ function asCount(value: unknown, context: string): number {
 }
 
 function asPositiveInt(value: unknown, context: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) failDecode(context);
+  if (!isPositiveSafeInteger(value)) failDecode(context);
   return value;
 }
 
@@ -422,25 +426,34 @@ function requireMatchingScope(
   allowedRoles: readonly WorkspaceAccess["role"][],
 ): asserts payload is Record<string, unknown> {
   if (!allowedRoles.includes(access.role)) throw new ControlScopeError();
-  if (!isRecord(payload) || !isRecord(payload.access)) throw new ControlScopeError();
   if (
-    payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== access.role
+    !isRecord(payload)
+    || !isRecord(payload.access)
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || typeof payload.access.role !== "string"
+    || !sameMemberScope(
+      {
+        workspaceId: payload.access.workspaceId,
+        memberId: payload.access.memberId,
+        role: payload.access.role as WorkspaceAccess["role"],
+      },
+      access,
+    )
   ) {
     throw new ControlScopeError();
   }
 }
 
-function timed(signal?: AbortSignal): AbortSignal {
-  return signal ? withRequestTimeout(signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-}
-
 async function requestJson(path: string, options: RequestInit): Promise<{ payload: unknown; status: number }> {
-  const response = await fetch(path, { ...options, cache: "no-store", signal: timed(options.signal ?? undefined) });
+  const response = await fetch(path, {
+    ...options,
+    cache: "no-store",
+    signal: withRequestTimeout(options.signal ?? undefined),
+  });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
+    const code = errorCodeFromPayload(payload);
     const message = isRecord(payload) && typeof payload.message === "string" ? payload.message : undefined;
     throw new VulnerabilityApiError(response.status, code, message, payload);
   }

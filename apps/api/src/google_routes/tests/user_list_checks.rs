@@ -97,13 +97,9 @@ type TestSetting = (&'static str, &'static str, Value);
 /// `settings`, each set through the route of the test's page.
 async fn setup(settings: Vec<TestSetting>, users: &[(&str, User)]) -> Setup {
     let (logs, capture) = capture_logs();
-    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -1307,7 +1303,8 @@ async fn settings_set_on_the_test_page_judge_the_next_run_are_recorded_and_repla
     setup.client.consent(&setup.operator).await;
     let (unset_check, outcome, record) = setup.latest(ALL_USERS).await;
     assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(record["coverage"]["state"], "partial");
+    assert_eq!(record["coverage"]["reasons"], json!(["setting_not_set"]));
     assert!(keys(&record).contains(&"setting-missing"), "{record}");
     assert_eq!(recorded(&record, "excluded_accounts")["state"], "unset");
     assert_eq!(

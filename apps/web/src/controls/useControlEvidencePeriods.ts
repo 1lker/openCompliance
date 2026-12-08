@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { withRequestTimeout } from "../shared/timeouts";
 import { listEvidencePeriods, type EvidencePeriod } from "./evidencePeriodsTransport";
-import { CONTROL_REQUEST_TIMEOUT_MS as REQUEST_TIMEOUT_MS } from "./transport";
 
 type State =
   | { kind: "loading" | "error" }
@@ -23,7 +23,7 @@ export function useControlEvidencePeriods(
     lifetime.current = controller;
     setState({ kind: "loading" });
     setPaging("idle");
-    void listEvidencePeriods(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])).then(
+    void listEvidencePeriods(access, controlId, null, withRequestTimeout(signal)).then(
       (page) => {
         if (!signal.aborted) setState({ kind: "ready", periods: page.periods, nextBefore: page.nextBefore ?? null, revision: page.revision });
       },
@@ -41,7 +41,7 @@ export function useControlEvidencePeriods(
     setPaging("loading");
     try {
       const page = await listEvidencePeriods(access, controlId, state.nextBefore,
-        AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]));
+        withRequestTimeout(signal));
       if (signal.aborted) return;
       setState((current) => current.kind === "ready"
         ? { ...current, periods: [...current.periods, ...page.periods], nextBefore: page.nextBefore ?? null }

@@ -44,14 +44,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -114,7 +107,7 @@ async fn export_check(
 }
 
 async fn recorded_falcon_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
@@ -133,13 +126,13 @@ async fn recorded_falcon_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     panic!("the CrowdStrike Falcon run did not record");
 }
 
 async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM rippling_runs WHERE workspace_id = $1",
@@ -158,7 +151,7 @@ async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     panic!("the Rippling run did not record");
 }
@@ -630,8 +623,52 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
         unset["latestRun"]["assessment"]["missingParameters"],
         json!(["maxDaysSinceLastSeen"])
     );
+    assert_eq!(
+        unset["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
     assert_eq!(unset["health"], "verified");
+    let run2_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(run2_complete);
     let unset_check = unset["latestRun"]["checkId"].as_str().unwrap();
+    let (status, check_detail) = get(
+        &deployment,
+        &format!("/api/checks/{unset_check}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(
+        check_detail["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["unsetSettings"],
+        json!([MAX_DAYS_SINCE_LAST_SEEN.label])
+    );
+    assert_eq!(check_detail["check"]["source"]["ruleId"], RULE.id);
+    let (status, catalog_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    assert_eq!(
+        catalog_detail["entry"]["scopes"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        catalog_detail["entry"]["scopes"][0]["unsetSettings"],
+        json!([MAX_DAYS_SINCE_LAST_SEEN.label])
+    );
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, unset_check).await;
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
@@ -1589,6 +1626,36 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
     assert_eq!(
         conn_unset["latestRun"]["assessment"]["missingParameters"],
         json!(["maxComputersWithoutSerial"])
+    );
+    assert_eq!(
+        conn_unset["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(conn_unset["health"], "verified");
+    let unset_limit_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(unset_limit_complete);
+    let unset_limit_check = conn_unset["latestRun"]["checkId"].as_str().unwrap();
+    let (status, check_detail) = get(
+        &deployment,
+        &format!("/api/checks/{unset_limit_check}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(
+        check_detail["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check_detail["check"]["source"]["unsetSettings"],
+        json!([MAX_COMPUTERS_WITHOUT_SERIAL.label])
     );
 }
 

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, loadSession, type WorkspaceAccess } from "../api";
+import { loadSession, type WorkspaceAccess } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
+import { sameAccess } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
+  filterFindings,
   mergeUniqueReports,
   parseFindingsRoute,
-  sameAccess,
   type DetailState,
   type FindingsTab,
   type FindingStatus,
@@ -31,7 +35,7 @@ export interface UseExternalFindingsOptions {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 
@@ -80,6 +84,9 @@ export function useExternalFindings({
   const newFindingButtonRef = useRef<HTMLButtonElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastFocusedFindingRef = useRef<string | null>(null);
+  const openedPeekIdRef = useRef<string | null>(route.peekId);
+  const prevPeekIdRef = useRef<string | null>(route.peekId);
+  const pendingTesterCloseFocusIdRef = useRef<string | null>(null);
 
   const activeReportPaging = reportPaging.findingId === activeFindingId
     ? reportPaging
@@ -106,7 +113,7 @@ export function useExternalFindings({
     const check: SessionCheck = {
       settled: (async () => {
         try {
-          const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+          const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
           if (signal.aborted || epoch !== scopeEpochRef.current) return "interrupted";
           if (!sameAccess(session, access)) {
             onAccessChange();
@@ -178,6 +185,8 @@ export function useExternalFindings({
     reportCursorsRef.current = { findingId: null, cursors: [undefined] };
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
+    openedPeekIdRef.current = null;
+    pendingTesterCloseFocusIdRef.current = null;
     resetCreateForm(true);
     resetReportForm();
   }, [accessKey, resetCreateForm, resetReportForm]);
@@ -205,7 +214,7 @@ export function useExternalFindings({
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
     const requestedAfter = route.after;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     void listExternalFindings(requestedAfter ?? undefined, signal).then(
       (page) => {
@@ -230,7 +239,7 @@ export function useExternalFindings({
       },
       (failure: unknown) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           void revalidateSession(failure, controller.signal);
           return;
         }
@@ -266,7 +275,7 @@ export function useExternalFindings({
     }
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
     const beforeRevision = requestedReportPage === 1
       ? undefined
       : reportCursorsRef.current.cursors[requestedReportPage - 1];
@@ -319,7 +328,7 @@ export function useExternalFindings({
       (failure: unknown) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
         setLoadingOlderReports(false);
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           void revalidateSession(failure, controller.signal);
           return;
         }
@@ -391,6 +400,51 @@ export function useExternalFindings({
     }
   }, [route.findingId]);
 
+  // Remember the opening finding across a tester's peek session so post-close verification
+  // remounts the refreshed list and returns focus to that row (or the first remaining row if removed).
+  useEffect(() => {
+    const prevPeekId = prevPeekIdRef.current;
+    prevPeekIdRef.current = route.peekId;
+    if (route.peekId !== null) {
+      if (prevPeekId === null) {
+        openedPeekIdRef.current = route.peekId;
+      }
+      pendingTesterCloseFocusIdRef.current = null;
+      return;
+    }
+    const closedFromId = openedPeekIdRef.current ?? prevPeekId;
+    openedPeekIdRef.current = null;
+    if (isTester && showList && closedFromId !== null && verifyingNavigation) {
+      pendingTesterCloseFocusIdRef.current = closedFromId;
+    } else if (!showList) {
+      pendingTesterCloseFocusIdRef.current = null;
+    }
+  }, [isTester, route.peekId, showList, verifyingNavigation]);
+
+  useEffect(() => {
+    const targetId = pendingTesterCloseFocusIdRef.current;
+    if (!targetId) return;
+    if (!isTester || !showList || route.peekId !== null) {
+      pendingTesterCloseFocusIdRef.current = null;
+      return;
+    }
+    if (verifyingNavigation || listState.kind === "loading") return;
+    pendingTesterCloseFocusIdRef.current = null;
+    if (listState.kind !== "ready") return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const visible = filterFindings(listState.findings, route.q, route.status);
+    if (visible.length === 0) return;
+    const targetIndex = visible.findIndex((item) => item.id === targetId);
+    const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
+    const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
+      ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
+    if (targetLink && !targetLink.closest("dialog")) {
+      targetLink.focus({ preventScroll: true });
+    }
+  }, [isTester, listState, route.peekId, route.q, route.status, showList, verifyingNavigation]);
+
   const loadedAfter = listState.kind === "ready" ? listState.loadedAfter : route.after;
 
   const pageNumber = useMemo(() => {
@@ -452,13 +506,27 @@ export function useExternalFindings({
     );
   }, [onNavigateSearch, route]);
 
+  const openPeek = useCallback((findingId: string) => {
+    onNavigateSearch(
+      buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
+      { replace: route.peekId !== null, settled: true },
+    );
+  }, [onNavigateSearch, route]);
+
+  const stepPeek = useCallback((findingId: string) => {
+    onNavigateSearch(
+      buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
+      { replace: true, settled: !isTester },
+    );
+  }, [isTester, onNavigateSearch, route]);
+
   const closePeek = useCallback(() => {
     if (!route.peekId) return;
     onNavigateSearch(
       buildFindingsRouteSearch({ ...route, findingId: null, peekId: null }),
-      { replace: true, settled: true },
+      { unwindPeek: true, settled: !isTester },
     );
-  }, [onNavigateSearch, route]);
+  }, [isTester, onNavigateSearch, route]);
 
   const setTab = useCallback((tab: FindingsTab) => {
     if (!route.findingId) return;
@@ -491,6 +559,8 @@ export function useExternalFindings({
     setSearch: (q: string) => updateFilters({ q }),
     setStatuses: (status: FindingStatus[]) => updateFilters({ status }),
     clearFilters: () => updateFilters({ q: "", status: [] }),
+    openPeek: isTester ? undefined : openPeek,
+    stepPeek,
     closePeek,
     setTab,
     retryList: () => {

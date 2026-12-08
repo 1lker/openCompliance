@@ -127,21 +127,105 @@ async fn an_unset_parameter_leaves_the_check_undecided_and_names_the_parameter()
         platforms: None,
         ..parameters()
     };
-    let receipt = collect(&fake, no_platforms).await.receipt;
+    let collected = collect(&fake, no_platforms).await;
+    let receipt = &collected.receipt;
     assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(receipt.assessment.missing_parameters, [PLATFORMS_PARAMETER]);
-    assert_eq!(standings(&receipt)[ENCRYPTED], Standing::NotDecided);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !receipt
+            .assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(standings(receipt)[ENCRYPTED], Standing::NotDecided);
+    let check = rules::result(
+        WORKSPACE,
+        &receipt.inputs,
+        &receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(check.blocking_settings(), [PLATFORMS_IN_SCOPE.key]);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(super::run_complete(&collected, &check));
+    let verified = portable::export(WORKSPACE, &check)
+        .unwrap()
+        .replay_judged([rules::RULE, rules::RULE_V1], &[rules::JUDGE])
+        .unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence.contract());
 
     let no_window = Parameters {
         max_days_since_mdm_sync: None,
         ..parameters()
     };
-    let receipt = collect(&fake, no_window).await.receipt;
+    let collected = collect(&fake, no_window).await;
+    let receipt = &collected.receipt;
     assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
         receipt.assessment.missing_parameters,
         [SYNC_WINDOW_PARAMETER]
     );
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !receipt
+            .assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    let check = rules::result(
+        WORKSPACE,
+        &receipt.inputs,
+        &receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(check.blocking_settings(), [MAX_DAYS_SINCE_MDM_SYNC.key]);
+    assert!(super::run_complete(&collected, &check));
+
+    // Both parameters unset on a healthy run still keep the run complete while naming both keys;
+    // adding a real provider gap marks the run incomplete.
+    let all_unset = collect(&fake, Parameters::default()).await;
+    let all_unset_check = rules::result(
+        WORKSPACE,
+        &all_unset.receipt.inputs,
+        &all_unset.receipt.assessment,
+        &all_unset.settings,
+        all_unset.started_at,
+    );
+    assert_eq!(
+        all_unset_check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        all_unset_check.blocking_settings(),
+        [PLATFORMS_IN_SCOPE.key, MAX_DAYS_SINCE_MDM_SYNC.key]
+    );
+    assert!(super::run_complete(&all_unset, &all_unset_check));
+
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let denied = collect(&fake, Parameters::default()).await;
+    let denied_check = rules::result(
+        WORKSPACE,
+        &denied.receipt.inputs,
+        &denied.receipt.assessment,
+        &denied.settings,
+        denied.started_at,
+    );
+    assert!(!super::run_complete(&denied, &denied_check));
 }
 
 #[tokio::test]

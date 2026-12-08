@@ -1,7 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { useActionToast } from "./ui/feedback";
@@ -12,7 +12,7 @@ import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
-import { buildEngagementsSearch, isRecord, parseEngagementParams } from "./audit-engagements/helpers";
+import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
 import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 
@@ -20,23 +20,6 @@ export type { AuditEngagementsProps };
 
 /** The page header's create action; focus returns to it when the create drawer closes. */
 export const CREATE_ENGAGEMENT_BUTTON_ID = "create-audit-engagement";
-
-const PEEK_PUSHED_STATE_KEY = "engagementPeekPushedAfter";
-
-function readPeekPushedAfter(): string | undefined {
-  const state: unknown = window.history.state;
-  if (!isRecord(state) || typeof state[PEEK_PUSHED_STATE_KEY] !== "string") return undefined;
-  return state[PEEK_PUSHED_STATE_KEY];
-}
-
-function markPeekPushedAfter(afterKey: string) {
-  const current = isRecord(window.history.state) ? window.history.state : {};
-  window.history.replaceState(
-    { ...current, [PEEK_PUSHED_STATE_KEY]: afterKey },
-    "",
-    `${window.location.pathname}${window.location.search}`,
-  );
-}
 
 export default function AuditEngagements({
   access,
@@ -63,8 +46,6 @@ export default function AuditEngagements({
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
-  const pendingPeekPushRef = useRef<{ peekId: string; afterKey: string } | undefined>(undefined);
-  const closingPeekRef = useRef<string | undefined>(undefined);
 
   const handleAfterChange = useCallback((nextAfter?: string) => {
     onNavigateSearch(
@@ -97,15 +78,6 @@ export default function AuditEngagements({
     onAfterChange: handleAfterChange,
     onAccessChange,
   });
-
-  useLayoutEffect(() => {
-    closingPeekRef.current = undefined;
-    const pending = pendingPeekPushRef.current;
-    if (!requestedPeekId || !pending || pending.peekId !== requestedPeekId) return;
-    if (new URLSearchParams(window.location.search).get("peek") !== requestedPeekId) return;
-    pendingPeekPushRef.current = undefined;
-    markPeekPushedAfter(pending.afterKey);
-  }, [requestedAfter, requestedPeekId]);
 
   useEffect(() => {
     setCreating(false);
@@ -311,38 +283,35 @@ export default function AuditEngagements({
     );
   }
 
-  const peekSummary = requestedPeekId
-    ? engagements.find((candidate) => candidate.id === requestedPeekId)
+  const peekIndex = requestedPeekId
+    ? engagements.findIndex((candidate) => candidate.id === requestedPeekId)
+    : -1;
+  const peekSummary = peekIndex >= 0 ? engagements[peekIndex] : undefined;
+  const previousEngagement = peekIndex > 0 ? engagements[peekIndex - 1] : undefined;
+  const nextEngagement = peekIndex >= 0 && peekIndex < engagements.length - 1
+    ? engagements[peekIndex + 1]
     : undefined;
 
   function openPeek(engagement: AuditEngagement) {
-    const replacing = Boolean(requestedPeekId);
-    const afterKey = requestedAfter ?? "";
-    if (!replacing || readPeekPushedAfter() === afterKey) {
-      pendingPeekPushRef.current = { peekId: engagement.id, afterKey };
-    } else {
-      pendingPeekPushRef.current = undefined;
-    }
     onNavigateSearch(
       buildEngagementsSearch({ after: requestedAfter, peekId: engagement.id }),
-      { replace: replacing, settled: true },
+      { replace: Boolean(requestedPeekId), settled: true },
+    );
+  }
+
+  function stepPeek(engagement: AuditEngagement) {
+    onNavigateSearch(
+      buildEngagementsSearch({ after: requestedAfter, peekId: engagement.id }),
+      { replace: true, settled: true },
     );
   }
 
   function closePeek() {
-    if (!requestedPeekId || closingPeekRef.current === requestedPeekId) return;
-    closingPeekRef.current = requestedPeekId;
-    const afterKey = requestedAfter ?? "";
-    const pushedInApp = readPeekPushedAfter() === afterKey
-      || (pendingPeekPushRef.current?.peekId === requestedPeekId
-        && pendingPeekPushRef.current.afterKey === afterKey);
-    pendingPeekPushRef.current = undefined;
-    const target = buildEngagementsSearch({ after: requestedAfter });
-    if (pushedInApp) {
-      onNavigateSearch(target, { back: true, settled: true });
-    } else {
-      onNavigateSearch(target, { replace: true, settled: true });
-    }
+    if (!requestedPeekId) return;
+    onNavigateSearch(
+      buildEngagementsSearch({ after: requestedAfter }),
+      { unwindPeek: true, settled: true },
+    );
   }
 
   const overlays = (
@@ -353,6 +322,9 @@ export default function AuditEngagements({
           peekId={requestedPeekId}
           summary={peekSummary}
           onClose={closePeek}
+          onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
+          onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
+          hasNavigation={peekIndex >= 0 && engagements.length > 1}
           onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}

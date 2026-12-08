@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import {
   FilterBar,
@@ -23,6 +24,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   ChangeOwnerDialog,
   ChangeReviewIntervalDialog,
@@ -126,7 +128,7 @@ export default function ProcessingActivitiesPage({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
@@ -143,7 +145,7 @@ export default function ProcessingActivitiesPage({
 
   const navigateRoute = (
     patch: Partial<ProcessingActivitiesRoute>,
-    options: { replace?: boolean; settled?: boolean } = { replace: true, settled: true },
+    options: NavigateSearchOptions = { replace: true, settled: true },
   ) => {
     onNavigateSearch(buildProcessingActivitiesSearch({ ...route, ...patch }), options);
   };
@@ -164,15 +166,15 @@ export default function ProcessingActivitiesPage({
 
   const peekIndex = route.peekId ? activities.findIndex((item) => item.id === route.peekId) : -1;
   const listedPeekActivity = peekIndex >= 0 ? activities[peekIndex] : undefined;
-  const hasPrevious = peekIndex > 0;
-  const hasNext = peekIndex >= 0 && peekIndex < activities.length - 1;
+  const previousActivity = peekIndex > 0 ? activities[peekIndex - 1] : undefined;
+  const nextActivity = peekIndex >= 0 && peekIndex < activities.length - 1 ? activities[peekIndex + 1] : undefined;
 
-  function openPeek(activityId: string, replace = false) {
+  function openPeek(activityId: string, replace = route.peekId !== null) {
     navigateRoute({ peekId: activityId }, { replace, settled: true });
   }
 
   function closePeek() {
-    navigateRoute({ peekId: null }, { replace: true, settled: true });
+    navigateRoute({ peekId: null }, { unwindPeek: true, settled: true });
   }
 
   function handleAction(action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) {
@@ -211,7 +213,7 @@ export default function ProcessingActivitiesPage({
       await statusMutation.mutateAsync({
         activityId: target.id,
         input: { expectedRevision: target.revision, status: nextStatus },
-        requestId: crypto.randomUUID(),
+        requestId: createRequestId(),
       });
       setOverlay(null);
       toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");
@@ -270,7 +272,10 @@ export default function ProcessingActivitiesPage({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (activity) => (
         <ItemLines>
-          <Link href={buildRecordHref(activity.id, { from: returnQuery || undefined })}>
+          <Link
+            href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
+            aria-current={route.peekId === activity.id ? "true" : undefined}
+          >
             {activity.name}
           </Link>
           <Text type="supporting" color="secondary">
@@ -305,7 +310,7 @@ export default function ProcessingActivitiesPage({
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                 event.preventDefault();
-                openPeek(activity.id, false);
+                openPeek(activity.id, route.peekId !== null);
               }}
             >
               {activity.name}
@@ -450,17 +455,9 @@ export default function ProcessingActivitiesPage({
           activityId={route.peekId}
           listedActivity={listedPeekActivity}
           returnQuery={returnQuery}
-          hasPrevious={hasPrevious}
-          hasNext={hasNext}
-          shortcutsEnabled={!exportOpen && overlay === null}
-          onPrevious={() => {
-            const prev = activities[peekIndex - 1];
-            if (prev) openPeek(prev.id, true);
-          }}
-          onNext={() => {
-            const next = activities[peekIndex + 1];
-            if (next) openPeek(next.id, true);
-          }}
+          hasNavigation={Boolean(previousActivity || nextActivity)}
+          onPrevious={previousActivity ? () => openPeek(previousActivity.id, true) : undefined}
+          onNext={nextActivity ? () => openPeek(nextActivity.id, true) : undefined}
           onClose={closePeek}
           onAction={handleAction}
           onAccessChange={onAccessChange}
@@ -476,7 +473,7 @@ export default function ProcessingActivitiesPage({
             const wasCreate = overlay.kind === "create";
             setOverlay(null);
             if (wasCreate) {
-              openPeek(saved.id, false);
+              openPeek(saved.id, route.peekId !== null);
             }
           }}
           onAccessChange={onAccessChange}

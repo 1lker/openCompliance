@@ -1,9 +1,12 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
-import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { codePointLength, isRecord, isTimestamp, isValidText, trimProgramText } from "../shared/decoders";
+import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
 type Create = paths["/api/program/policies"]["post"]["requestBody"]["content"]["application/json"];
@@ -43,28 +46,18 @@ const stateLabels: Record<PolicyState, string> = {
   in_force: "In force", superseded: "Superseded", retired: "Retired",
 };
 const illegalContent = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/u;
-/** Maximum character length for policy content and long-form compliance narratives. */
-export const POLICY_CONTENT_MAX = 16_000;
 
-function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function revisionNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
+function record(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function validTitle(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value === trimProgramText(value) && [...value].length <= 160 && !/\p{Cc}/u.test(value);
+  return typeof value === "string" && value.length > 0 && value === trimProgramText(value) && codePointLength(value) <= TITLE_MAX && !/\p{Cc}/u.test(value);
 }
 
 function validContent(value: unknown): value is string {
-  return typeof value === "string" && trimProgramText(value).length > 0 && [...value].length <= POLICY_CONTENT_MAX && !illegalContent.test(value);
+  return typeof value === "string" && trimProgramText(value).length > 0 && codePointLength(value) <= LONG_CONTENT_MAX && !illegalContent.test(value);
 }
 
 export function normalizePolicyDraft(title: string, content: string): PolicyDraft | undefined {
@@ -75,7 +68,7 @@ export function normalizePolicyDraft(title: string, content: string): PolicyDraf
 
 export function normalizePolicyReason(value: string): string | undefined {
   const reason = trimProgramText(value);
-  if (reason && !reason.includes("\0") && [...reason].length <= 2000) return reason;
+  if (isValidText(reason, TEXT_MAX)) return reason;
 }
 
 export function stateOfRevision(revision: PolicyRevision): PolicyState {
@@ -87,7 +80,7 @@ function optionalDate(value: unknown): value is string | null {
 }
 
 function optionalRevision(value: unknown): value is number | null {
-  return value === null || revisionNumber(value);
+  return value === null || isRevisionNumber(value);
 }
 
 function knownState(value: unknown): value is PolicyState {
@@ -100,12 +93,12 @@ function decodeSummary(value: unknown): Policy {
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId" });
   if (!people) throw new ControlScopeError();
-  if (!isProgramRecordId(id) || !validTitle(title) || !revisionNumber(currentRevision) || !knownState(currentState)
-    || !timestamp(createdAt) || !isValidMemberId(createdByMemberId) || !isValidMemberId(ownerMemberId)
+  if (!isProgramRecordId(id) || !validTitle(title) || !isRevisionNumber(currentRevision) || !knownState(currentState)
+    || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId) || !isValidMemberId(ownerMemberId)
     || !optionalRevision(reviewIntervalMonths) || !optionalRevision(inForceRevision) || !optionalDate(effectiveFrom)
-    || !optionalDate(nextReviewOn) || typeof reviewDue !== "boolean" || (retiredAt !== null && !timestamp(retiredAt))) throw new ControlScopeError();
-  if (latestPublishedRevision !== null && (!revisionNumber(latestPublishedRevision) || latestPublishedRevision > currentRevision)) throw new ControlScopeError();
-  if (lastPublishedAt !== null && !timestamp(lastPublishedAt)) throw new ControlScopeError();
+    || !optionalDate(nextReviewOn) || typeof reviewDue !== "boolean" || (retiredAt !== null && !isTimestamp(retiredAt))) throw new ControlScopeError();
+  if (latestPublishedRevision !== null && (!isRevisionNumber(latestPublishedRevision) || latestPublishedRevision > currentRevision)) throw new ControlScopeError();
+  if (lastPublishedAt !== null && !isTimestamp(lastPublishedAt)) throw new ControlScopeError();
   if ((latestPublishedRevision === null) !== (lastPublishedAt === null)) throw new ControlScopeError();
   if ((inForceRevision === null) !== (effectiveFrom === null)) throw new ControlScopeError();
   return { ...people, id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
@@ -123,8 +116,8 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   const raw = record(value);
   const { policyId, revision, title, content, createdAt, createdByMemberId, state, change, submission, review, publication } = raw;
   const people = receiptPeople(raw, { createdBy: "createdByMemberId" });
-  if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !revisionNumber(revision)
-    || !validTitle(title) || !validContent(content) || !timestamp(createdAt) || !isValidMemberId(createdByMemberId)
+  if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !isRevisionNumber(revision)
+    || !validTitle(title) || !validContent(content) || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)
     || !knownState(state)) throw new ControlScopeError();
   let changeReceipt: PolicyRevision["change"] = null;
   let submissionReceipt: PolicyRevision["submission"] = null;
@@ -138,20 +131,20 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   }
   if (submission !== null) {
     const { submittedAt, submittedByMemberId } = record(submission);
-    if (!timestamp(submittedAt) || !isValidMemberId(submittedByMemberId)) throw new ControlScopeError();
+    if (!isTimestamp(submittedAt) || !isValidMemberId(submittedByMemberId)) throw new ControlScopeError();
     submissionReceipt = { ...receiptPeople(record(submission), { submittedBy: "submittedByMemberId" }), submittedAt, submittedByMemberId };
   }
   if (review !== null) {
     const { decision, reason, reviewedAt, reviewedByMemberId, singleOperator } = record(review);
     if ((decision !== "approved" && decision !== "changes_requested") || typeof reason !== "string" || normalizePolicyReason(reason) !== reason
-      || !timestamp(reviewedAt) || !isValidMemberId(reviewedByMemberId) || typeof singleOperator !== "boolean") throw new ControlScopeError();
+      || !isTimestamp(reviewedAt) || !isValidMemberId(reviewedByMemberId) || typeof singleOperator !== "boolean") throw new ControlScopeError();
     reviewReceipt = {
       ...receiptPeople(record(review), { reviewedBy: "reviewedByMemberId" }), decision, reason, reviewedAt, reviewedByMemberId, singleOperator,
     };
   }
   if (publication !== null) {
     const { publishedAt, publishedByMemberId, effectiveFrom, nextReviewOn, supersedesRevision, approvalRecorded } = record(publication);
-    if (reviewReceipt?.decision !== "approved" || !timestamp(publishedAt) || !isValidMemberId(publishedByMemberId)
+    if (reviewReceipt?.decision !== "approved" || !isTimestamp(publishedAt) || !isValidMemberId(publishedByMemberId)
       || !isControlDate(effectiveFrom) || !optionalDate(nextReviewOn) || !optionalRevision(supersedesRevision)
       || typeof approvalRecorded !== "boolean") throw new ControlScopeError();
     publicationReceipt = {

@@ -103,13 +103,9 @@ fn compliant_ou_policies(ou_id: &str) -> Vec<Value> {
 }
 
 async fn setup() -> Setup {
-    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -357,7 +353,12 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     for rule in [CHROME_POLICIES_RULE, DEVICE_EOL_RULE, CHROME_VERSIONS_RULE] {
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "insufficient_evidence", "{rule}");
-        assert_eq!(record["coverage"]["state"], "complete", "{rule}");
+        assert_eq!(record["coverage"]["state"], "partial", "{rule}");
+        assert_eq!(
+            record["coverage"]["reasons"],
+            json!(["setting_not_set"]),
+            "{rule}"
+        );
         assert_eq!(
             setup.replay(&check_id).await.outcome.as_str(),
             "insufficient_evidence"

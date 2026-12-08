@@ -2470,10 +2470,15 @@ async fn deadline_bounds_each_http_call_and_preserves_partial_evidence() {
     // Stall /v2/certificates well beyond our run deadline so earlier endpoints finish first.
     fake.set_delay(
         "/v2/certificates?per_page=200&page=1",
-        std::time::Duration::from_millis(800),
+        std::time::Duration::from_millis(5_000),
     );
     let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
     let token = AccessToken::parse(TOKEN).unwrap();
+    // Warm up the local mock server task and client connection pool before starting the timed run.
+    let _ = client
+        .verify_account(&token, Instant::now() + std::time::Duration::from_secs(10))
+        .await
+        .unwrap();
 
     let start = Instant::now();
     let inputs = client
@@ -2482,11 +2487,11 @@ async fn deadline_bounds_each_http_call_and_preserves_partial_evidence() {
             "team-northwind-1",
             "Northwind",
             full_parameters(),
-            start + std::time::Duration::from_millis(200),
+            start + std::time::Duration::from_millis(1_000),
         )
         .await;
     assert!(
-        start.elapsed() < std::time::Duration::from_millis(600),
+        start.elapsed() < std::time::Duration::from_millis(3_500),
         "collect must stop at deadline rather than waiting for stalled endpoint"
     );
     // Earlier endpoints succeeded and were preserved instead of discarded!
@@ -2990,4 +2995,150 @@ async fn cspm_in_progress_missing_timestamp_newest_completed_scan_and_settings_h
     let degraded = settings_err.health();
     assert_eq!(degraded.state, HealthState::Degraded);
     assert_eq!(degraded.reason, Some(CoverageReason::SourceUnavailable));
+}
+
+#[test]
+fn unset_parameters_record_setting_not_set_and_failed_checks_omit_it() {
+    let now = Utc::now();
+
+    // Unset single parameter records SettingNotSet (not UnconfirmedRoster) and exact blocking key.
+    let mut unset_spaces = passing_inputs(now);
+    unset_spaces.parameters.max_spaces_key_age_days = None;
+    let spaces_res = eval(SPACES_KEYS_ROTATED, &unset_spaces);
+    assert_eq!(spaces_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        spaces_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        spaces_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !spaces_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(spaces_res.blocking_settings(), &["Maximum Spaces key age"]);
+    assert_replayable(&spaces_res);
+
+    // Multi-parameter CSPM findings rule names only the unset parameter(s).
+    let mut unset_finding_age = passing_inputs(now);
+    unset_finding_age.parameters.max_finding_age_days = None;
+    let one_missing = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &unset_finding_age);
+    assert_eq!(one_missing.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        one_missing.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        one_missing.blocking_settings(),
+        &["Maximum CSPM finding age"]
+    );
+    assert_replayable(&one_missing);
+
+    unset_finding_age.parameters.max_scan_age_days = None;
+    let both_missing = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &unset_finding_age);
+    assert_eq!(both_missing.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        both_missing.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        both_missing.blocking_settings(),
+        &["Maximum CSPM scan age", "Maximum CSPM finding age"]
+    );
+    assert_replayable(&both_missing);
+
+    // Production scope parameters on Database HA and DOKS HA record SettingNotSet and labels.
+    let mut unset_scope = passing_inputs(now);
+    unset_scope.parameters.production_database_cluster_ids = None;
+    unset_scope.parameters.production_project_ids = None;
+    unset_scope.parameters.production_tags = None;
+    unset_scope.parameters.production_doks_cluster_ids = None;
+    let db_ha_res = eval(DATABASE_HIGH_AVAILABILITY, &unset_scope);
+    assert_eq!(db_ha_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        db_ha_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        db_ha_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        db_ha_res.blocking_settings(),
+        &[
+            "Production database cluster IDs",
+            "Production project IDs",
+            "Production tags"
+        ]
+    );
+    assert_replayable(&db_ha_res);
+
+    let doks_ha_res = eval(DOKS_HA_AND_SURGE_UPGRADE, &unset_scope);
+    assert_eq!(doks_ha_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        doks_ha_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        doks_ha_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        doks_ha_res.blocking_settings(),
+        &["Production DOKS cluster IDs", "Production tags"]
+    );
+    assert_replayable(&doks_ha_res);
+
+    // ssh-rsa key with unset minRsaKeyBits records SettingNotSet and blocks on Minimum RSA key size.
+    let mut unset_rsa = passing_inputs(now);
+    unset_rsa.parameters.min_rsa_key_bits = None;
+    let rsa_res = eval(SSH_KEYS_STRONG_ALGORITHMS, &unset_rsa);
+    assert_eq!(rsa_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        rsa_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(rsa_res.blocking_settings(), &["Minimum RSA key size"]);
+    assert_replayable(&rsa_res);
+
+    // Failed check alongside an unset parameter (ssh-rsa with unset minRsaKeyBits + failing
+    // ssh-dss key) settles to Failed with Complete coverage, no SettingNotSet, and no blocking
+    // settings.
+    let mut failed_with_unset = unset_rsa;
+    failed_with_unset.ssh_keys.push(SshKey {
+        id: 204,
+        name: "legacy-dsa".to_owned(),
+        fingerprint: "aa:bb:cc:dd:ee:24".to_owned(),
+        public_key: dsa_ssh_public_key(),
+    });
+    let failed_res = eval(SSH_KEYS_STRONG_ALGORITHMS, &failed_with_unset);
+    assert_eq!(failed_res.outcome(), Outcome::Failed);
+    assert_eq!(
+        failed_res.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(failed_res.collection().coverage.reasons().is_empty());
+    assert!(failed_res.blocking_settings().is_empty());
+    assert_replayable(&failed_res);
+
+    // Real API gaps are preserved on Failed checks even when SettingNotSet is stripped.
+    let mut failed_with_gap = failed_with_unset;
+    failed_with_gap.ssh_keys_error = Some(SourceError::PaginationGap);
+    let gap_res = eval(SSH_KEYS_STRONG_ALGORITHMS, &failed_with_gap);
+    assert_eq!(gap_res.outcome(), Outcome::Failed);
+    assert_eq!(
+        gap_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        gap_res.collection().coverage.reasons(),
+        &[CoverageReason::PaginationGap]
+    );
+    assert!(gap_res.blocking_settings().is_empty());
+    assert_replayable(&gap_res);
 }

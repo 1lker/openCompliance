@@ -45,14 +45,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -115,7 +108,7 @@ async fn export_check(
 }
 
 async fn recorded_defender_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM microsoft_defender_endpoint_runs WHERE workspace_id = $1",
@@ -134,13 +127,13 @@ async fn recorded_defender_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the Microsoft Defender for Endpoint run did not record");
 }
 
 async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM rippling_runs WHERE workspace_id = $1",
@@ -159,7 +152,7 @@ async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the Rippling run did not record");
 }
@@ -1625,4 +1618,214 @@ async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() 
         conn_jamf["latestRun"]["assessment"]["computers"][0]["matchedBy"],
         "hostname"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unset_exclusions_record_setting_not_set_keep_run_complete_and_expose_unset_settings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeDefender::start().await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![
+                machine(
+                    MDE_ONBOARDED_AAD,
+                    Some("win-aad-01.corp.example"),
+                    Some(AAD_ONBOARDED),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                ),
+                machine(
+                    MDE_ONBOARDED_HOST,
+                    Some("mac-host-02.corp.example"),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(10),
+                ),
+            ],
+            None,
+        ))],
+    );
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    device_roster::record(
+        &mut conn,
+        &workspace,
+        Provider::Rippling,
+        &healthy_roster().roster,
+    )
+    .await
+    .unwrap();
+
+    let body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // Run 1: stale excludable computer while excluded_device_names is unset ->
+    // InsufficientEvidence with SettingNotSet, run stays complete, and API exposes unsetSettings.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+
+    let (status, run1) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run1}");
+    assert_eq!(run1["health"], "verified");
+    assert_eq!(run1["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(run1["latestRun"]["assessment"]["coverage"], "partial");
+    assert_eq!(
+        run1["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        run1["latestRun"]["assessment"]["missingParameters"],
+        json!(["excludedDeviceNames"])
+    );
+
+    let run1_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM microsoft_defender_endpoint_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(run1_complete);
+
+    let check1_id = run1["latestRun"]["checkId"].as_str().unwrap().to_owned();
+    let (status, check1) = get(&deployment, &format!("/api/checks/{check1_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{check1}");
+    assert_eq!(check1["check"]["source"]["coverage"], "partial");
+    assert_eq!(
+        check1["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        check1["check"]["source"]["unsetSettings"],
+        json!([EXCLUDED_DEVICE_NAMES.label])
+    );
+    assert_eq!(check1["check"]["source"]["ruleId"], RULE.id);
+    assert_eq!(check1["check"]["source"]["health"], "verified");
+
+    let (status, catalog1) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog1}");
+    assert_eq!(
+        catalog1["entry"]["scopes"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        catalog1["entry"]["scopes"][0]["unsetSettings"],
+        json!([EXCLUDED_DEVICE_NAMES.label])
+    );
+    assert_eq!(
+        catalog1["runs"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert_eq!(
+        catalog1["runs"][0]["unsetSettings"],
+        json!([EXCLUDED_DEVICE_NAMES.label])
+    );
+
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &check1_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // Run 2: confirm no exclusions -> decided Failed with empty coverageReasons & no unsetSettings.
+    let excluded_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, EXCLUDED_DEVICE_NAMES.key
+    );
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({ "state": "none" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+
+    let (status, run2) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run2}");
+    assert_eq!(run2["health"], "verified");
+    assert_eq!(run2["latestRun"]["outcome"], "failed");
+    assert_eq!(run2["latestRun"]["assessment"]["coverage"], "complete");
+    assert_eq!(
+        run2["latestRun"]["assessment"]["coverageReasons"],
+        json!([])
+    );
+    assert_eq!(
+        run2["latestRun"]["assessment"]["missingParameters"],
+        json!([])
+    );
+
+    let run2_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM microsoft_defender_endpoint_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(run2_complete);
+
+    let check2_id = run2["latestRun"]["checkId"].as_str().unwrap().to_owned();
+    let (status, check2) = get(&deployment, &format!("/api/checks/{check2_id}"), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{check2}");
+    assert_eq!(check2["check"]["source"]["coverage"], "complete");
+    assert_eq!(check2["check"]["source"]["coverageReasons"], json!([]));
+    assert!(check2["check"]["source"].get("unsetSettings").is_none());
+    assert!(check2["check"]["source"].get("ruleId").is_none());
+
+    let (bytes2, digest2) = export_check(&deployment, &operator, &workspace, &check2_id).await;
+    let verified2 =
+        portable::verify_judged(&bytes2[..], &digest2, replayable_rules(), &replay_judges())
+            .unwrap();
+    assert_eq!(verified2.outcome.as_str(), "failed");
 }

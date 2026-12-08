@@ -1,8 +1,8 @@
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { Connector, HealthReason, SecretProblem } from "./transport";
 
-/** A connection's state as one status and the one supporting phrase that says which state it is. */
-export type ConnectionState = { state: ConnectionHealthState; detail: string };
+/** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
+export type ConnectionState = { state: ConnectionHealthState; detail?: string };
 
 /**
  * The supporting phrase of each reason category a provider can report. A credential or grant that was refused
@@ -16,6 +16,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   pagination_gap: { failing: "Incomplete listing", degraded: "Incomplete listing" },
   out_of_licence: { failing: "Outside the licence", degraded: "Outside the licence" },
   unconfirmed_roster: { failing: "Roster not confirmed", degraded: "Roster not confirmed" },
+  setting_not_set: { failing: "A test setting is not set", degraded: "A test setting is not set" },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
@@ -33,18 +34,33 @@ const secretProblemTexts: Record<SecretProblem, string> = {
  * - connected and verified: the latest validation or run reached the source;
  * - needs attention: the latest attempt was refused, unreachable or partial, with the provider's reason category.
  */
-export function connectionState({ health, healthReason, lastRunCoverage, secretProblem }: Connector): ConnectionState {
-  if (secretProblem && health !== "disconnected") return { state: "failing", detail: secretProblemTexts[secretProblem] };
-  switch (health) {
+export function connectionState({
+  collection,
+  health,
+  healthReason,
+  lastRunCoverage,
+  secretProblem,
+}: Connector): ConnectionState {
+  switch (collection) {
+    case "not_configured":
+      return { state: "not_configured" };
     case "disconnected":
       return { state: "not_configured", detail: "Disconnected" };
-    case "unchecked":
-      return { state: "configured", detail: "Not checked yet" };
-    case "healthy":
-      return { state: "verified", detail: lastRunCoverage === "incomplete" ? "Last run incomplete" : "Verified" };
-    case "degraded":
-      return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : "Partial read" };
-    case "failing":
-      return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : "Credentials refused" };
+    case "connected":
+      if (secretProblem && health !== "disconnected") {
+        return { state: "failing", detail: secretProblemTexts[secretProblem] };
+      }
+      switch (health) {
+        case "disconnected":
+          return { state: "not_configured", detail: "Disconnected" };
+        case "unchecked":
+          return { state: "configured", detail: "Not checked yet" };
+        case "healthy":
+          return { state: "verified", detail: lastRunCoverage === "incomplete" ? "Last run incomplete" : "Verified" };
+        case "degraded":
+          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : "Partial read" };
+        case "failing":
+          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : "Credentials refused" };
+      }
   }
 }

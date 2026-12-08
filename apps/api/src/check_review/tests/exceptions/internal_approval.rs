@@ -17,14 +17,7 @@ fn state(pool: &PgPool) -> AppState {
 }
 
 async fn migrated() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 /// The workspace activity event that records the approval of `exception`.

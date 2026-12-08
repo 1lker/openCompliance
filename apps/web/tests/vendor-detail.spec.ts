@@ -158,7 +158,7 @@ async function expectNoViolations(page: Page) {
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", { tag: "@matrix" }, async ({ page }) => {
+test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   const rev4: Vendor = { ...activeVendor, revision: 4, change: "in_use", status: "in_use", lastReviewedOn: null, certificateName: null, certificateExpiresOn: null, certificateState: "no_certificate" };
   const rev3: Vendor = { ...rev4, revision: 3, change: "approved", status: "approved", dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Covered by SCCs." };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [fullReview], [activeVendor, rev4, rev3]));

@@ -720,7 +720,14 @@ test("disconnects after confirmation and reconnects through the header actions m
 });
 
 test("surfaces all 6 token failure modes, missing permission, missing parameters, page-1 404 retention state, roster gaps, and pagination/rate-limit warnings", async ({ page }) => {
-  await mockSession(page, operator);
+  await mockSession(page, operator, null);
+  const defaultCatalog = makeCatalog({
+    result: "failed",
+    checkId: "check-mde-sensor-coverage",
+    checkedAt: finishedAt,
+  });
+  let currentCatalog = defaultCatalog;
+  await page.route(catalogPath, (route) => route.fulfill({ json: currentCatalog }));
   let current = makeConnection();
   await page.route(connectionPath, (route) => route.fulfill({ json: current }));
 
@@ -809,13 +816,61 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
   await expect(permList).toContainText("Missing");
   await expect(pageStatuses(page).first()).toContainText("Machine.Read.All");
 
-  // 4. Missing excludedDeviceNames parameter surfaces human label and links to Test Settings.
+  // 4. Missing excludedDeviceNames parameter surfaces human label, links to Test Settings,
+  //    names unset settings on both run-backed and catalog-backed rows, and keeps the
+  //    Managed computers table and Scope counts visible.
+  const staleCatalog = makeCatalog({
+    result: "failed",
+    checkId: "check-mde-older",
+    checkedAt: "2026-12-04T09:00:00Z",
+  });
+  const catalogOnlyRuleTitle = "Defender tamper protection policy";
+  const catalogOnlyEntry: TestCatalogEntry = {
+    ruleId: "microsoft-defender-endpoint-tamper-policy",
+    title: catalogOnlyRuleTitle,
+    provider: "microsoft_defender_endpoint",
+    version: "microsoft-defender-endpoint-tamper-policy@1",
+    permissions: ["Machine.Read.All"],
+    resourceScope: "Connected Microsoft Defender for Endpoint tenant.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Configure the approved tamper protection policy.",
+    versions: [{
+      version: "microsoft-defender-endpoint-tamper-policy@1",
+      checks: catalogOnlyRuleTitle,
+      passesWhen: "Tamper protection matches approved policy.",
+      failsWhen: "Tamper protection is disabled.",
+      insufficientWhen: "Approved tamper policy is not set.",
+    }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: tenantId,
+      targetName: `Microsoft Defender for Endpoint (${tenantId})`,
+      result: "insufficient_evidence",
+      ruleVersion: "microsoft-defender-endpoint-tamper-policy@1",
+      versionKnown: true,
+      checkId: "check-mde-tamper-policy",
+      checkedAt: finishedAt,
+      coverage: "partial",
+      coverageReasons: ["setting_not_set"],
+      unsetSettings: ["Approved tamper policy"],
+      runReason: null,
+      lastCompleteRunAt: null,
+    }],
+  };
+  currentCatalog = {
+    ...staleCatalog,
+    entries: [...staleCatalog.entries, catalogOnlyEntry],
+  };
   current = makeConnection({
     settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
     latestRun: makeRun({
       outcome: "insufficient_evidence",
       assessment: makeAssessment({
         outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
         missingParameters: ["excludedDeviceNames"],
       }),
     }),
@@ -824,6 +879,16 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
   const missingParamBanner = pageStatuses(page).first();
   await expect(missingParamBanner).toContainText("Excluded device names");
   await expect(missingParamBanner.locator(`a[href="/tests?rule=${ruleId}"]`)).toBeVisible();
+  const sensorRow = testRow(page, ruleTitle);
+  await expect(sensorRow).toContainText("Excluded device names is not set");
+  await expect(sensorRow).toContainText("1 of 3 onboarded");
+  await expect(sensorRow).not.toContainText("Not read in full");
+  const catalogRow = testRow(page, catalogOnlyRuleTitle);
+  await expect(catalogRow).toContainText("Approved tamper policy is not set");
+  const computersTable = page.getByRole("table", { name: "Managed computers" });
+  await expect(computersTable).toBeVisible();
+  await expect(computersTable).toContainText("northwind-win-01.corp.example");
+  currentCatalog = defaultCatalog;
 
   // 5. Distinct diagnostics for page-1 HTTP 404 retention state, missing roster, incomplete roster, rate limit, and pagination gap.
   const incompleteCases = [
@@ -943,7 +1008,7 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`meets WCAG 2.1 AA with no horizontal overflow in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`meets WCAG 2.1 AA with no horizontal overflow in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
     await setAppearance(page, mode);
     await mockSession(page, operator);
     await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection() }));

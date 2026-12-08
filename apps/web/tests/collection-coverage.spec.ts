@@ -97,7 +97,7 @@ async function mockWorkspace(page: Page, coverage: () => Coverage | null, enable
   );
 }
 
-test("shows how far collection is behind, why the last run stopped, and when it is current again", { tag: "@matrix" }, async ({
+test("shows how far collection is behind, why the last run stopped, and when it is current again", { tag: "@narrow" }, async ({
   page,
 }) => {
   let coverage: Coverage | null = behind;

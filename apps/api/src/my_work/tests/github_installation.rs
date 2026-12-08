@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, process::Command, sync::Arc};
+use std::{num::NonZeroU64, sync::Arc};
 
 use url::Url;
 
@@ -14,18 +14,7 @@ const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const REMEDIATIONS: &str = "/api/remediations";
 
 fn test_rsa_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 fn app_with_github(

@@ -20,15 +20,10 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        let pool = crate::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
         )
-        .await
-        .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        .await;
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

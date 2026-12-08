@@ -11,6 +11,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useState } from "react";
 import { isCheckStatus } from "../api";
 import { isControlDate } from "../controls/transport";
+import { codePointLength } from "../shared/decoders";
+import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -18,10 +20,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
 import {
-  MANUAL_CUSTODIAN_REF_MAX,
   MANUAL_RULES,
-  MANUAL_TITLE_MAX,
-  MAX_REASON_CHARS,
   isValidBranchName,
   isValidSha256Digest,
   type BitbucketManualEvidenceOutcome,
@@ -235,14 +234,14 @@ export function ManualEvidenceDrawer({
     : undefined;
   const titleError = trimmedTitle.length === 0
     ? "Enter an evidence title."
-    : [...trimmedTitle].length > MANUAL_TITLE_MAX
-      ? `Use up to ${MANUAL_TITLE_MAX} characters.`
+    : codePointLength(trimmedTitle) > TITLE_MAX
+      ? `Use up to ${TITLE_MAX} characters.`
       : undefined;
   const dateError = !dateString ? "Choose the date the evidence was captured." : undefined;
   const custodianError = trimmedCustodian.length === 0
     ? "Enter a custodian reference."
-    : [...trimmedCustodian].length > MANUAL_CUSTODIAN_REF_MAX
-      ? `Use up to ${MANUAL_CUSTODIAN_REF_MAX} characters.`
+    : codePointLength(trimmedCustodian) > TITLE_MAX
+      ? `Use up to ${TITLE_MAX} characters.`
       : undefined;
 
   const docIdError = sourceMode === "document" && (parsedDocId === null || !Number.isSafeInteger(parsedDocId))
@@ -260,8 +259,8 @@ export function ManualEvidenceDrawer({
     : trimmedDigest.length > 0 && !isValidSha256Digest(trimmedDigest)
       ? "Use sha256: followed by 64 lowercase hexadecimal characters."
       : undefined;
-  const notesError = [...trimmedNotes].length > MAX_REASON_CHARS
-    ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters.`
+  const notesError = codePointLength(trimmedNotes) > SHORT_REASON_MAX
+    ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`
     : undefined;
 
   const disabledReason = repoError
@@ -375,7 +374,7 @@ export function ManualEvidenceDrawer({
       <TextInput
         label="Title"
         type="text"
-        description={`Short description of the screenshot or export (up to ${MANUAL_TITLE_MAX} characters).`}
+        description={`Short description of the screenshot or export (up to ${TITLE_MAX} characters).`}
         value={title}
         onChange={setTitle}
         isDisabled={busy}
@@ -391,7 +390,7 @@ export function ManualEvidenceDrawer({
       <TextInput
         label="Custodian reference"
         type="text"
-        description={`Who captured or exported this evidence, or its ticket reference (up to ${MANUAL_CUSTODIAN_REF_MAX} characters).`}
+        description={`Who captured or exported this evidence, or its ticket reference (up to ${TITLE_MAX} characters).`}
         value={custodianRef}
         onChange={setCustodianRef}
         isDisabled={busy}
@@ -473,11 +472,11 @@ export function ManualEvidenceDrawer({
       <TextArea
         label="Notes"
         isOptional
-        description={`Optional context for reviewers (up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters).`}
+        description={`Optional context for reviewers (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
         value={notes}
         onChange={setNotes}
         rows={3}
-        maxLength={MAX_REASON_CHARS}
+        maxLength={SHORT_REASON_MAX}
         isDisabled={busy}
         status={submitted && notesError ? { type: "error", message: notesError } : undefined}
       />

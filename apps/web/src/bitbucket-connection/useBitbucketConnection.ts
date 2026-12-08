@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
 import { useActionToast } from "../ui/feedback";
@@ -11,7 +12,6 @@ import {
   bitbucketEmergencyRuleQuery,
 } from "./queries";
 import {
-  BitbucketApiError,
   EMERGENCY_RULE_ID,
   EMERGENCY_SETTING_KEYS,
   configureBitbucketSchedule,
@@ -85,7 +85,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
   const load: BitbucketLoadState = useMemo(() => {
     if (connectionQuery.data) return { kind: "ready", view: connectionQuery.data };
     if (connectionQuery.isError && !connectionQuery.isFetching) {
-      if (connectionQuery.error instanceof BitbucketApiError && connectionQuery.error.status === 404) {
+      if (connectionQuery.error instanceof ApiError && connectionQuery.error.status === 404) {
         return { kind: "unavailable" };
       }
       return { kind: "error" };
@@ -218,11 +218,11 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
   const runNow = useCallback(() => {
     runMutation.mutate(undefined, {
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed(runErrorMessage(error), {
-          retry: error instanceof BitbucketApiError && (error.status === 404 || error.status === 409) ? undefined : runNow,
+          retry: error instanceof ApiError && (error.status === 404 || error.status === 409) ? undefined : runNow,
         });
-        if (error instanceof BitbucketApiError && (error.status === 404 || error.status === 409)) {
+        if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
           refreshConnection();
         }
       },
@@ -236,7 +236,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
       {
         onSuccess: () => toast.done("Schedule turned off"),
         onError: (error) => {
-          if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+          if (isAuthError(error)) return;
           toast.failed(scheduleErrorMessage(error));
           refreshConnection();
         },

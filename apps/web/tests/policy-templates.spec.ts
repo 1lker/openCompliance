@@ -210,7 +210,7 @@ function drawer(page: Page) {
   return page.getByRole("dialog", { name: "Start from a template" });
 }
 
-test("a row with no policy linked offers its template, and a row that has one does not", { tag: "@matrix" }, async ({ page }) => {
+test("a row with no policy linked offers its template, and a row that has one does not", async ({ page }) => {
   await fixture(page);
   await expect(row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
   const unadopted = row(page, "Risk management policy");
@@ -221,7 +221,7 @@ test("a row with no policy linked offers its template, and a row that has one do
   await expect(row(page, "Information security policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
 });
 
-test("a row's template makes a linked draft, lists the controls it could not link, and the row then reads draft", { tag: "@matrix" }, async ({ page }) => {
+test("a row's template makes a linked draft, lists the controls it could not link, and the row then reads draft", async ({ page }) => {
   const { creates, links } = await fixture(page);
   const incidentRowButtons = row(page, "Incident response policy");
   await incidentRowButtons.getByRole("button", { name: "Use template", exact: true }).click();
@@ -347,7 +347,7 @@ async function startIncidentDraft(page: Page) {
 /** As many as the shipped Incident Response Policy leaves to fill in. */
 const manyPlaceholders = Array.from({ length: 19 }, (_, index) => `[Placeholder ${index + 1}]`);
 
-test("a refusal keeps its way forward in reach, and closing the revision form returns to the record", { tag: "@matrix" }, async ({ page }) => {
+test("a refusal keeps its way forward in reach, and closing the revision form returns to the record", { tag: "@webkit" }, async ({ page }) => {
   await fixture(page, { listed: manyPlaceholders });
   await startIncidentDraft(page);
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();

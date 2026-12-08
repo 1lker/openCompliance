@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { describeRemediationError } from "./selectors";
 import {
   assignRemediation,
-  RemediationApiError,
   RemediationTimeoutError,
   verifyRemediation,
 } from "./transport";
@@ -87,12 +87,12 @@ export function useRemediationMutations({
       onSaved(saved);
     } catch (failure) {
       if (reqSignal.aborted) return;
-      if (failure instanceof RemediationApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         requestIds.resetAll();
       }
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         void handleAuthError(failure, reqSignal, isCurrent);
-      } else if (failure instanceof RemediationApiError && (failure.status === 409 || failure.status === 400)) {
+      } else if (failure instanceof ApiError && (failure.status === 409 || failure.status === 400)) {
         setFeedback({
           status: "warning",
           title: assignErrorTitle === "Could not save remediation ownership"
@@ -166,9 +166,9 @@ export function useRemediationMutations({
       onVerified(verified);
     } catch (failure) {
       if (reqSignal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         void handleAuthError(failure, reqSignal, isCurrent);
-      } else if (failure instanceof RemediationApiError && failure.status === 409) {
+      } else if (failure instanceof ApiError && failure.status === 409) {
         setFeedback({
           status: "warning",
           title: verifyErrorTitle === "Could not verify remediation" && verifyFallbackDescription.includes("recorded")

@@ -8,7 +8,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import type { Check } from "../api";
+import { SelfReportedSubject, sourceNoun } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
@@ -19,6 +20,20 @@ import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { DispositionRevision, SnapshotState } from "./types";
+
+function SnapshotSource({ evidence }: { evidence: Check }) {
+  if (evidence.selfReported) {
+    return <SelfReportedSubject subject={evidence.repository} source={evidence.selfReported} />;
+  }
+  const noun = sourceNoun(evidence.source);
+  return (
+    <MetadataListItem label={noun.label}>
+      {noun.identifier
+        ? <Code size="inherit">{evidence.repository}</Code>
+        : <Text>{evidence.source?.targetName ?? evidence.repository}</Text>}
+    </MetadataListItem>
+  );
+}
 
 export function HistoricalSnapshotPanel({
   snapshot,
@@ -71,13 +86,7 @@ export function HistoricalSnapshotPanel({
             <MetadataListItem label="Recorded outcome">
               <CheckResultBadge result={snapshot.receipt.evidence.status} />
             </MetadataListItem>
-            {snapshot.receipt.evidence.selfReported ? (
-              <SelfReportedSubject subject={snapshot.receipt.evidence.repository} source={snapshot.receipt.evidence.selfReported} />
-            ) : (
-              <MetadataListItem label="Repository">
-                <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
-              </MetadataListItem>
-            )}
+            <SnapshotSource evidence={snapshot.receipt.evidence} />
             <MetadataListItem label="Checked">
               <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
             </MetadataListItem>

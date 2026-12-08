@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, loadSession, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { loadSession, type WorkspaceAccess } from "../api";
+import { sameAccess, sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
@@ -19,7 +20,6 @@ import {
   isSessionView,
   resolveConfirmedReview404,
   roleStartView,
-  sameAccess,
   selectWorkspaceChecks,
 } from "./selectors";
 import type { PendingSessionDenial, ViewRefusal, WorkspaceState, WorkspaceView } from "./types";
@@ -91,6 +91,7 @@ export function useWorkspaceSession() {
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
+    access?.role,
   );
   const view = requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);

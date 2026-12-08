@@ -6,7 +6,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, ItemLines } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -14,7 +15,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { DsrApiError, dsrKeys, getDataSubjectRequest } from "./api";
+import { dsrKeys, getDataSubjectRequest } from "./api";
 import {
   DsrArt19Text,
   DsrDeadlineText,
@@ -75,14 +76,14 @@ export function DsrPeekDrawer({
 
   const failure = detailQuery.error;
   useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+    if (isAuthError(failure)) {
       onAccessChange(failure);
     }
   }, [failure, onAccessChange]);
 
   const detail = detailQuery.data?.request ?? null;
   const record = detail ?? summary;
-  const notFound = failure instanceof DsrApiError && (failure.status === 404 || failure.status === 400);
+  const notFound = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
   const title = record ? dsrDisplayTitle(record) : "Data subject request";
   const subtitle = record ? `${record.requesterRef} · Data subject request` : "Data subject request";
 
@@ -95,6 +96,7 @@ export function DsrPeekDrawer({
       title={title}
       subtitle={subtitle}
       isOpen
+      focusKey={requestId}
       onClose={onClose}
       hasNavigation={hasNavigation}
       onPrevious={onPrevious}

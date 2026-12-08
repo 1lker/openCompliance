@@ -2,6 +2,8 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { isNonBlankString, isNonEmptyString, isPositiveSafeInteger, isRecord, isTimestamp, isValidText } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
@@ -13,61 +15,59 @@ export type EvidenceMetadata = Pick<RecordEvidence, "title" | "evidenceOn" | "do
 /** A stored document version that evidence carries. */
 export type StoredEvidenceFile = components["schemas"]["StoredEvidenceFile"];
 
-const reference = /^[A-Za-z0-9._-]{1,160}$/;
+const reference = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
 const digest = /^sha256:[a-f0-9]{64}$/;
 const recordId = /^[1-9][0-9]*$/;
 
 /** The review that accepted the record, or null when none did. */
 function isAcceptance(value: unknown) {
   if (value === null) return true;
-  if (typeof value !== "object") return false;
-  const { evidenceRequestId, reviewedAt, reviewedBy, independent } = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const { evidenceRequestId, reviewedAt, reviewedBy, independent } = value;
   return typeof evidenceRequestId === "string" && recordId.test(evidenceRequestId)
-    && typeof reviewedAt === "string" && Number.isFinite(Date.parse(reviewedAt))
-    && typeof reviewedBy === "object" && reviewedBy !== null && isValidMemberId((reviewedBy as Record<string, unknown>).id)
-    && typeof (reviewedBy as Record<string, unknown>).displayName === "string" && typeof independent === "boolean";
+    && isTimestamp(reviewedAt)
+    && isRecord(reviewedBy) && isValidMemberId(reviewedBy.id)
+    && typeof reviewedBy.displayName === "string" && typeof independent === "boolean";
 }
 
 /** A stored document version, or null for a custodian reference. */
 export function isStoredFile(value: unknown): value is StoredEvidenceFile | null {
   if (value === null) return true;
-  if (typeof value !== "object") return false;
-  const { documentId, version, digest: fileDigest, fileName, contentType, sizeBytes, uploadedThrough } = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const { documentId, version, digest: fileDigest, fileName, contentType, sizeBytes, uploadedThrough } = value;
   return typeof documentId === "string" && recordId.test(documentId)
-    && (uploadedThrough === undefined || (typeof uploadedThrough === "string" && uploadedThrough.trim() !== ""))
-    && typeof version === "number" && Number.isSafeInteger(version) && version > 0
+    && (uploadedThrough === undefined || isNonBlankString(uploadedThrough))
+    && isPositiveSafeInteger(version)
     && typeof fileDigest === "string" && digest.test(fileDigest)
-    && typeof fileName === "string" && fileName.length > 0 && typeof contentType === "string"
-    && typeof sizeBytes === "number" && Number.isSafeInteger(sizeBytes) && sizeBytes > 0;
+    && isNonEmptyString(fileName) && typeof contentType === "string"
+    && isPositiveSafeInteger(sizeBytes);
 }
 
 export function isManualEvidence(value: unknown): value is ManualEvidence {
-  if (typeof value !== "object" || value === null) return false;
-  const evidence = value as Record<string, unknown>;
-  return typeof evidence.id === "string" && recordId.test(evidence.id)
-    && typeof evidence.controlRevision === "number" && Number.isSafeInteger(evidence.controlRevision)
-    && evidence.controlRevision > 0 && typeof evidence.title === "string"
-    && typeof evidence.documentReference === "string" && reference.test(evidence.documentReference)
-    && typeof evidence.documentDigest === "string" && digest.test(evidence.documentDigest)
-    && isControlDate(evidence.evidenceOn)
-    && typeof evidence.recordedAt === "string" && Number.isFinite(Date.parse(evidence.recordedAt))
-    && isValidMemberId(evidence.submittedByMemberId)
-    && (evidence.submittedBy === undefined || evidence.submittedBy === null || isPersonOf(evidence.submittedBy, evidence.submittedByMemberId))
-    && isAcceptance(evidence.acceptance)
-    && (evidence.document === undefined || isStoredFile(evidence.document));
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string" && recordId.test(value.id)
+    && isPositiveSafeInteger(value.controlRevision) && typeof value.title === "string"
+    && typeof value.documentReference === "string" && reference.test(value.documentReference)
+    && typeof value.documentDigest === "string" && digest.test(value.documentDigest)
+    && isControlDate(value.evidenceOn)
+    && isTimestamp(value.recordedAt)
+    && isValidMemberId(value.submittedByMemberId)
+    && (value.submittedBy === undefined || value.submittedBy === null || isPersonOf(value.submittedBy, value.submittedByMemberId))
+    && isAcceptance(value.acceptance)
+    && (value.document === undefined || isStoredFile(value.document));
 }
 
 export type EvidenceMetadataField = keyof EvidenceMetadata;
 
 export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProblem<EvidenceMetadataField> | undefined {
-  if (!metadata.title || metadata.title.includes("\0") || [...metadata.title].length > 160) {
-    return { field: "title", message: "Enter a title of up to 160 characters." };
+  if (!isValidText(metadata.title, TITLE_MAX)) {
+    return { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` };
   }
   if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: "Enter a valid evidence date." };
   if (!reference.test(metadata.documentReference)) {
     return {
       field: "documentReference",
-      message: "Enter a document reference of up to 160 letters, digits, periods, underscores, or hyphens.",
+      message: `Enter a document reference of up to ${TITLE_MAX} letters, digits, periods, underscores, or hyphens.`,
     };
   }
   if (!digest.test(metadata.documentDigest)) {

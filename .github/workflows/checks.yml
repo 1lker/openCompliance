@@ -54,7 +54,7 @@ jobs:
           pnpm --dir apps/web exec playwright install --with-deps chromium webkit
           OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
-          OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test
+          OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test:matrix
       - name: Test secure evidence access
         run: scripts/test-evidence-access.sh
       - name: Show Compose logs

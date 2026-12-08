@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import type { VendorRoute } from "./route";
-import { listVendors, loadVendor, VendorApiError, type VendorDetail, type VendorPage } from "./transport";
+import { listVendors, loadVendor, type VendorDetail, type VendorPage } from "./transport";
 
 export type Loaded<T> =
   | { status: "loading"; data: T | null }
@@ -12,11 +12,11 @@ export type Loaded<T> =
 
 /** A signed-out or refused read goes through the session's one sign-in and refusal path, never a retryable failure. */
 function settle<T>(failure: unknown, previous: T | null, onAccessChange: (error?: ApiError) => void): Loaded<T> {
-  if (failure instanceof VendorApiError && (failure.status === 401 || failure.status === 403)) {
+  if (isAuthError(failure)) {
     onAccessChange(failure);
     return { status: "loading", data: previous };
   }
-  if (failure instanceof VendorApiError && failure.status === 404) return { status: "missing", data: null };
+  if (isNotFoundError(failure)) return { status: "missing", data: null };
   return { status: "failed", data: previous };
 }
 
@@ -76,7 +76,7 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
       // A link whose vendor ID the server refuses as malformed names no vendor: it reads as not found, not as a failure to retry.
-      const next: Loaded<VendorDetail> = failure instanceof VendorApiError && failure.status === 400
+      const next: Loaded<VendorDetail> = failure instanceof ApiError && failure.status === 400
         ? { status: "missing", data: null }
         : settle(failure, previous, onAccessChange);
       if (next.status === "missing" && detailRef.current?.vendor.id === activeDetailId) {

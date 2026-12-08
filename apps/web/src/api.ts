@@ -1,5 +1,10 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { providerDisplay } from "./connectors/providerDisplay";
+import { ApiError } from "./shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+
+export { ApiError, isNonNegativeSafeInteger, isRecord };
 
 type CheckPageResponse =
   paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
@@ -22,37 +27,27 @@ export type CheckSource = components["schemas"]["CheckSource"];
 export type SelfReportedSource = components["schemas"]["SelfReportedSource"];
 export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
 
-export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`Evidence request failed (HTTP ${status})`);
-    this.name = "ApiError";
-  }
-}
-
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 /** Every status the API reports for a check, as a decoder accepts it. */
 export function isCheckStatus(value: unknown): value is CheckStatus {
   return typeof value === "string" && validCheckStatuses.has(value);
 }
 
-const validProviders = new Set<string>([
-  "github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
-  "supabase", "vercel", "cloudflare", "netlify",
-  "heroku", "render", "digitalocean", "mongodb_atlas",
-  "intune", "jamf_pro",
-  "azure_devops", "bitbucket", "gitlab",
-  "crowdstrike_falcon", "microsoft_defender_endpoint",
-]);
+/** Every connector provider the API can send, derived from the exhaustive `providerDisplay` map. */
+export function isConnectorProvider(value: unknown): value is CheckSource["provider"] {
+  return typeof value === "string" && Object.hasOwn(providerDisplay, value);
+}
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
-const validCoverageReasons = new Set<string>([
-  "missing_permission",
-  "pagination_gap",
-  "rate_limit",
-  "source_unavailable",
-  "out_of_licence",
-  "unconfirmed_roster",
-]);
+const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true> = {
+  missing_permission: true,
+  pagination_gap: true,
+  rate_limit: true,
+  source_unavailable: true,
+  out_of_licence: true,
+  unconfirmed_roster: true,
+  setting_not_set: true,
+};
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
 const validPresets = new Set<string>([
@@ -71,14 +66,6 @@ function isGrant(value: unknown): value is Grant {
 
 export function isConnectorHealth(value: unknown): value is ConnectorHealth {
   return typeof value === "string" && validHealth.has(value as ConnectorHealth);
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
@@ -112,10 +99,6 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   };
 }
 
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function decodeCheckSummary(value: unknown): CheckSummary {
   if (
     !isRecord(value)
@@ -127,7 +110,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     || !validCheckStatuses.has(value.status)
     || (value.provider !== undefined
       && value.provider !== null
-      && (typeof value.provider !== "string" || !validProviders.has(value.provider)))
+      && !isConnectorProvider(value.provider))
   ) {
     throw new Error("Invalid check summary payload");
   }
@@ -138,7 +121,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
-    ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
+    ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
     ...(value.selfReported !== undefined && value.selfReported !== null
       ? { selfReported: decodeSelfReported(value.selfReported) }
       : {}),
@@ -183,28 +166,35 @@ function decodeObservation(value: unknown): Observation {
 
 /** Whether `value` lists only coverage reasons the API names. */
 export function isCoverageReasons(value: unknown): value is CheckSource["coverageReasons"] {
-  return Array.isArray(value) && value.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason));
+  return Array.isArray(value)
+    && value.every((reason) => typeof reason === "string" && Object.hasOwn(validCoverageReasons, reason));
 }
 
 export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
-    || typeof value.provider !== "string"
-    || !validProviders.has(value.provider)
+    || !isConnectorProvider(value.provider)
+    || (value.ruleId !== undefined && value.ruleId !== null && typeof value.ruleId !== "string")
     || typeof value.targetName !== "string"
     || typeof value.coverage !== "string"
     || !validCoverage.has(value.coverage)
     || !isCoverageReasons(value.coverageReasons)
+    || (value.unsetSettings !== undefined
+      && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
   }
 
   return {
-    provider: value.provider as CheckSource["provider"],
+    provider: value.provider,
+    ...(typeof value.ruleId === "string" ? { ruleId: value.ruleId } : {}),
     targetName: value.targetName,
     coverage: value.coverage as CheckSource["coverage"],
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    ...(Array.isArray(value.unsetSettings) && value.unsetSettings.length > 0
+      ? { unsetSettings: value.unsetSettings as string[] }
+      : {}),
     health: value.health as CheckSource["health"],
   };
 }

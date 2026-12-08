@@ -11,13 +11,14 @@ use super::{
     client::{Token, retry_after},
     observe,
     rules::{
-        self, AUDIT_LOG_DRAIN, DRAIN_READ, ENV_NO_READABLE_SECRETS, EXEMPT_ENV_KEYS,
-        GIT_FORK_PROTECTION, IP_BLOCKING_READ, LEAVER_GRACE_DAYS, LEAVERS_REMOVED,
-        MIN_CERT_DAYS_REMAINING, OWNER_COUNT_RANGE, Outcome, PARAMETERS,
-        PREVIEW_DEPLOYMENT_PROTECTION, PRODUCTION_SECRETS_SEPARATED, PROJECT_DOMAIN_READ,
-        PROJECT_ENV_READ, PROJECT_READ, PUBLIC_PREVIEW_PROJECTS, Receipt, RuleSettings,
-        SAML_CONFIG_READ, SAML_SSO_ENFORCED, SHARED_ENV_READ, SourceError, TEAM_OWNER_COUNT,
-        TLS_CERTIFICATES_VALID, WAF_ENABLED,
+        self, AUDIT_LOG_DRAIN, CATALOG, COLLECTOR_VERSION, COLLECTOR_VERSION_V1, DRAIN_READ,
+        ENV_NO_READABLE_SECRETS, ENV_NO_READABLE_SECRETS_V1, EXEMPT_ENV_KEYS, GIT_FORK_PROTECTION,
+        IP_BLOCKING_READ, JUDGES, LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_CERT_DAYS_REMAINING,
+        OWNER_COUNT_RANGE, Outcome, PARAMETERS, PREVIEW_DEPLOYMENT_PROTECTION,
+        PRODUCTION_SECRETS_SEPARATED, PROJECT_DOMAIN_READ, PROJECT_ENV_READ, PROJECT_READ,
+        PUBLIC_PREVIEW_PROJECTS, Receipt, RuleSettings, SAML_CONFIG_READ, SAML_SSO_ENFORCED,
+        SHARED_ENV_READ, SourceError, TEAM_OWNER_COUNT, TEAM_READ, TLS_CERTIFICATES_VALID,
+        V1_RULES, WAF_ENABLED, WAF_ENABLED_V1,
     },
     test_support::{
         FakeVercel, PROJECT_API, PROJECT_WEB, Page, TEAM_ID, TOKEN, TRAP_SECRET, active_saml_json,
@@ -100,7 +101,7 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
         );
     }
 
-    // Strictly HTTP GET only, and every project env request passes decrypt=false.
+    // Strictly HTTP GET only, and project env requests omit the deprecated decrypt parameter.
     assert!(fake.methods().iter().all(|method| method == "GET"));
     let project_env_uris: Vec<String> = fake
         .uris()
@@ -109,8 +110,7 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
         .collect();
     assert_eq!(project_env_uris.len(), 2);
     for uri in &project_env_uris {
-        assert!(uri.contains("decrypt=false"), "{uri}");
-        assert!(!uri.contains("decrypt=true"), "{uri}");
+        assert!(!uri.contains("decrypt="), "{uri}");
     }
 
     // Offline Receipt::replay ignores stored outcomes and reproduces all ten verdicts.
@@ -233,11 +233,24 @@ async fn team_owner_count_checks_unset_below_min_above_max_and_in_range() {
             &collected.settings,
             collected.started_at,
         );
-        assert_eq!(
-            result_for(&results, TEAM_OWNER_COUNT.id).outcome(),
-            expected.contract(),
-            "{range:?}"
-        );
+        let owner_check = result_for(&results, TEAM_OWNER_COUNT.id);
+        assert_eq!(owner_check.outcome(), expected.contract(), "{range:?}");
+        if range.is_none() {
+            assert_eq!(
+                owner_check.collection().coverage.reasons(),
+                &[CoverageReason::SettingNotSet]
+            );
+            assert!(
+                !owner_check
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .contains(&CoverageReason::UnconfirmedRoster)
+            );
+            assert_eq!(owner_check.blocking_settings(), &[OWNER_COUNT_RANGE.key]);
+        } else {
+            assert!(owner_check.blocking_settings().is_empty());
+        }
         verify_all_portable(&results);
     }
 }
@@ -288,10 +301,23 @@ async fn leavers_removed_handles_active_leaver_pending_invite_missing_roster_and
         &collected.settings,
         collected.started_at,
     );
+    let leaver_unset = result_for(&results, LEAVERS_REMOVED.id);
     assert_eq!(
-        result_for(&results, LEAVERS_REMOVED.id).outcome(),
+        leaver_unset.outcome(),
         Outcome::InsufficientEvidence.contract()
     );
+    assert_eq!(
+        leaver_unset.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !leaver_unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(leaver_unset.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     verify_all_portable(&results);
 
     // Unexpired email invite for a leaver -> Failed.
@@ -505,9 +531,25 @@ async fn waf_preview_protection_and_git_fork_protection_detect_failures_and_403_
             .iter()
             .any(|obs| obs.detail.contains(IP_BLOCKING_READ))
     );
+    let preview_unset = result_for(&results, PREVIEW_DEPLOYMENT_PROTECTION.id);
     assert_eq!(
-        result_for(&results, PREVIEW_DEPLOYMENT_PROTECTION.id).outcome(),
+        preview_unset.outcome(),
         Outcome::InsufficientEvidence.contract()
+    );
+    assert_eq!(
+        preview_unset.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !preview_unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        preview_unset.blocking_settings(),
+        &[PUBLIC_PREVIEW_PROJECTS.key]
     );
     assert_eq!(
         result_for(&results, GIT_FORK_PROTECTION.id).outcome(),
@@ -670,7 +712,7 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
 
     // Readable secret + shared prod/preview secret -> both env rules fail without leaking values.
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [
                 env_json(
@@ -714,7 +756,7 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
     // Viewer RBAC 403 on project/shared env vars -> InsufficientEvidence naming both permissions.
     for project_id in [PROJECT_WEB, PROJECT_API] {
         fake.set(
-            &format!("/v10/projects/{project_id}/env?decrypt=false&teamId={TEAM_ID}"),
+            &format!("/v10/projects/{project_id}/env?teamId={TEAM_ID}"),
             vec![Page::status(StatusCode::FORBIDDEN)],
         );
     }
@@ -755,7 +797,7 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
     // hiddenProductionEnvCount > 0 -> InsufficientEvidence naming projectEnvVars:list,read.
     fake.enterprise_healthy();
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [],
             "hiddenProductionEnvCount": 2,
@@ -1162,7 +1204,7 @@ async fn missing_required_collection_wrappers_and_single_env_object_yield_invali
     // Missing `envs` wrapper on GET /v10/projects/{id}/env -> InvalidResponse, never Passed.
     let fake = FakeVercel::start().await;
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({}))],
     );
     let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
@@ -1201,7 +1243,7 @@ async fn missing_required_collection_wrappers_and_single_env_object_yield_invali
     // secret -> InvalidResponse -> InsufficientEvidence (never Passed) and no secret leaked.
     fake.enterprise_healthy();
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "key": "STRIPE_API_KEY",
             "type": "plain",
@@ -1337,7 +1379,7 @@ async fn missing_required_collection_wrappers_and_single_env_object_yield_invali
         }))],
     );
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [{
                 "id": "env_ok",
@@ -1714,7 +1756,7 @@ async fn env_exempt_keys_and_public_prefixes_with_offline_judge_replay() {
     // (a) Public-prefix browser keys (NEXT_PUBLIC_, VITE_, PUBLIC_) stored as Config across
     // production and preview pass both env checks with empty exempt_env_keys.
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [
                 env_json(
@@ -1766,7 +1808,7 @@ async fn env_exempt_keys_and_public_prefixes_with_offline_judge_replay() {
     // (b) A credential-named key without a public prefix (STRIPE_API_KEY) still fails both rules
     // when exempt_env_keys is empty, and also fails when another project is allowlisted.
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [
                 env_json(
@@ -1897,7 +1939,7 @@ async fn project_env_vars_without_id_decode_preserve_distinct_entries_and_flag_u
     let settings = configured_settings();
 
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [
                 {
@@ -2259,7 +2301,7 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
 
     // Policy absent on Hobby WITH a per-variable shared production secret -> still Failed.
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::ok(json!({
             "envs": [env_json(
                 "env_shared_hobby",
@@ -2319,7 +2361,7 @@ async fn git_fork_protection_handles_403_pagination_gap_omitted_flag_and_non_git
     );
     verify_all_portable(&results);
 
-    // Pagination gap on /v10/projects -> InsufficientEvidence (Partial, PaginationGap).
+    // Pagination gap on /v10/projects with numeric pagination.next -> sends `until=`, not `from=`.
     fake.enterprise_healthy();
     fake.set(
         &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
@@ -2329,10 +2371,22 @@ async fn git_fork_protection_handles_403_pagination_gap_omitted_flag_and_non_git
         }))],
     );
     fake.set(
-        &format!("/v10/projects?teamId={TEAM_ID}&limit=100&from=1700000002000"),
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100&until=1700000002000"),
         vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
     );
     let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&until=1700000002000"
+        )),
+        1
+    );
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&from=1700000002000"
+        )),
+        0
+    );
     let results = rules::evaluate_all(
         WORKSPACE,
         &collected.receipt.inputs,
@@ -2456,6 +2510,11 @@ async fn bounded_truncation_preserves_late_alphabet_failures_and_gaps_ahead_of_p
                     bot_id_enabled: Some(false),
                     rule_count: 1,
                     ip_count: 0,
+                    enforcing_managed_rules: Vec::new(),
+                    enforcing_crs_groups: Vec::new(),
+                    enforcing_rule_count: 1,
+                    enforcing_ip_count: 0,
+                    log_only_count: 0,
                 })
             },
             error: (idx == 398).then_some(SourceError::Unavailable),
@@ -2536,4 +2595,1170 @@ async fn bounded_truncation_preserves_late_alphabet_failures_and_gaps_ahead_of_p
         );
     }
     verify_all_portable(&results);
+}
+
+#[tokio::test]
+async fn forbidden_invalid_token_and_mid_run_auth_failure_revoke_connector_while_rbac_403_stays_permission_denied()
+ {
+    let (_dir, file) = token_file();
+    let settings = configured_settings();
+
+    // Top-level `invalidToken: true`, nested `error.invalidToken: true`, and `missingToken: true`
+    // on HTTP 403 classify as SourceError::Authentication -> Failure::TokenRefused + Revoked.
+    for body in [
+        json!({ "invalidToken": true }),
+        json!({ "error": { "code": "forbidden", "invalidToken": true } }),
+        json!({ "missingToken": true }),
+        json!({ "error": { "code": "forbidden", "missingToken": true } }),
+        json!({ "error": { "code": "enterprise_required", "invalidToken": true } }),
+    ] {
+        let fake = FakeVercel::start().await;
+        fake.set(
+            &format!("/v2/teams/{TEAM_ID}"),
+            vec![Page::json_status(StatusCode::FORBIDDEN, body.clone())],
+        );
+        let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file.clone());
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        assert_eq!(collected.failure, Some(Failure::TokenRefused), "{body}");
+        assert_eq!(collected.health.state, HealthState::Revoked, "{body}");
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::MissingPermission),
+            "{body}"
+        );
+        assert_eq!(
+            collected.receipt.inputs.team_error,
+            Some(SourceError::Authentication),
+            "{body}"
+        );
+        assert_eq!(
+            fake.hits(&format!("/v10/projects?teamId={TEAM_ID}&limit=100")),
+            0,
+            "token refusal must stop further reads: {body}"
+        );
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        let saml = result_for(&results, SAML_SSO_ENFORCED.id);
+        assert!(
+            saml.observations()
+                .iter()
+                .any(|obs| obs.detail.contains("403") && obs.detail.contains("invalidToken")),
+            "auth observation should explain HTTP 403 invalidToken: {:?}",
+            saml.observations()
+        );
+        verify_all_portable(&results);
+    }
+
+    // Mid-run HTTP 403 `invalidToken: true` on a later endpoint (even after an earlier RBAC 403)
+    // must yield HealthState::Revoked, never Degraded.
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v1/drains?includeDeliveryStats=true&teamId={TEAM_ID}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "error": { "code": "forbidden", "invalidToken": true } }),
+        )],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file.clone());
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(
+        collected.receipt.inputs.drains_error,
+        Some(SourceError::PermissionDenied)
+    );
+    assert_eq!(
+        collected.receipt.inputs.projects_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+
+    // Mid-pagination HTTP 403 `invalidToken: true` on page 2 of members preserves Authentication
+    // and revokes connector health rather than masking it as PaginationGap.
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v3/teams/{TEAM_ID}/members?limit=100&until=1700000001000"),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "invalidToken": true }),
+        )],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file.clone());
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.inputs.members_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(collected.health.state, HealthState::Revoked);
+
+    // Ordinary RBAC HTTP 403 without `invalidToken` / `missingToken` remains PermissionDenied
+    // and Degraded (not Revoked).
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "error": { "code": "forbidden", "message": "missing project scope" } }),
+        )],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.inputs.projects_error,
+        Some(SourceError::PermissionDenied)
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+}
+
+#[tokio::test]
+async fn env_no_readable_secrets_v2_allows_non_sensitive_and_public_plain_config_while_failing_secrets_and_unscoped_plain()
+ {
+    let fake = FakeVercel::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
+    let settings = configured_settings();
+
+    // Non-sensitive Config vars and browser-public prefixes with `type: "plain"` (including
+    // whitespace/casing variations) pass when `securityIssues` is empty.
+    fake.set(
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "envs": [
+                env_json(
+                    "env_pub_padded",
+                    "NEXT_PUBLIC_API_URL",
+                    " plain ",
+                    Some(" config "),
+                    &["production", "preview"],
+                    &[],
+                ),
+                env_json(
+                    "env_region",
+                    "APP_REGION",
+                    "plain",
+                    Some("config"),
+                    &["production"],
+                    &[],
+                ),
+                env_json(
+                    "env_vite",
+                    "VITE_APP_URL",
+                    "plain",
+                    None,
+                    &["production", "preview"],
+                    &[],
+                ),
+                env_json(
+                    "env_astro",
+                    "PUBLIC_SITE_URL",
+                    "plain",
+                    None,
+                    &["production"],
+                    &[],
+                ),
+            ],
+            "hiddenProductionEnvCount": 0,
+            "pagination": { "count": 4, "next": null, "prev": null }
+        }))],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        result_for(&results, ENV_NO_READABLE_SECRETS.id).outcome(),
+        Outcome::Passed.contract()
+    );
+    verify_all_portable(&results);
+
+    // Every case that must still fail under @2:
+    // 1. Browser-public Config var flagged by Vercel `securityIssues: ["readable-secret"]`
+    // 2. Sensitive-named key stored with `type: "plain"` even with `visibility: "config"`
+    // 3. Non-sensitive non-public key with `type: "plain"` and `visibility: None`
+    // 4. Non-sensitive non-public key with `type: "plain"` and `visibility: "secret"`
+    for (case_name, env) in [
+        (
+            "public-prefix-with-readable-secret-issue",
+            env_json(
+                "env_issue",
+                "NEXT_PUBLIC_API_URL",
+                "plain",
+                Some("config"),
+                &["production"],
+                &["readable-secret"],
+            ),
+        ),
+        (
+            "sensitive-key-plain-config",
+            env_json(
+                "env_stripe",
+                "STRIPE_API_KEY",
+                "plain",
+                Some("config"),
+                &["production"],
+                &[],
+            ),
+        ),
+        (
+            "non-public-plain-without-visibility",
+            env_json(
+                "env_unscoped_plain",
+                "APP_CONFIG",
+                "plain",
+                None,
+                &["production"],
+                &[],
+            ),
+        ),
+        (
+            "non-public-plain-secret-visibility",
+            env_json(
+                "env_plain_secret_vis",
+                "APP_CONFIG",
+                "plain",
+                Some("secret"),
+                &["production"],
+                &[],
+            ),
+        ),
+    ] {
+        fake.set(
+            &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
+            vec![Page::ok(json!({
+                "envs": [env],
+                "hiddenProductionEnvCount": 0,
+                "pagination": { "count": 1, "next": null, "prev": null }
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            result_for(&results, ENV_NO_READABLE_SECRETS.id).outcome(),
+            Outcome::Failed.contract(),
+            "case {case_name} must fail"
+        );
+        verify_all_portable(&results);
+    }
+}
+
+#[tokio::test]
+async fn waf_enabled_v2_checks_enforcing_rules_and_gates_owasp_entitlement_by_plan_and_tier() {
+    let fake = FakeVercel::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
+    let settings = configured_settings();
+
+    let empty_fw = json!({
+        "id": "fw_empty",
+        "version": 1,
+        "firewallEnabled": true,
+        "botIdEnabled": false,
+        "managedRules": {},
+        "crs": {},
+        "rules": [],
+        "ips": []
+    });
+    let null_fw = json!({
+        "id": "fw_null",
+        "version": 1,
+        "firewallEnabled": true,
+        "botIdEnabled": null,
+        "managedRules": null,
+        "crs": null,
+        "rules": null,
+        "ips": null
+    });
+
+    // 1. Enterprise with firewallEnabled=true and empty/null rules -> Failed.
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"),
+        vec![Page::ok(empty_fw.clone())],
+    );
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_API}&teamId={TEAM_ID}"),
+        vec![Page::ok(null_fw)],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        result_for(&results, WAF_ENABLED.id).outcome(),
+        Outcome::Failed.contract()
+    );
+    verify_all_portable(&results);
+
+    // 2. Enterprise with log-only OWASP CRS, log-only custom rule, and log-only IP -> Failed.
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "id": "fw_log_only",
+            "version": 2,
+            "firewallEnabled": true,
+            "managedRules": {
+                "owasp": { "active": true },
+                "ai_bots": { "active": true, "action": "log" }
+            },
+            "crs": {
+                "sqli": { "active": true, "action": "log" }
+            },
+            "rules": [
+                { "active": true, "action": { "mitigate": { "action": "log" } } },
+                { "active": false, "action": { "mitigate": { "action": "deny" } } },
+                { "active": true, "action": { "mitigate": { "action": "bypass" } } }
+            ],
+            "ips": [
+                { "action": "log" },
+                { "action": "bypass" }
+            ]
+        }))],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let web_fw = collected
+        .receipt
+        .inputs
+        .firewalls
+        .iter()
+        .find(|entry| entry.project_id == PROJECT_WEB)
+        .unwrap()
+        .config
+        .as_ref()
+        .unwrap();
+    assert_eq!(web_fw.log_only_count, 4);
+    assert_eq!(web_fw.enforcing_rule_count, 0);
+    assert_eq!(web_fw.enforcing_ip_count, 0);
+    assert!(web_fw.enforcing_crs_groups.is_empty());
+    assert!(web_fw.enforcing_managed_rules.is_empty());
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let waf = result_for(&results, WAF_ENABLED.id);
+    assert_eq!(waf.outcome(), Outcome::Failed.contract());
+    assert!(
+        waf.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("log-only"))
+    );
+    verify_all_portable(&results);
+
+    // 3. Enterprise with `managedRules.owasp.active: false` ignores stale `crs` deny entries -> Failed.
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "id": "fw_owasp_off",
+            "version": 3,
+            "firewallEnabled": true,
+            "managedRules": { "owasp": { "active": false } },
+            "crs": { "sqli": { "active": true, "action": "deny" } },
+            "rules": [],
+            "ips": []
+        }))],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        result_for(&results, WAF_ENABLED.id).outcome(),
+        Outcome::Failed.contract()
+    );
+    verify_all_portable(&results);
+
+    // 4. Hobby and standard Pro (tier null or "standard") with firewallEnabled=true and empty
+    // rules -> InsufficientEvidence (OutOfLicence), health stays Verified.
+    for project_id in [PROJECT_WEB, PROJECT_API] {
+        fake.set(
+            &format!("/v1/security/firewall/config/active?projectId={project_id}&teamId={TEAM_ID}"),
+            vec![Page::ok(empty_fw.clone())],
+        );
+    }
+    for (plan, tier) in [
+        ("hobby", json!(null)),
+        ("pro", json!(null)),
+        ("pro", json!("standard")),
+    ] {
+        fake.set(
+            &format!("/v2/teams/{TEAM_ID}"),
+            vec![Page::ok(team_json(plan, None))],
+        );
+        let mut p_web = project_json(PROJECT_WEB, "web-app", Some(true), Some("all"));
+        p_web["tier"] = tier.clone();
+        let mut p_api = project_json(PROJECT_API, "api-service", Some(true), Some("all"));
+        p_api["tier"] = tier.clone();
+        fake.set(
+            &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+            vec![Page::ok(json!({
+                "projects": [p_web, p_api],
+                "pagination": { "count": 2, "next": null, "prev": null }
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        assert_eq!(
+            collected.health.state,
+            HealthState::Verified,
+            "{plan}/{tier}"
+        );
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        let waf = result_for(&results, WAF_ENABLED.id);
+        assert_eq!(
+            waf.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{plan}/{tier}"
+        );
+        assert_eq!(
+            waf.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence],
+            "{plan}/{tier}"
+        );
+        verify_all_portable(&results);
+    }
+
+    // 5. Pro with Priority / Critical project tier and empty rules -> OWASP-entitled -> Failed.
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(team_json("pro", None))],
+    );
+    for tier in ["priority", " CRITICAL "] {
+        let mut p_web = project_json(PROJECT_WEB, "web-app", Some(true), Some("all"));
+        p_web["tier"] = json!(tier);
+        let mut p_api = project_json(PROJECT_API, "api-service", Some(true), Some("all"));
+        p_api["tier"] = json!(null);
+        fake.set(
+            &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+            vec![Page::ok(json!({
+                "projects": [p_web, p_api],
+                "pagination": { "count": 2, "next": null, "prev": null }
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            result_for(&results, WAF_ENABLED.id).outcome(),
+            Outcome::Failed.contract(),
+            "Pro tier={tier} must fail on empty WAF"
+        );
+        verify_all_portable(&results);
+    }
+
+    // 6. Unknown plan (billing: null) -> InsufficientEvidence (SourceUnavailable);
+    // team HTTP 403 -> InsufficientEvidence (MissingPermission) naming TEAM_READ.
+    let mut null_billing = team_json("pro", None);
+    null_billing["billing"] = json!(null);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(null_billing)],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let waf = result_for(&results, WAF_ENABLED.id);
+    assert_eq!(waf.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(
+        waf.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    verify_all_portable(&results);
+
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let waf = result_for(&results, WAF_ENABLED.id);
+    assert_eq!(waf.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(
+        waf.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        waf.observations()
+            .iter()
+            .any(|obs| obs.detail.contains(TEAM_READ)),
+        "expected {TEAM_READ} in observations: {:?}",
+        waf.observations()
+    );
+    verify_all_portable(&results);
+
+    // 7. Enforcing WAF via CRS, Managed Ruleset, owasp without crs, custom rule, or IP block -> Passed.
+    fake.hobby_plan();
+    for (case_name, fw_json) in [
+        (
+            "enforcing-crs",
+            json!({
+                "id": "fw_crs",
+                "version": 1,
+                "firewallEnabled": true,
+                "managedRules": { "owasp": { "active": true } },
+                "crs": { "xss": { "active": true, "action": "deny" } },
+                "rules": [],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-managed-ruleset",
+            json!({
+                "id": "fw_managed",
+                "version": 1,
+                "firewallEnabled": true,
+                "managedRules": { "bot_protection": { "active": true, "action": "challenge" } },
+                "rules": [],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-owasp-without-crs",
+            json!({
+                "id": "fw_owasp_only",
+                "version": 1,
+                "firewallEnabled": true,
+                "managedRules": { "owasp": { "active": true, "action": "deny" } },
+                "rules": [],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rule",
+            json!({
+                "id": "fw_custom",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": { "mitigate": { "action": "rate_limit" } }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-null-action",
+            json!({
+                "id": "fw_custom_rl_null",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": null }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-action",
+            json!({
+                "id": "fw_custom_rl_action",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "rate_limit" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-deny",
+            json!({
+                "id": "fw_custom_rl_deny",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "deny" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-custom-rate-limit-challenge",
+            json!({
+                "id": "fw_custom_rl_challenge",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": { "action": "challenge" }
+                        }
+                    }
+                }],
+                "ips": []
+            }),
+        ),
+        (
+            "enforcing-ip-block",
+            json!({
+                "id": "fw_ip",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [],
+                "ips": [{ "action": "deny" }]
+            }),
+        ),
+    ] {
+        for project_id in [PROJECT_WEB, PROJECT_API] {
+            fake.set(
+                &format!(
+                    "/v1/security/firewall/config/active?projectId={project_id}&teamId={TEAM_ID}"
+                ),
+                vec![Page::ok(fw_json.clone())],
+            );
+        }
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            result_for(&results, WAF_ENABLED.id).outcome(),
+            Outcome::Passed.contract(),
+            "case {case_name} must pass"
+        );
+        verify_all_portable(&results);
+    }
+
+    // 8. Enterprise isolated two-project check: custom `rate_limit` rule with `rateLimit.action`
+    //    "log" (case-insensitive) counts as log-only, while empty/whitespace/unknown values fail
+    //    closed (neither enforcing nor log-only).
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(team_json("enterprise", None))],
+    );
+    fake.set(
+        &format!("/v1/security/firewall/config/active?projectId={PROJECT_API}&teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "id": "fw_api_enforcing",
+            "version": 1,
+            "firewallEnabled": true,
+            "rules": [],
+            "ips": [{ "action": "deny" }]
+        }))],
+    );
+    for rate_limit_action in ["log", " LOG "] {
+        fake.set(
+            &format!(
+                "/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"
+            ),
+            vec![Page::ok(json!({
+                "id": "fw_rate_limit_log",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": {
+                                "action": rate_limit_action,
+                                "algo": "fixed_window",
+                                "keys": ["ip"],
+                                "limit": 100,
+                                "window": 60
+                            }
+                        }
+                    }
+                }],
+                "ips": []
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let web_fw = collected
+            .receipt
+            .inputs
+            .firewalls
+            .iter()
+            .find(|entry| entry.project_id == PROJECT_WEB)
+            .unwrap()
+            .config
+            .as_ref()
+            .unwrap();
+        assert_eq!(web_fw.enforcing_rule_count, 0, "{rate_limit_action:?}");
+        assert_eq!(web_fw.log_only_count, 1, "{rate_limit_action:?}");
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        let waf = result_for(&results, WAF_ENABLED.id);
+        assert_eq!(
+            waf.outcome(),
+            Outcome::Failed.contract(),
+            "{rate_limit_action:?}"
+        );
+        assert!(
+            waf.observations()
+                .iter()
+                .any(|obs| obs.detail.contains("log-only")),
+            "{rate_limit_action:?}: {:?}",
+            waf.observations()
+        );
+        verify_all_portable(&results);
+    }
+    for rate_limit_action in ["", "   ", "unknown_future_action"] {
+        fake.set(
+            &format!(
+                "/v1/security/firewall/config/active?projectId={PROJECT_WEB}&teamId={TEAM_ID}"
+            ),
+            vec![Page::ok(json!({
+                "id": "fw_rate_limit_unknown",
+                "version": 1,
+                "firewallEnabled": true,
+                "rules": [{
+                    "active": true,
+                    "action": {
+                        "mitigate": {
+                            "action": "rate_limit",
+                            "rateLimit": {
+                                "action": rate_limit_action,
+                                "algo": "fixed_window",
+                                "keys": ["ip"],
+                                "limit": 100,
+                                "window": 60
+                            }
+                        }
+                    }
+                }],
+                "ips": []
+            }))],
+        );
+        let collected = observe(&config, &settings, None, super::deadline()).await;
+        let web_fw = collected
+            .receipt
+            .inputs
+            .firewalls
+            .iter()
+            .find(|entry| entry.project_id == PROJECT_WEB)
+            .unwrap()
+            .config
+            .as_ref()
+            .unwrap();
+        assert_eq!(web_fw.enforcing_rule_count, 0, "{rate_limit_action:?}");
+        assert_eq!(web_fw.log_only_count, 0, "{rate_limit_action:?}");
+        let results = rules::evaluate_all(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            result_for(&results, WAF_ENABLED.id).outcome(),
+            Outcome::Failed.contract(),
+            "{rate_limit_action:?}"
+        );
+        verify_all_portable(&results);
+    }
+}
+
+#[tokio::test]
+async fn pagination_uses_until_or_from_on_projects_and_fails_closed_without_until_on_unpaginated_endpoints()
+ {
+    let (_dir, file) = token_file();
+    let settings = configured_settings();
+
+    // 1. Numeric pagination.next on /v10/projects uses `until=<timestamp>` (not `from=`).
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+        vec![Page::ok(json!({
+            "projects": [project_json(PROJECT_WEB, "web-app", Some(true), Some("all"))],
+            "pagination": { "count": 1, "next": 1700000002000_i64, "prev": null }
+        }))],
+    );
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100&until=1700000002000"),
+        vec![Page::ok(json!({
+            "projects": [project_json(PROJECT_API, "api-service", Some(true), Some("all"))],
+            "pagination": { "count": 1, "next": null, "prev": null }
+        }))],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file.clone());
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(collected.receipt.inputs.projects_error, None);
+    assert_eq!(collected.receipt.inputs.projects.len(), 2);
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&until=1700000002000"
+        )),
+        1
+    );
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&from=1700000002000"
+        )),
+        0
+    );
+
+    // 2. String continuation token pagination.next on /v10/projects uses `from=<token>` (not `until=`).
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100"),
+        vec![Page::ok(json!({
+            "projects": [project_json(PROJECT_WEB, "web-app", Some(true), Some("all"))],
+            "pagination": { "count": 1, "next": "JBSWY3DPEHPK3PXP" }
+        }))],
+    );
+    fake.set(
+        &format!("/v10/projects?teamId={TEAM_ID}&limit=100&from=JBSWY3DPEHPK3PXP"),
+        vec![Page::ok(json!({
+            "projects": [project_json(PROJECT_API, "api-service", Some(true), Some("all"))],
+            "pagination": { "count": 1, "next": null }
+        }))],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file.clone());
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(collected.receipt.inputs.projects_error, None);
+    assert_eq!(collected.receipt.inputs.projects.len(), 2);
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&from=JBSWY3DPEHPK3PXP"
+        )),
+        1
+    );
+    assert_eq!(
+        fake.hits(&format!(
+            "/v10/projects?teamId={TEAM_ID}&limit=100&until=JBSWY3DPEHPK3PXP"
+        )),
+        0
+    );
+
+    // 3. /v8/certs, /v10/projects/{id}/env, and /v1/env never send `until=` and fail closed with
+    // PaginationGap when `pagination.next` is non-null.
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v8/certs?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "certs": [cert_json("cert_wild", &["*.northwind.example"], 60, true)],
+            "pagination": { "count": 1, "next": 1700000003000_i64, "prev": null }
+        }))],
+    );
+    fake.set(
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "envs": [env_json("env_1", "APP_NAME", "encrypted", Some("config"), &["production"], &[])],
+            "hiddenProductionEnvCount": 0,
+            "pagination": { "count": 1, "next": 1700000004000_i64, "prev": null }
+        }))],
+    );
+    fake.set(
+        &format!("/v1/env?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "data": [env_json("senv_1", "STRIPE_WEBHOOK_SECRET", "sensitive", None, &["production"], &[])],
+            "pagination": { "count": 1, "next": 1700000005000_i64, "prev": null }
+        }))],
+    );
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
+    let collected = observe(&config, &settings, None, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.inputs.certs_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.inputs.shared_envs_error,
+        Some(SourceError::PaginationGap)
+    );
+    let web_env = collected
+        .receipt
+        .inputs
+        .project_envs
+        .iter()
+        .find(|entry| entry.project_id == PROJECT_WEB)
+        .unwrap();
+    assert_eq!(web_env.error, Some(SourceError::PaginationGap));
+
+    for uri in fake.uris() {
+        if uri.starts_with("/v8/certs")
+            || (uri.starts_with("/v10/projects/") && uri.contains("/env"))
+            || uri.starts_with("/v1/env")
+        {
+            assert!(!uri.contains("until="), "unexpected until= on {uri}");
+            assert!(!uri.contains("decrypt="), "unexpected decrypt= on {uri}");
+        }
+    }
+
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    for rule_id in [
+        TLS_CERTIFICATES_VALID.id,
+        ENV_NO_READABLE_SECRETS.id,
+        PRODUCTION_SECRETS_SEPARATED.id,
+    ] {
+        let check = result_for(&results, rule_id);
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{rule_id}"
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::PaginationGap],
+            "{rule_id}"
+        );
+    }
+    verify_all_portable(&results);
+}
+
+#[tokio::test]
+async fn historical_v1_receipt_and_portable_bundles_replay_with_v1_semantics() {
+    // Verify version bumps, V1_RULES exports, CATALOG version ordering, and dual JUDGES.
+    assert_eq!(COLLECTOR_VERSION, "vercel-collector@2");
+    assert_eq!(COLLECTOR_VERSION_V1, "vercel-collector@1");
+    assert_eq!(WAF_ENABLED.version, "vercel-waf-enabled@2");
+    assert_eq!(WAF_ENABLED_V1.version, "vercel-waf-enabled@1");
+    assert_eq!(
+        WAF_ENABLED.permissions,
+        &[TEAM_READ, PROJECT_READ, IP_BLOCKING_READ]
+    );
+    assert_eq!(
+        WAF_ENABLED_V1.permissions,
+        &[PROJECT_READ, IP_BLOCKING_READ]
+    );
+    assert_eq!(
+        ENV_NO_READABLE_SECRETS.version,
+        "vercel-env-no-readable-secrets@2"
+    );
+    assert_eq!(
+        ENV_NO_READABLE_SECRETS_V1.version,
+        "vercel-env-no-readable-secrets@1"
+    );
+    assert_eq!(V1_RULES, [WAF_ENABLED_V1, ENV_NO_READABLE_SECRETS_V1]);
+    assert_eq!(CATALOG[4].versions.len(), 2);
+    assert_eq!(CATALOG[4].versions[0].version, WAF_ENABLED.version);
+    assert_eq!(CATALOG[4].versions[1].version, WAF_ENABLED_V1.version);
+    assert_eq!(CATALOG[8].versions.len(), 2);
+    assert_eq!(
+        CATALOG[8].versions[0].version,
+        ENV_NO_READABLE_SECRETS.version
+    );
+    assert_eq!(
+        CATALOG[8].versions[1].version,
+        ENV_NO_READABLE_SECRETS_V1.version
+    );
+    assert!(JUDGES.iter().any(|judge| {
+        judge.rule_id == ENV_NO_READABLE_SECRETS.id
+            && judge.rule_version == ENV_NO_READABLE_SECRETS.version
+    }));
+    assert!(JUDGES.iter().any(|judge| {
+        judge.rule_id == ENV_NO_READABLE_SECRETS_V1.id
+            && judge.rule_version == ENV_NO_READABLE_SECRETS_V1.version
+    }));
+
+    // Build an Enterprise run where @1 and @2 deliberately diverge on BOTH bumped rules:
+    // - firewallEnabled=true with empty rules -> @1 Passed, @2 Failed
+    // - NEXT_PUBLIC_API_URL type="plain", visibility="config" -> @1 Failed, @2 Passed
+    let fake = FakeVercel::start().await;
+    for project_id in [PROJECT_WEB, PROJECT_API] {
+        fake.set(
+            &format!("/v1/security/firewall/config/active?projectId={project_id}&teamId={TEAM_ID}"),
+            vec![Page::ok(json!({
+                "id": format!("fw_{project_id}"),
+                "version": 1,
+                "firewallEnabled": true,
+                "botIdEnabled": false,
+                "rules": [],
+                "ips": []
+            }))],
+        );
+    }
+    fake.set(
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({
+            "envs": [env_json(
+                "env_pub_plain",
+                "NEXT_PUBLIC_API_URL",
+                "plain",
+                Some("config"),
+                &["production"],
+                &[],
+            )],
+            "hiddenProductionEnvCount": 0,
+            "pagination": { "count": 1, "next": null, "prev": null }
+        }))],
+    );
+
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
+    let settings = configured_settings();
+    let roster = hr_roster_removed_leaver();
+    let collected = observe(&config, &settings, Some(&roster), super::deadline()).await;
+    assert_eq!(collected.receipt.collector_version, COLLECTOR_VERSION);
+
+    // @2 Receipt::replay() uses @2 semantics.
+    let replayed_v2 = collected.receipt.replay().unwrap();
+    assert_eq!(replayed_v2[WAF_ENABLED.id], Outcome::Failed);
+    assert_eq!(replayed_v2[ENV_NO_READABLE_SECRETS.id], Outcome::Passed);
+
+    // Simulate a historical stored `vercel-collector@1` receipt omitting the 5 new @2
+    // FirewallConfig JSON fields; it must deserialize cleanly and replay with @1 semantics.
+    let mut legacy_json = serde_json::to_value(&collected.receipt).unwrap();
+    legacy_json["collectorVersion"] = json!(COLLECTOR_VERSION_V1);
+    for entry in legacy_json["inputs"]["firewalls"].as_array_mut().unwrap() {
+        if let Some(config) = entry["config"].as_object_mut() {
+            for field in [
+                "enforcingManagedRules",
+                "enforcingCrsGroups",
+                "enforcingRuleCount",
+                "enforcingIpCount",
+                "logOnlyCount",
+            ] {
+                config.remove(field);
+            }
+        }
+    }
+    legacy_json["outcomes"][WAF_ENABLED.id] = json!("insufficient_evidence");
+    legacy_json["outcomes"][ENV_NO_READABLE_SECRETS.id] = json!("insufficient_evidence");
+
+    let legacy_receipt: Receipt = serde_json::from_value(legacy_json).unwrap();
+    let replayed_v1 = legacy_receipt.replay().unwrap();
+    assert_eq!(replayed_v1[WAF_ENABLED.id], Outcome::Passed);
+    assert_eq!(replayed_v1[ENV_NO_READABLE_SECRETS.id], Outcome::Failed);
+
+    // Both @1 and @2 portable bundles replay offline cleanly when V1_RULES is included.
+    let v1_results = rules::evaluate_all_v1(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let v2_results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let replayable = || rules::ALL.into_iter().chain(V1_RULES);
+
+    for (result, expected_version, expected_outcome) in [
+        (
+            result_for(&v1_results, WAF_ENABLED.id),
+            WAF_ENABLED_V1.version,
+            Outcome::Passed,
+        ),
+        (
+            result_for(&v1_results, ENV_NO_READABLE_SECRETS.id),
+            ENV_NO_READABLE_SECRETS_V1.version,
+            Outcome::Failed,
+        ),
+        (
+            result_for(&v2_results, WAF_ENABLED.id),
+            WAF_ENABLED.version,
+            Outcome::Failed,
+        ),
+        (
+            result_for(&v2_results, ENV_NO_READABLE_SECRETS.id),
+            ENV_NO_READABLE_SECRETS.version,
+            Outcome::Passed,
+        ),
+    ] {
+        let bundle = portable::export(WORKSPACE, result).unwrap();
+        assert_eq!(bundle.record["rule"]["version"], expected_version);
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let digest = open_compliance_google_workspace::portable::digest(&bytes);
+        let verified = portable::verify_judged(&bytes[..], &digest, replayable(), &JUDGES).unwrap();
+        assert_eq!(
+            verified.outcome,
+            expected_outcome.contract(),
+            "{expected_version}"
+        );
+    }
+
+    // Tampering with settings on a historical @1 env-secrets bundle is rejected by its @1 Judge.
+    let mut v1_env_bundle = portable::export(
+        WORKSPACE,
+        result_for(&v1_results, ENV_NO_READABLE_SECRETS.id),
+    )
+    .unwrap();
+    v1_env_bundle.record["settings"][0]["state"] = json!("operator");
+    v1_env_bundle.record["settings"][0]["value"] = json!({
+        "kind": "names",
+        "names": ["web-app:next_public_api_url"]
+    });
+    let mut canonical = v1_env_bundle.record.clone();
+    canonical.sort_all_objects();
+    let digest = open_compliance_google_workspace::portable::digest(
+        &serde_json::to_vec(&canonical).unwrap(),
+    );
+    v1_env_bundle.check_id = format!(
+        "{}-{}",
+        ENV_NO_READABLE_SECRETS_V1.check_prefix,
+        digest.strip_prefix("sha256:").unwrap()
+    );
+    assert!(
+        v1_env_bundle.replay_judged(replayable(), &JUDGES).is_err(),
+        "historical @1 judge must reject tampered settings"
+    );
 }

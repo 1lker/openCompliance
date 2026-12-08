@@ -5113,6 +5113,121 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
     }
 }
 
+#[tokio::test]
+async fn unset_essential_eight_settings_record_setting_not_set_and_blocking_settings() {
+    let source = compliant();
+    let results = run(&source, &Parameters::default()).await;
+
+    let expected: [(RuleIdentity, &[&str]); 8] = [
+        (
+            rules::BACKUPDR_VAULT_IAM_CONTROLS,
+            &["approved_backup_admin_principals"],
+        ),
+        (
+            rules::OSCONFIG_APP_CONTROL_POLICIES,
+            &["app_control_policy_assignment_ids"],
+        ),
+        (
+            rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+            &["min_backup_retention_days", "max_backup_age_hours"],
+        ),
+        (
+            rules::BACKUPDR_RESTORE_OPERATIONS,
+            &["restore_test_interval_days"],
+        ),
+        (
+            rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+            &["min_backup_retention_days"],
+        ),
+        (
+            rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+            &[
+                "require_backup_vault_cmek",
+                "allowed_backup_vault_locations",
+            ],
+        ),
+        (
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+            &["app_control_log_window_hours"],
+        ),
+        (rules::STORAGE_BUCKET_LOCK_IMMUTABILITY, &["backup_buckets"]),
+    ];
+
+    for (rule, expected_blocking) in expected {
+        let result = results
+            .iter()
+            .find(|r| r.collection().rule.id == rule.id)
+            .unwrap_or_else(|| panic!("missing result for {}", rule.id));
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            rule.id
+        );
+        assert!(
+            !result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster),
+            "{}",
+            rule.id
+        );
+        assert_eq!(result.blocking_settings(), expected_blocking, "{}", rule.id);
+    }
+
+    let bucket_no_days =
+        EssentialEightSettings::defaults().with_backup_buckets(&["northwind-invoices"]);
+    let bucket_results = run_with_e8(&source, &Parameters::default(), &bucket_no_days).await;
+    let bucket_res = bucket_results
+        .iter()
+        .find(|r| r.collection().rule.id == rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id)
+        .unwrap();
+    assert_eq!(bucket_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        bucket_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !bucket_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        bucket_res.blocking_settings(),
+        ["min_backup_retention_days"]
+    );
+
+    let vault_no_cmek =
+        EssentialEightSettings::defaults().with_allowed_backup_vault_locations(&[LOCATION]);
+    let vault_results = run_with_e8(&source, &Parameters::default(), &vault_no_cmek).await;
+    let vault_res = vault_results
+        .iter()
+        .find(|r| r.collection().rule.id == rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id)
+        .unwrap();
+    assert_eq!(vault_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        vault_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !vault_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(vault_res.blocking_settings(), ["require_backup_vault_cmek"]);
+}
+
 /// A local TLS stand-in for Google's OAuth2 token endpoint and all allowlisted Google Cloud REST
 /// API hosts, served under their real hostnames to a client that trusts its test authority.
 mod fake_google {
@@ -5511,18 +5626,9 @@ mod fake_google {
     }
 
     pub(super) fn rsa_private_key_pem() -> String {
-        let output = std::process::Command::new("openssl")
-            .args([
-                "genpkey",
-                "-algorithm",
-                "RSA",
-                "-pkeyopt",
-                "rsa_keygen_bits:2048",
-            ])
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "openssl genpkey failed");
-        String::from_utf8(output.stdout).unwrap()
+        std::str::from_utf8(crate::test_support::rsa_private_key_pem())
+            .unwrap()
+            .to_owned()
     }
 
     pub(super) fn write_service_account_key(
@@ -6116,13 +6222,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_project() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -6162,8 +6262,9 @@ mod routes {
             async {
                 // A role the routes do not admit gets the guard's refusal.
                 for refused in [&reviewer, &tester, &participant] {
-                    let status =
-                        |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
+                    let status = |result: Result<_, crate::AppError>| {
+                        result.err().map(|error| error.status())
+                    };
                     assert_eq!(
                         status(
                             read(State(state.clone()), with(), refused.clone())
@@ -6213,12 +6314,12 @@ mod routes {
                 assert!(
                     verify(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     configure_schedule(
@@ -6228,7 +6329,7 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                    .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 // Writes need the application origin.
                 assert!(
@@ -6239,17 +6340,17 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                    .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     verify(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 // Not configured for this deployment.
                 let unconfigured = serde_json::to_value(
@@ -6273,7 +6374,7 @@ mod routes {
                             schedule_body(out_of_bounds)
                         )
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::BAD_REQUEST)
+                        .is_err_and(|error| error.status() == StatusCode::BAD_REQUEST)
                     );
                 }
                 let saved = configure_schedule(
@@ -6405,13 +6506,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn an_organization_run_that_cannot_read_leaves_every_earlier_result_unproven() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -6570,13 +6665,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn an_empty_organization_walk_leaves_every_earlier_result_unproven() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -6619,13 +6708,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn an_organization_project_the_latest_complete_walk_no_longer_lists_stops_showing_its_last_result()
      {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -6701,13 +6784,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_restart_closes_only_runs_whose_lease_has_expired() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -6724,7 +6801,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // Another server instance is reading: its run holds a lease, so a starting instance
@@ -6814,13 +6891,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn run_now_closes_a_run_whose_lease_expired_after_a_restart_and_starts_a_new_one() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -6837,7 +6908,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // The server restarted while a run was reading, before its lease ran out: the start-up
@@ -6865,13 +6936,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_scheduled_run_closes_a_run_whose_lease_expired_after_a_restart_and_starts_a_new_one()
     {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let workspace = access::random_token().unwrap();
         session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
@@ -6900,13 +6965,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_run_that_was_closed_while_it_read_records_nothing_and_cannot_renew_its_lease() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let workspace = access::random_token().unwrap();
         session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
@@ -6965,13 +7024,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn verify_records_no_health_when_the_session_ended_while_it_read_the_credential() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7008,7 +7061,7 @@ mod routes {
         let credential = tokio::select! {
             answered = &mut verifying => panic!(
                 "verify answered {:?} before it read the credential",
-                answered.err().map(|(status, _)| status)
+                answered.err().map(|error| error.status())
             ),
             opened = reading => opened.unwrap().unwrap(),
         };
@@ -7020,7 +7073,7 @@ mod routes {
             .unwrap();
         drop(credential);
         assert_eq!(
-            verifying.await.err().map(|(status, _)| status),
+            verifying.await.err().map(|error| error.status()),
             Some(StatusCode::UNAUTHORIZED)
         );
         let recorded: i64 = sqlx::query_scalar(
@@ -7074,13 +7127,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn connector_coverage_counts_a_google_cloud_test_only_when_every_configured_project_was_read_whole()
      {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7124,13 +7171,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn connector_coverage_does_not_count_a_google_cloud_test_for_a_project_no_run_has_read() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7167,13 +7208,7 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn connector_coverage_counts_no_google_cloud_test_while_the_latest_organization_walk_was_incomplete()
      {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7268,13 +7303,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn an_incomplete_organization_walk_after_a_complete_one_keeps_what_the_tests_last_read() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7315,16 +7344,11 @@ mod routes {
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn an_organization_walk_that_was_incomplete_from_the_start_keeps_what_the_tests_last_read()
      {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
         let config = organization_config(&workspace);
 
         // The first walk of the workspace is incomplete. Until a run ends, no finished run
@@ -7351,13 +7375,7 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_google_cloud_check_is_exported_and_replays_offline() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7439,13 +7457,7 @@ mod routes {
     async fn no_key_file_private_key_assertion_or_token_reaches_a_log_response_or_receipt() {
         use tracing::instrument::WithSubscriber;
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -7711,13 +7723,7 @@ mod routes {
             source::Request,
         };
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
 
         let ws_a = access::random_token().unwrap();
         let ws_b = access::random_token().unwrap();
@@ -7817,13 +7823,7 @@ mod routes {
 
         use crate::{connector_contract::Outcome, google_cloud::rules};
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let ws_a = access::random_token().unwrap();
         let ws_b = access::random_token().unwrap();
@@ -8013,13 +8013,7 @@ mod routes {
         use super::{OS_CONFIG, ZONE};
         use crate::{connector_contract::Outcome, google_cloud::rules};
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;

@@ -4,11 +4,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, Page } from "../ui/layout";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
@@ -20,16 +23,12 @@ import {
   createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
-import { bounded, useScopeRecords } from "./useScopeRecords";
+import { useScopeRecords } from "./useScopeRecords";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
   { value: "retired", label: "Retired" },
 ];
-
-function newRequestId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 function sameRoute(left: ScopeRoute | null, right: ScopeRoute) {
   return left?.filter === right.filter && left.entryId === right.entryId;
@@ -39,7 +38,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const requested = useMemo(() => parseScopeRoute(search), [search]);
@@ -53,7 +52,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     ? (before: string | null, signal: AbortSignal) => listScopeRegister(access, before, signal, listFilter)
     : null, [access, listFilter]);
   const accessFailure = useCallback((failure: unknown) => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    if (isAuthError(failure)) onAccessChange(failure);
   }, [onAccessChange]);
   const records = useScopeRecords(read, accessFailure);
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
@@ -74,7 +73,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     detailRequest.current = controller;
     setDetail({ status: "loading" });
     try {
-      const signal = bounded(controller.signal);
+      const signal = withRequestTimeout(controller.signal);
       const [entry, history] = await Promise.all([
         readScopeEntry(access, id, signal), listScopeRevisions(access, id, null, signal),
       ]);
@@ -82,7 +81,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       setDetail({ status: "ready", detail: entry, revisions: history.items });
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 404) setDetail({ status: "missing" });
+      if (isNotFoundError(failure)) setDetail({ status: "missing" });
       else if (!records.rejectScope(failure)) setDetail({ status: "error" });
     }
   }, [access, records.rejectScope]);
@@ -97,20 +96,26 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     openWorkRequest.current?.abort();
   }, []);
 
-  function navigate(next: ScopeRoute, options?: { replace?: boolean }) {
+  function navigate(next: ScopeRoute, options?: NavigateSearchOptions) {
     onNavigateSearch(buildScopeSearch(next), options);
   }
 
   function openEntry(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
     if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
-    else navigate({ filter: nextFilter, entryId: entry.id });
+    else navigate({ filter: nextFilter, entryId: entry.id }, { replace: selectedId !== null, settled: true });
+  }
+
+  function stepEntry(entryId: string) {
+    setRetiring(false);
+    openWorkRequest.current?.abort();
+    navigate({ filter, entryId }, { replace: true, settled: true });
   }
 
   function closePeek() {
     if (!selectedId) return;
     setRetiring(false);
     openWorkRequest.current?.abort();
-    navigate({ filter, entryId: null }, { replace: true });
+    navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
 
   async function write<T>(key: string, run: (requestId: string, signal: AbortSignal) => Promise<T>, done: (value: T) => void) {
@@ -121,22 +126,22 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     setError("");
     let requestId = requests.current.get(key);
     if (!requestId) {
-      requestId = newRequestId();
+      requestId = createRequestId();
       requests.current.set(key, requestId);
     }
     try {
-      const value = await run(requestId, bounded(signal));
+      const value = await run(requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       requests.current.delete(key);
       done(value);
     } catch (failure) {
       if (signal.aborted || records.rejectScope(failure)) return;
-      const code = failure instanceof ControlApiError && failure.status === 409 ? failure.code : undefined;
+      const code = failure instanceof ApiError && failure.status === 409 ? failure.code : undefined;
       if (code) requests.current.delete(key);
       setError(code === "revision_changed" || code === "period_changed"
         ? "The record changed since you opened it. Close this and try again."
         : code === "request_id_reused" ? "This request conflicts with an earlier one. Try again."
-          : failure instanceof ControlApiError && failure.code === "retirement_before_in_scope_from"
+          : failure instanceof ApiError && failure.code === "retirement_before_in_scope_from"
             ? "Choose a day on or after the day the entry entered scope."
             : "Could not save the change. Try again.");
     } finally {
@@ -170,7 +175,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     openWorkRequest.current?.abort();
     const controller = new AbortController();
     openWorkRequest.current = controller;
-    readScopeOpenWork(access, selected.id, bounded(controller.signal))
+    readScopeOpenWork(access, selected.id, withRequestTimeout(controller.signal))
       .then(
         (result) => { if (!controller.signal.aborted) setOpenWork(result); },
         (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
@@ -207,6 +212,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const cursor = records.page?.nextBefore ?? null;
   const items = records.page?.items ?? [];
   const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
+  const peekIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
+  const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1]?.id : undefined;
   const activeDetail: DetailState = detail.status === "ready" && detail.detail.entry.id !== selectedId
     ? { status: "loading" }
     : detail;
@@ -240,10 +248,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       {!form && (
         <ScopeEntryDetail
           isOpen={Boolean(selectedId)}
+          focusKey={selectedId}
           state={activeDetail}
           preview={preview}
           busy={busy}
           onClose={closePeek}
+          onPrevious={previousId ? () => stepEntry(previousId) : undefined}
+          onNext={nextId ? () => stepEntry(nextId) : undefined}
+          hasNavigation={peekIndex >= 0 && items.length > 1}
           onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
           onEdit={() => { setError(""); setForm("edit"); }}
           onRetire={openRetire}

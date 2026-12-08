@@ -5642,10 +5642,13 @@ fn backup_restore_jobs(
                     Some(history) => format!(
                         "{vault_name}: no Restore job returned and interval ({interval_days}d) exceeds backup_job_history_days ({history}d)."
                     ),
-                    None => format!(
-                        "{vault_name}: no Restore job returned and no older job history was observed. {}",
-                        test_settings::missing_setting_detail(&BACKUP_JOB_HISTORY_DAYS)
-                    ),
+                    None => {
+                        eval.note_setting_not_set(BACKUP_JOB_HISTORY_DAYS.key);
+                        format!(
+                            "{vault_name}: no Restore job returned and no older job history was observed. {}",
+                            test_settings::missing_setting_detail(&BACKUP_JOB_HISTORY_DAYS)
+                        )
+                    }
                 };
                 eval.trimmable_fact(obs_key, "Restore history window", detail);
             }

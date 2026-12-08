@@ -945,9 +945,16 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
             label: "emergency".to_owned(),
         },
     );
-    assert_replays(
-        &rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr.clone()]), missing_days),
-        Outcome::InsufficientEvidence,
+    let missing_days_res =
+        rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr.clone()]), missing_days);
+    assert_replays(&missing_days_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_days_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        missing_days_res.blocking_settings(),
+        &[RETROSPECTIVE_APPROVAL_DAYS.key]
     );
 
     // 8. Unset emergency_label while retrospective_approval_days is set -> InsufficientEvidence.
@@ -955,9 +962,16 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
         RETROSPECTIVE_APPROVAL_DAYS.key,
         SettingValue::Days { days: 2 },
     );
-    assert_replays(
-        &rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr]), missing_label),
-        Outcome::InsufficientEvidence,
+    let missing_label_res =
+        rules::evaluate_merged_mr_approved(&base_window(vec![emergency_mr]), missing_label);
+    assert_replays(&missing_label_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_label_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        missing_label_res.blocking_settings(),
+        &[EMERGENCY_LABEL.key]
     );
 }
 
@@ -1377,6 +1391,14 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
         Settings::defaults(&APPROVAL_RULE_PARAMETERS),
     );
     assert_replays(&unset_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_res.blocking_settings(),
+        &[REQUIRED_APPROVALS_RANGE.key]
+    );
     assert!(
         unset_res
             .observations()
@@ -1871,10 +1893,13 @@ fn approval_rule_catalog_covers_all_four_shipped_rules() {
 async fn db_pool_and_workspace(suffix: &str) -> (sqlx::PgPool, String, access::Member) {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let pool = sqlx::PgPool::connect(&url).await.unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    open_compliance_core::test_support::migrate_once(
+        &url,
+        &pool,
+        &open_compliance_migrations::MIGRATOR,
+    )
+    .await
+    .unwrap();
     let unique = format!(
         "gitlab-test-{suffix}-{}",
         Utc::now().timestamp_nanos_opt().unwrap_or(0)

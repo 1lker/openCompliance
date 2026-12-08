@@ -9,9 +9,9 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import {
-  DocumentApiError,
   classificationLabels,
   listDocuments,
   type EvidenceDocument,
@@ -26,7 +26,6 @@ import {
   ChangeApiError,
   ChangeScopeError,
   implementChangeRecord,
-  newChangeRequestId,
 } from "./transport";
 import type { ChangeImplementationDrawerProps, ChangeOutcome } from "./types";
 
@@ -143,7 +142,7 @@ export function ChangeImplementationDrawer({
   const [focusTick, setFocusTick] = useState(0);
 
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef(newChangeRequestId());
+  const requestIdRef = useRef(createRequestId());
   const submitControllerRef = useRef<AbortController | null>(null);
   const docsControllerRef = useRef<AbortController | null>(null);
   const committedDateRef = useRef<{ value: string; rejected: boolean }>({ value: openedTime.date, rejected: false });
@@ -168,7 +167,7 @@ export function ChangeImplementationDrawer({
     setProblem(null);
     setErrorText("");
     setBusy(false);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
 
   useEffect(() => () => {
@@ -197,7 +196,7 @@ export function ChangeImplementationDrawer({
       },
       (failure) => {
         if (controller.signal.aborted) return;
-        if (failure instanceof DocumentApiError && failure.status === 401) {
+        if (failure instanceof ApiError && failure.status === 401) {
           onAccessChange(failure);
           return;
         }
@@ -306,7 +305,7 @@ export function ChangeImplementationDrawer({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       const message = result.change.state === "implemented_without_approval"
         ? `${result.change.title} recorded as implemented without approval.`
         : `Implementation recorded for ${result.change.title}.`;
@@ -323,7 +322,7 @@ export function ChangeImplementationDrawer({
       }
       if (failure instanceof ChangeApiError) {
         if (failure.code === "request_id_reused") {
-          requestIdRef.current = newChangeRequestId();
+          requestIdRef.current = createRequestId();
         }
         setErrorText(errorMessageForCode(failure));
       } else {
@@ -347,7 +346,7 @@ export function ChangeImplementationDrawer({
       .map((id) => knownDocumentsById.get(id))
       .filter((doc): doc is EvidenceDocument => doc !== undefined);
     setSelectedDocs([...retainedHidden, ...chosenVisible]);
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }
 
   return (
@@ -391,7 +390,7 @@ export function ChangeImplementationDrawer({
             committedDateRef.current.value = str;
             setActualDate(str);
             clearProblem("actualDate");
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
           onEntryErrorChange={(entry) => {
             const rejected = entry !== null;
@@ -415,7 +414,7 @@ export function ChangeImplementationDrawer({
           onChange={(next) => {
             setActualTime(next);
             clearProblem("actualTime");
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }}
           onBlur={() => validateOnBlur("actualTime")}
           status={fieldStatus(problem, "actualTime")}
@@ -431,7 +430,7 @@ export function ChangeImplementationDrawer({
           if (CHANGE_OUTCOMES.includes(next as ChangeOutcome)) {
             setOutcome(next as ChangeOutcome);
             clearProblem("outcome");
-            requestIdRef.current = newChangeRequestId();
+            requestIdRef.current = createRequestId();
           }
         }}
       >
@@ -456,7 +455,7 @@ export function ChangeImplementationDrawer({
         onChange={(next) => {
           setNotes(next);
           clearProblem("notes");
-          requestIdRef.current = newChangeRequestId();
+          requestIdRef.current = createRequestId();
         }}
         onBlur={() => validateOnBlur("notes")}
         status={fieldStatus(problem, "notes")}
@@ -491,7 +490,7 @@ export function ChangeImplementationDrawer({
                   isDisabled={busy}
                   onRemove={() => {
                     setSelectedDocs((current) => current.filter((item) => item.id !== doc.id));
-                    requestIdRef.current = newChangeRequestId();
+                    requestIdRef.current = createRequestId();
                   }}
                 />
               ))}

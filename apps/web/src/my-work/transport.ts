@@ -1,5 +1,5 @@
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
-import { buildEngagementsSearch, isRecord, isTimestamp } from "../audit-engagements/helpers";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { buildEngagementsSearch } from "../audit-engagements/helpers";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import type { components } from "../generated/schema";
 import {
@@ -12,6 +12,9 @@ import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
+import { sameMemberScope } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
 import { reviewFilterHref } from "../controls/reviewFilter";
@@ -25,6 +28,7 @@ export type WorkGroup = Schemas["WorkGroup"];
 export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
 export type MyWorkPage = Schemas["MyWorkPage"];
+type ConnectorProvider = Schemas["ConnectorProvider"];
 
 const myWorkPath = "/api/my-work";
 const workActions: readonly WorkAction[] = [
@@ -87,7 +91,7 @@ const workKinds: readonly WorkKind[] = [
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
-const connectionViews = {
+const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
   github: "github",
   google_workspace: "google-workspace",
   google_cloud: "google-cloud",
@@ -114,7 +118,7 @@ const connectionViews = {
   gitlab: "gitlab",
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
-} as const satisfies Record<string, keyof typeof views | "github">;
+};
 
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
@@ -128,10 +132,6 @@ function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isNullable<T>(value: unknown, test: (item: unknown) => item is T): value is T | null {
   return value === null || test(value);
 }
@@ -142,11 +142,11 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
   } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
-  const isRevision = (item: unknown): item is number => isCount(item) && item > 0;
+  const isRevision = (item: unknown): item is number => isNonNegativeSafeInteger(item) && item > 0;
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
-    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isCount(count) || count === 0
+    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isNonNegativeSafeInteger(count) || count === 0
     || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
     || !(selfReported === undefined || selfReported === true)) {
     throw new MyWorkScopeError();
@@ -159,7 +159,7 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
 
 /** The first page of a group lists everything or says there is more; a later page may hold fewer than the total. */
 function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): WorkGroup {
-  if (!isRecord(value) || !isCount(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
   const items = value.items.map((item) => decodeItem(item, group));
@@ -173,7 +173,7 @@ function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): W
 
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
   const received = decodeWorkspaceAccess(payload.access);
-  if (received.workspaceId !== access.workspaceId || received.memberId !== access.memberId || received.role !== access.role) {
+  if (!sameMemberScope(received, access)) {
     throw new MyWorkScopeError();
   }
   return received;
@@ -183,7 +183,7 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess): MyWork 
   if (!isRecord(payload) || !isRecord(payload.groups) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
   const received = decodeMemberAccess(payload, access);
   const days = payload.dueSoonDays;
-  if (days !== null && (!isCount(days) || days === 0)) throw new MyWorkScopeError();
+  if (days !== null && (!isNonNegativeSafeInteger(days) || days === 0)) throw new MyWorkScopeError();
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
   const groups = payload.groups;
@@ -307,7 +307,9 @@ export function workItemHref(item: WorkItem): string {
     case "risk_acceptance_review":
       return views["risk-register"].href;
     case "connector_attention": {
-      const view = connectionViews[item.id as keyof typeof connectionViews];
+      const view = Object.hasOwn(connectionViews, item.id)
+        ? connectionViews[item.id as ConnectorProvider]
+        : undefined;
       return view ? workspaceHref(view) : views.connectors.href;
     }
     case "management_review":

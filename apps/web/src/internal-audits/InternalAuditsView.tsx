@@ -4,16 +4,18 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
-import { withRequestTimeout } from "../requestTimeout";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Page } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CadenceDialog from "./CadenceDialog";
 import { INTERNAL_AUDITS_DESCRIPTION } from "./constants";
 import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
@@ -74,7 +76,7 @@ export default function InternalAuditsView({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
@@ -87,8 +89,9 @@ export default function InternalAuditsView({
   const canReadCadence = canReadProgramRecords && reachesSection(access, "governanceCadence");
   const [drawer, setDrawer] = useState<ActiveDrawer | null>(null);
 
-  const navigate = (next: Partial<GovernanceRoute>, replace = false) => {
-    onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), { replace });
+  const navigate = (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => {
+    const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
+    onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), navOptions);
   };
 
   const pinnedRead = useMemo<PinnedGovernanceRead | undefined>(
@@ -522,6 +525,7 @@ export default function InternalAuditsView({
           access={access}
           route={route}
           operator={canManageProgram}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
           onReviseAudit={(id) => void openReviseAuditById(id)}
@@ -534,6 +538,7 @@ export default function InternalAuditsView({
           access={access}
           route={route}
           operator={canManageProgram}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onCreateReview={() => setDrawer({ kind: "create-review" })}
           onEditReview={(id) => void openEditReviewById(id)}
@@ -547,6 +552,7 @@ export default function InternalAuditsView({
           route={route}
           canManageProgram={canManageProgram}
           canReadProgramRecords={canReadProgramRecords}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
           onReviewEffectiveness={(id) => void openEffectivenessById(id)}

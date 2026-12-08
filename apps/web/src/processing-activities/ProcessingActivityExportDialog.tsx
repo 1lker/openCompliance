@@ -10,8 +10,9 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { isControlDate } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -123,7 +124,7 @@ export default function ProcessingActivityExportDialog({
 
   const engagementsQuery = useQuery({
     queryKey: ["processing-activities", ...sessionScopeKey(access), "engagements-for-export"] as const,
-    queryFn: ({ signal }) => listAuditEngagements(undefined, bounded(signal)),
+    queryFn: ({ signal }) => listAuditEngagements(undefined, withRequestTimeout(signal)),
     enabled: isOpen,
   });
 
@@ -170,7 +171,7 @@ export default function ProcessingActivityExportDialog({
       if (engagementId) {
         const snapshot = await createSnapshot.mutateAsync({
           input: { role, format, asOf: currentAsOf.value },
-          requestId: crypto.randomUUID(),
+          requestId: createRequestId(),
           signal: controller.signal,
         });
         await selectForEngagement.mutateAsync({

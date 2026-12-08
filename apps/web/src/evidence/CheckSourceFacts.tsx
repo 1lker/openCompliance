@@ -1,7 +1,11 @@
 import { Code } from "@astryxdesign/core/Code";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { Check, CheckSource, SelfReportedSource } from "../api";
+import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
+import { testRecordHref } from "../test-catalog/route";
+import { changesSettings } from "../test-catalog/TestSettings";
+import { TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
@@ -18,7 +22,19 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   source_unavailable: "source unavailable",
   out_of_licence: "out of licence",
   unconfirmed_roster: "undecided roster difference",
+  setting_not_set: "test setting not set",
 };
+
+const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+function formatReason(reason: CheckSource["coverageReasons"][number], unsetSettings?: readonly string[]): string {
+  if (reason === "setting_not_set" && unsetSettings && unsetSettings.length > 0) {
+    return unsetSettings.length === 1
+      ? `${unsetSettings[0]} is not set`
+      : `${settingListFormat.format(unsetSettings)} are not set`;
+  }
+  return reasons[reason];
+}
 
 const UNAVAILABLE = "Not available";
 
@@ -48,36 +64,49 @@ export function SelfReportedSubject({ subject, source }: { subject: string; sour
   );
 }
 
+type SourceNoun = { label: string; identifier: boolean };
+
+const repositoryNoun: SourceNoun = { label: "Repository", identifier: true };
+
+const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
+  github: repositoryNoun,
+  azure_devops: repositoryNoun,
+  bitbucket: repositoryNoun,
+  gitlab: repositoryNoun,
+  google_workspace: { label: "Google Workspace tenant", identifier: false },
+  google_cloud: { label: "Google Cloud project", identifier: false },
+  slack: { label: "Slack workspace", identifier: false },
+  email_domain: { label: "Email domain", identifier: false },
+  azure: { label: "Azure subscription", identifier: false },
+  aws: { label: "AWS account", identifier: false },
+  entra: { label: "Microsoft Entra tenant", identifier: false },
+  okta: { label: "Okta org", identifier: false },
+  rippling: { label: "Rippling company", identifier: false },
+  jumpcloud: { label: "JumpCloud organization", identifier: false },
+  supabase: { label: "Supabase organization", identifier: false },
+  vercel: { label: "Vercel team", identifier: false },
+  cloudflare: { label: "Cloudflare account", identifier: false },
+  netlify: { label: "Netlify team", identifier: false },
+  heroku: { label: "Heroku account", identifier: false },
+  render: { label: "Render workspace", identifier: false },
+  digitalocean: { label: "DigitalOcean team", identifier: false },
+  mongodb_atlas: { label: "MongoDB Atlas organization", identifier: false },
+  intune: { label: "Microsoft Intune tenant", identifier: false },
+  jamf_pro: { label: "Jamf Pro server", identifier: false },
+  crowdstrike_falcon: { label: "CrowdStrike Falcon tenant", identifier: false },
+  microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
+};
+
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */
-function sourceNoun(source: CheckSource | null | undefined): { label: string; identifier: boolean } {
-  if (source?.provider === "google_workspace") return { label: "Google Workspace tenant", identifier: false };
-  if (source?.provider === "slack") return { label: "Slack workspace", identifier: false };
-  if (source?.provider === "azure") return { label: "Azure subscription", identifier: false };
-  if (source?.provider === "aws") return { label: "AWS account", identifier: false };
-  if (source?.provider === "entra") return { label: "Microsoft Entra tenant", identifier: false };
-  if (source?.provider === "okta") return { label: "Okta org", identifier: false };
-  if (source?.provider === "rippling") return { label: "Rippling company", identifier: false };
-  if (source?.provider === "jumpcloud") return { label: "JumpCloud organization", identifier: false };
-  if (source?.provider === "supabase") return { label: "Supabase organization", identifier: false };
-  if (source?.provider === "vercel") return { label: "Vercel team", identifier: false };
-  if (source?.provider === "cloudflare") return { label: "Cloudflare account", identifier: false };
-  if (source?.provider === "netlify") return { label: "Netlify team", identifier: false };
-  if (source?.provider === "heroku") return { label: "Heroku account", identifier: false };
-  if (source?.provider === "render") return { label: "Render workspace", identifier: false };
-  if (source?.provider === "digitalocean") return { label: "DigitalOcean team", identifier: false };
-  if (source?.provider === "mongodb_atlas") return { label: "MongoDB Atlas organization", identifier: false };
-  if (source?.provider === "intune") return { label: "Microsoft Intune tenant", identifier: false };
-  if (source?.provider === "jamf_pro") return { label: "Jamf Pro server", identifier: false };
-  if (source?.provider === "crowdstrike_falcon") return { label: "CrowdStrike Falcon tenant", identifier: false };
-  if (source?.provider === "microsoft_defender_endpoint") return { label: "Microsoft Defender for Endpoint tenant", identifier: false };
-  return { label: "Repository", identifier: true };
+export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
+  return source ? sourceNouns[source.provider] : repositoryNoun;
 }
 
 /**
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
  */
-export function CheckSourceFacts({ check }: { check: Check }) {
+export function CheckSourceFacts({ check, access }: { check: Check; access?: WorkspaceAccess }) {
   const reported = check.selfReported;
   if (reported) {
     return (
@@ -100,7 +129,14 @@ export function CheckSourceFacts({ check }: { check: Check }) {
     </MetadataListItem>
   );
   if (!source) return location;
-  const gaps = source.coverageReasons.map((reason) => reasons[reason]).join(", ");
+  const gaps = source.coverageReasons.map((reason) => formatReason(reason, source.unsetSettings)).join(", ");
+  const settingsHref = access
+    && changesSettings(access)
+    && source.coverageReasons.includes("setting_not_set")
+    && source.ruleId
+    && (source.unsetSettings?.length ?? 0) > 0
+    ? testRecordHref(source.ruleId, "settings")
+    : undefined;
   return (
     <>
       {location}
@@ -108,7 +144,14 @@ export function CheckSourceFacts({ check }: { check: Check }) {
         {source.health ? <ConnectorHealthText state={source.health} /> : <Text color="secondary">{UNAVAILABLE}</Text>}
       </MetadataListItem>
       <MetadataListItem label="Coverage">
-        <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+        {settingsHref ? (
+          <TightStack>
+            <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+            <Link href={settingsHref} hasUnderline>Open test settings</Link>
+          </TightStack>
+        ) : (
+          <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
+        )}
       </MetadataListItem>
     </>
   );

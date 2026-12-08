@@ -264,10 +264,30 @@ fn unset_defaults_return_insufficient_evidence_and_replay_offline() {
         &passing_reading(),
         &EssentialEightTestSettings::defaults(),
     );
-    for result in &out {
+    let expected_blocking: [&[&str]; 3] = [
+        &[AD_BLOCKER_EXTENSION_IDS.key, REQUIRED_POLICY_SCHEMAS.key],
+        &[SUPPORTED_OS_RELEASES.key, MAX_SYNC_AGE_DAYS.key],
+        &[
+            SUPPORTED_CHROME_MAJOR_VERSIONS.key,
+            UNSUPPORTED_EXTENSION_IDS.key,
+        ],
+    ];
+    for (result, blocking) in out.iter().zip(expected_blocking) {
         assert_eq!(
             result.outcome(),
             Outcome::InsufficientEvidence,
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet],
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(
+            result.blocking_settings(),
+            blocking,
             "{}",
             result.collection().rule.id
         );
@@ -953,6 +973,40 @@ fn auto_update_through_inclusive_date_and_future_last_sync_replay_consistently()
     assert_unique_observation_keys(&future_result);
     assert_eq!(
         verify_export_judged(&future_result),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn chromeos_mobile_os_eol_partial_supported_os_releases_records_blocking_setting() {
+    let granted = all_scopes();
+    let mut settings = configured_settings();
+    settings.device_os_eol = Settings::defaults(PARAMETERS[1].parameters)
+        .with(
+            SUPPORTED_OS_RELEASES.key,
+            Value::Names {
+                names: vec!["chromeos:132".to_owned()],
+            },
+        )
+        .with(MAX_SYNC_AGE_DAYS.key, Value::Days { days: 7 });
+
+    // passing_reading() has an active ChromeOS 132 device and an active Android 15 mobile device.
+    let [_, device_result, _] = results(&run(&granted), &passing_reading(), &settings);
+    assert_eq!(device_result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        device_result.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        device_result.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        device_result.blocking_settings(),
+        [SUPPORTED_OS_RELEASES.key]
+    );
+    assert_eq!(
+        verify_export_judged(&device_result),
         Outcome::InsufficientEvidence
     );
 }

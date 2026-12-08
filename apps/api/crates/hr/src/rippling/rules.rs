@@ -245,6 +245,18 @@ impl Parameters {
         missing
     }
 
+    /// The test setting keys of the parameters that are not set.
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.platforms.is_none() {
+            missing.push(PLATFORMS_IN_SCOPE.key);
+        }
+        if self.max_days_since_mdm_sync.is_none() {
+            missing.push(MAX_DAYS_SINCE_MDM_SYNC.key);
+        }
+        missing
+    }
+
     /// Whether both parameters are set and at least one platform is in scope, so a run can decide
     /// devices and count toward connector coverage.
     pub fn decided(&self) -> bool {
@@ -518,7 +530,7 @@ fn coverage(inputs: &Inputs) -> Coverage {
 }
 
 pub fn assess(inputs: &Inputs) -> Assessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let workers: BTreeMap<&str, &Worker> = latest_by_id(&inputs.workers, |worker| &worker.id)
         .into_iter()
         .map(|worker| (worker.id.as_str(), worker))
@@ -556,6 +568,10 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         .saturating_add(not_encrypted)
         .saturating_add(undecided);
     let missing_parameters = inputs.parameters.missing();
+    if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+    }
     let outcome = if !missing_parameters.is_empty() {
         Outcome::InsufficientEvidence
     } else if not_encrypted > 0 {
@@ -967,6 +983,7 @@ pub fn result(
         observed_at: finished_at,
     }));
     let judged = serde_json::to_value(DeviceInputs::of(inputs)).unwrap_or_default();
+    let blocking_settings = inputs.parameters.missing_keys();
     let mut listed: Vec<&DeviceResult> = assessment
         .devices
         .iter()
@@ -1022,6 +1039,7 @@ pub fn result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

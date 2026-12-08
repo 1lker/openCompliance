@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { renderFailureResult, type RenderActionResult } from "./actionResult";
 import { renderConnectionKeys, renderConnectionQuery } from "./queries";

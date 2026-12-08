@@ -162,7 +162,7 @@ pub const SECRETS_SCANNING_NOT_DISABLED: RuleIdentity = identity(
     "netlify-secrets-scanning-not-disabled@1",
     &[PERM_ACCOUNT_READ, PERM_SITES_READ, PERM_ENV_READ],
     "Netlify build-time secret scanning is not disabled",
-    "Build-time secret scanning (SECRETS_SCAN_ENABLED) is not disabled, and on Personal, Pro, and Enterprise plans smart secret detection (SECRETS_SCAN_SMART_DETECTION_ENABLED) is not disabled.",
+    "Netlify-managed team and site environment variables do not disable build-time secret scanning (SECRETS_SCAN_ENABLED) or, on Personal, Pro, and Enterprise plans, smart secret detection (SECRETS_SCAN_SMART_DETECTION_ENABLED); repository netlify.toml overrides and SECRETS_SCAN_*OMIT* values are not inspected via the Netlify API.",
 );
 
 pub const DATABASE_BACKUPS_CURRENT: RuleIdentity = identity(
@@ -286,13 +286,13 @@ pub const CATALOG: [CatalogRule; 10] = [
     },
     CatalogRule {
         rule: SECRETS_SCANNING_NOT_DISABLED,
-        resource_scope: "Team-level and per-site SECRETS_SCAN_* flags of the connected Netlify team.",
-        how_to_fix: "Remove SECRETS_SCAN_ENABLED=false and (on Personal, Pro, and Enterprise plans) SECRETS_SCAN_SMART_DETECTION_ENABLED=false from team and site environment variables and netlify.toml.",
+        resource_scope: "Netlify-managed team-level and per-site SECRETS_SCAN_* environment variables of the connected Netlify team (does not inspect repository netlify.toml files, which override UI and account settings at build time).",
+        how_to_fix: "Remove SECRETS_SCAN_ENABLED=false and (on Personal, Pro, and Enterprise plans) SECRETS_SCAN_SMART_DETECTION_ENABLED=false from Netlify team and site environment variables, and verify repository netlify.toml files (which override UI/account settings at build time) and any SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, or SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES exclusions via repository review and branch protection.",
         versions: &[RuleVersion {
             version: SECRETS_SCANNING_NOT_DISABLED.version,
-            checks: "Checks only the boolean flag state of SECRETS_SCAN_ENABLED and SECRETS_SCAN_SMART_DETECTION_ENABLED (never persisting arbitrary variable values), skipping smart detection on Free and Legacy Starter plans where it is not included.",
-            passes_when: "Neither team-level nor site-level environment variables set SECRETS_SCAN_ENABLED to false, and on Personal, Pro, and Enterprise plans none sets SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
-            fails_when: "Team-level or site-level environment variables set SECRETS_SCAN_ENABLED to false, or on a plan that includes smart detection set SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
+            checks: "Checks only the boolean flag state of SECRETS_SCAN_ENABLED and SECRETS_SCAN_SMART_DETECTION_ENABLED in Netlify-managed team and site environment variables (never persisting arbitrary variable values), skipping smart detection on Free and Legacy Starter plans where it is not included. Records only the presence (not values) of SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, and SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES, and cannot inspect repository netlify.toml overrides (which override UI/account settings at build time).",
+            passes_when: "Neither Netlify-managed team-level nor site-level environment variables set SECRETS_SCAN_ENABLED to false, and on Personal, Pro, and Enterprise plans none sets SECRETS_SCAN_SMART_DETECTION_ENABLED to false. Repository netlify.toml overrides and omission variable values are outside Netlify API visibility and must be verified via repository review.",
+            fails_when: "Netlify-managed team-level or site-level environment variables set SECRETS_SCAN_ENABLED to false, or on a plan that includes smart detection set SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
             insufficient_when: "The team, site list, or environment variable flags could not be read in full, Team Owner status could not be confirmed via GET /api/v1/user on a plan supporting shared variables, a SECRETS_SCAN_* control variable is marked is_secret: true with a redacted value, or SECRETS_SCAN_SMART_DETECTION_ENABLED=false was observed while the plan tier could not be determined.",
         }],
     },
@@ -1692,6 +1692,8 @@ fn evaluate_owner_count(
             ContractOutcome::Passed
         }
     } else {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(obs(
             "parameter-unset",
             "Setting not configured",
@@ -1760,6 +1762,7 @@ fn evaluate_owner_count(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([OWNER_COUNT_RANGE.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -1900,6 +1903,8 @@ fn evaluate_owner_roster(
     let evaluated = if !readable {
         ContractOutcome::InsufficientEvidence
     } else if approved.is_none() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(obs(
             "parameter-unset",
             "Setting not configured",
@@ -2032,6 +2037,7 @@ fn evaluate_owner_roster(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([APPROVED_OWNER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2436,7 +2442,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let outcome = judged.outcome(grace, today);
     let mut coverage = Coverage::complete();
     if waiting_grace > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !emailless_members.is_empty() {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
@@ -2632,6 +2638,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             observations,
             description.clone(),
         )
+        .with_blocking_settings((waiting_grace > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -4115,7 +4122,7 @@ fn evaluate_secrets_scanning(
             "bypass-flags",
             "Secret scanning omission keys present",
             format!(
-                "Omission variables detected (presence only, no values stored): {}.",
+                "Omission variables detected in Netlify-managed environment variables (presence only; values of SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, and SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES are not inspected or stored, so broad exclusions must be reviewed directly): {}.",
                 bypass_notes.join("; "),
             ),
             SOURCE,
@@ -4139,7 +4146,7 @@ fn evaluate_secrets_scanning(
         "summary",
         "Build-time secret scanning",
         format!(
-            "Checked SECRETS_SCAN_* flags across team {} ({}); {} disabled setting(s) found.",
+            "Checked Netlify-managed team and site SECRETS_SCAN_* environment variables for team {} ({}); {} disabled setting(s) found. Repository netlify.toml files (which override UI/account settings at build time) and SECRETS_SCAN_*OMIT* values are not inspected via the Netlify API and must be verified via repository review.",
             inputs.account_slug,
             plan.label(),
             findings.len(),
@@ -4148,7 +4155,7 @@ fn evaluate_secrets_scanning(
         observed_at,
     ));
     let description = format!(
-        "Build-time secret scanning check for Netlify team {} ({} finding(s)).",
+        "Build-time secret scanning check of Netlify-managed environment variables for Netlify team {} ({} finding(s)); repository netlify.toml overrides and omission values are outside API scope.",
         inputs.account_slug,
         findings.len(),
     );

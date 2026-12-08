@@ -197,11 +197,13 @@ test.describe("Slack connection", () => {
   });
 
   test("an install Slack refused comes back to this screen with an error toast", async ({ page }) => {
+    await page.clock.install();
     await open(page, operatorAccess, () => notConnected, "/slack?slackError=slack_team_mismatch");
     await expect(page).toHaveURL(/\/slack$/);
     // The toast stays after the URL is cleaned.
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-    await page.waitForTimeout(500);
+    await page.clock.fastForward(500);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await expect(pageHeader(page).getByRole("button", { name: "Connect Slack" })).toBeVisible();
   });
@@ -238,7 +240,7 @@ test.describe("Slack connection", () => {
     await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
-  test("shows health in header, facts strip, Tests table with links, Access section, and Run again", { tag: "@matrix" }, async ({ page }) => {
+  test("shows health in header, facts strip, Tests table with links, Access section, and Run again", async ({ page }) => {
     const reads = await open(page, operatorAccess, () => connected);
     let runs = 0;
     await page.route("**/api/connectors/slack/run", (route) => {
