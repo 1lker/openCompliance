@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { mockConnectorCoverage, operator as coverageOperator } from "./support/connectorCoverage";
 import { connector, disconnected, inventoryPath, routeInventory, type Connector } from "./support/connectorInventory";
-import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
+import { reportOf, routeOperatorSession, routeRepositories, selected } from "./support/githubRepositories";
 import { googleLatestReply, googleStatusReply } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
 
@@ -61,8 +62,12 @@ async function headerStatusWords(page: Page) {
 }
 
 /** Opens the GitHub page with the connection configured and the inventory serving `item()` on every read. */
-async function openGitHub(page: Page, item: () => Connector) {
-  await routeRepositories(page, () => reportOf([]));
+async function openGitHub(
+  page: Page,
+  item: () => Connector,
+  repositories: () => ReturnType<typeof reportOf> = () => reportOf([]),
+) {
+  await routeRepositories(page, repositories);
   await routeOperatorSession(page);
   await page.route("**/api/connectors/github", (route) => route.fulfill({
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: true },
@@ -397,4 +402,39 @@ test("each connection page leaves for Connectors from its page menu", async ({ p
     opened.push(new URL(page.url()).pathname);
   }
   expect(opened).toEqual(["/connectors", "/connectors"]);
+});
+
+test("secondary-line connection health uses supporting size while primary columns stay body size", async ({ page }) => {
+  const connectorRow = await openConnectors(page, () => connector("github"));
+  const connectorHealth = connectorRow.locator('[data-status-form="on"]');
+  await expect(connectorHealth).toHaveCount(1);
+  await expect(connectorHealth).not.toHaveAttribute("data-status-size", "supporting");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(connectorHealth).toHaveCount(1);
+  await expect(connectorHealth).toHaveAttribute("data-status-size", "supporting");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/api/session", (route) => route.fulfill({ json: coverageOperator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await mockConnectorCoverage(page);
+  await page.goto("/connector-coverage");
+  const coverageRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
+  const coverageHealth = coverageRow.locator('[data-status-form="on"]');
+  await expect(coverageHealth).toHaveCount(1);
+  await expect(coverageHealth).not.toHaveAttribute("data-status-size", "supporting");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(coverageHealth).toHaveCount(1);
+  await expect(coverageHealth).toHaveAttribute("data-status-size", "supporting");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await openGitHub(page, () => connector("github"), () => reportOf([selected("101", "example/billing", { health: "failing" })]));
+  const repoRow = page.getByRole("region", { name: "Repositories", exact: true }).getByRole("row").filter({ hasText: "example/billing" });
+  const repoHealth = repoRow.locator('[data-status-form="failure"]');
+  await expect(repoHealth).toHaveCount(1);
+  await expect(repoHealth).not.toHaveAttribute("data-status-size", "supporting");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(repoHealth).toHaveCount(1);
+  await expect(repoHealth).toHaveAttribute("data-status-size", "supporting");
 });
