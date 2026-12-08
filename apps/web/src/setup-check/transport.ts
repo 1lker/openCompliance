@@ -13,6 +13,9 @@ const probeIds = new Set<string>([
   "oidc_discovery", "oidc_acr", "github_app", "github_workspace", "google_client", "google_workspace",
   "google_cloud", "prowler_workspace", "azure_connection", "azure_workspace", "aws_account",
   "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
+  "jumpcloud_connection", "jumpcloud_workspace",
+  "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
+  "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

@@ -3,28 +3,29 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{
-        Path, Query, State,
+        FromRequestParts, Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
-    http::HeaderMap,
+    http::{HeaderMap, request::Parts},
 };
 use sqlx::{Postgres, Transaction};
 
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure,
+    aws_connector, azure, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    errors, github_inventory as github, google_cloud, okta_connector,
+    errors, github_inventory as github, google_cloud, jumpcloud_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
-    rippling,
+    rippling, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
+    vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -43,6 +44,90 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
+pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
+pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
+pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Config>>>;
+pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Config>>>;
+
+/// Deployment configurations of the platform connectors bundled into one extractor so handlers stay
+/// within Axum's extractor limit.
+#[derive(Clone, Default)]
+pub struct PlatformConfigs {
+    pub supabase: SupabaseConfig,
+    pub vercel: VercelConfig,
+    pub cloudflare: CloudflareConfig,
+    pub netlify: NetlifyConfig,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self {
+            supabase: parts
+                .extensions
+                .get::<Arc<supabase::Config>>()
+                .cloned()
+                .map(Extension),
+            vercel: parts
+                .extensions
+                .get::<Arc<vercel::Config>>()
+                .cloned()
+                .map(Extension),
+            cloudflare: parts
+                .extensions
+                .get::<Arc<cloudflare::Config>>()
+                .cloned()
+                .map(Extension),
+            netlify: parts
+                .extensions
+                .get::<Arc<netlify::Config>>()
+                .cloned()
+                .map(Extension),
+        })
+    }
+}
+
+async fn inventory_connector_health_and_schedule(
+    tx: &mut Transaction<'static, Postgres>,
+    workspace: &str,
+    provider: Provider,
+    configured: bool,
+    schedule_table: &str,
+) -> Result<(HealthState, Option<i32>), AppError> {
+    let state = if configured {
+        match connector_inventory::collection_state(tx, workspace, provider, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let interval = if state != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(&format!(
+            "SELECT interval_hours FROM {schedule_table} WHERE workspace_id = $1 AND enabled"
+        ))
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    Ok((state, interval))
+}
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +144,8 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    jumpcloud: &JumpcloudConfig,
+    platforms: &PlatformConfigs,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, AppError> {
@@ -308,6 +395,69 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let jumpcloud_connected =
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
+            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+                .await
+                .map_err(errors::database_unavailable)?
+                == CollectionState::Connected
+                && jumpcloud_connector::store::connected_org(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .is_some()
+        } else {
+            false
+        };
+    let jumpcloud = if jumpcloud_connected {
+        match health::current(tx, workspace, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
+        jumpcloud_connector::store::scheduled_interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    let (supabase, supabase_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Supabase,
+        supabase::routes::configured_for(&platforms.supabase, workspace).is_some(),
+        "supabase_check_schedules",
+    )
+    .await?;
+    let (vercel, vercel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Vercel,
+        vercel::routes::configured_for(&platforms.vercel, workspace).is_some(),
+        "vercel_check_schedules",
+    )
+    .await?;
+    let (cloudflare, cloudflare_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Cloudflare,
+        cloudflare::routes::configured_for(&platforms.cloudflare, workspace).is_some(),
+        "cloudflare_check_schedules",
+    )
+    .await?;
+    let (netlify, netlify_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Netlify,
+        netlify::routes::configured_for(&platforms.netlify, workspace).is_some(),
+        "netlify_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +470,11 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Jumpcloud, jumpcloud),
+            (Provider::Supabase, supabase),
+            (Provider::Vercel, vercel),
+            (Provider::Cloudflare, cloudflare),
+            (Provider::Netlify, netlify),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +485,11 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        jumpcloud_interval_hours,
+        supabase_interval_hours,
+        vercel_interval_hours,
+        cloudflare_interval_hours,
+        netlify_interval_hours,
     })
 }
 
@@ -355,6 +515,8 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -367,6 +529,8 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
+        &platforms,
         &mut tx,
         &member.workspace_id,
     )
@@ -406,6 +570,8 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -423,6 +589,8 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
+        &platforms,
         &mut tx,
         &member.workspace_id,
     )

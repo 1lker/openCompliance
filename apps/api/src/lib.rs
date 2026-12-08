@@ -164,6 +164,41 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
+/// through the router's helper.
+mod jumpcloud_connector {
+    pub(crate) use open_compliance_jumpcloud::jumpcloud_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_supabase::supabase`, with the Supabase tests that call handlers through the
+/// router's helper.
+mod supabase {
+    pub(crate) use open_compliance_supabase::supabase::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_vercel::vercel`, with the Vercel tests that call handlers through the
+/// router's helper.
+mod vercel {
+    pub(crate) use open_compliance_vercel::vercel::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_cloudflare::cloudflare`, with the Cloudflare tests that call handlers through
+/// the router's helper.
+mod cloudflare {
+    pub(crate) use open_compliance_cloudflare::cloudflare::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_netlify::netlify`, with the Netlify tests that call handlers through the
+/// router's helper.
+mod netlify {
+    pub(crate) use open_compliance_netlify::netlify::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -464,7 +499,7 @@ use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
 #[cfg(test)]
-use open_compliance_connectors::collection_catch_up;
+use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
 use open_compliance_controls::{connector_record, restore_drills};
@@ -809,6 +844,24 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        jumpcloud_connector::routes::read,
+        jumpcloud_connector::routes::connect,
+        jumpcloud_connector::routes::verify,
+        jumpcloud_connector::routes::run_now,
+        jumpcloud_connector::routes::configure_schedule,
+        jumpcloud_connector::routes::disconnect,
+        supabase::routes::read,
+        supabase::routes::run_now,
+        supabase::routes::configure_schedule,
+        vercel::routes::read,
+        vercel::routes::run_now,
+        vercel::routes::configure_schedule,
+        cloudflare::routes::read,
+        cloudflare::routes::run_now,
+        cloudflare::routes::configure_schedule,
+        netlify::routes::read,
+        netlify::routes::run_now,
+        netlify::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1329,6 +1382,29 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let jumpcloud = jumpcloud_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let jumpcloud_schedule = jumpcloud.clone().map(|config| {
+        tokio::spawn(jumpcloud_connector::schedule::run(
+            state.pool.clone(),
+            config,
+        ))
+    });
+    let supabase = supabase::Config::load(&state.access, state.oidc.is_some())?;
+    let supabase_schedule = supabase
+        .clone()
+        .map(|config| tokio::spawn(supabase::schedule(state.pool.clone(), config)));
+    let vercel = vercel::Config::load(&state.access, state.oidc.is_some())?;
+    let vercel_schedule = vercel
+        .clone()
+        .map(|config| tokio::spawn(vercel::schedule(state.pool.clone(), config)));
+    let cloudflare = cloudflare::Config::load(&state.access, state.oidc.is_some())?;
+    let cloudflare_schedule = cloudflare
+        .clone()
+        .map(|config| tokio::spawn(cloudflare::schedule(state.pool.clone(), config)));
+    let netlify = netlify::Config::load(&state.access, state.oidc.is_some())?;
+    let netlify_schedule = netlify
+        .clone()
+        .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1405,6 +1481,21 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = jumpcloud {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = supabase {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = vercel {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = cloudflare {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = netlify {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1455,6 +1546,26 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = jumpcloud_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = supabase_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = vercel_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = cloudflare_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = netlify_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1883,6 +1994,84 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/jumpcloud",
+            route_guard::get(Members(ADMINISTER), jumpcloud_connector::routes::read),
+        )
+        .route(
+            "/connectors/jumpcloud/connect",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::connect),
+        )
+        .route(
+            "/connectors/jumpcloud/verify",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::verify),
+        )
+        .route(
+            "/connectors/jumpcloud/runs",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/jumpcloud/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/jumpcloud/disconnect",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::disconnect,
+            ),
+        )
+        .route(
+            "/connectors/supabase",
+            route_guard::get(Members(ADMINISTER), supabase::routes::read),
+        )
+        .route(
+            "/connectors/supabase/runs",
+            route_guard::post_collecting(Members(ADMINISTER), supabase::routes::run_now),
+        )
+        .route(
+            "/connectors/supabase/schedule",
+            route_guard::post(Members(ADMINISTER), supabase::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/vercel",
+            route_guard::get(Members(ADMINISTER), vercel::routes::read),
+        )
+        .route(
+            "/connectors/vercel/runs",
+            route_guard::post_collecting(Members(ADMINISTER), vercel::routes::run_now),
+        )
+        .route(
+            "/connectors/vercel/schedule",
+            route_guard::post(Members(ADMINISTER), vercel::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/cloudflare",
+            route_guard::get(Members(ADMINISTER), cloudflare::routes::read),
+        )
+        .route(
+            "/connectors/cloudflare/runs",
+            route_guard::post_collecting(Members(ADMINISTER), cloudflare::routes::run_now),
+        )
+        .route(
+            "/connectors/cloudflare/schedule",
+            route_guard::post(Members(ADMINISTER), cloudflare::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/netlify",
+            route_guard::get(Members(ADMINISTER), netlify::routes::read),
+        )
+        .route(
+            "/connectors/netlify/runs",
+            route_guard::post_collecting(Members(ADMINISTER), netlify::routes::run_now),
+        )
+        .route(
+            "/connectors/netlify/schedule",
+            route_guard::post(Members(ADMINISTER), netlify::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

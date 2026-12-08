@@ -11,16 +11,17 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use crate::{
-    azure,
+    azure, cloudflare,
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, okta_connector, rippling,
+    google_routes, jumpcloud_connector, netlify, okta_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig,
     },
-    test_settings,
+    test_settings, vercel,
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -81,6 +82,8 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        jumpcloud: &JumpcloudConfig,
+        platforms: &PlatformConfigs,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -139,6 +142,53 @@ impl Configured {
             }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
+        let jumpcloud_scopes =
+            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+                Some(_) => {
+                    match jumpcloud_connector::store::connected_org(connection, workspace).await? {
+                        Some(org_id) => BTreeSet::from([org_id]),
+                        None => BTreeSet::new(),
+                    }
+                }
+                None => BTreeSet::new(),
+            };
+        listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
+        listed.push((
+            Provider::Supabase,
+            Listed::Only(
+                match supabase::routes::configured_for(&platforms.supabase, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Vercel,
+            Listed::Only(
+                match vercel::routes::configured_for(&platforms.vercel, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Cloudflare,
+            Listed::Only(
+                match cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Netlify,
+            Listed::Only(
+                match netlify::routes::configured_for(&platforms.netlify, workspace) {
+                    Some(config) => BTreeSet::from([config.target().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

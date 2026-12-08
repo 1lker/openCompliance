@@ -168,6 +168,36 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Rippling connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
+  {
+    name: "JumpCloud, not connected", path: viewPaths.jumpcloud, title: "JumpCloud",
+    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notConnected })),
+  },
+  {
+    name: "JumpCloud, connected", path: viewPaths.jumpcloud, title: "JumpCloud",
+    actions: ["Run again", "JumpCloud connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.connected })),
+  },
+  {
+    name: "Supabase, connected", path: viewPaths.supabase, title: "Supabase",
+    actions: ["Run again", "Supabase connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.connected })),
+  },
+  {
+    name: "Vercel, connected", path: viewPaths.vercel, title: "Vercel",
+    actions: ["Run again", "Vercel connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.vercel.path, (route) => route.fulfill({ json: connections.vercel.connected })),
+  },
+  {
+    name: "Cloudflare, connected", path: viewPaths.cloudflare, title: "Cloudflare",
+    actions: ["Run again", "Cloudflare connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.cloudflare.path, (route) => route.fulfill({ json: connections.cloudflare.connected })),
+  },
+  {
+    name: "Netlify, connected", path: viewPaths.netlify, title: "Netlify",
+    actions: ["Run again", "Netlify connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.netlify.path, (route) => route.fulfill({ json: connections.netlify.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
     name: "Changes",

@@ -853,6 +853,24 @@ test("an Okta run, roster decision and schedule change read as their own events,
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
+test("JumpCloud connect, disconnect, collection and schedule events read as their own labels", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const jumpcloud = (id: string, kind: string) => ({
+    ...first, id, kind, memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  });
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    jumpcloud("9007199254741004", "jumpcloud_connected"),
+    jumpcloud("9007199254741003", "jumpcloud_disconnected"),
+    jumpcloud("9007199254741002", "jumpcloud_collected"),
+    jumpcloud("9007199254741001", "jumpcloud_schedule_configured"),
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

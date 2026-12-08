@@ -60,6 +60,11 @@ open-compliance-aws.workspace = true
 open-compliance-entra.workspace = true
 open-compliance-okta.workspace = true
 open-compliance-hr.workspace = true
+open-compliance-jumpcloud.workspace = true
+open-compliance-supabase.workspace = true
+open-compliance-vercel.workspace = true
+open-compliance-cloudflare.workspace = true
+open-compliance-netlify.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -77,3 +82,8 @@ open-compliance-audit = { workspace = true, features = ["test-support"] }
 open-compliance-views = { workspace = true, features = ["test-support"] }
 open-compliance-okta = { workspace = true, features = ["test-support"] }
 open-compliance-hr = { workspace = true, features = ["test-support"] }
+open-compliance-jumpcloud = { workspace = true, features = ["test-support"] }
+open-compliance-supabase = { workspace = true, features = ["test-support"] }
+open-compliance-vercel = { workspace = true, features = ["test-support"] }
+open-compliance-cloudflare = { workspace = true, features = ["test-support"] }
+open-compliance-netlify = { workspace = true, features = ["test-support"] }
