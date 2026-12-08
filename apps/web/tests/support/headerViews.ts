@@ -878,11 +878,25 @@ export const evidenceChecks = {
 
 /** Lists one check for the evidence view, and answers the review the opened check shows beside it. */
 export async function routeOpenedCheck(page: Page, check: Check) {
+  const revisionDigest = `sha256:${"4e".repeat(32)}`;
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [check] } }));
   await page.route("**/api/checks/*/review", (route) => route.fulfill({ json: {
-    ...operator, checkId: check.id, evidenceRevisionDigest: `sha256:${"4e".repeat(32)}`, disposition: "pending_review",
+    ...operator, checkId: check.id, evidenceRevisionDigest: revisionDigest, disposition: "pending_review",
     currentDisposition: null, dispositionHistory: [], followUps: [], evidence: check,
   } satisfies ReviewResponse }));
+  await page.route("**/api/retention/records/connector_receipts/*/status", (route) => route.fulfill({ json: {
+    access: operator,
+    evidenceClass: "connector_receipts",
+    recordId: check.id,
+    retentionDueAt: null,
+    tombstonedAt: null,
+    blockers: [],
+  } satisfies components["schemas"]["RecordRetentionStatusResponse"] }));
+  await page.route("**/api/checks/*/revisions/*/redactions", (route) => route.fulfill({ json: {
+    access: operator,
+    originalDigest: revisionDigest,
+    redactions: [],
+  } satisfies components["schemas"]["CheckRedactionListResponse"] }));
 }
 
 /** What a spec asks the mocks to answer differently from a workspace with nothing set up yet. */

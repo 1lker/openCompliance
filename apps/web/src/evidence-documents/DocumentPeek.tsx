@@ -4,7 +4,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -50,20 +49,12 @@ function DocumentVersionRow({
   version,
   isStorageSetUp,
   canReadRetention,
-  canPlaceLegalHold,
-  canCreateRedaction,
-  onPlaceHold,
-  onCreateRedaction,
 }: {
   access?: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   isStorageSetUp: boolean;
   canReadRetention: boolean;
-  canPlaceLegalHold: boolean;
-  canCreateRedaction: boolean;
-  onPlaceHold: (recordId: string) => void;
-  onCreateRedaction: (version: DocumentVersion) => void;
 }) {
   const recordId = `${documentId}:v${version.version}`;
   const retentionStatus = useRecordRetentionStatus(
@@ -76,15 +67,6 @@ function DocumentVersionRow({
   const blockers = retentionStatus.data?.blockers ?? [];
   const hasLegalHold = blockers.some((blocker) => blocker.kind === "legal_hold");
   const isTombstoned = tombstonedAt !== null;
-
-  const menuItems = [
-    ...(canCreateRedaction && isStorageSetUp && !isTombstoned
-      ? [{ label: "Create redacted copy", onClick: () => onCreateRedaction(version) }]
-      : []),
-    ...(canPlaceLegalHold && !isTombstoned
-      ? [{ label: "Place legal hold", onClick: () => onPlaceHold(recordId) }]
-      : []),
-  ];
 
   return (
     <ListItem
@@ -122,30 +104,19 @@ function DocumentVersionRow({
           )}
         </TightStack>
       )}
-      endContent={(
-        <InlineRow>
-          {isTombstoned ? (
-            <Text type="supporting" color="secondary">Deleted under retention</Text>
-          ) : isStorageSetUp ? (
-            <Link
-              href={downloadHref(documentId, version.version)}
-              download
-              aria-label={`Download version ${version.version}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              Download
-            </Link>
-          ) : (
-            <Text type="supporting" color="secondary">Not available</Text>
-          )}
-          {menuItems.length > 0 && (
-            <MoreMenu
-              label={`More actions for version ${version.version}`}
-              alignment="end"
-              items={menuItems}
-            />
-          )}
-        </InlineRow>
+      endContent={isTombstoned ? (
+        <Text type="supporting" color="secondary">Deleted under retention</Text>
+      ) : isStorageSetUp ? (
+        <Link
+          href={downloadHref(documentId, version.version)}
+          download
+          aria-label={`Download version ${version.version}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          Download
+        </Link>
+      ) : (
+        <Text type="supporting" color="secondary">Not available</Text>
       )}
     />
   );
@@ -291,10 +262,6 @@ function DocumentPeekBody({
               version={version}
               isStorageSetUp={isStorageSetUp}
               canReadRetention={canReadRetention}
-              canPlaceLegalHold={canPlaceLegalHold}
-              canCreateRedaction={canCreateRedaction}
-              onPlaceHold={onPlaceHold}
-              onCreateRedaction={onCreateRedaction}
             />
           ))}
         </Rows>
@@ -331,7 +298,16 @@ function DocumentPeekBody({
           </ContentStack>
         </PeekBlock>
       )}
-      <PeekBlock title="Details">
+      <PeekBlock
+        title="Details"
+        actions={canPlaceLegalHold && latestRedactionTarget ? (
+          <Button
+            label="Place legal hold"
+            variant="secondary"
+            onClick={() => onPlaceHold(`${document.id}:v${latestRedactionTarget.version}`)}
+          />
+        ) : undefined}
+      >
         <Facts placement="peek">
           {detail.versions.map((version) => (
             <MetadataListItem key={version.version} label={`Version ${version.version} fingerprint`}>

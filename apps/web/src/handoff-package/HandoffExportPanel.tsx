@@ -138,9 +138,8 @@ export function HandoffExportPanel({
       )}
       <PeekBlock title="What the package holds">
         <Text>
-          The engagement and its audit team, the selected evidence exactly as pinned, the bytes of each pinned
-          document version (or its redacted derivative when restricted), every disposition and follow-up, and the
-          Statement of Applicability when one is selected.
+          The engagement and its audit team, every selected check and pinned document, dispositions, follow-ups,
+          and the Statement of Applicability when selected.
         </Text>
         <Text color="secondary">
           It records what the audit team was shown. It contains no certification decision and no audit opinion.
