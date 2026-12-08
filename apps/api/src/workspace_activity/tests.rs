@@ -2028,6 +2028,7 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
         search_kinds("q=chk-alpha-99".to_owned()).await,
         vec!["review_disposition_recorded"]
     );
+    let access_event_id = access_event_id.to_string();
     let (status, by_event_id) =
         get(&app, &format!("{ACTIVITY}?q={access_event_id}"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{by_event_id}");
@@ -2036,7 +2037,7 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|e| e["id"] == access_event_id.to_string() && e["kind"] == "access_issued"),
+            .any(|e| e["id"] == access_event_id.as_str() && e["kind"] == "access_issued"),
         "expected access_issued event {access_event_id} in {by_event_id}"
     );
     let by_control_id = search_kinds(format!("q={control_id}")).await;

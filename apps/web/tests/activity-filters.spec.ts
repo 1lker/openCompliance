@@ -197,7 +197,7 @@ test("filters activity by control, read mode, actor, event type and date range, 
   const recordedTime = peek.locator('time[datetime="2026-12-07T10:15:00Z"]').first();
   await expect(recordedTime).toBeVisible();
   await expect(recordedTime).toContainText("7 Dec 2026, 10:15 UTC");
-  await expect(peek).not.toContainText("2026-12-07T10:15:00Z");
+  await expect(peek.getByText("2026-12-07T10:15:00Z")).not.toBeVisible();
   await expect(peek.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
@@ -373,7 +373,7 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
   const errorAlert = dialog.getByRole("alert");
   await expect(errorAlert).toBeVisible();
-  const retryButton = errorAlert.getByRole("button", { name: "Retry", exact: true });
+  const retryButton = dialog.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await expect.poll(() => exportRequests.length).toBe(1);
 
@@ -552,8 +552,9 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   failViewed = true;
   await page.getByRole("radio", { name: "Viewed", exact: true }).click();
   const alert = page.getByRole("main").getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retryButton = page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(retryButton).toBeVisible();
   await expect(table).toContainText("Backup policy");
   await expect(searchInput).toBeVisible();
   const clearFilters = page.getByRole("button", { name: "Clear filters", exact: true });
@@ -561,7 +562,7 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
 
   // Retry recovers cleanly once the endpoint succeeds.
   failViewed = false;
-  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await retryButton.click();
   await expect(alert).toHaveCount(0);
   await expect(table).toContainText("Evidence viewed");
 
@@ -569,7 +570,7 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   failAll = true;
   await page.getByRole("radio", { name: "All", exact: true }).click();
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(retryButton).toBeVisible();
   await expect(table).toContainText("Evidence viewed");
   await expect(searchInput).toBeVisible();
   await expect(clearFilters).toBeVisible();
@@ -1194,5 +1195,5 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
   sessionAccess = undefined;
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
 });

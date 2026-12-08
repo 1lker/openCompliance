@@ -372,7 +372,18 @@ export default function WorkspaceActivity({
           role="alert"
           title={<Heading level={2}>Activity unavailable</Heading>}
           description="Could not confirm access to activity in this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          endContent={(
+            <Button
+              label="Recheck access"
+              variant="secondary"
+              onClick={() => {
+                if (parsed.before !== null || parsed.peekId !== null) {
+                  commitFilters({ ...parsed, before: null, peekId: null }, { replace: true, settled: true });
+                }
+                onAccessChange();
+              }}
+            />
+          )}
         />
       </Page>
     );
