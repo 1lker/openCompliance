@@ -747,7 +747,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 121);
+        assert_eq!(count, 171);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
         // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
@@ -859,6 +859,12 @@ mod tests {
                 "microsoft-entra-id-device-os-version-inventory",
                 "google-workspace.chromeos-mobile-os-eol",
                 "google-workspace.chrome-browser-version-extensions",
+                "heroku-apps-supported-stack",
+                "render-postgres-supported-version",
+                "render-key-value-supported-engine",
+                "digitalocean-database-supported-version",
+                "digitalocean-doks-supported-version-and-auto-upgrade",
+                "mongodb-atlas-supported-mongodb-version",
             ])
         );
         assert_eq!(
@@ -872,6 +878,9 @@ mod tests {
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",
                 "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         assert_eq!(
@@ -897,6 +906,11 @@ mod tests {
                 "cloudflare-account-2fa-enforced",
                 "cloudflare-admins-2fa",
                 "cloudflare-all-members-2fa",
+                "heroku-admins-mfa-or-sso",
+                "heroku-all-members-mfa-or-sso",
+                "render-admins-mfa",
+                "render-all-members-mfa",
+                "mongodb-atlas-org-mfa-required",
             ])
         );
         assert_eq!(
@@ -1014,6 +1028,15 @@ mod tests {
                 "vercel-audit-log-drain-enabled-and-healthy",
                 "cloudflare-audit-logs-active",
                 "netlify-account-audit-log-active",
+                "heroku-enterprise-audit-trail-active",
+                "heroku-enterprise-audit-archives-retained",
+                "heroku-apps-log-drains-configured-and-encrypted",
+                "render-workspace-audit-logs-active",
+                "render-org-audit-logs-active",
+                "render-log-stream-configured",
+                "digitalocean-log-export-configured",
+                "digitalocean-database-logsink-and-audit-logging",
+                "mongodb-atlas-control-plane-events-no-unremediated-weakening",
             ])
         );
         assert_eq!(
@@ -1043,6 +1066,14 @@ mod tests {
                 "azure-backup-vault-security-and-resilience",
                 "microsoft-entra-id-backup-role-assignment-controls",
                 "microsoft-entra-id-m365-backup-policies",
+                "heroku-postgres-production-tier-rollback-capable",
+                "render-postgres-pitr-available",
+                "render-disks-snapshots-recent",
+                "digitalocean-database-backups-present",
+                "digitalocean-droplet-backups-enabled",
+                "digitalocean-volume-snapshots-recent",
+                "mongodb-atlas-cloud-backups-enabled",
+                "mongodb-atlas-backup-pitr-and-retention",
             ])
         );
         assert_eq!(
@@ -1052,6 +1083,7 @@ mod tests {
                 "google-cloud.backupdr-restore-operations",
                 "azure-backup-restore-jobs",
                 "microsoft-entra-id-m365-backup-restore-sessions",
+                "mongodb-atlas-backup-restore-tested",
             ])
         );
         assert_eq!(
@@ -1137,6 +1169,9 @@ mod tests {
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",
                 "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         assert_eq!(
@@ -1222,6 +1257,12 @@ mod tests {
             "microsoft-entra-id-device-os-version-inventory",
             "google-workspace.chromeos-mobile-os-eol",
             "google-workspace.chrome-browser-version-extensions",
+            "heroku-apps-supported-stack",
+            "render-postgres-supported-version",
+            "render-key-value-supported-engine",
+            "digitalocean-database-supported-version",
+            "digitalocean-doks-supported-version-and-auto-upgrade",
+            "mongodb-atlas-supported-mongodb-version",
         ]);
 
         for rule in SHIPPED {
@@ -1305,6 +1346,15 @@ mod tests {
                 "microsoft-entra-id-m365-backup-policies",
                 "microsoft-entra-id-m365-backup-restore-sessions",
                 "microsoft-entra-id-backup-role-assignment-controls",
+                "heroku-postgres-production-tier-rollback-capable",
+                "render-postgres-pitr-available",
+                "render-disks-snapshots-recent",
+                "digitalocean-database-backups-present",
+                "digitalocean-droplet-backups-enabled",
+                "digitalocean-volume-snapshots-recent",
+                "mongodb-atlas-cloud-backups-enabled",
+                "mongodb-atlas-backup-pitr-and-retention",
+                "mongodb-atlas-backup-restore-tested",
             ])
         );
         assert!(
@@ -1398,6 +1448,17 @@ mod tests {
                 "cloudflare-min-tls-version",
                 "netlify-site-https-enforced",
                 "netlify-site-tls-certificate-valid",
+                "heroku-custom-domains-tls-active",
+                "heroku-sni-certificates-valid-and-not-expiring",
+                "heroku-private-space-tls-cipher-suite-modern",
+                "heroku-apps-log-drains-configured-and-encrypted",
+                "digitalocean-lb-https-and-redirect",
+                "digitalocean-lb-strong-tls-cipher-policy",
+                "digitalocean-database-tls-enforced",
+                "digitalocean-certificates-valid-and-not-expiring",
+                "digitalocean-cdn-custom-domain-tls",
+                "digitalocean-app-platform-tls-and-threat-control",
+                "mongodb-atlas-tls-min-version-and-ciphers",
             ]))
             .copied()
             .collect();
@@ -1421,6 +1482,9 @@ mod tests {
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",
                 "netlify-leavers-removed",
+                "heroku-leavers-removed",
+                "render-leavers-removed",
+                "mongodb-atlas-leavers-removed",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
@@ -1762,7 +1826,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 41, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 43, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -1896,7 +1960,7 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 41, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 43, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.

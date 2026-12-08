@@ -96,6 +96,26 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Team",
     setup: { href: workspaceHref("netlify"), label: "Open Netlify", guideAnchor: "netlify-setup" },
   },
+  heroku: {
+    label: "Heroku",
+    resources: "Account",
+    setup: { href: workspaceHref("heroku"), label: "Open Heroku", guideAnchor: "heroku-setup" },
+  },
+  render: {
+    label: "Render",
+    resources: "Workspace",
+    setup: { href: workspaceHref("render"), label: "Open Render", guideAnchor: "render-setup" },
+  },
+  digitalocean: {
+    label: "DigitalOcean",
+    resources: "Team",
+    setup: { href: workspaceHref("digitalocean"), label: "Open DigitalOcean", guideAnchor: "digitalocean-setup" },
+  },
+  mongodb_atlas: {
+    label: "MongoDB Atlas",
+    resources: "Organization",
+    setup: { href: workspaceHref("mongodb-atlas"), label: "Open MongoDB Atlas", guideAnchor: "mongodb-atlas-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

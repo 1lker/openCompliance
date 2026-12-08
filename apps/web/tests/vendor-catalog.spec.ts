@@ -1542,6 +1542,10 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     vercel: "vercel",
     cloudflare: "cloudflare",
     netlify: "netlify",
+    heroku: "heroku",
+    render: "render",
+    digitalocean: "digitalocean",
+    "mongodb-atlas": "mongodb_atlas",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

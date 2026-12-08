@@ -272,6 +272,10 @@ const connectorRows = ([
   { provider: "vercel", label: "Vercel", reads: "cloud", inventory: true },
   { provider: "cloudflare", label: "Cloudflare", reads: "cloud", inventory: true },
   { provider: "netlify", label: "Netlify", reads: "cloud", inventory: true },
+  { provider: "heroku", label: "Heroku", reads: "cloud", inventory: true },
+  { provider: "render", label: "Render", reads: "cloud", inventory: true },
+  { provider: "digitalocean", label: "DigitalOcean", reads: "cloud", inventory: true },
+  { provider: "mongodb_atlas", label: "MongoDB Atlas", reads: "cloud", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));
 
 type ConnectorRow = (typeof connectorRows)[number];

@@ -20,9 +20,10 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    errors, github_inventory as github, google_cloud, jumpcloud_connector, netlify, okta_connector,
+    digitalocean_connector, errors, github_inventory as github, google_cloud, heroku_connector,
+    jumpcloud_connector, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
-    rippling, supabase,
+    render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -49,6 +50,10 @@ pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
 pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
 pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Config>>>;
 pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Config>>>;
+pub(crate) type HerokuConfig = Option<Extension<Arc<heroku_connector::Config>>>;
+pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
+pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
+pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 
 /// Deployment configurations of the platform connectors bundled into one extractor so handlers stay
 /// within Axum's extractor limit.
@@ -58,6 +63,10 @@ pub struct PlatformConfigs {
     pub vercel: VercelConfig,
     pub cloudflare: CloudflareConfig,
     pub netlify: NetlifyConfig,
+    pub heroku: HerokuConfig,
+    pub render: RenderConfig,
+    pub digitalocean: DigitaloceanConfig,
+    pub mongodb_atlas: MongodbAtlasConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -83,6 +92,26 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             netlify: parts
                 .extensions
                 .get::<Arc<netlify::Config>>()
+                .cloned()
+                .map(Extension),
+            heroku: parts
+                .extensions
+                .get::<Arc<heroku_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            render: parts
+                .extensions
+                .get::<Arc<render_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            digitalocean: parts
+                .extensions
+                .get::<Arc<digitalocean_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            mongodb_atlas: parts
+                .extensions
+                .get::<Arc<mongodb_atlas_connector::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -458,6 +487,96 @@ pub(crate) async fn sources(
         "netlify_check_schedules",
     )
     .await?;
+    // Heroku: configured by the deployment for this workspace and connected with a sealed token.
+    let heroku_configured =
+        heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some();
+    let heroku_connected: bool = if heroku_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM heroku_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (heroku, heroku_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Heroku,
+        heroku_connected,
+        "heroku_check_schedules",
+    )
+    .await?;
+    // Render: configured by the deployment for this workspace and connected with a sealed token.
+    let render_configured =
+        render_connector::routes::configured_for(&platforms.render, workspace).is_some();
+    let render_connected: bool = if render_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (render, render_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Render,
+        render_connected,
+        "render_check_schedules",
+    )
+    .await?;
+    // DigitalOcean: configured by the deployment for this workspace and connected with a sealed token.
+    let digitalocean_configured =
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+            .is_some();
+    let digitalocean_connected: bool = if digitalocean_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM digitalocean_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (digitalocean, digitalocean_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Digitalocean,
+        digitalocean_connected,
+        "digitalocean_check_schedules",
+    )
+    .await?;
+    // MongoDB Atlas: configured by the deployment for this workspace and connected with a sealed client secret.
+    let mongodb_atlas_configured =
+        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+            .is_some();
+    let mongodb_atlas_connected: bool = if mongodb_atlas_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM mongodb_atlas_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        false
+    };
+    let (mongodb_atlas, mongodb_atlas_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::MongodbAtlas,
+        mongodb_atlas_connected,
+        "mongodb_atlas_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -475,6 +594,10 @@ pub(crate) async fn sources(
             (Provider::Vercel, vercel),
             (Provider::Cloudflare, cloudflare),
             (Provider::Netlify, netlify),
+            (Provider::Heroku, heroku),
+            (Provider::Render, render),
+            (Provider::Digitalocean, digitalocean),
+            (Provider::MongodbAtlas, mongodb_atlas),
         ],
         github_installation,
         github_interval_hours,
@@ -490,6 +613,10 @@ pub(crate) async fn sources(
         vercel_interval_hours,
         cloudflare_interval_hours,
         netlify_interval_hours,
+        heroku_interval_hours,
+        render_interval_hours,
+        digitalocean_interval_hours,
+        mongodb_atlas_interval_hours,
     })
 }
 

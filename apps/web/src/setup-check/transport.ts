@@ -16,6 +16,8 @@ const probeIds = new Set<string>([
   "jumpcloud_connection", "jumpcloud_workspace",
   "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
+  "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
+  "mongodb_atlas_connection", "mongodb_atlas_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

@@ -198,6 +198,26 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Netlify connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.netlify.path, (route) => route.fulfill({ json: connections.netlify.connected })),
   },
+  {
+    name: "Heroku, connected", path: viewPaths.heroku, title: "Heroku",
+    actions: ["Run again", "Heroku connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.heroku.path, (route) => route.fulfill({ json: connections.heroku.connected })),
+  },
+  {
+    name: "Render, connected", path: viewPaths.render, title: "Render",
+    actions: ["Run again", "Render connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.render.path, (route) => route.fulfill({ json: connections.render.connected })),
+  },
+  {
+    name: "DigitalOcean, connected", path: viewPaths.digitalocean, title: "DigitalOcean",
+    actions: ["Run again", "DigitalOcean connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.digitalocean.path, (route) => route.fulfill({ json: connections.digitalocean.connected })),
+  },
+  {
+    name: "MongoDB Atlas, connected", path: viewPaths["mongodb-atlas"], title: "MongoDB Atlas",
+    actions: ["Run again", "MongoDB Atlas connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
     name: "Changes",

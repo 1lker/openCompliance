@@ -308,6 +308,10 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
         netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -515,6 +519,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             vercel: live::vercel::load_with(&policy, true, find(&vercel_entries)),
             cloudflare: live::cloudflare::load_with(&policy, true, find(&cloudflare_entries)),
             netlify: live::netlify::load_with(&policy, true, find(&netlify_entries)),
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -537,6 +545,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
         netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

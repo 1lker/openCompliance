@@ -24,15 +24,19 @@ mod aws;
 mod azure;
 pub(crate) mod cloudflare;
 mod database;
+pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
 mod github;
 mod google;
 mod google_cloud;
+pub(crate) mod heroku;
 pub(crate) mod jumpcloud;
+pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 mod oidc;
 pub(crate) mod okta;
+pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod supabase;
 mod tls;
@@ -84,6 +88,14 @@ pub(crate) enum ProbeId {
     CloudflareWorkspace,
     NetlifyConnection,
     NetlifyWorkspace,
+    HerokuConnection,
+    HerokuWorkspace,
+    RenderConnection,
+    RenderWorkspace,
+    DigitaloceanConnection,
+    DigitaloceanWorkspace,
+    MongodbAtlasConnection,
+    MongodbAtlasWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -275,6 +287,12 @@ pub(crate) struct Target {
     pub(crate) vercel: ConnectorSetup<Arc<crate::vercel::Config>, vercel::Issue>,
     pub(crate) cloudflare: ConnectorSetup<Arc<crate::cloudflare::Config>, cloudflare::Issue>,
     pub(crate) netlify: ConnectorSetup<Arc<crate::netlify::Config>, netlify::Issue>,
+    pub(crate) heroku: ConnectorSetup<Arc<crate::heroku_connector::Config>, heroku::Issue>,
+    pub(crate) render: ConnectorSetup<Arc<crate::render_connector::Config>, render::Issue>,
+    pub(crate) digitalocean:
+        ConnectorSetup<Arc<crate::digitalocean_connector::Config>, digitalocean::Issue>,
+    pub(crate) mongodb_atlas:
+        ConnectorSetup<Arc<crate::mongodb_atlas_connector::Config>, mongodb_atlas::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -304,6 +322,10 @@ impl Target {
             vercel: vercel::load(policy, shared_oidc),
             cloudflare: cloudflare::load(policy, shared_oidc),
             netlify: netlify::load(policy, shared_oidc),
+            heroku: heroku::load(policy, shared_oidc),
+            render: render::load(policy, shared_oidc),
+            digitalocean: digitalocean::load(policy, shared_oidc),
+            mongodb_atlas: mongodb_atlas::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -350,6 +372,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         vercel,
         cloudflare,
         netlify,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
         tls,
         evidence,
         clock,
@@ -380,6 +406,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         vercel::probes(&target.vercel, scope),
         cloudflare::probes(&target.cloudflare, scope),
         netlify::probes(&target.netlify, scope),
+        heroku::probes(&target.heroku, scope, paused),
+        render::probes(&target.render, scope, paused),
+        digitalocean::probes(&target.digitalocean, scope, paused),
+        mongodb_atlas::probes(&target.mongodb_atlas, scope, paused),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -405,6 +435,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(vercel);
     probes.extend(cloudflare);
     probes.extend(netlify);
+    probes.extend(heroku);
+    probes.extend(render);
+    probes.extend(digitalocean);
+    probes.extend(mongodb_atlas);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

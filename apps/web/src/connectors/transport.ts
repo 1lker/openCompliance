@@ -20,6 +20,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
 export const INVENTORY_PROVIDERS = [
   "github", "google_workspace", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
+  "heroku", "render", "digitalocean", "mongodb_atlas",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

@@ -339,6 +339,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
   });
+  const herokuRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.heroku,
+    validateSearch: searchParams(),
+    ...screenOptions("heroku", () => import("./screens/HerokuScreen")),
+  });
+  const renderRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.render,
+    validateSearch: searchParams(),
+    ...screenOptions("render", () => import("./screens/RenderScreen")),
+  });
+  const digitaloceanRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.digitalocean,
+    validateSearch: searchParams(),
+    ...screenOptions("digitalocean", () => import("./screens/DigitalOceanScreen")),
+  });
+  const mongodbAtlasRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["mongodb-atlas"],
+    validateSearch: searchParams(),
+    ...screenOptions("mongodb-atlas", () => import("./screens/MongoDbAtlasScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -504,6 +528,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vercelRoute,
       cloudflareRoute,
       netlifyRoute,
+      herokuRoute,
+      renderRoute,
+      digitaloceanRoute,
+      mongodbAtlasRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,
