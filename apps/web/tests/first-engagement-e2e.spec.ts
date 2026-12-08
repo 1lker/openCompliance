@@ -337,6 +337,7 @@ test(
 
       // 2a. Controls and owners -> create one applicable control with owner and next review date.
       await navigateTo(page, "Controls", /\/controls$/);
+      await expect(page.getByRole("heading", { level: 2, name: "No controls yet", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "New control", exact: true }).click();
       const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
       await expect(controlDrawer).toBeVisible();
