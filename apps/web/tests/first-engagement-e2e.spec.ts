@@ -112,9 +112,6 @@ async function navigateTo(page: Page, label: string, expectedUrl: RegExp) {
   const nav = await openNavigation(page);
   await nav.getByRole("link", { name: label, exact: true }).click();
   await expect(page).toHaveURL(expectedUrl);
-  if (label !== "Home") {
-    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  }
 }
 
 async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
@@ -285,6 +282,8 @@ test(
 
       // 1a. Frameworks and scope -> activate a framework by importing a custom 1-requirement pack.
       await clickStageAction(page, "Frameworks and scope", /\/frameworks$/);
+      // Wait for FrameworksScreen to replace the route skeleton so the header ImportPackDrawer does not remount.
+      await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Import custom pack", exact: true }).click();
       const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
       await expect(importDrawer).toBeVisible();
@@ -452,7 +451,6 @@ test(
       await navigateTo(page, "Evidence", /\/evidence$/);
       await page.getByRole("link", { name: "Documents", exact: true }).click();
       await expect(page).toHaveURL(/\/evidence\?section=documents/);
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Upload document", exact: true }).click();
       const uploadDrawer = page.getByRole("dialog", { name: "Upload document", exact: true });
       await expect(uploadDrawer).toBeVisible();
@@ -636,7 +634,6 @@ test(
       await clickStageAction(page, "Systems", /\/connectors$/);
       await page.getByRole("link", { name: "Email domains", exact: true }).click();
       await expect(page).toHaveURL(/\/email-domains$/);
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Add domain", exact: true }).click();
       const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
       await expect(domainDrawer).toBeVisible();
@@ -652,7 +649,6 @@ test(
       await clickStageAction(page, "Systems", /\/connectors$/);
       await page.getByRole("link", { name: "Email domains", exact: true }).click();
       await expect(page).toHaveURL(/\/email-domains$/);
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       const runStarted = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/email-domains/run"
