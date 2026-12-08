@@ -2206,11 +2206,11 @@ test.describe("IAN-450 shared record peek contract", () => {
 
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      const firstRow = table.getByRole("row").filter({ has: rowLink });
       await expect.poll(() =>
-        firstRow.evaluate((row) => {
+        rowLink.evaluate((link) => {
+          const row = link.closest("tr");
           const active = document.activeElement;
-          if (active instanceof HTMLElement && row.contains(active) && active.matches("a, button")) {
+          if (row !== null && active instanceof HTMLElement && row.contains(active) && active.matches("a, button")) {
             return "row-opener";
           }
           if (!(active instanceof Element)) return `none:${String(active)}`;
@@ -2220,7 +2220,7 @@ test.describe("IAN-450 shared record peek contract", () => {
             ariaLabel: active.getAttribute("aria-label"),
             tabindex: active.getAttribute("tabindex"),
             text: (active.textContent ?? "").trim().slice(0, 40),
-            inRow: row.contains(active),
+            inRow: row !== null && row.contains(active),
           });
         }),
       ).toBe("row-opener");
