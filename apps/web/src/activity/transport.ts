@@ -1,6 +1,7 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
+import { PACKAGE_DOWNLOAD_TIMEOUT_MS } from "../handoff-package/transport";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
 import { decodeState, type SettingState } from "../test-catalog/settings";
@@ -617,7 +618,7 @@ export async function exportActivity(
   const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
     method: "GET",
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(PACKAGE_DOWNLOAD_TIMEOUT_MS)]),
   });
   signal.throwIfAborted();
   if (!response.ok) {

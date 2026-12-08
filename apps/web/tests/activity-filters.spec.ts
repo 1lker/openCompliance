@@ -585,6 +585,7 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
 });
 
 test("preserves spaces for multi-word search, debounces activity requests, and avoids re-fetching /api/session on filter changes", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-07T12:00:00Z") });
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
 
@@ -620,21 +621,27 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   const sessionsAfterLoad = sessionRequests;
   const queriesAfterLoad = activityQueries.length;
 
+  await page.clock.pauseAt(new Date("2026-12-07T12:01:00Z"));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.focus();
-  await searchInput.pressSequentially("access review", { delay: 15 });
-  await expect(searchInput).toHaveValue("access review");
+  await searchInput.pressSequentially("access");
+  await page.clock.runFor(100);
+  expect(activityQueries.length).toBe(queriesAfterLoad);
 
+  await searchInput.pressSequentially(" review");
+  await expect(searchInput).toHaveValue("access review");
+  await page.clock.runFor(100);
+  expect(activityQueries.length).toBe(queriesAfterLoad);
+
+  await page.clock.runFor(50);
   await expect.poll(() =>
     activityQueries.slice(queriesAfterLoad).map((url) => url.searchParams.get("q")),
-  ).toContain("access review");
+  ).toEqual(["access review"]);
   await expect(searchInput).toHaveValue("access review");
   await expect(table).toContainText("Quarterly access review");
   await expect(table).not.toContainText("Backup policy");
 
-  const searchRequestCount = activityQueries.length - queriesAfterLoad;
-  expect(searchRequestCount).toBeGreaterThanOrEqual(1);
-  expect(searchRequestCount).toBeLessThan(4);
+  expect(activityQueries.length - queriesAfterLoad).toBe(1);
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Clear search and toggle read mode: filter changes stay settled without re-fetching /api/session.
@@ -651,19 +658,23 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   // Leading and trailing spaces stay in the input while the API query receives trimmed q=access review.
   const queriesBeforePadded = activityQueries.length;
   await searchInput.focus();
-  await searchInput.pressSequentially("  access review  ", { delay: 15 });
+  await searchInput.pressSequentially("  access review  ");
   await expect(searchInput).toHaveValue("  access review  ");
+  await page.clock.runFor(149);
+  expect(activityQueries.length).toBe(queriesBeforePadded);
+  await page.clock.runFor(1);
 
   await expect.poll(() =>
     activityQueries.slice(queriesBeforePadded).map((url) => url.searchParams.get("q")),
-  ).toContain("access review");
+  ).toEqual(["access review"]);
   await expect(searchInput).toHaveValue("  access review  ");
   expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
   expect(sessionRequests).toBe(sessionsAfterLoad);
 });
 
 test("drives actor, record type, custom rule slug record picker, date fields, Clear filters, and URL cursor pagination", async ({ page }) => {
-  await mockSession(page);
+  let sessionRequests = 0;
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await page.route("**/api/custom-rules*", (route) => route.fulfill({
     json: {
       access: operator,
@@ -713,12 +724,14 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toContainText("Backup restore verified");
   await expect(table).toContainText("Backup policy");
+  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  const sessionsAfterLoad = sessionRequests;
 
   // Date fields display visible labels so users can identify From (UTC) and To (UTC) whether empty or filled.
   await expect(page.getByText("From (UTC)", { exact: true })).toBeVisible();
   await expect(page.getByText("To (UTC)", { exact: true })).toBeVisible();
 
-  // Cursor pagination keeps button role, puts `before` in the URL, and loads page 2.
+  // Cursor pagination keeps button role, puts `before` in the URL, loads page 2, and avoids re-fetching /api/session.
   const nextPageButton = page
     .getByRole("navigation", { name: "Activity pages", exact: true })
     .getByRole("button", { name: "Go to next page" });
@@ -726,6 +739,19 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
   await expect(page).toHaveURL(/before=199/);
   await expect(table).toContainText("Incident response policy");
   expect(seenUrls.some((url) => url.searchParams.get("before") === "199")).toBe(true);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  // Opening and closing peek on page 2 keeps `before=199` and sends zero extra /api/session calls.
+  await table.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page).toHaveURL(/before=199/);
+  await expect(page).toHaveURL(/peek=198/);
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/before=199/);
+  await expect(page).not.toHaveURL(/peek=/);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Applying an Actor filter resets `before` in the URL and queries page 1.
   await page.getByRole("button", { name: /Actor|All actors/i }).click();
@@ -769,7 +795,7 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
   await expect(table).toContainText("Backup policy");
 });
 
-test("gates the record picker by session capability and never swallows 403 responses from record endpoints", async ({ page }) => {
+test("gates the record picker by session capability, rejects foreign workspace responses, and never swallows 403 responses", async ({ page }) => {
   const pureAdmin: WorkspaceAccess = {
     workspaceId: "northwind",
     memberId: "priya-shah",
@@ -777,9 +803,15 @@ test("gates the record picker by session capability and never swallows 403 respo
     presets: ["administrator"],
     capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
   };
+  const otherWorkspaceOperator: WorkspaceAccess = {
+    workspaceId: "other-workspace",
+    memberId: "other-operator",
+    role: "operator",
+  };
+  let sessionAccess: WorkspaceAccess = pureAdmin;
   let sessionRequests = 0;
   await mockSession(page, {
-    access: pureAdmin,
+    access: () => sessionAccess,
     onSessionRequest: () => { sessionRequests += 1; },
   });
 
@@ -792,14 +824,31 @@ test("gates the record picker by session capability and never swallows 403 respo
   }
   await page.route("**/api/api-tokens*", (route) => route.fulfill({
     json: {
-      access: pureAdmin,
+      access: sessionAccess,
       tokens: [{ id: "5", name: "CI deploy token" }],
     },
   }));
-  let denyCustomRules = false;
+  let customRulesMode: "normal" | "foreign-access" | "verified-other" | "deny-403" = "normal";
   await page.route("**/api/custom-rules*", (route) => {
-    if (denyCustomRules) {
+    if (customRulesMode === "deny-403") {
       return route.fulfill({ status: 403, json: { error: "capability_required" } });
+    }
+    if (customRulesMode === "foreign-access") {
+      customRulesMode = "verified-other";
+      return route.fulfill({
+        json: {
+          access: otherWorkspaceOperator,
+          rules: [{ id: "foreign.rule", title: "Foreign workspace secret rule" }],
+        },
+      });
+    }
+    if (customRulesMode === "verified-other") {
+      return route.fulfill({
+        json: {
+          access: otherWorkspaceOperator,
+          rules: [{ id: "verified.rule", title: "Other workspace verified rule" }],
+        },
+      });
     }
     return route.fulfill({
       json: {
@@ -808,12 +857,18 @@ test("gates the record picker by session capability and never swallows 403 respo
       },
     });
   });
+  await page.route("**/api/external-findings*", (route) => route.fulfill({
+    json: {
+      findings: [{ id: "ext-9", workspaceId: "third-workspace", title: "Foreign workspace finding" }],
+      nextAfter: null,
+    },
+  }));
 
   const baseEvent = activityEvent("220", "api_token_created", "2026-12-07T10:00:00Z", priya, {
     apiTokenName: "CI deploy token",
   });
   await page.route(activityPath, (route) => route.fulfill({
-    json: { access: pureAdmin, events: [baseEvent], nextBefore: null },
+    json: { access: sessionAccess, events: [baseEvent], nextBefore: null },
   }));
 
   await page.goto("/activity");
@@ -838,9 +893,33 @@ test("gates the record picker by session capability and never swallows 403 respo
   await expect(page.getByRole("option", { name: "CI deploy token", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // Mismatched `payload.access` on a picker endpoint rejects foreign titles, avoids the generic warning, and rechecks /api/session.
+  const sessionsBeforeAccessMismatch = sessionRequests;
+  customRulesMode = "foreign-access";
+  sessionAccess = otherWorkspaceOperator;
+  await recordTypeCombobox.click();
+  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeAccessMismatch);
+  await expect(page.getByText("Could not load all custom rules")).toHaveCount(0);
+  await expect(recordCombobox).toBeVisible();
+  await recordCombobox.click();
+  await expect(page.getByRole("option", { name: "Other workspace verified rule", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Foreign workspace secret rule" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Mismatched item `workspaceId` on /api/external-findings rejects foreign titles, avoids the generic warning, and rechecks /api/session.
+  const sessionsBeforeFindingsMismatch = sessionRequests;
+  sessionAccess = pureAdmin;
+  await recordTypeCombobox.click();
+  await page.getByRole("option", { name: "External finding", exact: true }).click();
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeFindingsMismatch);
+  await expect(page.getByText("Foreign workspace finding")).toHaveCount(0);
+  await expect(page.getByText("Could not load all external findings")).toHaveCount(0);
+  await expect(recordCombobox).toHaveCount(0);
+
   // Unexpected 403 from a permitted record picker endpoint is not swallowed as an empty list.
   const sessionsBefore403 = sessionRequests;
-  denyCustomRules = true;
+  customRulesMode = "deny-403";
   await recordTypeCombobox.click();
   await page.getByRole("option", { name: "Custom rule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
@@ -1006,12 +1085,16 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
 });
 
 test("supports J/K peek stepping, Browser Back, engagement and non-control peek actions, and unavailable peek state", async ({ page }) => {
-  await mockSession(page);
+  let sessionRequests = 0;
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await page.route("**/api/vendors*", (route) => route.fulfill({
     json: { access: operator, vendors: [{ id: "12", name: "Payments processor" }] },
   }));
   await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operator, engagements: [{ id: "eng-soc2", title: "2026 SOC 2 audit" }] },
+  }));
+  await page.route("**/api/api-tokens*", (route) => route.fulfill({
+    json: { access: operator, tokens: [{ id: "5", name: "CI deploy token" }] },
   }));
 
   const events = [
@@ -1043,22 +1126,30 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
         notes: "Verified cleanly",
       },
     }),
+    activityEvent("299", "api_token_created", "2026-12-07T11:00:00Z", priya, {
+      apiTokenName: "CI deploy token",
+    }),
   ];
 
   await page.route(activityPath, (route) => route.fulfill({
     json: { access: operator, events, nextBefore: null },
   }));
 
-  await page.goto("/activity");
+  await page.goto("/activity?before=400");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toContainText("Vendor viewed");
   await expect(table).toContainText("4 failed attempts in 10 minutes from 198.51.100.4");
+  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  const sessionsAfterLoad = sessionRequests;
 
-  // Open peek on engagement-scoped vendor read: vendor wins as primary with engagement filter also offered.
+  // Open peek on engagement-scoped vendor read: keeps `before=400`, sends zero extra /api/session calls,
+  // and vendor wins as primary with engagement filter also offered.
   await table.getByRole("link", { name: "Vendor viewed" }).click();
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=305/);
   const vendorPeek = page.getByRole("dialog", { name: "Vendor viewed" });
   await expect(vendorPeek).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
   await expect(vendorPeek.getByRole("link", { name: "Open vendor", exact: true })).toHaveAttribute(
     "href",
     "/vendors?vendor=12",
@@ -1068,21 +1159,25 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(vendorFilterLog.getByRole("button", { name: "Filter by this vendor" })).toBeVisible();
   await expect(vendorFilterLog.getByRole("button", { name: "Filter by this audit engagement" })).toBeVisible();
 
-  // Step forward with J to Trust Center: footer link only, never duplicated inside Filter log.
+  // Step forward with J to Trust Center: footer link only, type-only quick filter uses plural copy, keeps `before=400`.
   await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=304/);
   const trustCenterPeek = page.getByRole("dialog", { name: "Trust Center settings updated" });
   await expect(trustCenterPeek).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
   await expect(trustCenterPeek.getByRole("link", { name: "Open Trust Center", exact: true })).toHaveAttribute(
     "href",
     "/trust-center",
   );
-  await expect(
-    trustCenterPeek.getByRole("region", { name: "Filter log" }).getByRole("link", { name: "Open Trust Center" }),
-  ).toHaveCount(0);
+  const trustCenterFilterLog = trustCenterPeek.getByRole("region", { name: "Filter log" });
+  await expect(trustCenterFilterLog.getByRole("link", { name: "Open Trust Center" })).toHaveCount(0);
+  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by Trust Center", exact: true })).toBeVisible();
+  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by this Trust Center" })).toHaveCount(0);
 
   // Step forward with J to Custom rule: footer link targets /tests?custom=<slug>.
   await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=303/);
   const customRulePeek = page.getByRole("dialog", { name: "Custom rule defined" });
   await expect(customRulePeek).toBeVisible();
@@ -1093,6 +1188,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
 
   // Step forward with J to Nonconformity: footer link uses section=corrective-actions.
   await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=302/);
   const nonconformityPeek = page.getByRole("dialog", { name: "Nonconformity created" });
   await expect(nonconformityPeek).toBeVisible();
@@ -1102,6 +1198,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
 
   // Step forward with J to Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details.
   await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=301/);
   const throttlePeek = page.getByRole("dialog", { name: "Sign-in attempts throttled" });
   await expect(throttlePeek).toBeVisible();
@@ -1110,22 +1207,45 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
 
   // Step forward with J to Restore drill: singular "1 second" and no duplicate collapsible.
   await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=300/);
   const drillPeek = page.getByRole("dialog", { name: "Restore drill recorded" });
   await expect(drillPeek).toBeVisible();
   await expect(drillPeek.getByRole("region", { name: "Restore drill" })).toContainText("1 second");
   await expect(drillPeek.getByRole("region", { name: "Restore drill" })).not.toContainText("1 seconds");
 
-  // Step back with K to Sign-in throttling, then Browser Back closes the peek in one step.
+  // Step forward with J to API token (no recordId): quick filter names the type in the plural ("Filter by API tokens").
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=299/);
+  const tokenPeek = page.getByRole("dialog", { name: "API token created" });
+  await expect(tokenPeek).toBeVisible();
+  const tokenFilterLog = tokenPeek.getByRole("region", { name: "Filter log" });
+  await expect(tokenFilterLog.getByRole("button", { name: "Filter by API tokens", exact: true })).toBeVisible();
+  await expect(tokenFilterLog.getByRole("button", { name: "Filter by this API token" })).toHaveCount(0);
+
+  // Step back with K to Restore drill and then Browser Back closes the peek in one step while keeping `before=400`.
   await page.keyboard.press("k");
-  await expect(page).toHaveURL(/peek=301/);
-  await expect(throttlePeek).toBeVisible();
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=300/);
+  await expect(drillPeek).toBeVisible();
+  expect(sessionRequests).toBe(sessionsAfterLoad);
 
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/before=400/);
   await expect(page).not.toHaveURL(/peek=/);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
 
-  // Quick-filter actions on engagement-scoped vendor read work for both engagement and vendor.
+  // Quick-filter actions on engagement-scoped vendor read and type-only API token events work cleanly.
+  await table.getByRole("link", { name: "API token created" }).click();
+  await expect(tokenPeek).toBeVisible();
+  await tokenPeek.getByRole("button", { name: "Filter by API tokens", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=api_token/);
+  await expect(page).not.toHaveURL(/recordId=/);
+  await expect(page).not.toHaveURL(/before=/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await table.getByRole("link", { name: "Vendor viewed" }).click();
   await expect(vendorPeek).toBeVisible();
   await vendorPeek.getByRole("button", { name: "Filter by this audit engagement" }).click();
@@ -1204,75 +1324,6 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
   await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
 });
 
-test("keeps /api/session settled across page 2 pagination and J/K peek stepping", async ({ page }) => {
-  let sessionRequests = 0;
-  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
-
-  const pageOneEvent = activityEvent("400", "control_created", "2026-12-07T12:00:00Z", priya, {
-    controlId: "12",
-    controlRevision: 1,
-    controlTitle: "Quarterly access review",
-  });
-  const pageTwoFirst = activityEvent("399", "control_revised", "2026-12-07T11:00:00Z", priya, {
-    controlId: "12",
-    controlRevision: 2,
-    controlTitle: "Quarterly access review",
-  });
-  const pageTwoSecond = activityEvent("398", "policy_revision_published", "2026-12-07T10:00:00Z", omar, {
-    policyId: "7",
-    policyRevision: 1,
-    policyTitle: "Backup policy",
-  });
-
-  await page.route(activityPath, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    if (before === "400") {
-      return route.fulfill({ json: { access: operator, events: [pageTwoFirst, pageTwoSecond], nextBefore: null } });
-    }
-    return route.fulfill({ json: { access: operator, events: [pageOneEvent], nextBefore: "400" } });
-  });
-
-  await page.goto("/activity");
-  const table = page.getByRole("table", { name: "Activity events", exact: true });
-  await expect(table).toContainText("Control created");
-  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
-  const sessionsAfterLoad = sessionRequests;
-
-  await page
-    .getByRole("navigation", { name: "Activity pages", exact: true })
-    .getByRole("button", { name: "Go to next page" })
-    .click();
-  await expect(page).toHaveURL(/before=400/);
-  await expect(table).toContainText("Control revised");
-  await expect(table).toContainText("Policy revision published");
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-
-  // Opening peek on page 2, stepping with J/K, and closing keep ?before=400 and send 0 extra /api/session calls.
-  await table.getByRole("link", { name: "Control revised" }).click();
-  await expect(page).toHaveURL(/before=400/);
-  await expect(page).toHaveURL(/peek=399/);
-  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-
-  await page.keyboard.press("j");
-  await expect(page).toHaveURL(/before=400/);
-  await expect(page).toHaveURL(/peek=398/);
-  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-
-  await page.keyboard.press("k");
-  await expect(page).toHaveURL(/before=400/);
-  await expect(page).toHaveURL(/peek=399/);
-  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/before=400/);
-  await expect(page).not.toHaveURL(/peek=/);
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-});
-
 test("suppresses the unavailable peek dialog when loading activity fails with HTTP 500", async ({ page }) => {
   await mockSession(page);
   await page.route(activityPath, (route) => route.fulfill({
@@ -1291,6 +1342,7 @@ test("suppresses the unavailable peek dialog when loading activity fails with HT
 });
 
 test("keeps peek open when clicking an event row before the search debounce timer fires", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-07T12:00:00Z") });
   await mockSession(page);
   const policyEvent = activityEvent("410", "policy_revision_published", "2026-12-07T11:00:00Z", priya, {
     policyId: "7",
@@ -1303,24 +1355,33 @@ test("keeps peek open when clicking an event row before the search debounce time
     controlTitle: "Quarterly access review",
   });
 
-  await page.route(activityPath, (route) => route.fulfill({
-    json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null },
-  }));
+  const activityQueries: URL[] = [];
+  await page.route(activityPath, (route) => {
+    activityQueries.push(new URL(route.request().url()));
+    return route.fulfill({
+      json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null },
+    });
+  });
 
   await page.goto("/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   await expect(table).toContainText("Backup policy");
 
+  await page.clock.pauseAt(new Date("2026-12-07T12:01:00Z"));
   const searchInput = page.getByRole("searchbox", { name: "Search activity" });
   await searchInput.fill("pol");
+  await page.clock.runFor(100);
+  expect(activityQueries.some((url) => url.searchParams.get("q") === "pol")).toBe(false);
   await table.getByRole("link", { name: "Policy revision published" }).click();
 
   const peek = page.getByRole("dialog", { name: "Policy revision published" });
   await expect(peek).toBeVisible();
   await expect(page).toHaveURL(/peek=410/);
 
-  // Wait past the 150 ms debounce window and confirm Peek remains open.
-  await wait(350);
+  // Advance virtual time past the 150 ms debounce window and confirm Peek remains open and search stayed cancelled.
+  await page.clock.runFor(350);
   await expect(peek).toBeVisible();
   await expect(page).toHaveURL(/peek=410/);
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  expect(activityQueries.some((url) => url.searchParams.get("q") === "pol")).toBe(false);
 });

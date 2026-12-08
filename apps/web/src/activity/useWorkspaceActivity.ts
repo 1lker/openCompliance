@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { listMembers } from "../members/transport";
@@ -8,6 +8,7 @@ import { withRequestTimeout } from "../requestTimeout";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
+import { sameAccess } from "../workspace-session/selectors";
 import { eventActor, isSystemActor } from "./eventLabels";
 import {
   activityFilterScopeKey,
@@ -247,6 +248,7 @@ type RecordEndpointSpec = {
   path: string;
   key: string;
   idField?: string;
+  scopeCheck?: "access" | "itemWorkspaceId";
 };
 
 const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> = {
@@ -255,7 +257,7 @@ const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> 
   document: { path: "/api/documents", key: "documents" },
   check: { path: "/api/check-summaries", key: "checks" },
   engagement: { path: "/api/audit-engagements", key: "engagements" },
-  finding: { path: "/api/external-findings", key: "findings" },
+  finding: { path: "/api/external-findings", key: "findings", scopeCheck: "itemWorkspaceId" },
   statement: { path: "/api/program/applicability-statements", key: "statements" },
   risk: { path: "/api/program/risks", key: "risks" },
   incident: { path: "/api/incidents", key: "incidents" },
@@ -305,14 +307,22 @@ export function useActivityRecordChoices(
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
+  isScopeError: boolean;
   error: unknown;
   retry: () => void;
 } {
+  const queryClient = useQueryClient();
   const canRead = recordType !== null && canReadRecordChoices(access, recordType);
   const spec = recordType && recordType !== "member" ? RECORD_ENDPOINTS[recordType] : undefined;
+  const activeKey = useMemo(
+    () => (recordType ? JSON.stringify(activityKeys.recordChoices(access, recordType)) : null),
+    [access, recordType],
+  );
+  const [unavailableKey, setUnavailableKey] = useState<string | null>(null);
+  const activeUnavailable = activeKey !== null && unavailableKey === activeKey;
   const query = useQuery({
     queryKey: recordType ? activityKeys.recordChoices(access, recordType) : ["workspace-activity-records-none"],
-    enabled: enabled && Boolean(recordType && spec && canRead),
+    enabled: enabled && Boolean(recordType && spec && canRead) && !activeUnavailable,
     retry: false,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
@@ -323,20 +333,46 @@ export function useActivityRecordChoices(
       });
       signal.throwIfAborted();
       if (!response.ok) throw new ApiError(response.status);
-      const payload = await response.json() as unknown;
-      signal.throwIfAborted();
-      if (typeof payload !== "object" || payload === null) {
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
         throw new Error("Invalid activity record list");
       }
-      const list = (payload as Record<string, unknown>)[spec.key];
+      signal.throwIfAborted();
+      if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+        throw new Error("Invalid activity record list");
+      }
+      const body = payload as Record<string, unknown>;
+      const scopeCheck = spec.scopeCheck ?? "access";
+      if (scopeCheck === "access") {
+        let responseAccess: WorkspaceAccess;
+        try {
+          responseAccess = decodeWorkspaceAccess(body.access);
+        } catch {
+          throw new ActivityScopeError();
+        }
+        if (!sameAccess(access, responseAccess)) {
+          throw new ActivityScopeError();
+        }
+      }
+      const list = body[spec.key];
       if (!Array.isArray(list)) {
         throw new Error("Invalid activity record list");
       }
       const idField = spec.idField ?? "id";
       const out: FilterChoice[] = [];
       for (const raw of list) {
-        if (typeof raw !== "object" || raw === null) continue;
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+          if (scopeCheck === "itemWorkspaceId") throw new ActivityScopeError();
+          continue;
+        }
         const record = raw as Record<string, unknown>;
+        if (scopeCheck === "itemWorkspaceId") {
+          if (typeof record.workspaceId !== "string" || record.workspaceId !== access.workspaceId) {
+            throw new ActivityScopeError();
+          }
+        }
         const id = typeof record[idField] === "string" ? record[idField] : null;
         if (!id) continue;
         out.push({ value: id, label: recordItemLabel(record, id) });
@@ -345,6 +381,16 @@ export function useActivityRecordChoices(
     },
   });
 
+  const isScopeError = activeUnavailable || query.error instanceof ActivityScopeError;
+
+  useLayoutEffect(() => {
+    if (activeUnavailable || !(query.error instanceof ActivityScopeError) || !recordType) return;
+    setUnavailableKey(activeKey);
+    const key = activityKeys.recordChoices(access, recordType);
+    void queryClient.cancelQueries({ queryKey: key, exact: true });
+    queryClient.removeQueries({ queryKey: key, exact: true });
+  }, [access, activeKey, activeUnavailable, query.error, queryClient, recordType]);
+
   const choices = useMemo(() => {
     if (!recordType) return [];
     const byId = new Map<string, string>();
@@ -352,7 +398,7 @@ export function useActivityRecordChoices(
       for (const choice of actorChoices) {
         byId.set(choice.value, choice.label);
       }
-    } else {
+    } else if (!isScopeError) {
       for (const item of query.data ?? []) {
         byId.set(item.value, item.label);
       }
@@ -405,18 +451,19 @@ export function useActivityRecordChoices(
     return [...byId.entries()]
       .map(([value, label]) => ({ value, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [actorChoices, events, query.data, recordType, selectedRecordId]);
+  }, [actorChoices, events, isScopeError, query.data, recordType, selectedRecordId]);
 
   const { refetch } = query;
   const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+    if (!isScopeError) void refetch();
+  }, [isScopeError, refetch]);
 
   return {
     choices,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isError: query.isError,
+    isScopeError,
     error: query.error,
     retry,
   };

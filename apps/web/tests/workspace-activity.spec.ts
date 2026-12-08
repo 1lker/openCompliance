@@ -573,12 +573,19 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
 
 test("aborts a held page on actor change and clears history on a mismatched response", async ({ page }) => {
   const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" };
+  const deepLinkBefore = "9007199254740999";
   const held = deferred();
   const settled = deferred();
   let access = operator;
   let omitAccess = false;
   let nextStartsEmpty = false;
   await mockSession(page, () => access);
+  await page.route("**/api/overview", (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route(activityPath, async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     if (before === first.id) {
@@ -615,11 +622,19 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
   await nextActivityPage(page).click();
   await oldRequest;
+  // Open peek while `before` is also in the URL so the in-place workspace switch proves both are stripped.
+  await activityTable(page).getByRole("link", { name: "Access revoked" }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${first.id}`));
+  await expect(page).toHaveURL(new RegExp(`peek=${first.id}`));
+  await expect(page.getByRole("dialog", { name: "Access revoked" })).toBeVisible();
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(activityTable(page)).toContainText("Signed in");
     await expect(activityTable(page)).not.toContainText("Access revoked");
+    await expect(page).not.toHaveURL(/[?&]before=/);
+    await expect(page).not.toHaveURL(/[?&]peek=/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
     held.resolve();
     await settled.promise;
@@ -641,6 +656,24 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   nextStartsEmpty = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
+
+  // Leaving `/activity`, switching workspace elsewhere, and opening a fresh `?before=&peek=` deep link keeps both.
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  access = operator;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe("/");
+  const deepLinkHref = `/activity?before=${deepLinkBefore}&peek=${first.id}`;
+  await page.evaluate((href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Open activity deep link";
+    document.querySelector("main")?.appendChild(link);
+  }, deepLinkHref);
+  await page.getByRole("link", { name: "Open activity deep link", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await expect(page).toHaveURL(new RegExp(`peek=${first.id}`));
+  await expect(page.getByRole("dialog", { name: "Access revoked" })).toBeVisible();
 });
 
 test("clears recorded activity when the next successful response is unreadable", async ({ page }) => {

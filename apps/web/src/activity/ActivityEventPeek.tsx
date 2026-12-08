@@ -17,7 +17,11 @@ import {
   isSystemActor,
   settingStateText,
 } from "./eventLabels";
-import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
+import {
+  activityRecordTypePlural,
+  activityRecordTypeSingular,
+  type ActivityRecordType,
+} from "./filters";
 import { primaryRecordFilterTarget, primaryRecordOpenLink } from "./recordLinks";
 import type { ActivityEvent } from "./transport";
 
@@ -187,7 +191,9 @@ export function ActivityEventPeek({
           />
           {recordTarget && (
             <Button
-              label={`Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`}
+              label={recordTarget.recordId !== null
+                ? `Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`
+                : `Filter by ${activityRecordTypePlural(recordTarget.recordType)}`}
               variant="secondary"
               onClick={() => onFilterRecord(recordTarget.recordType, recordTarget.recordId)}
             />

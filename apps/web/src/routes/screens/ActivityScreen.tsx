@@ -1,14 +1,30 @@
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import WorkspaceActivity from "../../activity/WorkspaceActivity";
+import { parseView } from "../../workspace-session/selectors";
+import { viewSearchForLocation } from "../paths";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 /**
- * Tracks the last committed Activity session scope across unmount/remount cycles (e.g. when a
- * window-focus session switch transitions through `<WorkspacePending>` and remounts `ActivityScreen`),
- * so transient `before`/`peek` URL params from an earlier workspace or actor are never re-sent.
+ * Tracks the last committed Activity session scope while the user stays on `/activity` across
+ * unmount/remount cycles (e.g. when a window-focus session switch transitions through
+ * `<WorkspacePending>` and remounts `ActivityScreen`), so transient `before`/`peek` URL params
+ * from an earlier workspace or actor are never re-sent. Cleared as soon as the router leaves
+ * `/activity` so a fresh `?before=&peek=` deep link keeps both parameters.
  */
 let lastActivitySessionKey: string | null = null;
+let stopWatchingActivityRoute: (() => void) | null = null;
+
+function isActivityLocation(location: { pathname: string; search: string }): boolean {
+  return parseView(viewSearchForLocation(location.pathname, location.search)) === "activity";
+}
+
+function clearLastActivitySession(): void {
+  lastActivitySessionKey = null;
+  stopWatchingActivityRoute?.();
+  stopWatchingActivityRoute = null;
+}
 
 function stripSessionTransientParams(search: string): string {
   const params = new URLSearchParams(search);
@@ -20,6 +36,7 @@ function stripSessionTransientParams(search: string): string {
 }
 
 export default function ActivityScreen() {
+  const router = useRouter();
   const { access, sessionKey, search, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const [sessionReset, setSessionReset] = useState<{
     sessionKey: string | undefined;
@@ -33,9 +50,9 @@ export default function ActivityScreen() {
   });
 
   // When the workspace, member, role, or capabilities change (either in place or across a
-  // loading unmount/remount), drop transient cursor/peek params synchronously so the newly keyed
-  // screen starts on page 1 instead of re-sending an old workspace's `before` cursor. Initial
-  // load keeps `search` intact for direct deep links.
+  // loading unmount/remount while staying on `/activity`), drop transient cursor/peek params
+  // synchronously so the newly keyed screen starts on page 1 instead of re-sending an old
+  // workspace's `before` cursor. Initial load and fresh deep links keep `search` intact.
   let staleSearch = sessionReset.staleSearch;
   if (sessionReset.sessionKey !== sessionKey) {
     const cleaned = stripSessionTransientParams(search);
@@ -51,6 +68,12 @@ export default function ActivityScreen() {
     if (access?.role !== "operator") return;
     if (sessionKey !== undefined) {
       lastActivitySessionKey = sessionKey;
+      stopWatchingActivityRoute?.();
+      stopWatchingActivityRoute = router.history.subscribe(() => {
+        if (!isActivityLocation(router.history.location)) {
+          clearLastActivitySession();
+        }
+      });
     }
     if (staleSearch === null) return;
     if (search === staleSearch) {
@@ -60,7 +83,13 @@ export default function ActivityScreen() {
         current.staleSearch === staleSearch ? { ...current, staleSearch: null } : current,
       );
     }
-  }, [access?.role, onNavigateSearch, search, sessionKey, staleSearch]);
+  }, [access?.role, onNavigateSearch, router, search, sessionKey, staleSearch]);
+
+  useEffect(() => () => {
+    if (!isActivityLocation(router.history.location)) {
+      clearLastActivitySession();
+    }
+  }, [router]);
 
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   // Keep the activity log mounted across in-view filter and peek URL updates (DESIGN.md 1.4 & Retry keeping rows);

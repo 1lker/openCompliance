@@ -13,7 +13,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -61,7 +61,7 @@ import {
   type ActivityQueryFilters,
   type ActivityReadFilter,
 } from "./filters";
-import type { ActivityEvent } from "./transport";
+import { ActivityScopeError, type ActivityEvent } from "./transport";
 import {
   canReadRecordChoices,
   useActivityActors,
@@ -297,6 +297,13 @@ export default function WorkspaceActivity({
     actorChoices,
     Boolean(activity.data),
   );
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+  useLayoutEffect(() => {
+    if (recordChoices.isScopeError) {
+      onAccessChangeRef.current();
+    }
+  }, [recordChoices.isScopeError]);
   const visibleActorOptions = useMemo(
     () => (actorMenuOpen
       ? actorChoices
@@ -419,6 +426,8 @@ export default function WorkspaceActivity({
     && canReadRecordChoices(access, parsed.recordType);
   const recordChoicesFailure = showRecordPicker
     && recordChoices.isError
+    && !recordChoices.isScopeError
+    && !(recordChoices.error instanceof ActivityScopeError)
     && !(recordChoices.error instanceof ApiError && (recordChoices.error.status === 401 || recordChoices.error.status === 403));
 
   const secondaryFilterControls = (
