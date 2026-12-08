@@ -355,7 +355,7 @@ test("opens peek from row title, navigates with J/K and Prev/Next, and opens ful
   await expect(secondPeek).toBeVisible();
 
   // Previous button moves back to the first activity.
-  await secondPeek.getByRole("button", { name: "Previous activity", exact: true }).click();
+  await secondPeek.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
   await expect(peek).toBeVisible();
 

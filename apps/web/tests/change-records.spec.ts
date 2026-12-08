@@ -447,7 +447,7 @@ test("opens peek from row title href, moves with Next and K, closes on Back, and
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/changes/102");
   await expect(peek.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
 
-  await peek.getByRole("button", { name: "Next change", exact: true }).click();
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL("/changes?peek=change%3A101");
   const secondPeek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
   await expect(secondPeek).toBeVisible();
