@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { type ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";

@@ -562,8 +562,7 @@ function verifyExportBundleText(
   const { format, workspaceId, runId, recordedAt, receipt } = raw;
   if (
     format !== GOOGLE_DIRECTORY_EXPORT_FORMAT
-    || typeof workspaceId !== "string"
-    || !WORKSPACE_ID_PATTERN.test(workspaceId)
+    || !isValidId(workspaceId)
     || workspaceId !== expectedWorkspaceId
     || !isValidRunId(runId)
     || runId !== expectedRun.id
