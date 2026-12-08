@@ -744,6 +744,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await followUpDrawer.getByLabel("Follow-up prompt").fill("Where are emergency changes logged?");
     await followUpDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(page).getByText("Follow-up opened.", { exact: true })).toBeVisible();
+    await dismissToasts(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -760,6 +761,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await rosterDrawer.getByRole("button", { name: "Export CSV", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv"]);
     await expect(notifications(page).getByText("Roster exported as CSV", { exact: true })).toBeVisible();
+    await dismissToasts(page);
     await rosterDrawer.getByRole("button", { name: "Export JSON", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
     await expect(notifications(page).getByText("Roster exported as JSON", { exact: true })).toBeVisible();
