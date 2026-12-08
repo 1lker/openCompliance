@@ -1605,6 +1605,9 @@ pub(crate) fn evaluate_merged_mr_approved(
     mr_entries.sort_by_key(|(priority, iid, _, _)| (*priority, *iid));
 
     let evaluated = judged.outcome().unwrap_or(Outcome::InsufficientEvidence);
+    if evaluated == Outcome::InsufficientEvidence && judged.insufficient_emergency_setting_unset > 0 {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+    }
     let branch_display = production_branch.as_deref().unwrap_or("(unset)");
     let description = format!(
         "GitLab merged merge request approval check for {} (project {}, branch {}, {} MR(s) in window).",
@@ -1993,6 +1996,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
             observed_at: reading.finished_at,
         });
     } else if range.is_none() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         fixed_observations.push(Observation {
             key: "setting-missing".to_owned(),
             label: "Setting not set".to_owned(),

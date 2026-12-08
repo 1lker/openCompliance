@@ -19,8 +19,8 @@ use crate::{
         },
     },
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
-        RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
         settle,
@@ -941,6 +941,19 @@ pub(crate) fn check_result(
         detail: evaluation.detail.clone(),
         source: format!("{SOURCE_NAME}, {repository_name}"),
         observed_at: finished_at,
+    };
+
+    let coverage = if evaluation.outcome == Outcome::InsufficientEvidence
+        && evaluation.receipts.iter().any(|r| {
+            matches!(
+                r.verdict,
+                PrVerdict::MissingEmergencyLabelSetting
+                    | PrVerdict::MissingRetroApprovalTimeSetting
+            )
+        }) {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
     };
 
     // Prioritize failed and insufficient PRs first so truncation never hides violations.

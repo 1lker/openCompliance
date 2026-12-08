@@ -381,6 +381,15 @@ impl CheckResult {
         self
     }
 
+    /// The same result with additional `observations`, preserving its existing coverage and outcome.
+    pub fn with_observations(mut self, observations: Vec<Observation>) -> Self {
+        self.observations.extend(observations);
+        self.observations
+            .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
+        self.observations.dedup();
+        self
+    }
+
     /// The same result as insufficient evidence, with `observations` saying what it waits for:
     /// a setting the verdict depends on is not set.
     pub fn undecided(mut self, observations: Vec<Observation>) -> Self {
@@ -390,11 +399,7 @@ impl CheckResult {
             .coverage
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
-        self.observations.extend(observations);
-        self.observations
-            .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
-        self.observations.dedup();
-        self
+        self.with_observations(observations)
     }
 
     /// The same result recording what its rule judged, for replay to judge again.

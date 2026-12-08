@@ -816,6 +816,15 @@ pub(crate) fn min_reviewers_check(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let (outcome, detail) = evaluate_min_reviewers(judged, settings);
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged.production_branch.is_some()
+        && judged.policies_complete
+        && settings.range(PARAM_MIN_REVIEWERS_RANGE.key).is_none()
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let judged_value = serde_json::to_value(judged).expect("JudgedMinReviewers serializes");
     let observations = vec![Observation {
         key: "min-reviewers-policy".to_owned(),
@@ -1279,6 +1288,18 @@ pub(crate) fn collection_admins_check(
         Vec::new(),
         "administrator count arithmetic overflowed".to_owned(),
     ));
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged.listing_complete
+        && !judged.pca_ambiguous
+        && judged.pca_found
+        && settings
+            .names(PARAM_APPROVED_COLLECTION_ADMINS.key)
+            .is_none()
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let named_total = unapproved.len().saturating_add(unexpanded_groups.len());
 
     let build_with = |kept_obs: usize, current_judged: &JudgedCollectionAdmins| {
@@ -1784,6 +1805,16 @@ pub(crate) fn users_linked_check(
             Vec::new(),
             "user count arithmetic overflowed".to_owned(),
         ));
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && settings
+            .names(PARAM_APPROVED_SERVICE_IDENTITIES.key)
+            .is_none()
+        && (!unmatched_findings.is_empty() || judged.omitted_unmatched_insufficient_count > 0)
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let mut findings: Vec<(String, String)> =
         Vec::with_capacity(hr_findings.len().saturating_add(unmatched_findings.len()));
     findings.extend(hr_findings.iter().cloned());
@@ -2000,6 +2031,19 @@ pub(crate) fn public_project_check(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let (outcome, detail) = evaluate_project_visibility(judged, settings);
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged
+            .visibility
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+            == Some("public")
+        && settings.names(PARAM_APPROVED_PUBLIC_PROJECTS.key).is_none()
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let judged_value = serde_json::to_value(judged).expect("JudgedProjectVisibility serializes");
     let observations = vec![Observation {
         key: "project-visibility".to_owned(),
@@ -2386,6 +2430,16 @@ pub(crate) fn advsec_scanning_check(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let (outcome, detail) = evaluate_advsec_scanning(judged, settings);
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged.read_status == AdvSecReadStatus::Read
+        && settings
+            .names(PARAM_ADVSEC_REQUIRED_PRODUCTS.key)
+            .is_none_or(|required| required.is_empty())
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let judged_value = serde_json::to_value(judged).expect("JudgedAdvSecEnablement serializes");
     let observations = vec![Observation {
         key: "advsec-enablement".to_owned(),
@@ -2619,6 +2673,18 @@ pub(crate) fn advsec_vulns_check(
         Outcome::InsufficientEvidence,
         "alert SLA arithmetic overflowed".to_owned(),
     ));
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged.read_status == AdvSecReadStatus::Read
+        && judged.code_security_enabled == Some(true)
+        && judged.listing_complete
+        && ((judged.critical.alert_count > 0
+            && settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key).is_none())
+            || (judged.high.alert_count > 0 && settings.days(PARAM_ADVSEC_HIGH_DAYS.key).is_none()))
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let mut overdue = format_overdue_alerts(
         critical_alerts,
         settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key),
@@ -2784,6 +2850,17 @@ pub(crate) fn advsec_secrets_check(
             Outcome::InsufficientEvidence,
             "secret alert SLA arithmetic overflowed".to_owned(),
         ));
+    let coverage = if outcome == Outcome::InsufficientEvidence
+        && judged.read_status == AdvSecReadStatus::Read
+        && judged.secret_protection_enabled == Some(true)
+        && judged.listing_complete
+        && judged.secrets.alert_count > 0
+        && settings.days(PARAM_ADVSEC_SECRET_DAYS.key).is_none()
+    {
+        coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
     let overdue = format_overdue_alerts(
         secret_alerts,
         settings.days(PARAM_ADVSEC_SECRET_DAYS.key),
