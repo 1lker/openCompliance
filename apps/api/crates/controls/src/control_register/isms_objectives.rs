@@ -492,6 +492,9 @@ pub async fn update(
     if current_revision != input.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
+    let next_revision = current_revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
     access::require_workspace_role(
         &mut tx,
@@ -513,8 +516,8 @@ pub async fn update(
              owner_member_id = $7,
              status = $8,
              linked_control_ids = COALESCE($9, linked_control_ids),
-             revision = revision + 1,
-             updated_by_member_id = $10,
+             revision = $10,
+             updated_by_member_id = $11,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
@@ -527,6 +530,7 @@ pub async fn update(
     .bind(&input.owner_member_id)
     .bind(input.status)
     .bind(control_ids.as_deref())
+    .bind(next_revision)
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await

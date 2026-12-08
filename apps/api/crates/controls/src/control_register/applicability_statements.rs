@@ -418,6 +418,12 @@ pub async fn create(
                                    ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                                  WHERE m.workspace_id = $1
                                    AND m.control_id = authored.control_id
+                                   AND COALESCE(
+                                       (SELECT a.active FROM framework_pack_activations a
+                                        WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+                                        ORDER BY a.id DESC LIMIT 1),
+                                       false
+                                   )
                              ) resolved
                              WHERE resolved.framework IS NOT NULL
                                AND length(resolved.edition) BETWEEN 1 AND 32

@@ -1,7 +1,8 @@
 //! Database persistence, seeding, freezing, and read helpers for ISO 27001 SoA versions.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use chrono::NaiveDate;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
@@ -16,10 +17,15 @@ use crate::{
     AppError, ErrorCode,
     access::Member,
     control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION,
-        applicability_statements::ImplementationStatus, evidence_schedule,
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
+        applicability_statements::ImplementationStatus,
+        evidence_items::{
+            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, item_state,
+        },
+        evidence_schedule,
         starter_controls::library,
     },
+    custom_rules::check_not_reported,
     errors::{self, conflict, not_found},
     people::person_sql,
 };
@@ -52,9 +58,9 @@ pub(crate) const HEADER_COUNTS_JOIN: &str = "LEFT JOIN LATERAL (
         count(*) FILTER (
             WHERE NOT e.applicable AND (e.justification IS NULL OR btrim(e.justification) = '')
         ) AS missing_justification_count,
-        count(*) FILTER (WHERE e.implementation_status = 'implemented') AS implemented_count,
-        count(*) FILTER (WHERE e.implementation_status = 'in_progress') AS in_progress_count,
-        count(*) FILTER (WHERE e.implementation_status = 'not_implemented') AS not_implemented_count,
+        count(*) FILTER (WHERE e.applicable AND e.implementation_status = 'implemented') AS implemented_count,
+        count(*) FILTER (WHERE e.applicable AND e.implementation_status = 'in_progress') AS in_progress_count,
+        count(*) FILTER (WHERE e.applicable AND e.implementation_status = 'not_implemented') AS not_implemented_count,
         count(*) FILTER (
             WHERE e.applicable AND jsonb_array_length(e.linked_controls) = 0
         ) AS unlinked_applicable_count
@@ -146,6 +152,13 @@ struct LiveControlState {
     active_item_count: i64,
     pinned_check_count: i64,
     failing_check_count: i64,
+}
+
+#[derive(FromRow)]
+struct RequiredItemRow {
+    control_id: i64,
+    definition: DbJson<EvidenceItemDefinition>,
+    latest_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize)]
@@ -310,15 +323,18 @@ pub(crate) async fn next_version_number(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<i32, AppError> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(max(version_number), 0) + 1
+    let latest: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(max(version_number), 0)
          FROM iso27001_soa_versions
          WHERE workspace_id = $1",
     )
     .bind(workspace_id)
     .fetch_one(connection)
     .await
-    .map_err(errors::database_unavailable)
+    .map_err(errors::database_unavailable)?;
+    latest
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))
 }
 
 pub async fn read_header(
@@ -384,12 +400,22 @@ pub(crate) async fn enrich_draft_entries(
     if control_ids.is_empty() {
         return Ok(());
     }
+    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     let ids: Vec<i64> = control_ids.into_iter().collect();
     let freshness = evidence_schedule::freshness_join(
         "c.workspace_id",
         "c.id",
         "snapshot.revision",
         "snapshot.definition",
+    );
+    let not_reported = check_not_reported(
+        "link.workspace_id",
+        "link.check_id",
+        "statement_timestamp()",
+        None,
     );
     let rows: Vec<LiveControlState> = sqlx::query_as(&format!(
         "SELECT c.id,
@@ -407,12 +433,24 @@ pub(crate) async fn enrich_draft_entries(
                 (SELECT count(*)::bigint
                  FROM control_evidence_links link
                  WHERE (link.workspace_id, link.control_id, link.control_revision)
-                     = (c.workspace_id, c.id, snapshot.revision)) AS pinned_check_count,
-                (SELECT count(*)::bigint
-                 FROM control_evidence_links link
-                 WHERE (link.workspace_id, link.control_id, link.control_revision)
                      = (c.workspace_id, c.id, snapshot.revision)
-                   AND link.result IN ('failed', 'insufficient_evidence')) AS failing_check_count
+                   AND link.result <> 'not_applicable') AS pinned_check_count,
+                (SELECT count(*)::bigint
+                 FROM (
+                     SELECT DISTINCT ON (link.check_id)
+                            link.result::text AS result,
+                            {not_reported} AS not_reported
+                     FROM control_evidence_links link
+                     WHERE (link.workspace_id, link.control_id, link.control_revision)
+                         = (c.workspace_id, c.id, snapshot.revision)
+                       AND link.result <> 'not_applicable'
+                     ORDER BY link.check_id,
+                              CASE link.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
+                                               WHEN 'passed' THEN 2 ELSE 3 END,
+                              link.checked_at DESC, link.id DESC
+                 ) pinned
+                 WHERE pinned.result IN ('failed', 'insufficient_evidence')
+                    OR (pinned.result = 'passed' AND pinned.not_reported)) AS failing_check_count
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -424,9 +462,52 @@ pub(crate) async fn enrich_draft_entries(
     ))
     .bind(workspace_id)
     .bind(&ids)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+
+    let required_items: Vec<RequiredItemRow> = sqlx::query_as(
+        "SELECT i.control_id, latest.definition,
+                (SELECT max(p.evidence_on)
+                 FROM control_evidence_item_documents l
+                 JOIN control_document_pins p
+                   ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
+                 WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)) AS latest_on
+         FROM control_evidence_items i
+         CROSS JOIN LATERAL (
+             SELECT r.definition, r.status FROM control_evidence_item_revisions r
+             WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+             ORDER BY r.revision DESC LIMIT 1
+         ) latest
+         WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
+           AND latest.status = 'active' AND latest.definition->>'need' = 'required'",
+    )
+    .bind(workspace_id)
+    .bind(&ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let mut missing_or_stale_doc: HashSet<i64> = HashSet::new();
+    let mut due_soon_doc: HashSet<i64> = HashSet::new();
+    for item in required_items {
+        let (state, _) = item_state(
+            &item.definition.0,
+            EvidenceItemStatus::Active,
+            item.latest_on,
+            today,
+            None,
+        );
+        match state {
+            EvidenceItemState::Missing | EvidenceItemState::Stale => {
+                missing_or_stale_doc.insert(item.control_id);
+            }
+            EvidenceItemState::DueSoon => {
+                due_soon_doc.insert(item.control_id);
+            }
+            EvidenceItemState::Current | EvidenceItemState::NotApplicable => {}
+        }
+    }
 
     let by_id: HashMap<i64, LiveControlState> = rows.into_iter().map(|row| (row.id, row)).collect();
     for entry in entries.iter_mut() {
@@ -435,7 +516,8 @@ pub(crate) async fn enrich_draft_entries(
                 continue;
             };
             if let Some(state) = by_id.get(&id) {
-                let evidence_not_defined = state.active_item_count == 0
+                let evidence_not_defined = !state.excluded
+                    && state.active_item_count == 0
                     && state.pinned_check_count == 0
                     && state.freshness_state == "never_provided";
                 let readiness_state = if state.excluded {
@@ -443,9 +525,10 @@ pub(crate) async fn enrich_draft_entries(
                 } else if state.freshness_state == "never_provided"
                     || state.freshness_state == "stale"
                     || state.failing_check_count > 0
+                    || missing_or_stale_doc.contains(&id)
                 {
                     "lacking"
-                } else if state.freshness_state == "due_soon" {
+                } else if state.freshness_state == "due_soon" || due_soon_doc.contains(&id) {
                     "due_soon"
                 } else {
                     "current"
@@ -495,7 +578,7 @@ pub async fn read_approved_export(
     })
 }
 
-/// Counts adopted workspace starter controls that map to ISO/IEC 27001:2022.
+/// Counts adopted workspace starter controls that map to ISO/IEC 27001:2022 Annex A controls.
 pub async fn count_adopted_iso_controls(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -507,11 +590,14 @@ pub async fn count_adopted_iso_controls(
         .filter(|row| {
             row.control_id.is_some()
                 && library.entry(&row.library_entry_id).is_some_and(|entry| {
-                    !entry.codes(ISO27001_FRAMEWORK, ISO27001_EDITION).is_empty()
+                    entry
+                        .codes(ISO27001_FRAMEWORK, ISO27001_EDITION)
+                        .iter()
+                        .any(|code| defaults::is_valid_annex_a_code(code))
                 })
         })
         .count();
-    Ok(count as i64)
+    i64::try_from(count).map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
 }
 
 /// Summarises the workspace's ISO 27001 Statements of Applicability for the ISMS overview.
@@ -610,6 +696,12 @@ pub(crate) async fn read_iso_pack_mapped_controls(
            AND p.origin = 'shipped'
            AND p.framework = $2
            AND p.edition = $3
+           AND COALESCE(
+               (SELECT a.active FROM framework_pack_activations a
+                WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+                ORDER BY a.id DESC LIMIT 1),
+               false
+           )
            AND r.identifier ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
          ORDER BY r.identifier, c.id"
     ))
@@ -677,15 +769,16 @@ pub(crate) async fn build_seeded_entries(
         let Some(entry) = library.entry(&row.library_entry_id) else {
             continue;
         };
-        let codes = entry.codes(ISO27001_FRAMEWORK, ISO27001_EDITION);
-        if codes.is_empty() {
+        let annex_a_codes: Vec<&String> = entry
+            .codes(ISO27001_FRAMEWORK, ISO27001_EDITION)
+            .iter()
+            .filter(|code| defaults::is_valid_annex_a_code(code))
+            .collect();
+        if annex_a_codes.is_empty() {
             continue;
         }
         iso_adopted_count += 1;
-        for code in codes {
-            if !defaults::is_valid_annex_a_code(code) {
-                continue;
-            }
+        for code in annex_a_codes {
             starters_by_code
                 .entry(code.clone())
                 .or_default()

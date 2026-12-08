@@ -320,6 +320,7 @@ struct LiveLinkedControlRow {
 #[derive(FromRow)]
 struct ControlAnnexARow {
     control_id: i64,
+    control_revision: i32,
     code: String,
 }
 
@@ -349,6 +350,9 @@ fn compute_digest(
     };
     let bytes = serde_json::to_vec(&payload)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    if bytes.len() > MAX_DOWNLOAD_BYTES {
+        return Err(unprocessable(ErrorCode::ExportTooLarge));
+    }
     Ok(format!("{:x}", Sha256::digest(&bytes)))
 }
 
@@ -607,43 +611,56 @@ async fn freeze_workspace_risks(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let control_ids: Vec<i64> = linked_rows
+    let pairs: BTreeSet<(i64, i32)> = linked_rows
         .iter()
-        .map(|row| row.control_id)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
+        .map(|row| (row.control_id, row.control_revision))
         .collect();
+    let (pair_control_ids, pair_control_revs): (Vec<i64>, Vec<i32>) = pairs.into_iter().unzip();
 
-    let mut annex_a_by_control: HashMap<i64, BTreeSet<String>> = HashMap::new();
-    if !control_ids.is_empty() {
+    let mut annex_a_by_control_rev: HashMap<(i64, i32), BTreeSet<String>> = HashMap::new();
+    if !pair_control_ids.is_empty() {
         let citations: Vec<ControlAnnexARow> = sqlx::query_as(
-            "SELECT m.control_id, upper(r.identifier) AS code
-             FROM framework_requirement_mappings m
+            "WITH pairs AS (
+                 SELECT control_id, control_revision
+                 FROM unnest($2::bigint[], $3::integer[]) AS t(control_id, control_revision)
+             )
+             SELECT pairs.control_id, pairs.control_revision, upper(r.identifier) AS code
+             FROM pairs
+             JOIN framework_requirement_mappings m
+               ON m.workspace_id = $1 AND m.control_id = pairs.control_id
              JOIN framework_pack_requirements r
                ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
              JOIN framework_packs p
                ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-             WHERE m.workspace_id = $1
-               AND m.control_id = ANY($2)
+             WHERE COALESCE(
+                       (SELECT a.active FROM framework_pack_activations a
+                        WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+                        ORDER BY a.id DESC LIMIT 1),
+                       false
+                   )
                AND (p.legacy_framework = 'iso27001'
                     OR lower(p.framework) IN ('iso-iec-27001', 'iso27001'))
                AND upper(r.identifier) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
              UNION
-             SELECT ref.control_id, upper(ref.reference_code) AS code
-             FROM control_framework_references ref
-             WHERE ref.workspace_id = $1
-               AND ref.control_id = ANY($2)
-               AND ref.framework = 'iso27001'
+             SELECT ref.control_id, ref.control_revision, upper(ref.reference_code) AS code
+             FROM pairs
+             JOIN control_framework_references ref
+               ON ref.workspace_id = $1
+              AND ref.control_id = pairs.control_id
+              AND ref.control_revision = pairs.control_revision
+             WHERE ref.framework = 'iso27001'
+               AND lower(ref.edition) = '2022'
                AND upper(ref.reference_code) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'",
         )
         .bind(workspace_id)
-        .bind(&control_ids)
+        .bind(&pair_control_ids)
+        .bind(&pair_control_revs)
         .fetch_all(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
         for row in citations {
-            annex_a_by_control
-                .entry(row.control_id)
+            annex_a_by_control_rev
+                .entry((row.control_id, row.control_revision))
                 .or_default()
                 .insert(row.code);
         }
@@ -651,8 +668,8 @@ async fn freeze_workspace_risks(
 
     let mut controls_by_risk: HashMap<i64, Vec<FrozenLinkedControl>> = HashMap::new();
     for link in linked_rows {
-        let citations = annex_a_by_control
-            .get(&link.control_id)
+        let citations = annex_a_by_control_rev
+            .get(&(link.control_id, link.control_revision))
             .map(|set| set.iter().cloned().collect())
             .unwrap_or_default();
         controls_by_risk
@@ -831,6 +848,14 @@ pub async fn create(
     let (status, snapshot) = if let Some(id) = created {
         record_event(&mut tx, &member, "risk_snapshot_created", id).await?;
         let snapshot = read_snapshot_raw(&mut tx, &member.workspace_id, id).await?;
+        let export_bytes = serde_json::to_vec(&RiskAssessmentSnapshotExport {
+            format_version: 1,
+            snapshot: snapshot.clone(),
+        })
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+        if export_bytes.len() > MAX_DOWNLOAD_BYTES {
+            return Err(unprocessable(ErrorCode::ExportTooLarge));
+        }
         (StatusCode::CREATED, snapshot)
     } else {
         let existing = by_request(&mut tx, &member, &input.request_id)

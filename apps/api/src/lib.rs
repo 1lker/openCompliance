@@ -5017,7 +5017,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::iso27001_soa::update,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
         )
         .route(
             "/iso-27001/soa-versions/{id}/approve",

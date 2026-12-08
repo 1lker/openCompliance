@@ -229,6 +229,64 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         StatusCode::CREATED
     );
 
+    // Also add an approved accepted risk (with both ownerAcceptance AND approved acceptance
+    // decision) before freezing S1 so nested PersonRef stripping is exercised end-to-end.
+    let (s, risk2) = req(
+        &app,
+        Method::POST,
+        RISKS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-risk-accept",
+            "title": "Minor archival latency", "riskStatement": "Cold archive restore takes 2h.",
+            "ownerMemberId": "operator", "likelihood": "low", "impact": "low",
+            "treatment": { "strategy": "accept", "rationale": "Within tolerance." }
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{risk2}");
+    let risk2_id = risk2["risk"]["id"].as_str().unwrap().to_owned();
+    let (s, _) = req(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{risk2_id}/owner-acceptance"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-owner-acc",
+            "expectedRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (s, prop) = req(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{risk2_id}/acceptances"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-prop-acc",
+            "expectedRevision": 1,
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Low impact exposure within appetite.",
+            "reviewOn": next_week
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{prop}");
+    let acc_id = prop["risk"]["acceptance"]["id"].as_str().unwrap();
+    let (s, dec) = req(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{risk2_id}/acceptances/{acc_id}/decision"),
+        &approver,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "approver", "requestId": "sc-dec-acc",
+            "decision": "approved", "reason": "Approved per documented criteria."
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{dec}");
+
     let (s, s1_res) = req(
         &app,
         Method::POST,
@@ -321,9 +379,91 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     assert_eq!(s, StatusCode::CONFLICT, "{put_draft}");
     assert_eq!(put_draft["error"], "iso27001_soa_not_approved");
 
+    // Before release, auditor receives byte-identical 404 on selected SoA & risk snapshot.
+    let (s_unrel_soa, b_unrel_soa, _) = req_raw(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{e1_id}/iso-27001-soa"),
+        &auditor,
+        None,
+    )
+    .await;
+    let (s_unrel_snap, b_unrel_snap, _) = req_raw(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{e1_id}/risk-snapshots/{s1_id}"),
+        &auditor,
+        None,
+    )
+    .await;
+    let (s_missing_eng, b_missing_eng, _) = req_raw(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/missing-engagement/iso-27001-soa"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(s_unrel_soa, StatusCode::NOT_FOUND);
+    assert_eq!(s_unrel_snap, StatusCode::NOT_FOUND);
+    assert_eq!(s_missing_eng, StatusCode::NOT_FOUND);
+    assert_eq!(b_unrel_soa, b_missing_eng);
+    assert_eq!(b_unrel_snap, b_missing_eng);
+
     release(&app, &operator, &e1).await;
 
-    // 4. Reviewer reads engagement detail, selected v1, and selected S1; person status stripped!
+    // Positive control: operator reads DO carry active: true on PersonRef objects.
+    let (s, op_detail) = req(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{e1_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{op_detail}");
+    assert_eq!(op_detail["iso27001Soa"]["createdBy"]["active"], true);
+    assert_eq!(op_detail["iso27001Soa"]["updatedBy"]["active"], true);
+    assert_eq!(op_detail["iso27001Soa"]["approvedBy"]["active"], true);
+    assert_eq!(op_detail["riskSnapshots"][0]["capturedBy"]["active"], true);
+
+    let (s, op_soa) = req(&app, Method::GET, &format!("{ISO_SOA}/{v1_id}"), &operator, None).await;
+    assert_eq!(s, StatusCode::OK, "{op_soa}");
+    assert_eq!(op_soa["version"]["createdBy"]["active"], true);
+    assert_eq!(op_soa["version"]["updatedBy"]["active"], true);
+    assert_eq!(op_soa["version"]["approvedBy"]["active"], true);
+
+    let (s, op_snap) = req(
+        &app,
+        Method::GET,
+        &format!("{RISK_SNAPSHOTS}/{s1_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{op_snap}");
+    assert_eq!(op_snap["snapshot"]["capturedBy"]["active"], true);
+    assert_eq!(op_snap["snapshot"]["method"]["updatedBy"]["active"], true);
+    assert_eq!(op_snap["snapshot"]["risks"][0]["owner"]["active"], true);
+    assert_eq!(
+        op_snap["snapshot"]["risks"][0]["treatmentItems"][0]["owner"]["active"],
+        true
+    );
+    assert_eq!(op_snap["snapshot"]["risks"][1]["owner"]["active"], true);
+    assert_eq!(
+        op_snap["snapshot"]["risks"][1]["ownerAcceptance"]["acceptedBy"]["active"],
+        true
+    );
+    assert_eq!(
+        op_snap["snapshot"]["risks"][1]["acceptance"]["proposedBy"]["active"],
+        true
+    );
+    assert_eq!(
+        op_snap["snapshot"]["risks"][1]["acceptance"]["decision"]["decidedBy"]["active"],
+        true
+    );
+
+    // 4. Reviewer reads engagement detail, selected v1, and selected S1; person active stripped!
     let (s, detail) = req(
         &app,
         Method::GET,
@@ -339,13 +479,15 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     assert_eq!(detail["engagement"]["reviewItems"], 2);
     assert_eq!(detail["engagement"]["itemsToReview"], 2);
     assert_eq!(detail["reviewSummary"]["waitingForReview"], 2);
-    assert!(detail["iso27001Soa"]["createdBy"].get("status").is_none());
-    assert!(detail["iso27001Soa"]["approvedBy"].get("status").is_none());
+    assert!(detail["iso27001Soa"]["createdBy"].get("active").is_none());
+    assert!(detail["iso27001Soa"]["updatedBy"].get("active").is_none());
+    assert!(detail["iso27001Soa"]["approvedBy"].get("active").is_none());
     assert!(
         detail["riskSnapshots"][0]["capturedBy"]
-            .get("status")
+            .get("active")
             .is_none()
     );
+    assert_eq!(detail, crate::people::without_status(&detail));
 
     let (s, soa_read) = req(
         &app,
@@ -358,8 +500,10 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     assert_eq!(s, StatusCode::OK, "{soa_read}");
     assert_eq!(soa_read["version"]["id"], v1_id);
     assert_eq!(soa_read["entries"].as_array().unwrap().len(), 93);
-    assert!(soa_read["version"]["createdBy"].get("status").is_none());
-    assert!(soa_read["version"]["approvedBy"].get("status").is_none());
+    assert!(soa_read["version"]["createdBy"].get("active").is_none());
+    assert!(soa_read["version"]["updatedBy"].get("active").is_none());
+    assert!(soa_read["version"]["approvedBy"].get("active").is_none());
+    assert_eq!(soa_read, crate::people::without_status(&soa_read));
 
     let (s, snap_read) = req(
         &app,
@@ -371,22 +515,43 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::OK, "{snap_read}");
     assert_eq!(snap_read["snapshot"]["id"], s1_id);
-    assert!(snap_read["snapshot"]["capturedBy"].get("status").is_none());
+    assert!(snap_read["snapshot"]["capturedBy"].get("active").is_none());
     assert!(
         snap_read["snapshot"]["method"]["updatedBy"]
-            .get("status")
+            .get("active")
             .is_none()
     );
     assert!(
         snap_read["snapshot"]["risks"][0]["owner"]
-            .get("status")
+            .get("active")
             .is_none()
     );
     assert!(
         snap_read["snapshot"]["risks"][0]["treatmentItems"][0]["owner"]
-            .get("status")
+            .get("active")
             .is_none()
     );
+    assert!(
+        snap_read["snapshot"]["risks"][1]["owner"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        snap_read["snapshot"]["risks"][1]["ownerAcceptance"]["acceptedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        snap_read["snapshot"]["risks"][1]["acceptance"]["proposedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        snap_read["snapshot"]["risks"][1]["acceptance"]["decision"]["decidedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert_eq!(snap_read, crate::people::without_status(&snap_read));
 
     // 5. Reviewer scoping boundaries: unselected S2, unassigned reviewer, foreign workspace ->
     //    byte-identical 404; operator-only routes -> 403.
@@ -592,7 +757,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             && d["disposition"] == "exception_noted"
     }));
 
-    // 7. Signed handoff ZIP contains selected v1 & S1 with reviewer person status stripped.
+    // 7. Signed handoff ZIP contains selected v1 & S1 with reviewer person active stripped.
     let (s, handoff) = req(
         &app,
         Method::POST,
@@ -609,24 +774,67 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         93
     );
     assert!(
+        handoff["iso27001Soa"]["version"]["createdBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["iso27001Soa"]["version"]["updatedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
         handoff["iso27001Soa"]["version"]["approvedBy"]
-            .get("status")
+            .get("active")
             .is_none()
     );
     assert_eq!(handoff["riskSnapshots"].as_array().unwrap().len(), 1);
     assert_eq!(handoff["riskSnapshots"][0]["id"], s1_id);
     assert!(
         handoff["riskSnapshots"][0]["capturedBy"]
-            .get("status")
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["riskSnapshots"][0]["method"]["updatedBy"]
+            .get("active")
             .is_none()
     );
     assert!(
         handoff["riskSnapshots"][0]["risks"][0]["owner"]
-            .get("status")
+            .get("active")
             .is_none()
     );
+    assert!(
+        handoff["riskSnapshots"][0]["risks"][0]["treatmentItems"][0]["owner"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["riskSnapshots"][0]["risks"][1]["owner"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["riskSnapshots"][0]["risks"][1]["ownerAcceptance"]["acceptedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["riskSnapshots"][0]["risks"][1]["acceptance"]["proposedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert!(
+        handoff["riskSnapshots"][0]["risks"][1]["acceptance"]["decision"]["decidedBy"]
+            .get("active")
+            .is_none()
+    );
+    assert_eq!(handoff, crate::people::without_status(&handoff));
 
     // 8. Unreviewed engagement E2 supports POST/PUT/in-place replace and bodyless DELETE cleanly.
+    //    Also assign auditor to E2 and release E2 so revoking E1 keeps auditor's session active
+    //    and yields byte-identical 404 on revoked E1 routes.
     let (s, e2) = req(
         &app,
         Method::POST,
@@ -637,6 +845,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             "memberId": "operator",
             "requestId": "eng-iso-2",
             "title": "ISO 27001 Surveillance Audit",
+            "reviewerMemberId": "auditor",
             "assuranceType": "iso27001_stage1",
             "asOfOn": today,
             "accessStartsOn": today,
@@ -697,4 +906,179 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     )
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
+
+    // 9. Release E2, revoke E1, and confirm auditor receives byte-identical 404 on revoked E1.
+    release(&app, &operator, &e2).await;
+    let (s, revoked) = req(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{e1_id}/revoke"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{revoked}");
+    let (s_rev_soa, b_rev_soa, _) = req_raw(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{e1_id}/iso-27001-soa"),
+        &auditor,
+        None,
+    )
+    .await;
+    let (s_rev_snap, b_rev_snap, _) = req_raw(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{e1_id}/risk-snapshots/{s1_id}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(s_rev_soa, StatusCode::NOT_FOUND);
+    assert_eq!(s_rev_snap, StatusCode::NOT_FOUND);
+    assert_eq!(b_rev_soa, b_missing_eng);
+    assert_eq!(b_rev_snap, b_missing_eng);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagement_selection_cap_allows_soa_replace_at_limit() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::handoff_package::signed_app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let approver = sign_in(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let next_week = today.checked_add_days(Days::new(7)).unwrap();
+
+    // Approve two ISO 27001 SoA versions (v1 and v2).
+    let mut soa_ids = Vec::with_capacity(2);
+    for idx in 1..=2 {
+        let (s, draft) = req(
+            &app,
+            Method::POST,
+            ISO_SOA,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": format!("cap-soa-{idx}"),
+                "title": format!("Cap Test SoA v{idx}")
+            })),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{draft}");
+        let id = draft["version"]["id"].as_str().unwrap().to_owned();
+        let (s, approved) = req(
+            &app,
+            Method::POST,
+            &format!("{ISO_SOA}/{id}/approve"),
+            &approver,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "approver",
+                "requestId": format!("cap-app-{idx}"),
+                "expectedRevision": 1
+            })),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{approved}");
+        soa_ids.push(id);
+    }
+
+    // Freeze 50 risk snapshots so 1 SoA + 49 snapshots fills MAX_SELECTIONS = 50, leaving 1 extra.
+    let mut snap_ids = Vec::with_capacity(50);
+    for idx in 1..=50 {
+        let (s, snap) = req(
+            &app,
+            Method::POST,
+            RISK_SNAPSHOTS,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": format!("cap-snap-{idx}"),
+                "title": format!("Cap Snapshot {idx}")
+            })),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{snap}");
+        snap_ids.push(snap["snapshot"]["id"].as_str().unwrap().to_owned());
+    }
+
+    // Pin 1 SoA + 49 snapshots = 50/50 pinned records.
+    let (s, eng) = req(
+        &app,
+        Method::POST,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "cap-eng",
+            "title": "Selection Cap Engagement",
+            "assuranceType": "iso27001_stage1",
+            "asOfOn": today,
+            "accessStartsOn": today,
+            "accessEndsOn": next_week,
+            "selections": [],
+            "iso27001SoaVersionId": soa_ids[0],
+            "riskSnapshotIds": &snap_ids[..49]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap();
+
+    // 51st selection is refused with 409 audit_selection_limit.
+    let (s, capped) = req(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_id}/risk-snapshots"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "snapshotId": snap_ids[49]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT, "{capped}");
+    assert_eq!(capped["error"], "audit_selection_limit");
+
+    // In-place PUT /iso-27001-soa replacement at 50/50 succeeds with 200 OK.
+    let (s, replaced) = req(
+        &app,
+        Method::PUT,
+        &format!("{ENGAGEMENTS}/{eng_id}/iso-27001-soa"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "soaVersionId": soa_ids[1]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{replaced}");
+    assert_eq!(replaced["iso27001Soa"]["id"], soa_ids[1]);
 }

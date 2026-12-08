@@ -53,6 +53,9 @@ use crate::{
 
 const ISO27001_FRAMEWORK: &str = "iso-iec-27001";
 const ISO27001_EDITION: &str = "2022";
+const PACK_ACTIVE: &str = "COALESCE((SELECT a.active FROM framework_pack_activations a
+     WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+     ORDER BY a.id DESC LIMIT 1), false)";
 const ISMS_CLAUSES: [(&str, &str); 7] = [
     ("4", "Context & Scope"),
     ("5", "Leadership, Policies & Roles"),
@@ -603,9 +606,9 @@ async fn read_clause_register_counts(
 async fn read_unlinked_annex_a(
     connection: &mut PgConnection,
     workspace_id: &str,
-    latest_approved_soa_id: Option<i64>,
+    authoritative_soa_id: Option<i64>,
 ) -> Result<Vec<UnlinkedAnnexARow>, AppError> {
-    sqlx::query_as(
+    sqlx::query_as(&format!(
         "SELECT r.identifier, r.title
          FROM framework_packs p
          JOIN framework_pack_requirements r
@@ -614,6 +617,7 @@ async fn read_unlinked_annex_a(
            AND p.origin = 'shipped'
            AND p.framework = $2
            AND p.edition = $3
+           AND {PACK_ACTIVE}
            AND r.identifier ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
            AND NOT EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
@@ -624,14 +628,14 @@ async fn read_unlinked_annex_a(
                WHERE se.workspace_id = $1
                  AND se.soa_version_id = $4
                  AND se.annex_a_code = r.identifier
-                 AND NOT se.applicable
+                 AND (NOT se.applicable OR jsonb_array_length(se.linked_controls) > 0)
            )
-         ORDER BY r.position ASC",
-    )
+         ORDER BY r.position ASC"
+    ))
     .bind(workspace_id)
     .bind(ISO27001_FRAMEWORK)
     .bind(ISO27001_EDITION)
-    .bind(latest_approved_soa_id)
+    .bind(authoritative_soa_id)
     .fetch_all(connection)
     .await
     .map_err(database_unavailable)
@@ -711,6 +715,7 @@ async fn build_traceability(
                ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
              WHERE m.workspace_id = $1
                AND m.control_id = ANY($2)
+               AND {PACK_ACTIVE}
                AND (p.legacy_framework = 'iso27001'
                     OR lower(p.framework) IN ('iso-iec-27001', 'iso27001'))
                AND upper(r.identifier) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
@@ -1665,15 +1670,16 @@ pub async fn read(
 
     // Unified gaps list across all required classes.
     let mut gaps: Vec<IsmsGap> = Vec::new();
-    let latest_approved_soa_id = soa_summary
+    let authoritative_soa_id = soa_summary
         .latest_approved
         .as_ref()
+        .or(soa_summary.active_draft.as_ref())
         .and_then(|soa| soa.id.parse::<i64>().ok());
 
     if let Some(comp) = &computed {
         // 1. Applicable Annex A controls with no linked control.
         let unlinked_annex_a =
-            read_unlinked_annex_a(&mut tx, &member.workspace_id, latest_approved_soa_id).await?;
+            read_unlinked_annex_a(&mut tx, &member.workspace_id, authoritative_soa_id).await?;
         for row in unlinked_annex_a {
             gaps.push(IsmsGap {
                 id: format!("annex_a_unlinked:{}", row.identifier),
@@ -1694,6 +1700,13 @@ pub async fn read(
         for doc_gap in &comp.document_gaps {
             doc_gap_controls.insert(doc_gap.control_id.as_str());
             let first_req = doc_gap.requirements.first().cloned();
+            let state_label = match doc_gap.state {
+                "missing" => "missing",
+                "stale" => "stale",
+                "due_soon" => "due soon",
+                "not_applicable" => "not applicable",
+                other => other,
+            };
             gaps.push(IsmsGap {
                 id: format!(
                     "annex_a_evidence_doc:{}:{}",
@@ -1704,8 +1717,7 @@ pub async fn read(
                 reference_code: first_req,
                 title: format!("{} — {}", doc_gap.control_title, doc_gap.name),
                 detail: format!(
-                    "Required evidence item is {} ({}).",
-                    doc_gap.state,
+                    "Required evidence item is {state_label} ({}).",
                     doc_gap.requirements.join(", ")
                 ),
                 target_kind: "evidence_item".to_owned(),
@@ -1878,7 +1890,10 @@ pub async fn read(
                 severity: IsmsGapSeverity::Medium,
                 reference_code: Some("8.3".to_owned()),
                 title: format!("{} — {}", item.risk_title, item.title),
-                detail: format!("Treatment plan item was due on {}.", item.due_on),
+                detail: format!(
+                    "Treatment item overdue since {} UTC.",
+                    item.due_on.format("%-d %b %Y")
+                ),
                 target_kind: "risk".to_owned(),
                 target_id: item.risk_id.to_string(),
                 secondary_id: Some(item.id.to_string()),

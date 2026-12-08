@@ -228,24 +228,28 @@ pub async fn upsert(
             if input.expected_revision != Some(current) {
                 return Err(conflict(ErrorCode::RevisionChanged));
             }
+            let next_revision = current
+                .checked_add(1)
+                .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
             sqlx::query(
                 "UPDATE risk_assessment_methods
-                 SET revision = revision + 1,
-                     title = $2,
-                     likelihood_low = $3,
-                     likelihood_medium = $4,
-                     likelihood_high = $5,
-                     impact_low = $6,
-                     impact_medium = $7,
-                     impact_high = $8,
-                     rating_matrix_note = $9,
-                     acceptance_criteria = $10,
-                     review_cadence_note = $11,
-                     updated_by_member_id = $12,
+                 SET revision = $2,
+                     title = $3,
+                     likelihood_low = $4,
+                     likelihood_medium = $5,
+                     likelihood_high = $6,
+                     impact_low = $7,
+                     impact_medium = $8,
+                     impact_high = $9,
+                     rating_matrix_note = $10,
+                     acceptance_criteria = $11,
+                     review_cadence_note = $12,
+                     updated_by_member_id = $13,
                      updated_at = statement_timestamp()
                  WHERE workspace_id = $1",
             )
             .bind(&member.workspace_id)
+            .bind(next_revision)
             .bind(&title)
             .bind(&input.likelihood_criteria.low)
             .bind(&input.likelihood_criteria.medium)

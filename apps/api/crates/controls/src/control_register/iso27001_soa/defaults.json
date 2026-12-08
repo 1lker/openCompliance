@@ -530,7 +530,7 @@
     {
       "starterControlId": "processing-records",
       "defaultExclusion": false,
-      "rationale": "Applicable to maintain an up-to-date GDPR Art. 30 Record of Processing Activities covering both controller and processor roles, starting from the audited IAN-199 presets (ISO 27001 A.5.34; GDPR Art. 30).",
+      "rationale": "Applicable to maintain an up-to-date GDPR Art. 30 Record of Processing Activities covering both controller and processor roles, starting from the built-in presets (ISO 27001 A.5.34; GDPR Art. 30).",
       "flipTrigger": "Always applicable when GDPR is in scope.",
       "annexACodes": [
         "A.5.34"

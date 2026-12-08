@@ -887,7 +887,7 @@ fn judge(reads: Reads) -> Judged {
     let evidence_not_defined = |control: &ControlRow| -> bool {
         !control.excluded
             && active_item_counts.get(&control.id).copied().unwrap_or(0) == 0
-            && control.checks.0.is_empty()
+            && !control.checks.0.iter().any(|check| check.result != CheckStatus::NotApplicable)
             && matches!(control.freshness.0.state, FreshnessState::NeverProvided)
     };
 
@@ -1249,13 +1249,16 @@ pub async fn compute_for_pack(
         .iter()
         .filter_map(|(&id, (_, evidence))| evidence.evidence_not_defined.then_some(id))
         .collect();
-    let evidence_not_defined_count = judged
-        .report
-        .controls
-        .missing
-        .iter()
-        .filter(|gap| gap.evidence_not_defined)
-        .count() as i64;
+    let evidence_not_defined_count = i64::try_from(
+        judged
+            .report
+            .controls
+            .missing
+            .iter()
+            .filter(|gap| gap.evidence_not_defined)
+            .count(),
+    )
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let control_gaps = judged
         .report
         .controls

@@ -1750,6 +1750,113 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
     assert!(gap_kinds.contains(&"risk_accepted_unapproved"));
     assert!(gap_kinds.contains(&"treatment_item_overdue"));
 
+    // Overdue treatment item detail formats human-readable UTC date (no raw YYYY-MM-DD).
+    let overdue_gap = isms_r["gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["kind"] == "treatment_item_overdue")
+        .unwrap();
+    let overdue_detail = overdue_gap["detail"].as_str().unwrap();
+    assert!(
+        overdue_detail.contains(&format!("{} UTC.", yesterday.format("%-d %b %Y"))),
+        "{overdue_detail}"
+    );
+    assert!(
+        !overdue_detail.contains(&yesterday.to_string()),
+        "{overdue_detail}"
+    );
+
+    // An Annex A row linked via iso27001_soa_entries.linked_controls (even without a pack
+    // mapping row) must NOT also appear as annex_a_unlinked in gaps (both draft & approved).
+    assert!(
+        isms_r["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.2")
+    );
+    let (status, soa_draft) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &op,
+        Some(json!({
+            "workspaceId": ws, "memberId": "operator", "requestId": "soa-link-check"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
+    let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, soa_upd) = req_json(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{soa_id}"),
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.2",
+                "applicable": true,
+                "linkedControlIds": [ctrl_id]
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_upd}");
+
+    let (status, isms_with_draft) = req_json(&app, Method::GET, ISO_READINESS, &op, None).await;
+    assert_eq!(status, StatusCode::OK, "{isms_with_draft}");
+    assert!(
+        !isms_with_draft["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.2")
+    );
+    assert!(
+        isms_with_draft["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.3")
+    );
+
+    let (status, soa_app) = req_json(
+        &app,
+        Method::POST,
+        &format!("{ISO_SOA}/{soa_id}/approve"),
+        &op,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "operator",
+            "requestId": "soa-link-approve",
+            "expectedRevision": 2,
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_app}");
+
+    let (status, isms_with_approved) = req_json(&app, Method::GET, ISO_READINESS, &op, None).await;
+    assert_eq!(status, StatusCode::OK, "{isms_with_approved}");
+    assert!(
+        !isms_with_approved["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.2")
+    );
+    assert!(
+        isms_with_approved["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "annex_a_unlinked" && g["targetId"] == "A.5.3")
+    );
+
     // Providing manual evidence on the custom control clears evidence_not_defined!
     assert_eq!(
         req_json(

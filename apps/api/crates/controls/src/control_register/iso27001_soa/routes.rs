@@ -571,17 +571,23 @@ pub async fn update(
         }
     }
 
+    let next_revision = current
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+
     sqlx::query(
         "UPDATE iso27001_soa_versions
          SET title = COALESCE($3, title),
-             revision = revision + 1,
-             updated_by_member_id = $4,
+             revision = $4,
+             updated_by_member_id = $5,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(title.as_deref())
+    .bind(next_revision)
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
@@ -638,7 +644,7 @@ pub async fn approve(
     if current.approved_by_member_id.as_deref() == Some(member.member_id.as_str())
         && current.approved_request_id.as_deref() == Some(input.request_id.as_str())
     {
-        if current.revision - 1 != input.expected_revision
+        if current.revision.checked_sub(1) != Some(input.expected_revision)
             || current.approval_note != approval_note
             || current.single_operator != input.single_operator
         {
@@ -771,20 +777,26 @@ pub async fn approve(
         &entries,
     )?;
 
+    let next_revision = current
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+
     sqlx::query(
         "UPDATE iso27001_soa_versions
          SET status = 'approved',
-             revision = revision + 1,
-             approved_by_member_id = $3,
+             revision = $3,
+             approved_by_member_id = $4,
              approved_at = statement_timestamp(),
-             approved_request_id = $4,
-             single_operator = $5,
-             approval_note = $6,
-             content_digest = $7
+             approved_request_id = $5,
+             single_operator = $6,
+             approval_note = $7,
+             content_digest = $8
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
+    .bind(next_revision)
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(input.single_operator)
