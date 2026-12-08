@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
-import { workGroupKeys, workTotal, type MyWork, type WorkItem } from "../my-work/transport";
+import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
@@ -12,13 +12,38 @@ import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
+import { reachesSection } from "../workspace-session/capabilities";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
 
+/** Setup kinds covered by the Home setup checklist for members who hold program management. */
+function isSetupWorkKind(kind: WorkKind): boolean {
+  return kind === "setup_step" || kind === "setup_policy" || kind === "setup_evidence";
+}
+
 /** The first page of every group of My work, in the order My work lists them: the most urgent first. */
-function firstPage(work: MyWork) {
-  return workGroupKeys.flatMap((key) => queueRows(work.groups[key].items, key));
+function firstPage(work: MyWork, omitSetup: boolean) {
+  return workGroupKeys.flatMap((key) => {
+    const items = omitSetup
+      ? work.groups[key].items.filter((item) => !isSetupWorkKind(item.kind))
+      : work.groups[key].items;
+    return queueRows(items, key);
+  });
+}
+
+/**
+ * Total items shown in Home's queue. When program management sees the setup checklist directly
+ * beneath Needs attention, setup kinds (all in `noDate`, sorting after non-setup kinds by
+ * `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the checklist.
+ */
+function homeQueueTotal(work: MyWork, omitSetup: boolean): number {
+  if (!omitSetup) return workTotal(work.groups);
+  const { overdue, waiting, dueSoon, upcoming, noDate } = work.groups;
+  const visibleNoDate = noDate.items.filter((item) => !isSetupWorkKind(item.kind)).length;
+  const omittedNoDate = noDate.items.length - visibleNoDate;
+  const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : noDate.total;
+  return overdue.total + waiting.total + dueSoon.total + upcoming.total + visibleNoDateTotal;
 }
 
 /** How many rows are open and in which order, with the total when the first page holds fewer. */
@@ -53,14 +78,17 @@ export default function HomeQueue({
   const failed = status === "error";
   useHomeRead("queue", { failed, hasResult: Boolean(data), retry });
   if (status === "unavailable") return null;
-  const rows = data ? firstPage(data) : [];
+  const omitSetup = reachesSection(access, "setupChecklist");
+  const rows = data ? firstPage(data, omitSetup) : [];
   const shown = rows.length;
+  const total = data ? homeQueueTotal(data, omitSetup) : 0;
+  const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
     <Region
       title="Needs attention"
       headingId={HEADING_ID}
       meta={data && metaLine([
-        shown > 0 && queueMeta(shown, workTotal(data.groups)),
+        shown > 0 && queueMeta(shown, total),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<Link href={views["my-work"].href} hasUnderline>View all</Link>}
@@ -77,7 +105,7 @@ export default function HomeQueue({
             isCompact
             headingLevel={3}
             title="Nothing is waiting for you"
-            description={askedDescription(data.asked, access.role)}
+            description={askedDescription(asked, access.role)}
           />
         ) : (
           <WorkTable rows={rows} headingId={HEADING_ID} asOf={data.asOf} access={access} onOpen={open} />

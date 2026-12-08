@@ -117,6 +117,7 @@ export function DecisionRemediation({
   // Opening, reassigning and closing an item are program management's, as their routes require.
   const manages = operator && reachesSection(access, "assignRemediation");
   const open = item?.status === "open";
+  const active = item?.status === "open" || item?.status === "fixed";
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
 
@@ -179,14 +180,14 @@ export function DecisionRemediation({
         vAlign={narrow ? "start" : "center"}
       >
         <InlineRow containerRef={line} tabIndex={-1} vAlign={narrow ? "start" : "center"}>
-          <RemediationStatusText status={item.status} closedByDecision />
+          <RemediationStatusText status={item.status} closedByDecision={item.status === "verified" && Boolean(item.closureNote)} />
           {item.owner && (
             <Person person={item.owner} secondary="Owner"
-              operator={open && item.unowned && operator ? false : undefined} inline />
+              operator={active && item.unowned && operator ? false : undefined} inline />
           )}
-          {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
+          {active && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
             : !item.owner && <Person person={null} />}
-          {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
+          {active && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
         </InlineRow>
         {manages && open && (
           <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
@@ -195,6 +196,9 @@ export function DecisionRemediation({
           ]} />
         )}
       </InlineRow>
+      {sourceKind === "vendor_finding" && item.status === "fixed" && (
+        <Text type="supporting" color="secondary">Fix recorded — verify or send back from My work.</Text>
+      )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
     </TightStack>
   ) : manages ? (

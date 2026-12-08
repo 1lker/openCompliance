@@ -120,7 +120,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "afterDueOn", "afterControlId"),
+      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const engagementsRoute = createRoute({

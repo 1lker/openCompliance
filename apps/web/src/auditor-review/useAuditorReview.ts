@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, loadSession, type Check, type WorkspaceAccess } from "../api";
+import { myWorkKeys } from "../my-work/queries";
 import { describeWriteError, sameSession } from "./selectors";
 import {
   acknowledgementMatchesAccess,
@@ -59,6 +61,7 @@ export function useAuditorReview({
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<ActionFeedback>();
+  const queryClient = useQueryClient();
   const toast = useActionToast();
 
   const resetDraftsRef = useRef(onResetDrafts);
@@ -414,9 +417,12 @@ export function useAuditorReview({
       submittedDigest,
       "Follow-up response recorded.",
       "Could not record follow-up response. Try again.",
-      onCommitted,
+      () => {
+        onCommitted();
+        void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(sessionRef.current) });
+      },
     );
-  }, [checkId, memberId, runWrite, state, workspaceId]);
+  }, [checkId, memberId, queryClient, runWrite, state, workspaceId]);
 
   const resolveFollowUp = useCallback((
     followUpId: string,
@@ -438,9 +444,12 @@ export function useAuditorReview({
       submittedDigest,
       "Follow-up request marked resolved.",
       "Could not resolve follow-up request. Try again.",
-      onCommitted,
+      () => {
+        onCommitted();
+        void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(sessionRef.current) });
+      },
     );
-  }, [checkId, memberId, runWrite, state, workspaceId]);
+  }, [checkId, memberId, queryClient, runWrite, state, workspaceId]);
 
   return {
     state,
