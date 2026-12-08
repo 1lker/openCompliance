@@ -102,6 +102,15 @@ const awsOsEol: Entry = {
   versions: [{ version: "aws-ssm-os-version-and-eol@2", checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
 };
 
+const gcpAppControlLogging: Entry = {
+  ...superAdmins,
+  ruleId: "google-cloud.cloud-logging-app-control-events",
+  title: "Application control events in Cloud Logging",
+  provider: "google_cloud",
+  version: "google-cloud.cloud-logging-app-control-events@2",
+  versions: [{ version: "google-cloud.cloud-logging-app-control-events@2", checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+};
+
 const resilienceOptions = ["cross-region", "cross-account", "air-gapped", "cross-region-or-account"];
 const redundancyOptions = ["GeoRedundant", "ZoneRedundant", "ReadAccessGeoRedundant", "ReadAccessGeoZoneRedundant"];
 
@@ -200,6 +209,18 @@ function settings(): Record<string, TestSetting[]> {
         kind: "names",
         control: "support_date_overrides",
         nameHint: "<OS name>:<version>=<YYYY-MM-DD>",
+        ...unset,
+      },
+    ],
+    [gcpAppControlLogging.ruleId]: [
+      {
+        key: "app_control_log_window_hours",
+        label: "Application control log window",
+        description: "How many hours of Cloud Logging application control events are inspected.",
+        kind: "label",
+        control: "hours",
+        bounds: { min: 1 },
+        nameHint: "",
         ...unset,
       },
     ],
@@ -608,12 +629,12 @@ test("a test with no settings has no Settings section", async ({ page }) => {
 
 test("Essential Eight hours, bounded days, and boolean controls enforce API bounds, start unset, and send exact PUT payloads", async ({ page }) => {
   const api = await mockTest(page, complianceManager, {
-    entries: [awsAppControlLogging, azureBackupResilience, awsBackupResilience],
+    entries: [awsAppControlLogging, gcpAppControlLogging, azureBackupResilience, awsBackupResilience],
   });
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", { name: "Save setting" });
 
-  // 1. hours with API-declared bounds { min: 1, max: 720 }
+  // 1a. hours with API-declared bounds { min: 1, max: 720 }
   const loggingSection = await openSettings(page, awsAppControlLogging);
   await expect(row(loggingSection, "Event window")).toContainText("Not set yet");
   await menu(page, loggingSection, "Event window", "Change event window");
@@ -632,6 +653,35 @@ test("Essential Eight hours, bounded days, and boolean controls enforce API boun
     put("cw_app_control_event_window_hours", { state: "operator", value: { kind: "label", label: "24" } }, awsAppControlLogging.ruleId),
   );
   await expect(row(loggingSection, "Event window")).toContainText("24 hours");
+
+  // 1b. unbounded hours { min: 1 }: enforces u32::MAX cap, rejects non-digits/zero, canonicalizes leading zeros
+  const gcpLoggingSection = await openSettings(page, gcpAppControlLogging);
+  await expect(row(gcpLoggingSection, "Application control log window")).toContainText("Not set yet");
+  await menu(page, gcpLoggingSection, "Application control log window", "Change application control log window");
+  await expect(hoursInput).toHaveValue("");
+  await expect(save).toBeDisabled();
+  for (const invalid of ["0", "00", "+24", "4294967296"]) {
+    await hoursInput.fill(invalid);
+    await expect(save, `unbounded hours rejects ${invalid}`).toBeDisabled();
+  }
+  await hoursInput.fill("024");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.changes.at(-1)).toEqual(
+    put("app_control_log_window_hours", { state: "operator", value: { kind: "label", label: "24" } }, gcpAppControlLogging.ruleId),
+  );
+  await expect(row(gcpLoggingSection, "Application control log window")).toContainText("24 hours");
+
+  await menu(page, gcpLoggingSection, "Application control log window", "Change application control log window");
+  await hoursInput.fill("4294967295");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.changes.at(-1)).toEqual(
+    put("app_control_log_window_hours", { state: "operator", value: { kind: "label", label: "4294967295" } }, gcpAppControlLogging.ruleId),
+  );
+  await expect(row(gcpLoggingSection, "Application control log window")).toContainText("4294967295 hours");
 
   // 2. bounded days { min: 14, max: 180 }
   const azureSection = await openSettings(page, azureBackupResilience);
@@ -977,6 +1027,7 @@ test("malformed TestSettingView control, bounds, or options metadata fails the r
   const hoursSetting = settings()[awsAppControlLogging.ruleId]![0]!;
   const choiceSetting = settings()[awsBackupResilience.ruleId]![0]!;
   const multiChoiceSetting = settings()[azureBackupResilience.ruleId]![0]!;
+  const azureSoftDeleteSetting = settings()[azureBackupResilience.ruleId]![1]!;
   const withoutControl = { ...hoursSetting, control: undefined };
   const choiceWithoutOptions = { ...choiceSetting, options: undefined };
 
@@ -987,6 +1038,9 @@ test("malformed TestSettingView control, bounds, or options metadata fails the r
     [{ ...choiceSetting, kind: "names", control: "choice" }],
     [{ ...hoursSetting, bounds: { min: 10, max: 5 } }],
     [{ ...hoursSetting, bounds: { min: -1, max: 10 } }],
+    [{ ...hoursSetting, bounds: { min: 4294967296 } }],
+    [{ ...hoursSetting, bounds: { min: 1, max: 4294967296 } }],
+    [{ ...azureSoftDeleteSetting, bounds: { min: 70000, max: 80000 } }],
     [choiceWithoutOptions],
     [{ ...choiceSetting, options: [] }],
     [{ ...multiChoiceSetting, options: [] }],

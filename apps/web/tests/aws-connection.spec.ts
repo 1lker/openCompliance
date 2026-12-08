@@ -520,24 +520,39 @@ test("verify refuses missing, null, or malformed notChecked entries and shows a 
     missing: [],
     health: "verified",
   };
+  const validPayload: Record<string, unknown> = {
+    ...base,
+    notChecked: [{ action: "ssm:GetParameter", reason: "Opt-in parameter unset." }],
+  };
   const malformedPayloads: Record<string, unknown>[] = [
     base,
     { ...base, notChecked: null },
     { ...base, notChecked: "none" },
+    { ...base, notChecked: [null] },
+    { ...base, notChecked: ["ssm:GetParameter"] },
     { ...base, notChecked: [{ action: "", reason: "Opt-in parameter unset." }] },
+    { ...base, notChecked: [{ action: "   ", reason: "x" }] },
     { ...base, notChecked: [{ action: "ssm:GetParameter" }] },
     { ...base, notChecked: [{ action: 123, reason: "Opt-in parameter unset." }] },
+    { ...base, notChecked: [{ action: "ssm:GetParameter", reason: 123 }] },
     { ...base, notChecked: [{ action: "ssm:GetParameter", reason: "   " }] },
   ];
 
-  let nextPayload: Record<string, unknown> = malformedPayloads[0]!;
+  let nextPayload: Record<string, unknown> = validPayload;
   await page.route(`${path}/verify`, (route) => route.fulfill({ json: nextPayload }));
   await page.goto("/aws");
   const verifyButton = page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" });
+  const waitForVerify = () => page.waitForResponse((response) =>
+    response.url().includes("/api/connectors/aws/verify") && response.request().method() === "POST");
+
+  // Start from a valid verify reply so we confirm malformed replies clear prior results.
+  await Promise.all([waitForVerify(), verifyButton.click()]);
+  await expect(page.getByRole("list", { name: "AWS permissions", exact: true }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Opt-in AWS permissions", exact: true }).getByRole("listitem")).toHaveCount(1);
 
   for (const payload of malformedPayloads) {
     nextPayload = payload;
-    await verifyButton.click();
+    await Promise.all([waitForVerify(), verifyButton.click()]);
     await expect(page.getByRole("alert").filter({ hasText: /\S/ }), JSON.stringify(payload.notChecked)).toBeVisible();
     await expect(page.getByRole("list", { name: "AWS permissions", exact: true })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Opt-in AWS permissions", exact: true })).toHaveCount(0);
