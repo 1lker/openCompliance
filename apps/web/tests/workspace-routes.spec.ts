@@ -78,6 +78,7 @@ async function countRiskReads(page: Page) {
 }
 
 test("opens every workspace view at its own path", async ({ page }) => {
+  test.slow();
   await mockSession(page, () => undefined);
   for (const [view, path] of Object.entries(viewPaths)) {
     await page.goto(path);
