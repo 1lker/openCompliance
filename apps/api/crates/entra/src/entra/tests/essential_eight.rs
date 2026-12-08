@@ -2726,7 +2726,7 @@ async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     });
     let v1_bundle = readdress(v1_bundle, DEVICE_OS_VERSION_INVENTORY_V1.check_prefix);
     let verified = v1_bundle
-        .replay_judged(&HISTORICAL_RULES, &HISTORICAL_JUDGES)
+        .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
         .expect("historical @1 Entra device OS bundle must replay cleanly");
     assert_eq!(verified.outcome, Outcome::Passed);
 
@@ -2739,7 +2739,7 @@ async fn ian_546_entra_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     let v1_tampered = readdress(v1_tampered, DEVICE_OS_VERSION_INVENTORY_V1.check_prefix);
     assert!(
         v1_tampered
-            .replay_judged(&HISTORICAL_RULES, &HISTORICAL_JUDGES)
+            .replay_judged(HISTORICAL_RULES, &HISTORICAL_JUDGES)
             .is_err()
     );
 }
