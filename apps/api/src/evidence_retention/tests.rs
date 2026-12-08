@@ -2052,17 +2052,17 @@ async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survi
 
     // Confirm tombstoned check redactions scrub `redacted_payload` (including the partial
     // derivative that originally retained `secret.author@example.com`) while keeping digest links.
-    let chk_red_rows: Vec<(Option<DateTime<Utc>>, String, String, Option<Value>)> =
-        sqlx::query_as(
-            "SELECT tombstoned_at, original_digest, redacted_digest, redacted_payload
-             FROM evidence_redactions
-             WHERE workspace_id = $1 AND target_kind = 'check_receipt' AND check_id = 'chk-red'
-             ORDER BY id ASC",
-        )
-        .bind(&workspace)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+    type CheckRedactionRow = (Option<DateTime<Utc>>, String, String, Option<Value>);
+    let chk_red_rows: Vec<CheckRedactionRow> = sqlx::query_as(
+        "SELECT tombstoned_at, original_digest, redacted_digest, redacted_payload
+         FROM evidence_redactions
+         WHERE workspace_id = $1 AND target_kind = 'check_receipt' AND check_id = 'chk-red'
+         ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(chk_red_rows.len(), 2);
     for (tombstoned_at, orig_digest, red_digest, payload) in &chk_red_rows {
         assert!(tombstoned_at.is_some(), "check redaction must be tombstoned");
@@ -5090,7 +5090,7 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
     let (status, list_after) = send_json(
         &app,
         Method::GET,
-        "/api/custom-rules",
+        "/api/test-catalog/custom-rules",
         &operator,
         None,
     )

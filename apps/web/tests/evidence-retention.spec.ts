@@ -1971,8 +1971,9 @@ test("open erasure DSR handles 409 retention_legal_basis_required, submits legal
   await drawer.getByLabel("Record ID").fill("7:v1");
   await drawer.getByRole("button", { name: "Execute erasure" }).click();
 
-  await expect(drawer.getByRole("status")).toContainText("Uploaded documents (7:v1)");
-  await expect(drawer.getByRole("status")).toContainText("Matter 2026-09 (Counsel preservation order)");
+  const heldBanner = drawer.getByRole("status").filter({ hasText: /\S/ });
+  await expect(heldBanner).toContainText("Uploaded documents (7:v1)");
+  await expect(heldBanner).toContainText("Matter 2026-09 (Counsel preservation order)");
 
   const legalBasisText = "GDPR Art. 17(3)(e) establishment, exercise or defence of legal claims";
   await drawer.getByLabel("Legal basis for retention").fill(legalBasisText);
