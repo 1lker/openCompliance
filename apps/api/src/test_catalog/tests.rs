@@ -1331,6 +1331,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             azure_devops_interval_hours: None,
             bitbucket_interval_hours: None,
             gitlab_interval_hours: None,
+            crowdstrike_falcon_interval_hours: None,
+            microsoft_defender_endpoint_interval_hours: None,
         },
         &rules,
         shipped_library(),
@@ -2701,6 +2703,26 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
                     );
                 }
             }
+            Control::Count => {
+                assert_eq!(parameter.kind, Kind::Count, "{rule_id}.{key}");
+                assert!(input.options.is_empty(), "{rule_id}.{key}");
+                let bounds = input
+                    .bounds
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} count control must declare bounds"));
+                let max = bounds
+                    .max
+                    .unwrap_or_else(|| panic!("{rule_id}.{key} count control must declare max"));
+                assert!(bounds.min <= max, "{rule_id}.{key}");
+                assert!(
+                    parameter.accepts(&TestParameterValue::Count { count: bounds.min }),
+                    "{rule_id}.{key} must accept min {}",
+                    bounds.min
+                );
+                assert!(
+                    parameter.accepts(&TestParameterValue::Count { count: max }),
+                    "{rule_id}.{key} must accept max {max}"
+                );
+            }
             Control::Hours => {
                 assert_eq!(parameter.kind, Kind::Label, "{rule_id}.{key}");
                 assert!(input.options.is_empty(), "{rule_id}.{key}");
@@ -3090,6 +3112,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         schemas["TestParameterControl"]["enum"],
         json!([
             "days",
+            "count",
             "hours",
             "boolean",
             "choice",
