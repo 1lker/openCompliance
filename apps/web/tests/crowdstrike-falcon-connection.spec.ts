@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { CrowdstrikeFalconConnection } from "../src/crowdstrike-falcon-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
@@ -236,15 +236,23 @@ test("renders tests, managed computer coverage, unmatched Falcon hosts, scope st
   await expectAccessible(page);
 });
 
-test("starts a manual run with the signed-in member payload and handles 409/404 errors", async ({ page }) => {
+function pageMainStatuses(page: Page) {
+  return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
+}
+
+test("starts a manual run with the signed-in member payload and handles 409/404/500 errors", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let state = baseConnection();
+  let connectionReads = 0;
   const requests: unknown[] = [];
   let nextStatus = 202;
   let nextError = "";
 
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return route.fulfill({ json: state });
+  });
   await page.route(runPath, (route) => {
     requests.push(route.request().postDataJSON());
     if (nextStatus !== 202) {
@@ -258,6 +266,7 @@ test("starts a manual run with the signed-in member payload and handles 409/404 
   await page.getByRole("button", { name: "Run now" }).click();
   await expect.poll(() => requests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
 
   // Conflict: run already in progress.
   state = baseConnection({ running: false });
@@ -266,18 +275,41 @@ test("starts a manual run with the signed-in member payload and handles 409/404 
   nextError = "crowdstrike_falcon_run_in_progress";
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(notifications(page)).toContainText(/already in progress/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
 
   // Conflict: connector disconnected.
   nextStatus = 409;
   nextError = "connector_disconnected";
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(notifications(page)).toContainText(/disconnected/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  // Conflict: collection paused on a restored installation refreshes state without Retry.
+  const readsBeforePaused = connectionReads;
+  nextStatus = 409;
+  nextError = "collection_paused";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforePaused);
+  await expect(notifications(page)).toContainText(/paused/i);
+  await expect(notifications(page)).not.toContainText("collection_paused");
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
 
   // Not found: connector no longer configured.
   nextStatus = 404;
   nextError = "not_found";
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(notifications(page)).toContainText(/not configured/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  // Transient server error offers Retry.
+  nextStatus = 500;
+  nextError = "internal";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
 });
 
 test("enables, edits, disables, and validates the recurring schedule", async ({ page }) => {
@@ -444,29 +476,133 @@ test("surfaces token failure, missing scope, missing roster, missing settings, a
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("Hosts: READ");
 
-  // Missing device roster links to Connectors.
+  // Missing device roster with real API shape (health: verified, failure: null, coverageReasons: ["source_unavailable"]).
   state = completedConnection({
+    health: "verified",
     latestRun: {
       ...completedConnection().latestRun!,
       outcome: "insufficient_evidence",
+      failure: null,
       assessment: {
         ...completedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
         coverage: "unknown",
-        coverageReasons: [],
+        coverageReasons: ["source_unavailable"],
         rosterSource: null,
         rosterComplete: false,
         inScope: 0,
         covered: 0,
         stale: 0,
         unmatched: 0,
+        excluded: 0,
         computers: [],
+        unmatchedComputers: [],
         unmatchedHosts: [],
       },
     },
   });
   await page.reload();
-  await expect(page.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
+  const missingRosterBanner = pageMainStatuses(page).first();
+  await expect(missingRosterBanner).toContainText(/device roster/i);
+  await expect(missingRosterBanner.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
+  const missingRosterText = (await missingRosterBanner.innerText()).trim();
+
+  // Incomplete device roster with real API shape names the roster provider and links to Connectors.
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: "Microsoft Intune",
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  const incompleteRosterBanner = pageMainStatuses(page).first();
+  await expect(incompleteRosterBanner).toContainText(/Microsoft Intune/i);
+  await expect(incompleteRosterBanner).toContainText(/incomplete/i);
+  await expect(incompleteRosterBanner.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
+  const incompleteRosterText = (await incompleteRosterBanner.innerText()).trim();
+
+  // Revoked credentials on the hosts endpoint (HTTP 401 -> health: revoked, failure: null, coverageReasons: ["source_unavailable"]).
+  state = completedConnection({
+    health: "revoked",
+    scopes: [{ ...defaultScopes[0]!, granted: null }],
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: null,
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  const revokedAlert = page.getByRole("main").getByRole("alert").filter({ hasText: /\S/ }).first();
+  await expect(revokedAlert).toContainText("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE");
+  const revokedText = (await revokedAlert.innerText()).trim();
+
+  // Degraded Falcon host-read failure (5xx / invalid response) falls back to the Falcon hosts notice, not missing roster.
+  state = completedConnection({
+    health: "degraded",
+    scopes: [{ ...defaultScopes[0]!, granted: null }],
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: null,
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  const degradedHostsBanner = pageMainStatuses(page).first();
+  await expect(degradedHostsBanner).toContainText(/hosts/i);
+  await expect(degradedHostsBanner.getByRole("link", { name: "Connectors" })).toHaveCount(0);
+  const degradedHostsText = (await degradedHostsBanner.innerText()).trim();
+
+  expect(new Set([missingRosterText, incompleteRosterText, revokedText, degradedHostsText]).size).toBe(4);
 
   // Missing operator settings links to test settings.
   state = completedConnection({
@@ -484,6 +620,106 @@ test("surfaces token failure, missing scope, missing roster, missing settings, a
   await page.reload();
   await expect(page.getByRole("link", { name: "the test's Settings page" }))
     .toHaveAttribute("href", "/tests?rule=crowdstrike-falcon-sensor-coverage");
+});
+
+test("does not claim zero computers in scope when a run with failure: null did not complete", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let state = completedConnection({
+    health: "degraded",
+    scopes: [{ ...defaultScopes[0]!, granted: false }],
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        rosterSource: "Microsoft Intune",
+        rosterComplete: true,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/crowdstrike-falcon");
+  const computersRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(computersRegion).toBeVisible();
+  await expect(computersRegion.locator("dl dt", { hasText: /^Covered$/ })).toHaveCount(0);
+  await expect(computersRegion).not.toContainText(/0 of 0|no managed computers in scope/i);
+  await expect(computersRegion).toContainText(/evaluated/i);
+
+  // Incomplete device roster also withholds Covered and explains computers were not evaluated.
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: "Microsoft Intune",
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(computersRegion.locator("dl dt", { hasText: /^Covered$/ })).toHaveCount(0);
+  await expect(computersRegion).toContainText(/Microsoft Intune.*incomplete/i);
+  await expect(computersRegion).not.toContainText(/0 of 0|no managed computers in scope/i);
+  await expect(computersRegion).toContainText(/evaluated/i);
+
+  // Completed run with zero in-scope computers DOES show Covered and zero in scope.
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        rosterSource: "Microsoft Intune",
+        rosterComplete: true,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(computersRegion.locator("dl dt", { hasText: /^Covered$/ })).toHaveCount(1);
+  await expect(computersRegion).toContainText("0 of 0");
+  await expect(computersRegion).toContainText(/in scope/i);
 });
 
 test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator roles", async ({ page }) => {

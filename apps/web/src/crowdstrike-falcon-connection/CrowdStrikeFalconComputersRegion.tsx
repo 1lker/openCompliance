@@ -7,11 +7,12 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
 import {
   SENSOR_COVERAGE_RULE_ID,
-  type CrowdstrikeFalconAssessment,
   type CrowdstrikeFalconComputerResult,
-  type CrowdstrikeFalconParameters,
+  type CrowdstrikeFalconConnection,
+  type CrowdstrikeFalconRun,
   type CrowdstrikeFalconUnmatchedHost,
 } from "./transport";
 
@@ -38,10 +39,43 @@ function excludedSerialsText(serials: readonly string[] | null): string {
   return `${serials.length} excluded`;
 }
 
-function rosterFactText(assessment: CrowdstrikeFalconAssessment | null, hasRun: boolean): string {
-  if (!hasRun || !assessment) return "Read on next run";
-  if (!assessment.rosterSource) return "None recorded";
-  return assessment.rosterComplete ? assessment.rosterSource : `${assessment.rosterSource} (incomplete)`;
+function rosterFactText(run: CrowdstrikeFalconRun | null): string {
+  if (!run) return "Read on next run";
+  if (run.failure !== null) return "Not read";
+  if (!run.assessment.rosterSource) return "None recorded";
+  return run.assessment.rosterComplete
+    ? run.assessment.rosterSource
+    : `${run.assessment.rosterSource} (incomplete)`;
+}
+
+function notEvaluatedReason(connection: CrowdstrikeFalconConnection): string {
+  const run = connection.latestRun;
+  if (!run) {
+    return connection.disconnected
+      ? "No run yet. Reconnect CrowdStrike Falcon to compare hosts against the device roster."
+      : "No run yet. Choose Run now to read hosts from CrowdStrike Falcon and compare them against the device roster.";
+  }
+  if (run.failure !== null) {
+    return "The latest run could not read hosts from CrowdStrike Falcon, so no managed computers were evaluated.";
+  }
+  if (connection.scopes.some((scope) => scope.granted === false)) {
+    return "CrowdStrike Falcon refused a required read scope, so no managed computers were evaluated.";
+  }
+  if (run.assessment.coverageReasons.includes("rate_limit")) {
+    return "CrowdStrike Falcon rate-limited the host listing, so no managed computers were evaluated.";
+  }
+  if (run.assessment.coverageReasons.includes("pagination_gap")) {
+    return "The CrowdStrike Falcon host listing ended early, so no managed computers were evaluated.";
+  }
+  if (connection.health === "revoked") {
+    return "CrowdStrike Falcon refused the API credentials, so no managed computers were evaluated.";
+  }
+  if (isMissingOrIncompleteRoster(connection)) {
+    return run.assessment.rosterSource
+      ? `The latest device roster from ${run.assessment.rosterSource} is incomplete, so no managed computers were evaluated.`
+      : "No device roster is recorded for this workspace yet, so no managed computers were evaluated.";
+  }
+  return "The latest run did not read CrowdStrike Falcon hosts in full, so no managed computers were evaluated.";
 }
 
 function computerTitle(computer: CrowdstrikeFalconComputerResult): string {
@@ -221,18 +255,18 @@ function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmat
  * and any unmatched CrowdStrike Falcon hosts from the latest completed run.
  */
 export default function CrowdStrikeFalconComputersRegion({
-  parameters,
-  assessment,
-  hasRun,
-  disconnected,
+  connection,
 }: {
-  parameters: CrowdstrikeFalconParameters;
-  assessment: CrowdstrikeFalconAssessment | null;
-  hasRun: boolean;
-  disconnected: boolean;
+  connection: CrowdstrikeFalconConnection;
 }) {
-  const computers = assessment?.computers.filter((item) => item.standing !== "out_of_scope") ?? [];
-  const unmatchedHosts = assessment?.unmatchedHosts ?? [];
+  const { parameters, latestRun: run } = connection;
+  const completedAssessment = run && run.failure === null && run.assessment.coverage === "complete"
+    ? run.assessment
+    : null;
+  const computers = completedAssessment
+    ? completedAssessment.computers.filter((item) => item.standing !== "out_of_scope")
+    : [];
+  const unmatchedHosts = completedAssessment ? completedAssessment.unmatchedHosts : [];
 
   return (
     <Region
@@ -241,7 +275,7 @@ export default function CrowdStrikeFalconComputersRegion({
       actions={<Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Sensor coverage parameters">
-        <MetadataListItem label="Device roster">{rosterFactText(assessment, hasRun)}</MetadataListItem>
+        <MetadataListItem label="Device roster">{rosterFactText(run)}</MetadataListItem>
         <MetadataListItem label="Last-seen window">{daysText(parameters.maxDaysSinceLastSeen)}</MetadataListItem>
         <MetadataListItem label="Without serial allowed">
           {parameters.maxComputersWithoutSerial === null ? "Not set" : String(parameters.maxComputersWithoutSerial)}
@@ -249,25 +283,17 @@ export default function CrowdStrikeFalconComputersRegion({
         <MetadataListItem label="Excluded serials">
           <BreakAtSeparators value={excludedSerialsText(parameters.excludedSerialNumbers)} />
         </MetadataListItem>
-        {assessment && (
-          <MetadataListItem label="Covered">{`${assessment.covered} of ${assessment.inScope}`}</MetadataListItem>
+        {completedAssessment && (
+          <MetadataListItem label="Covered">{`${completedAssessment.covered} of ${completedAssessment.inScope}`}</MetadataListItem>
         )}
       </Facts>
 
-      {!hasRun && (
-        <Text color="secondary">
-          {disconnected
-            ? "No run yet. Reconnect CrowdStrike Falcon to compare hosts against the device roster."
-            : "No run yet. Choose Run now to read hosts from CrowdStrike Falcon and compare them against the device roster."}
-        </Text>
-      )}
-
-      {assessment && (
-        computers.length > 0 ? (
-          <ComputersTable computers={computers} />
-        ) : (
-          <Text color="secondary">No managed computers in scope in the latest run.</Text>
-        )
+      {!completedAssessment ? (
+        <Text color="secondary">{notEvaluatedReason(connection)}</Text>
+      ) : computers.length > 0 ? (
+        <ComputersTable computers={computers} />
+      ) : (
+        <Text color="secondary">No managed computers in scope in the latest run.</Text>
       )}
 
       {unmatchedHosts.length > 0 && (

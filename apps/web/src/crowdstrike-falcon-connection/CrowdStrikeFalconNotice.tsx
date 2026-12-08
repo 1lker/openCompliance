@@ -67,10 +67,22 @@ function missingParameterNames(names: readonly string[]): string {
   return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
 }
 
+/** Whether the latest run read Falcon cleanly, but the workspace lacked a complete device roster. */
+export function isMissingOrIncompleteRoster(connection: CrowdstrikeFalconConnection): boolean {
+  const run = connection.latestRun;
+  if (!run || run.failure !== null) return false;
+  return (
+    connection.health === "verified"
+    && run.assessment.coverage !== "complete"
+    && (!run.assessment.rosterSource || !run.assessment.rosterComplete)
+  );
+}
+
 /**
  * The single prioritized notice shown above the facts strip (DESIGN.md Pattern 18):
  * refresh/catalog failures, disconnected state, token failure, refused scope, host pagination or
- * throttling gaps, missing/incomplete device roster, missing operator settings, or degraded health.
+ * throttling gaps, revoked credentials, missing/incomplete device roster, incomplete host listing,
+ * missing operator settings, or degraded health.
  */
 export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
   connection: CrowdstrikeFalconConnection;
@@ -176,12 +188,26 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
     );
   }
 
+  const revokedBanner = (
+    <Banner
+      status="error"
+      role="alert"
+      title="CrowdStrike Falcon credentials were refused"
+      description={(
+        <>
+          Replace the API client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
+        </>
+      )}
+    />
+  );
+
   const assessment = run?.assessment;
-  if (assessment) {
+  if (assessment && assessment.coverage !== "complete") {
     if (assessment.coverageReasons.includes("rate_limit")) {
       return (
         <Banner
           status="warning"
+          role="status"
           title="CrowdStrike Falcon rate-limited the host listing"
           description="The run stopped before every host could be listed and recorded insufficient evidence. Run again later."
         />
@@ -191,39 +217,36 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <Banner
           status="warning"
+          role="status"
           title="The CrowdStrike Falcon host listing ended early"
           description="A pagination error prevented reading the complete host list, so the check recorded insufficient evidence. Run again to verify the full fleet."
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
-      return (
-        <Banner
-          status="warning"
-          title="CrowdStrike Falcon hosts could not be read completely"
-          description="CrowdStrike Falcon did not return a complete host listing in the latest run, so the check recorded insufficient evidence. Run again."
-        />
-      );
+    if (connection.health === "revoked") {
+      return revokedBanner;
     }
-    if (!assessment.rosterSource) {
+    if (isMissingOrIncompleteRoster(connection)) {
+      if (!assessment.rosterSource) {
+        return (
+          <Banner
+            status="warning"
+            role="status"
+            title="No device roster is recorded yet"
+            description={(
+              <>
+                CrowdStrike Falcon compares hosts against the workspace&apos;s shared device roster. Connect and run a
+                device connector such as Rippling, Microsoft Intune, or Jamf Pro on{" "}
+                <Link href={views.connectors.href} hasUnderline>Connectors</Link>, then run again.
+              </>
+            )}
+          />
+        );
+      }
       return (
         <Banner
           status="warning"
-          title="No device roster is recorded yet"
-          description={(
-            <>
-              CrowdStrike Falcon compares hosts against the workspace&apos;s shared device roster. Connect and run a
-              device connector such as Rippling, Microsoft Intune, or Jamf Pro on{" "}
-              <Link href={views.connectors.href} hasUnderline>Connectors</Link>, then run again.
-            </>
-          )}
-        />
-      );
-    }
-    if (!assessment.rosterComplete) {
-      return (
-        <Banner
-          status="warning"
+          role="status"
           title={`The latest device roster from ${assessment.rosterSource} is incomplete`}
           description={(
             <>
@@ -234,42 +257,44 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.missingParameters.length > 0) {
+    if (assessment.coverageReasons.includes("source_unavailable")) {
       return (
         <Banner
           status="warning"
-          title={`Set ${missingParameterNames(assessment.missingParameters)} before deciding coverage`}
-          description={(
-            <>
-              CrowdStrike states no default thresholds. Configure these parameters on{" "}
-              <Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run
-              again.
-            </>
-          )}
+          role="status"
+          title="CrowdStrike Falcon hosts could not be read completely"
+          description="CrowdStrike Falcon did not return a complete host listing in the latest run, so the check recorded insufficient evidence. Run again."
         />
       );
     }
   }
 
-  if (connection.health === "revoked") {
+  if (assessment && assessment.missingParameters.length > 0) {
     return (
       <Banner
-        status="error"
-        role="alert"
-        title="CrowdStrike Falcon credentials were refused"
+        status="warning"
+        role="status"
+        title={`Set ${missingParameterNames(assessment.missingParameters)} before deciding coverage`}
         description={(
           <>
-            Replace the API client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
+            CrowdStrike states no default thresholds. Configure these parameters on{" "}
+            <Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run
+            again.
           </>
         )}
       />
     );
   }
 
+  if (connection.health === "revoked") {
+    return revokedBanner;
+  }
+
   if (connection.health === "degraded") {
     return (
       <Banner
         status="warning"
+        role="status"
         title="CrowdStrike Falcon needs attention"
         description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
       />

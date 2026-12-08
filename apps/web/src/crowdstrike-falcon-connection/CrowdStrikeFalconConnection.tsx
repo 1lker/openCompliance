@@ -118,7 +118,11 @@ function buildTestRows(
     const scope = latestScope(entry, connection.baseUrl);
     const run = connection.latestRun;
     const isSensorCoverage = ruleId === SENSOR_COVERAGE_RULE_ID;
-    const summary = isSensorCoverage && run && !run.failure && run.assessment.inScope > 0
+    const summary = isSensorCoverage
+      && run
+      && run.failure === null
+      && run.assessment.coverage === "complete"
+      && run.assessment.inScope > 0
       ? `${run.assessment.covered} of ${run.assessment.inScope} covered`
       : null;
 
@@ -362,11 +366,15 @@ export default function CrowdStrikeFalconConnection({ access }: {
       onSuccess: () => toast.done("CrowdStrike Falcon check started"),
       onError: (error) => {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && error.code === "crowdstrike_falcon_run_in_progress") {
-          toast.failed("A CrowdStrike Falcon run is already in progress.");
-          refresh();
-        } else if (error instanceof ControlApiError && error.code === "connector_disconnected") {
-          toast.failed("CrowdStrike Falcon is disconnected.");
+        if (error instanceof ControlApiError && error.status === 409) {
+          const message = error.code === "crowdstrike_falcon_run_in_progress"
+            ? "A CrowdStrike Falcon run is already in progress."
+            : error.code === "connector_disconnected"
+              ? "CrowdStrike Falcon is disconnected."
+              : error.code === "collection_paused"
+                ? "Collection is paused until an administrator confirms this restored installation."
+                : "The CrowdStrike Falcon check could not start right now.";
+          toast.failed(message);
           refresh();
         } else if (error instanceof ControlApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("CrowdStrike Falcon is not configured for this workspace.");
@@ -532,9 +540,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
     </>
   );
 
-  const run = connection.latestRun;
-  const completedAssessment = run && !run.failure ? run.assessment : null;
-
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
   const testsLoadFailed = catalogState === "error";
@@ -620,12 +625,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
         <FalconTestsTable rows={testRows} running={running} />
       </Region>
 
-      <CrowdStrikeFalconComputersRegion
-        parameters={connection.parameters}
-        assessment={completedAssessment}
-        hasRun={run !== null}
-        disconnected={disconnected}
-      />
+      <CrowdStrikeFalconComputersRegion connection={connection} />
 
       <CrowdStrikeFalconAccessRegion
         scopes={connection.scopes}
