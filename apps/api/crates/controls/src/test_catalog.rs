@@ -606,6 +606,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(intune::rules::RULES)
+    .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
     .chain([
         crate::crowdstrike_falcon::RULE,
@@ -625,14 +626,18 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(cloudflare::V1_RULES)
     .chain(netlify::ALL)
     .chain(heroku_connector::rules::RULES.iter().copied())
+    .chain(heroku_connector::rules::V1_RULES.iter().copied())
     .chain(render_connector::rules::RULES.iter().copied())
     .chain(render_connector::rules::V1_RULES.iter().copied())
     .chain(digitalocean_connector::rules::RULES.iter().copied())
+    .chain(digitalocean_connector::rules::V1_RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::V1_RULES.iter().copied())
     .chain(ado::RULES)
+    .chain(ado::LEGACY_PERMISSION_RULES)
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
+    .chain(gitlab::V1_RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.

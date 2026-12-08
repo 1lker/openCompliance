@@ -15,7 +15,7 @@ import {
 const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
 
 /**
- * Connects or verifies a Bitbucket Cloud workspace using the scoped read-only API token from the
+ * Connects or verifies a Bitbucket Cloud workspace using the scoped API token from the
  * server token file (`OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE`). Never accepts a raw token from the browser.
  */
 export function ConnectWorkspaceDrawer({
@@ -93,7 +93,7 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle="Reads the scoped read-only API token from the server token file. Tokens are never entered in the browser."
+      subtitle="Reads the scoped API token from the server token file. Tokens are never entered in the browser."
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}

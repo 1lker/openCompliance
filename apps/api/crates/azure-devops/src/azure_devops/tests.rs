@@ -36,8 +36,9 @@ use super::{
     },
     constants::{
         ALL_READ_ONLY_SCOPES, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, SCOPE_ADVSEC, SCOPE_AUDIT_LOG,
-        SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PURPOSES, VOTE_APPROVED,
-        VOTE_APPROVED_WITH_SUGGESTIONS, VOTE_NO_VOTE, VOTE_REJECTED, VOTE_WAITING_FOR_AUTHOR,
+        SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT, SCOPE_PROJECTS_READ,
+        SCOPE_PURPOSES, VOTE_APPROVED, VOTE_APPROVED_WITH_SUGGESTIONS, VOTE_NO_VOTE, VOTE_REJECTED,
+        VOTE_WAITING_FOR_AUTHOR,
     },
     pr_needs_labels,
     routes::{ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
@@ -47,8 +48,9 @@ use super::{
         COLLECTION_ADMINS_APPROVED, CREATOR_VOTE_NOT_COUNTED, IN_SCOPE_REPOSITORIES_COVERED,
         JUDGES, JudgedAdminMember, JudgedAdvSecEnablement, JudgedAdvSecSecrets, JudgedAdvSecVulns,
         JudgedAuditing, JudgedCollectionAdmins, JudgedCreatorVote, JudgedMinReviewers,
-        JudgedProjectVisibility, JudgedRepoCoverage, MERGED_PR_APPROVED, MIN_REVIEWERS_POLICY,
-        PARAMETERS, PUBLIC_PROJECTS_APPROVED, RULES, Receipt, ReceiptCheckEntry, ReplayError,
+        JudgedProjectVisibility, JudgedRepoCoverage, LEGACY_PERMISSION_RULES, MERGED_PR_APPROVED,
+        MIN_REVIEWERS_POLICY, PARAM_APPROVED_SERVICE_IDENTITIES, PARAMETERS,
+        PUBLIC_PROJECTS_APPROVED, RULES, Receipt, ReceiptCheckEntry, ReplayError,
         RepoCoverageDetails, USERS_LINKED_TO_CURRENT_PEOPLE, normalize_ref_name,
         pr_approval::{self, ObservedPullRequest, PrVerdict, RetrospectiveApproval},
         user_is_active,
@@ -3369,4 +3371,305 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
         fixed_time(),
     );
     assert_eq!(receipt.verdict.outcome(), Outcome::InsufficientEvidence);
+}
+
+fn readdress_ado_bundle(bundle: &mut Bundle, check_prefix: &str) {
+    let mut canonical = bundle.record.clone();
+    canonical.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
+    bundle.check_id = format!("{check_prefix}-{digest:x}");
+}
+
+#[tokio::test]
+async fn projects_list_and_rules_require_only_vso_project_not_vso_profile() {
+    assert!(ALL_READ_ONLY_SCOPES.contains(&SCOPE_PROJECT));
+    assert!(!ALL_READ_ONLY_SCOPES.contains(&"vso.profile"));
+
+    assert!(
+        SCOPE_PURPOSES
+            .iter()
+            .any(|(scope, _)| *scope == SCOPE_PROJECT)
+    );
+    assert!(
+        !SCOPE_PURPOSES
+            .iter()
+            .any(|(scope, purpose)| *scope == "vso.profile" || purpose.contains("vso.profile"))
+    );
+    assert_eq!(SCOPE_PROJECTS_READ, SCOPE_PROJECT);
+    assert!(!SCOPE_PROJECTS_READ.contains("vso.profile"));
+
+    assert_eq!(PUBLIC_PROJECTS_APPROVED.permissions, &[SCOPE_PROJECT]);
+    assert_eq!(
+        IN_SCOPE_REPOSITORIES_COVERED.permissions,
+        &[SCOPE_PROJECT, SCOPE_CODE]
+    );
+    for rule in RULES {
+        assert!(!rule.permissions.contains(&"vso.profile"));
+    }
+
+    let fake = FakeAdo::start().await;
+    let client = fake.client(ORG).await;
+    let deadline = test_deadline();
+    fake.enqueue_path(
+        "/northwind/_apis/projects",
+        ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({})),
+    );
+    match client.projects(deadline).await.unwrap_err() {
+        SourceError::MissingPermission { scope, detail } => {
+            assert_eq!(scope, SCOPE_PROJECT);
+            assert!(!scope.contains("vso.profile"));
+            assert!(!detail.contains("vso.profile"));
+        }
+        other => panic!("expected MissingPermission, got {other:?}"),
+    }
+
+    let now = fixed_time();
+    let pub_check = rules::public_project_check(
+        Target {
+            id: "proj-core".to_owned(),
+            name: "Core".to_owned(),
+        },
+        &JudgedProjectVisibility {
+            project_id: "proj-core".to_owned(),
+            project_name: "Core".to_owned(),
+            visibility: Some("private".to_owned()),
+        },
+        &Settings::defaults(rules::PUBLIC_PROJECTS_PARAMS.parameters),
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&pub_check, Outcome::Passed);
+    let pub_bundle = portable::export(WORKSPACE, &pub_check).unwrap();
+    assert_eq!(
+        pub_bundle.record["rule"]["permissions"],
+        json!(["vso.project"])
+    );
+
+    let mut legacy_pub = pub_bundle;
+    legacy_pub.record["rule"]["permissions"] = json!(["vso.project", "vso.profile"]);
+    readdress_ado_bundle(&mut legacy_pub, PUBLIC_PROJECTS_APPROVED.check_prefix);
+    assert!(legacy_pub.replay_judged(RULES, &JUDGES).is_err());
+    let replayed_pub = legacy_pub
+        .replay_judged(RULES.into_iter().chain(LEGACY_PERMISSION_RULES), &JUDGES)
+        .expect("historical @1 ado-public-projects-approved bundle with vso.profile must replay");
+    assert_eq!(replayed_pub.outcome, Outcome::Passed);
+
+    let repo_check = rules::repos_covered_check(
+        WORKSPACE,
+        Target {
+            id: ORG.to_owned(),
+            name: ORG.to_owned(),
+        },
+        &JudgedRepoCoverage {
+            listing_complete: true,
+            total_listed: 1,
+            selected_count: 1,
+            out_of_scope_count: 0,
+            missing_selected_count: 0,
+            undecided_count: 0,
+            disabled_selected_count: 0,
+            in_maintenance_selected_count: 0,
+            no_production_branch_count: 0,
+        },
+        &RepoCoverageDetails::default(),
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&repo_check, Outcome::Passed);
+    let repo_bundle = portable::export(WORKSPACE, &repo_check).unwrap();
+    assert_eq!(
+        repo_bundle.record["rule"]["permissions"],
+        json!(["vso.project", "vso.code"])
+    );
+
+    let mut legacy_repo = repo_bundle;
+    legacy_repo.record["rule"]["permissions"] = json!(["vso.project", "vso.profile", "vso.code"]);
+    readdress_ado_bundle(&mut legacy_repo, IN_SCOPE_REPOSITORIES_COVERED.check_prefix);
+    assert!(legacy_repo.replay_judged(RULES, &JUDGES).is_err());
+    let replayed_repo = legacy_repo
+        .replay_judged(RULES.into_iter().chain(LEGACY_PERMISSION_RULES), &JUDGES)
+        .expect(
+            "historical @1 ado-in-scope-repositories-covered bundle with vso.profile must replay",
+        );
+    assert_eq!(replayed_repo.outcome, Outcome::Passed);
+}
+
+#[test]
+fn auditing_remediation_names_security_policies_log_audit_events() {
+    let entry = CATALOG
+        .iter()
+        .find(|entry| entry.rule.id == AUDITING_ON.id)
+        .expect("ado-auditing-on catalog entry");
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Organization settings > Security > Policies")
+    );
+    assert!(entry.how_to_fix.contains("Log Audit Events"));
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Organization settings > Permissions")
+    );
+    assert!(entry.how_to_fix.contains("View audit log"));
+    assert!(
+        !entry
+            .how_to_fix
+            .contains("Organisation Settings > Auditing")
+    );
+}
+
+#[test]
+fn advsec_vulns_caveat_distinguishes_enablement_from_scan_execution() {
+    let now = fixed_time();
+    let settings = Settings::defaults(rules::ADVSEC_VULNS_PARAMS.parameters)
+        .with(
+            rules::PARAM_ADVSEC_CRITICAL_DAYS.key,
+            ParamValue::Days { days: 7 },
+        )
+        .with(
+            rules::PARAM_ADVSEC_HIGH_DAYS.key,
+            ParamValue::Days { days: 30 },
+        );
+
+    for enabled in [Some(false), None] {
+        let (outcome, _) = rules::evaluate_advsec_vulns(
+            &JudgedAdvSecVulns {
+                read_status: AdvSecReadStatus::Read,
+                code_security_enabled: enabled,
+                listing_complete: true,
+                critical: AlertGroupSummary::default(),
+                high: AlertGroupSummary::default(),
+            },
+            &settings,
+            now,
+        )
+        .unwrap();
+        assert_eq!(outcome, Outcome::InsufficientEvidence);
+    }
+
+    let overdue = AdvSecAlert {
+        alert_id: 42,
+        alert_type: "code".to_owned(),
+        severity: "critical".to_owned(),
+        state: "active".to_owned(),
+        first_seen_date: Some(now - Duration::days(10)),
+        last_seen_date: Some(now),
+        title: Some("Overdue code alert".to_owned()),
+        validity_status: None,
+    };
+    let (fail_outcome, _) = rules::evaluate_advsec_vulns(
+        &JudgedAdvSecVulns {
+            read_status: AdvSecReadStatus::Read,
+            code_security_enabled: Some(true),
+            listing_complete: true,
+            critical: AlertGroupSummary::from_alerts(std::slice::from_ref(&overdue)),
+            high: AlertGroupSummary::default(),
+        },
+        &settings,
+        now,
+    )
+    .unwrap();
+    assert_eq!(fail_outcome, Outcome::Failed);
+
+    let (pass_outcome, pass_detail) = rules::evaluate_advsec_vulns(
+        &JudgedAdvSecVulns {
+            read_status: AdvSecReadStatus::Read,
+            code_security_enabled: Some(true),
+            listing_complete: true,
+            critical: AlertGroupSummary::default(),
+            high: AlertGroupSummary::default(),
+        },
+        &settings,
+        now,
+    )
+    .unwrap();
+    assert_eq!(pass_outcome, Outcome::Passed);
+    assert!(pass_detail.contains("codeSecurityEnabled"));
+    assert!(pass_detail.contains("CodeQL"));
+    assert!(pass_detail.contains("onlyDefaultBranch"));
+
+    assert!(
+        ADVSEC_CRITICAL_HIGH_WITHIN_SLA
+            .statement
+            .contains("codeSecurityEnabled")
+    );
+    assert!(ADVSEC_CRITICAL_HIGH_WITHIN_SLA.statement.contains("CodeQL"));
+    assert!(
+        ADVSEC_CRITICAL_HIGH_WITHIN_SLA
+            .statement
+            .contains("onlyDefaultBranch")
+    );
+
+    let entry = CATALOG
+        .iter()
+        .find(|entry| entry.rule.id == ADVSEC_CRITICAL_HIGH_WITHIN_SLA.id)
+        .expect("ado-advsec-critical-high-within-sla catalog entry");
+    let current = &entry.versions[0];
+    assert!(current.checks.contains("codeSecurityEnabled"));
+    assert!(current.checks.contains("CodeQL"));
+    assert!(current.checks.contains("onlyDefaultBranch"));
+    assert!(current.passes_when.contains("codeSecurityEnabled"));
+    assert!(current.passes_when.contains("onlyDefaultBranch"));
+}
+
+#[test]
+fn users_linked_parameter_and_catalog_scope_to_user_entitlements_only() {
+    assert!(
+        PARAM_APPROVED_SERVICE_IDENTITIES
+            .description
+            .contains("/_apis/userentitlements")
+    );
+    assert!(
+        PARAM_APPROVED_SERVICE_IDENTITIES
+            .description
+            .contains("/_apis/serviceprincipalentitlements")
+    );
+    assert!(
+        PARAM_APPROVED_SERVICE_IDENTITIES
+            .description
+            .contains("ado-collection-admins-approved")
+    );
+    assert!(
+        !PARAM_APPROVED_SERVICE_IDENTITIES
+            .description
+            .contains("non-human service principals")
+    );
+
+    assert!(
+        USERS_LINKED_TO_CURRENT_PEOPLE
+            .statement
+            .contains("/_apis/userentitlements")
+    );
+    assert!(
+        USERS_LINKED_TO_CURRENT_PEOPLE
+            .statement
+            .contains("/_apis/serviceprincipalentitlements")
+    );
+
+    let entry = CATALOG
+        .iter()
+        .find(|entry| entry.rule.id == USERS_LINKED_TO_CURRENT_PEOPLE.id)
+        .expect("ado-users-linked-to-current-people catalog entry");
+    assert!(entry.resource_scope.contains("/_apis/userentitlements"));
+    assert!(
+        entry
+            .resource_scope
+            .contains("/_apis/serviceprincipalentitlements")
+    );
+    assert!(
+        entry
+            .resource_scope
+            .contains("ado-collection-admins-approved")
+    );
+    let current = &entry.versions[0];
+    assert!(current.checks.contains("/_apis/userentitlements"));
+    assert!(
+        current
+            .checks
+            .contains("/_apis/serviceprincipalentitlements")
+    );
+    assert!(current.checks.contains("ado-collection-admins-approved"));
 }

@@ -7,6 +7,8 @@
 //! selected compliance policies), no value is invented here and the parameter remains unset until
 //! configured by an operator.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -192,12 +194,13 @@ impl Platform {
 ///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
 /// - Intune `deviceType` enum (`windowsRT`, `winMO6`, `windowsPhone`, `winCE`, `winEmbedded`,
 ///   `holoLens`, `surfaceHub`, `chromeOS`, `visionOS`, `tvOS`, `blackberry`, `palm`, `nokia`,
-///   `unix`):
-///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-1.0>
+///   `unix`) — Graph `beta` enum reference used solely for OS-string normalization; all runtime
+///   API calls stay on Graph `v1.0`:
+///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-beta>
 /// - Operating systems supported by Microsoft Intune (Android, iOS/iPadOS, Linux, macOS, tvOS,
 ///   visionOS, Windows 10/11, ChromeOS; Windows RT, Windows Phone, and Windows Mobile are
 ///   discontinued legacy non-computer platforms):
-///   <https://learn.microsoft.com/en-us/mem/intune/fundamentals/supported-devices-browsers>
+///   <https://learn.microsoft.com/en-us/intune/fundamentals/ref-supported-platforms>
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphOs {
     /// One of the six canonical operator-selectable platforms (`windows`, `macos`, `ios`,
@@ -223,8 +226,10 @@ pub enum GraphOs {
 ///
 /// Sources:
 /// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
-/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-1.0>
-/// - <https://learn.microsoft.com/en-us/mem/intune/fundamentals/supported-devices-browsers>
+/// - Graph `beta` `deviceType` enum reference used solely for OS-string normalization (all runtime
+///   API calls stay on Graph `v1.0`):
+///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-beta>
+/// - <https://learn.microsoft.com/en-us/intune/fundamentals/ref-supported-platforms>
 pub fn classify_graph_os(raw: Option<&str>) -> GraphOs {
     let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return GraphOs::Unknown;
@@ -355,4 +360,178 @@ pub fn is_config_manager_agent(agent: Option<&str>) -> bool {
             | "configmanager"
             | "sccm"
     )
+}
+
+/// Microsoft Graph `v1.0` `@odata.type` for Windows 10/11 device compliance policies.
+///
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-beta>
+pub(crate) const WINDOWS10_COMPLIANCE_POLICY_ODATA_TYPE: &str =
+    "#microsoft.graph.windows10CompliancePolicy";
+
+/// Returns `true` when `@odata.type` identifies a Windows 10/11 compliance policy.
+pub(crate) fn is_windows10_compliance_policy(odata_type: Option<&str>) -> bool {
+    odata_type.is_some_and(|value| {
+        value
+            .trim()
+            .eq_ignore_ascii_case(WINDOWS10_COMPLIANCE_POLICY_ODATA_TYPE)
+    })
+}
+
+/// Returns `true` when a `settingStateDeviceSummary.settingName` identifies one of the four active
+/// Windows 10/11 anti-malware or antivirus protection settings (`defenderEnabled`, `rtpEnabled`,
+/// `signatureOutOfDate`, `antivirusRequired`) or its Intune display label.
+///
+/// Strips an optional dotted prefix (such as `Windows10CompliancePolicy.`) and an optional leading
+/// `"Require "` UI prefix. Explicitly rejects non-active or unrelated settings such as
+/// `defenderVersion`, `antiSpywareRequired`, `earlyLaunchAntiMalwareDriverEnabled`,
+/// `bitLockerEnabled`, `passwordRequired`, `firewallRequired`, and `storageRequireEncryption`.
+///
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-settingstatedevicesummary?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-beta>
+/// - <https://learn.microsoft.com/en-us/intune/device-security/compliance/ref-windows-settings>
+pub(crate) fn is_antimalware_setting_name(setting_name: Option<&str>) -> bool {
+    let Some(raw) = setting_name
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return false;
+    };
+    let lower = raw.to_ascii_lowercase();
+    let tail = lower
+        .rsplit('.')
+        .next()
+        .map(str::trim)
+        .unwrap_or(lower.as_str());
+    let normalized = tail.strip_prefix("require ").map(str::trim).unwrap_or(tail);
+    matches!(
+        normalized,
+        "defenderenabled"
+            | "rtpenabled"
+            | "signatureoutofdate"
+            | "antivirusrequired"
+            | "microsoft defender antimalware"
+            | "real-time protection"
+            | "microsoft defender antimalware security intelligence up-to-date"
+            | "antivirus"
+    )
+}
+
+/// Critical unhealthy flags in Microsoft Graph `v1.0` `windowsDefenderProductStatus`
+/// (`IsFlags="true"`).
+///
+/// Source:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsdefenderproductstatus?view=graph-rest-1.0>
+pub(crate) const CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS: [(u32, &str); 8] = [
+    (1, "serviceNotRunning"),
+    (2, "serviceStartedWithoutMalwareProtection"),
+    (32, "avSignaturesOutOfDate"),
+    (64, "asSignaturesOutOfDate"),
+    (16_384, "productExpired"),
+    (131_072, "threatRemediationFailedCritically"),
+    (1_048_576, "platformOutOfDate"),
+    (8_388_608, "signatureOrPlatformEndOfLifeIsPastOrIsImpending"),
+];
+
+/// Documented non-critical `windowsDefenderProductStatus` member names in Microsoft Graph `v1.0`
+/// (together with [`CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS`], all 26 CSDL enum members).
+///
+/// Source:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsdefenderproductstatus?view=graph-rest-1.0>
+const NON_CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS: [&str; 18] = [
+    "noStatus",
+    "pendingFullScanDueToThreatAction",
+    "pendingRebootDueToThreatAction",
+    "pendingManualStepsDueToThreatAction",
+    "noQuickScanHappenedForSpecifiedPeriod",
+    "noFullScanHappenedForSpecifiedPeriod",
+    "systemInitiatedScanInProgress",
+    "systemInitiatedCleanInProgress",
+    "samplesPendingSubmission",
+    "productRunningInEvaluationMode",
+    "productRunningInNonGenuineMode",
+    "offlineScanRequired",
+    "serviceShutdownAsPartOfSystemShutdown",
+    "threatRemediationFailedNonCritically",
+    "noStatusFlagsSet",
+    "platformUpdateInProgress",
+    "platformAboutToBeOutdated",
+    "windowsSModeSignaturesInUseOnNonWin10SInstall",
+];
+
+/// Bitmask covering all 25 non-zero bit positions (`0..25`) defined in Microsoft Graph `v1.0`
+/// `windowsDefenderProductStatus`. Any higher bit fails closed as unknown.
+///
+/// Source:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsdefenderproductstatus?view=graph-rest-1.0>
+pub(crate) const KNOWN_DEFENDER_PRODUCT_STATUS_MASK: u32 = (1 << 25) - 1;
+
+/// Evaluation of Microsoft Graph `v1.0` `windowsProtectionState.productStatus`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ProductStatusVerdict {
+    /// Recognized `windowsDefenderProductStatus` value with no critical failure flags.
+    Healthy,
+    /// One or more critical `windowsDefenderProductStatus` flags are set.
+    Critical(Vec<&'static str>),
+    /// Missing, empty, unrecognized member name, or unknown high bitmask bit; fails closed.
+    Unknown,
+}
+
+/// Evaluates `windowsProtectionState.productStatus` as comma-separated flag names (case-insensitive)
+/// and/or decimal `u32` bitmasks. Critical flags win over unknown tokens/bits; missing, empty, or
+/// unrecognized values fail closed to [`ProductStatusVerdict::Unknown`].
+pub(crate) fn assess_defender_product_status(product_status: Option<&str>) -> ProductStatusVerdict {
+    let Some(raw) = product_status
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return ProductStatusVerdict::Unknown;
+    };
+    let mut critical = BTreeSet::new();
+    let mut has_unknown = false;
+    for token in raw.split(',') {
+        let token = token.trim();
+        if token.is_empty() {
+            has_unknown = true;
+            continue;
+        }
+        if let Some((_, canonical)) = CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS
+            .iter()
+            .find(|(_, name)| token.eq_ignore_ascii_case(name))
+        {
+            critical.insert(*canonical);
+        } else if NON_CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS
+            .iter()
+            .any(|name| token.eq_ignore_ascii_case(name))
+        {
+            // Documented non-critical status flag.
+        } else if token.bytes().all(|byte| byte.is_ascii_digit()) {
+            match token.parse::<u32>() {
+                Ok(bits) => {
+                    for &(bit, canonical) in &CRITICAL_DEFENDER_PRODUCT_STATUS_FLAGS {
+                        if bits & bit != 0 {
+                            critical.insert(canonical);
+                        }
+                    }
+                    if bits & !KNOWN_DEFENDER_PRODUCT_STATUS_MASK != 0 {
+                        has_unknown = true;
+                    }
+                }
+                Err(_) => {
+                    has_unknown = true;
+                }
+            }
+        } else {
+            has_unknown = true;
+        }
+    }
+    if !critical.is_empty() {
+        ProductStatusVerdict::Critical(critical.into_iter().collect())
+    } else if has_unknown {
+        ProductStatusVerdict::Unknown
+    } else {
+        ProductStatusVerdict::Healthy
+    }
 }

@@ -3500,6 +3500,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-entra",
+ "open-compliance-google-workspace",
  "reqwest",
  "serde",
  "serde_json",

@@ -565,7 +565,7 @@ impl GitLabClient {
 
     /// Inspects the caller's own token metadata without admin privileges
     /// (`GET /api/v4/personal_access_tokens/self`,
-    /// `https://docs.gitlab.com/api/personal_access_tokens/#get-details-on-a-personal-access-token`).
+    /// `https://docs.gitlab.com/api/personal_access_tokens/#self-inform`).
     pub(crate) async fn inspect_token(
         &self,
         token: &AccessToken,
@@ -1455,6 +1455,7 @@ pub(crate) struct GitLabProjectApprovals {
     pub(crate) selective_code_owner_removals: bool,
     pub(crate) merge_requests_author_approval: bool,
     pub(crate) merge_requests_disable_committers_approval: bool,
+    pub(crate) disable_overriding_approvers_per_merge_request: Option<bool>,
 }
 
 /// Protected branch reference inside an approval rule.
@@ -1712,6 +1713,8 @@ struct RawProjectApprovals {
     selective_code_owner_removals: bool,
     merge_requests_author_approval: bool,
     merge_requests_disable_committers_approval: bool,
+    #[serde(default)]
+    disable_overriding_approvers_per_merge_request: Option<bool>,
 }
 
 impl From<RawProjectApprovals> for GitLabProjectApprovals {
@@ -1722,6 +1725,8 @@ impl From<RawProjectApprovals> for GitLabProjectApprovals {
             merge_requests_author_approval: raw.merge_requests_author_approval,
             merge_requests_disable_committers_approval: raw
                 .merge_requests_disable_committers_approval,
+            disable_overriding_approvers_per_merge_request: raw
+                .disable_overriding_approvers_per_merge_request,
         }
     }
 }

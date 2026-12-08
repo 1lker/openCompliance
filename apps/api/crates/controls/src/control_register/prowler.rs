@@ -29,7 +29,8 @@ use crate::{
     valid_id,
     validation::positive_id,
 };
-use report::{CHECK_ID, ReportError, ReportedVerdict};
+pub use report::ReportedVerdict;
+use report::{CHECK_ID, ReportError};
 
 // A source byte can occupy six bytes in a JSON string. Reserve space for the attachment fields.
 pub const BODY_LIMIT: usize = 6 * report::MAX_REPORT_BYTES + 2048;
@@ -124,7 +125,7 @@ impl AttachProwlerEvidence {
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-enum ReportedCoverage {
+pub enum ReportedCoverage {
     Complete,
     Partial,
     Unknown,
@@ -143,7 +144,7 @@ impl From<Option<bool>> for ReportedCoverage {
 #[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-enum FreshnessAtImport {
+pub enum FreshnessAtImport {
     Recent,
     Stale,
 }

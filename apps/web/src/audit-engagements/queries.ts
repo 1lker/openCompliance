@@ -1,11 +1,30 @@
-import type { WorkspaceAccess } from "../api";
+import type { CheckStatus, WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
+import type { EvidenceCandidateFilterKind } from "./candidatesTransport";
 
 /** Query keys of audit engagements, all scoped to the signed-in session. */
 export const auditEngagementKeys = {
   all: (access: WorkspaceAccess) => ["audit-engagements", ...sessionScopeKey(access)] as const,
   continuity: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "continuity"] as const,
+};
+
+/** TanStack Query keys for the unified engagement evidence candidate catalog. */
+export const engagementCandidateKeys = {
+  all: (access: WorkspaceAccess) => ["audit-engagements", ...sessionScopeKey(access), "evidence-candidates"] as const,
+  page: (
+    access: WorkspaceAccess,
+    params: {
+      search: string;
+      kinds: readonly EvidenceCandidateFilterKind[];
+      results: readonly CheckStatus[];
+    },
+  ) => [
+    ...engagementCandidateKeys.all(access),
+    params.search.trim(),
+    [...new Set(params.kinds)].sort().join(","),
+    [...new Set(params.results)].sort().join(","),
+  ] as const,
 };
 
 /** An engagement's period: its first UTC day and the first day after it, as ISO dates. */
@@ -18,11 +37,4 @@ export type EngagementPeriod = { from: string; until: string };
  */
 export const assuranceChoiceKeys = {
   frameworkPacks: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access), "choices"] as const,
-  scopeEntries: (access: WorkspaceAccess, period: EngagementPeriod | undefined) =>
-    ["program-scope", ...sessionScopeKey(access), period?.from ?? null, period?.until ?? null, "choices"] as const,
-  policies: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access), "choices"] as const,
-  risks: (access: WorkspaceAccess) => ["risk-register", ...sessionScopeKey(access), "choices"] as const,
-  internalAudits: (access: WorkspaceAccess) => ["internal-audits", ...sessionScopeKey(access), "choices"] as const,
-  managementReviews: (access: WorkspaceAccess) => ["management-reviews", ...sessionScopeKey(access), "choices"] as const,
-  nonconformities: (access: WorkspaceAccess) => ["nonconformities", ...sessionScopeKey(access), "choices"] as const,
 };
