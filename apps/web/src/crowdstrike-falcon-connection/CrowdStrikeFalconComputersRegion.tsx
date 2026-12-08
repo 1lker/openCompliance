@@ -2,12 +2,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { hasCompleteCollection, isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
+import { isMissingOrIncompleteRoster } from "./CrowdStrikeFalconNotice";
 import {
   SENSOR_COVERAGE_RULE_ID,
   type CrowdstrikeFalconComputerResult,

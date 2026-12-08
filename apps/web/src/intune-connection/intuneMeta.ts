@@ -1,3 +1,4 @@
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -216,22 +217,6 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
   return null;
 }
 
-function resolveRunUnsetSettings(
-  coverageReasons: readonly CoverageReason[],
-  scope: TestScopeState | undefined,
-  scopeMatchesRun: boolean,
-  missingParameters: readonly string[],
-): readonly string[] | undefined {
-  if (!coverageReasons.includes("setting_not_set")) return undefined;
-  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
-    return scope.unsetSettings;
-  }
-  if (missingParameters.length > 0) {
-    return missingParameters.map(parameterLabel);
-  }
-  return undefined;
-}
-
 /**
  * Builds table rows for every Microsoft Intune test.
  *
@@ -277,6 +262,7 @@ export function buildIntuneTestRows(
           scope,
           scopeMatchesRun,
           snapshot.missingParameters,
+          parameterLabel,
         ),
         scopeSummary: snapshot.scopeSummary,
         scopeDetail: snapshot.scopeDetail,

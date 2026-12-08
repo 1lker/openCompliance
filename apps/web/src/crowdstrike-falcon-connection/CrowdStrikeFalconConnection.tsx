@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
@@ -41,7 +42,6 @@ import { views } from "../workspace-nav";
 import CrowdStrikeFalconAccessRegion, { falconCloudLabel } from "./CrowdStrikeFalconAccessRegion";
 import CrowdStrikeFalconComputersRegion from "./CrowdStrikeFalconComputersRegion";
 import CrowdStrikeFalconNotice, {
-  hasCompleteCollection,
   PARAMETER_LABELS,
   type DataFailure,
 } from "./CrowdStrikeFalconNotice";
@@ -109,22 +109,6 @@ function latestScope(entry: TestCatalogEntry | undefined, baseUrl: string | null
   return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
-function resolveRunUnsetSettings(
-  coverageReasons: readonly CoverageReason[],
-  scope: TestScopeState | undefined,
-  scopeMatchesRun: boolean,
-  missingParameters: readonly string[],
-): readonly string[] | undefined {
-  if (!coverageReasons.includes("setting_not_set")) return undefined;
-  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
-    return scope.unsetSettings;
-  }
-  if (missingParameters.length > 0) {
-    return missingParameters.map((name) => PARAMETER_LABELS[name] ?? name);
-  }
-  return undefined;
-}
-
 function buildTestRows(
   connection: Connection,
   entries: readonly TestCatalogEntry[] | undefined,
@@ -165,6 +149,7 @@ function buildTestRows(
           scope,
           scopeMatchesRun,
           run.assessment.missingParameters,
+          (name) => PARAMETER_LABELS[name] ?? name,
         ),
         checkedAt: run.finishedAt,
         checkId: run.checkId || null,

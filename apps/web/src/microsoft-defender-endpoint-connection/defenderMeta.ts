@@ -1,3 +1,4 @@
+import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -140,16 +141,6 @@ export function isMissingOrIncompleteRoster(connection: MicrosoftDefenderEndpoin
   );
 }
 
-/** Whether Defender and the device roster were read in full, ignoring non-connection-gap `setting_not_set`. */
-export function hasCompleteCollection(
-  assessment: Pick<MicrosoftDefenderEndpointAssessment, "coverage" | "coverageReasons">,
-): boolean {
-  return assessment.coverage === "complete"
-    || (assessment.coverage === "partial"
-      && assessment.coverageReasons.length > 0
-      && assessment.coverageReasons.every((reason) => reason === "setting_not_set"));
-}
-
 function timestampMs(value: string): number {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
@@ -204,22 +195,6 @@ function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection):
     summary: `${assessment.onboarded} of ${assessment.inScope} onboarded`,
     detail: parts.length > 0 ? parts.join(" · ") : assessment.rosterSource,
   };
-}
-
-function resolveRunUnsetSettings(
-  coverageReasons: readonly CoverageReason[],
-  scope: TestScopeState | undefined,
-  scopeMatchesRun: boolean,
-  missingParameters: readonly string[],
-): readonly string[] | undefined {
-  if (!coverageReasons.includes("setting_not_set")) return undefined;
-  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
-    return scope.unsetSettings;
-  }
-  if (missingParameters.length > 0) {
-    return missingParameters.map(parameterLabel);
-  }
-  return undefined;
 }
 
 export function buildDefenderTestRows(
@@ -284,6 +259,7 @@ export function buildDefenderTestRows(
           scope,
           scopeMatchesRun,
           run.assessment.missingParameters,
+          parameterLabel,
         ),
         scopeSummary: scopeInfo.summary,
         scopeDetail: scopeInfo.detail,

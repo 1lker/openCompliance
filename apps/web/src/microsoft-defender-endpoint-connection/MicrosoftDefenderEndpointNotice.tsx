@@ -3,13 +3,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
-  hasCompleteCollection,
   isMissingOrIncompleteRoster,
   isNoMachinesInRetention,
   MACHINE_READ_ALL_PERMISSION,

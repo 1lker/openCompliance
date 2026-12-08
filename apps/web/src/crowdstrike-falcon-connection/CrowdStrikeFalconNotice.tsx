@@ -8,7 +8,6 @@ import { SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
   SENSOR_COVERAGE_RULE_ID,
-  type CrowdstrikeFalconAssessment,
   type CrowdstrikeFalconConnection,
   type CrowdstrikeFalconRunFailure,
 } from "./transport";
@@ -30,16 +29,6 @@ export const PARAMETER_LABELS: Record<string, string> = {
   maxComputersWithoutSerial: "Computers without a serial number allowed",
   excludedSerialNumbers: "Excluded serial numbers",
 };
-
-/** Whether CrowdStrike Falcon and the device roster were read in full, ignoring non-connection-gap `setting_not_set`. */
-export function hasCompleteCollection(
-  assessment: Pick<CrowdstrikeFalconAssessment, "coverage" | "coverageReasons">,
-): boolean {
-  return assessment.coverage === "complete"
-    || (assessment.coverage === "partial"
-      && assessment.coverageReasons.length > 0
-      && assessment.coverageReasons.every((reason) => reason === "setting_not_set"));
-}
 
 const FAILURES: Record<CrowdstrikeFalconRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   secret_unreadable: {

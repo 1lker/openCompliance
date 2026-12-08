@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError, isControlDate } from "../controls/transport";
@@ -166,22 +167,6 @@ function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | unde
   return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
-function resolveRunUnsetSettings(
-  coverageReasons: readonly CoverageReason[],
-  scope: TestScopeState | undefined,
-  scopeMatchesRun: boolean,
-  missingParameters: readonly string[],
-): readonly string[] | undefined {
-  if (!coverageReasons.includes("setting_not_set")) return undefined;
-  if (scopeMatchesRun && scope?.unsetSettings && scope.unsetSettings.length > 0) {
-    return scope.unsetSettings;
-  }
-  if (missingParameters.length > 0) {
-    return missingParameters.map((name) => PARAMETER_NAMES[name] ?? name);
-  }
-  return undefined;
-}
-
 function buildTestRows(
   connection: Connection,
   entries: readonly TestCatalogEntry[] | undefined,
@@ -213,6 +198,7 @@ function buildTestRows(
           scope,
           scopeMatchesRun,
           run.assessment.missingParameters,
+          (name) => PARAMETER_NAMES[name] ?? name,
         ),
         checkedAt: run.finishedAt,
         checkId: run.checkId,

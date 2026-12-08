@@ -439,13 +439,24 @@ test("test page displays setting_not_set with setting name, keeps earlier unconf
   expect(olderRowText.toLowerCase()).toContain("roster");
   expect(olderRowText).not.toContain(LEAVER_SETTING_LABEL);
 
-  // Operator with test_settings:workspace gets a working link to the Settings tab.
+  // Operator with test_settings:workspace gets a working link to the Settings tab on Runs and
+  // Details tabs, and omits it on the Settings tab (both via tab click and direct ?tab=settings).
   const settingsLink = latestResult.locator(`a[href="${SETTINGS_HREF}"]`);
+  await expect(settingsLink).toHaveCount(1);
   await expect(settingsLink).toBeVisible();
   await expectAccessible(page);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/tab=details/);
+  await expect(settingsLink).toHaveCount(1);
+
   await settingsLink.click();
   await expect(page).toHaveURL(/tab=settings/);
   await expect(page.getByText(LEAVER_SETTING_LABEL).first()).toBeVisible();
+  await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
+
+  await page.goto(`/tests?rule=${LEAVER_RULE_ID}&tab=settings`);
+  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
   await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
 
   // Operator without test_settings:workspace sees the setting name, not the Settings link.
@@ -591,29 +602,6 @@ function connectorCatalogEntry(params: {
     }],
   };
 }
-
-test("test record shows the Settings link on Runs and Details tabs and omits it on the Settings tab", async ({ page }) => {
-  await mockTestPageSession(page, complianceManager);
-  await page.goto(`/tests?rule=${LEAVER_RULE_ID}`);
-
-  const latestResult = page.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
-  const settingsLinks = latestResult.locator('a[href*="tab=settings"]');
-  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
-  await expect(settingsLinks).toHaveCount(1);
-
-  await page.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page).toHaveURL(/tab=details/);
-  await expect(settingsLinks).toHaveCount(1);
-
-  await settingsLinks.click();
-  await expect(page).toHaveURL(/tab=settings/);
-  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
-  await expect(settingsLinks).toHaveCount(0);
-
-  await page.goto(`/tests?rule=${LEAVER_RULE_ID}&tab=settings`);
-  await expect(latestResult).toContainText(LEAVER_SETTING_LABEL);
-  await expect(settingsLinks).toHaveCount(0);
-});
 
 test("multi-scope test record renders a single Settings link across all unset scopes", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));

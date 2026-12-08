@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -12,7 +13,6 @@ import {
   computerDisplayName,
   formatExcludedDeviceNames,
   formatLastSeenWindow,
-  hasCompleteCollection,
   isMissingOrIncompleteRoster,
   isNoMachinesInRetention,
   MATCHED_BY_LABELS,
