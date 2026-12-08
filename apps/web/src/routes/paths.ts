@@ -56,6 +56,7 @@ export const viewPaths = {
   connectors: "/connectors",
   notifications: "/notifications",
   tests: "/tests",
+  "prowler-scans": "/prowler-scans",
   "connector-coverage": "/connector-coverage",
   "processing-activities": "/processing-activities",
   "data-subject-requests": "/data-subject-requests",
@@ -66,6 +67,8 @@ export const viewPaths = {
 const viewSearchKey = "view";
 const vulnerabilityRecordPath = /^\/vulnerabilities\/([^/]+)$/;
 const vulnerabilityRecordSearchKey = "vulnerability";
+const prowlerScanRecordPath = /^\/prowler-scans\/([^/]+)$/;
+const prowlerScanRecordSearchKey = "scan";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
 
@@ -144,6 +147,7 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   if (incidentDetailIdFromPath(path) !== null) return "incidents";
   return viewByPath.get(path)
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
+    ?? (prowlerScanRecordPath.test(path) ? "prowler-scans" : undefined)
     ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
 }
 
@@ -162,6 +166,11 @@ export function vulnerabilityRecordHref(id: string, params?: Record<string, stri
   return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(id)}`, new URLSearchParams(params));
 }
 
+/** Link to one Prowler scan record page (`/prowler-scans/<id>`). */
+export function prowlerScanRecordHref(id: string, params?: Record<string, string> | URLSearchParams): string {
+  return withQuery(`${viewPaths["prowler-scans"]}/${encodeURIComponent(id)}`, new URLSearchParams(params));
+}
+
 /**
  * Path URL for a view search string (`?view=controls&control=…` → `/controls?control=…`).
  * A search without a view parameter stays on the home path.
@@ -177,6 +186,13 @@ export function hrefForViewSearch(search: string): string {
     if (recordId && !recordId.includes("/")) {
       params.delete(vulnerabilityRecordSearchKey);
       return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(recordId)}`, params);
+    }
+  }
+  if (view === "prowler-scans") {
+    const scanId = params.get(prowlerScanRecordSearchKey);
+    if (scanId && !scanId.includes("/")) {
+      params.delete(prowlerScanRecordSearchKey);
+      return withQuery(`${viewPaths["prowler-scans"]}/${encodeURIComponent(scanId)}`, params);
     }
   }
   if (view === "changes" && params.has("changeId")) {
@@ -223,6 +239,16 @@ export function viewSearchForLocation(pathname: string, search: string): string 
       // Keep malformed percent-encoding as-is so the record screen treats it as not found.
     }
     params.set(vulnerabilityRecordSearchKey, decoded);
+  }
+  const prowlerScanMatch = prowlerScanRecordPath.exec(path);
+  if (prowlerScanMatch?.[1]) {
+    let decoded = prowlerScanMatch[1];
+    try {
+      decoded = decodeURIComponent(prowlerScanMatch[1]);
+    } catch {
+      // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+    }
+    params.set(prowlerScanRecordSearchKey, decoded);
   }
   if (view === "changes") {
     const changeId = changeDetailSegment(path);

@@ -931,8 +931,14 @@ run_pg_dump() {
 
 capture_digests() {
     awk_prog='
-        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files) \(/ {
-            wanted = ($0 ~ /^COPY public\.github_change_captures /) ? "artifact_digest" : "content_digest"
+        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files|prowler_scan_imports) \(/ {
+            if ($0 ~ /^COPY public\.github_change_captures /) {
+                wanted = "artifact_digest"
+            } else if ($0 ~ /^COPY public\.prowler_scan_imports /) {
+                wanted = "source_sha256"
+            } else {
+                wanted = "content_digest"
+            }
             column_list = $0
             sub(/^.*\(/, "", column_list)
             sub(/\).*$/, "", column_list)
@@ -952,6 +958,7 @@ capture_digests() {
                 set -o pipefail
                 pg_restore --format=custom --data-only --table=github_change_captures \
                     --table=evidence_document_versions --table=external_finding_report_files \
+                    --table=prowler_scan_imports \
                     --file=- | awk -F "\t" "$1"
             ' sh "$awk_prog" <"$archive"
             ;;
@@ -959,6 +966,7 @@ capture_digests() {
             data_sql="$work_dir/evidence_refs.sql"
             pg_restore --format=custom --data-only --table=github_change_captures \
                 --table=evidence_document_versions --table=external_finding_report_files \
+                --table=prowler_scan_imports \
                 --file="$data_sql" "$archive"
             awk -F "\t" "$awk_prog" <"$data_sql"
             rm -f "$data_sql"
@@ -968,6 +976,7 @@ capture_digests() {
                 set -o pipefail
                 pg_restore --format=custom --data-only --table=github_change_captures \
                     --table=evidence_document_versions --table=external_finding_report_files \
+                    --table=prowler_scan_imports \
                     --file=- | awk -F "\t" "$1"
             ' sh "$awk_prog" <"$archive"
             ;;

@@ -1,0 +1,89 @@
+import { isNonNegativeSafeInteger, isRecord } from "../api";
+import type { components } from "../generated/schema";
+
+export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
+export type ProwlerAssessmentState = components["schemas"]["ProwlerAssessmentState"];
+export type ProwlerEffectiveVerdict = components["schemas"]["ProwlerEffectiveVerdict"];
+export type ProwlerScopeAssessmentView = components["schemas"]["ProwlerScopeAssessmentView"];
+export type ProwlerScopeItemKind = components["schemas"]["ProwlerScopeItemKind"];
+export type ProwlerScopeVerdict = components["schemas"]["ProwlerScopeVerdict"];
+
+const VALID_SCOPE_ITEM_KINDS = new Set<string>(["check", "region", "service", "check_region"]);
+const VALID_ASSESSMENT_STATES = new Set<string>(["assessed", "not_assessed"]);
+const VALID_SCOPE_VERDICTS = new Set<string>(["passed", "failed", "insufficient_evidence"]);
+const VALID_EFFECTIVE_VERDICTS = new Set<string>(["passed", "failed", "excepted", "insufficient_evidence"]);
+
+const SAFE_UNQUOTED_SHELL_ARG = /^[A-Za-z0-9._/+][A-Za-z0-9._/+-]*$/;
+
+/** Unified human-readable label for where a workspace's expected AWS account comes from. */
+export function accountSourceLabel(source: ProwlerAccountSource): string {
+  switch (source) {
+    case "aws_connector":
+      return "AWS connector";
+    case "prowler_settings":
+      return "Prowler settings";
+    case "unconfigured":
+      return "Not configured";
+  }
+}
+
+/**
+ * Strictly decodes one `ProwlerScopeAssessmentView` entry from an API response,
+ * rejecting malformed shapes and any `not_assessed` item that carries a verdict.
+ */
+export function decodeScopeAssessment(
+  raw: unknown,
+  context = "scopeAssessment",
+): ProwlerScopeAssessmentView {
+  if (
+    !isRecord(raw)
+    || typeof raw.itemKind !== "string"
+    || !VALID_SCOPE_ITEM_KINDS.has(raw.itemKind)
+    || typeof raw.itemKey !== "string"
+    || raw.itemKey.length === 0
+    || (raw.catalogRuleId !== null && typeof raw.catalogRuleId !== "string")
+    || typeof raw.assessmentState !== "string"
+    || !VALID_ASSESSMENT_STATES.has(raw.assessmentState)
+    || (raw.verdict !== null && (typeof raw.verdict !== "string" || !VALID_SCOPE_VERDICTS.has(raw.verdict)))
+    || (raw.effectiveVerdict !== null && (typeof raw.effectiveVerdict !== "string" || !VALID_EFFECTIVE_VERDICTS.has(raw.effectiveVerdict)))
+    || (raw.assessmentState === "not_assessed" && (raw.verdict !== null || raw.effectiveVerdict !== null))
+    || !isNonNegativeSafeInteger(raw.findingCount)
+    || !isNonNegativeSafeInteger(raw.passedCount)
+    || !isNonNegativeSafeInteger(raw.failedCount)
+    || !isNonNegativeSafeInteger(raw.mutedCount)
+    || !isNonNegativeSafeInteger(raw.exceptedCount)
+    || !isNonNegativeSafeInteger(raw.insufficientEvidenceCount)
+  ) {
+    throw new Error(`Invalid Prowler scope assessment payload: ${context}`);
+  }
+
+  return {
+    itemKind: raw.itemKind as ProwlerScopeItemKind,
+    itemKey: raw.itemKey,
+    catalogRuleId: raw.catalogRuleId,
+    assessmentState: raw.assessmentState as ProwlerAssessmentState,
+    verdict: raw.verdict as ProwlerScopeVerdict | null,
+    effectiveVerdict: raw.effectiveVerdict as ProwlerEffectiveVerdict | null,
+    findingCount: raw.findingCount,
+    passedCount: raw.passedCount,
+    failedCount: raw.failedCount,
+    mutedCount: raw.mutedCount,
+    exceptedCount: raw.exceptedCount,
+    insufficientEvidenceCount: raw.insufficientEvidenceCount,
+  };
+}
+
+/** POSIX-safe single-quoting for one shell argument (leaves simple safe tokens unquoted). */
+export function shellQuote(arg: string): string {
+  if (arg.length === 0) return "''";
+  if (SAFE_UNQUOTED_SHELL_ARG.test(arg)) return arg;
+  return `'${arg.replace(/'/g, "'\\''")}'`;
+}
+
+/** Formats the offline `verify-prowler-evidence` CLI command with POSIX-quoted file arguments. */
+export function formatVerifyProwlerEvidenceCommand(
+  receiptFileName: string,
+  scanFileName: string,
+): string {
+  return `open-compliance-api verify-prowler-evidence ${shellQuote(receiptFileName)} ${shellQuote(scanFileName)}`;
+}

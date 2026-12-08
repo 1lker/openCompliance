@@ -103,6 +103,16 @@ async function mockWorkspace(
   await page.route("**/api/controls/*/prowler-evidence*", (route) =>
     route.fulfill({ json: { access: getAccess(), configuredAccountId: null, evidence: [], nextBefore: null } }),
   );
+  await page.route("**/api/controls/*/prowler-findings*", (route) => {
+    const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+    return route.fulfill({
+      json: {
+        access: getAccess(), controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    });
+  });
 }
 
 function review(digest: string, evidence: Check = check): ReviewResponse {

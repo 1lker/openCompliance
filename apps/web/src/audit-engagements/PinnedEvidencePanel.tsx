@@ -9,8 +9,10 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { Ref } from "react";
+import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { formatBytes } from "../evidence-documents/transport";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
@@ -20,7 +22,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { observationDetail } from "../evidence/observationDetail";
-import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { observationIdentifierItems, ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { parsePinnedCheckEvidence } from "./helpers";
 import { PinnedException } from "./PinnedException";
@@ -106,6 +108,10 @@ export function PinnedEvidencePanel({
       );
     }
 
+    const parsedProwler = selection.checkId.startsWith("prowler-")
+      ? parsePinnedProwlerCheck(parsedCheck)
+      : null;
+
     return (
       <ContentStack as="section" aria-labelledby="pinned-check-heading">
         <TightStack>
@@ -116,32 +122,76 @@ export function PinnedEvidencePanel({
             <CheckResultBadge result={parsedCheck.status} />
           </InlineRow>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
+          {parsedProwler && (
+            <InlineFacts
+              items={[
+                parsedProwler.scannerVersion ? `Prowler ${parsedProwler.scannerVersion}` : undefined,
+                parsedProwler.accountId ? (
+                  <>
+                    AWS account{" "}
+                    <MachineText type="supporting">
+                      <bdi>{parsedProwler.accountId}</bdi>
+                    </MachineText>
+                  </>
+                ) : undefined,
+                parsedProwler.region && parsedProwler.service
+                  ? `${parsedProwler.region} (${parsedProwler.service})`
+                  : parsedProwler.region ?? parsedProwler.service,
+              ]}
+            />
+          )}
         </TightStack>
 
-        <Facts placement="page">
-          {parsedCheck.selfReported ? (
-            <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
-          ) : (
-            <MetadataListItem label="Repository">
-              <Code size="inherit"><bdi>{parsedCheck.repository}</bdi></Code>
+        {parsedProwler ? (
+          <Facts placement="page">
+            <MetadataListItem label="Resource">
+              <MachineText>
+                <bdi>
+                  <BreakAtSeparators value={parsedProwler.resourceId} />
+                </bdi>
+              </MachineText>
             </MetadataListItem>
-          )}
-          <MetadataListItem label="Checked">
-            <CheckTimestamp value={parsedCheck.checkedAt} />
-          </MetadataListItem>
-          <MetadataListItem label="Evidence revision">
-            <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
-          </MetadataListItem>
-          {checkEvidence.captureDigest && (
-            <MetadataListItem label="Capture digest">
-              <Identifier value={checkEvidence.captureDigest} label="capture digest" />
+            {parsedProwler.prowlerCheckId && (
+              <MetadataListItem label="Scanner check">
+                <MachineText>
+                  <bdi>
+                    <BreakAtSeparators value={parsedProwler.prowlerCheckId} />
+                  </bdi>
+                </MachineText>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Checked">
+              <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
-          )}
-        </Facts>
+          </Facts>
+        ) : (
+          <Facts placement="page">
+            {parsedCheck.selfReported ? (
+              <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
+            ) : (
+              <MetadataListItem label="Repository">
+                <Code size="inherit"><bdi>{parsedCheck.repository}</bdi></Code>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Checked">
+              <CheckTimestamp value={parsedCheck.checkedAt} />
+            </MetadataListItem>
+            <MetadataListItem label="Evidence revision">
+              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+            </MetadataListItem>
+            {checkEvidence.captureDigest && (
+              <MetadataListItem label="Capture digest">
+                <Identifier value={checkEvidence.captureDigest} label="capture digest" />
+              </MetadataListItem>
+            )}
+          </Facts>
+        )}
 
         <TightStack>
           <Heading level={3}>Rule</Heading>
-          <Text as="p">{parsedCheck.rule}</Text>
+          <Text as="p">
+            {parsedProwler ? <BreakAtSeparators value={parsedCheck.rule} /> : parsedCheck.rule}
+          </Text>
         </TightStack>
 
         {checkEvidence.exception
@@ -176,7 +226,35 @@ export function PinnedEvidencePanel({
           )}
         </ContentStack>
 
-        <ObservationIdentifiers observations={parsedCheck.observations} title={<Heading level={3}>Details</Heading>} />
+        {parsedProwler ? (
+          <TightStack>
+            <Heading level={3}>Details</Heading>
+            <Facts placement="page" aria-label="Pinned Prowler verification identifiers">
+              <MetadataListItem label="Evidence revision">
+                <Identifier
+                  value={checkEvidence.evidenceRevisionDigest}
+                  label="evidence revision fingerprint"
+                />
+              </MetadataListItem>
+              {parsedProwler.sourceDigest && (
+                <MetadataListItem label="Source fingerprint">
+                  <Identifier value={parsedProwler.sourceDigest} label="source fingerprint" />
+                </MetadataListItem>
+              )}
+              <MetadataListItem label="Check">
+                <Identifier value={selection.checkId} label="check ID" />
+              </MetadataListItem>
+              {checkEvidence.captureDigest && (
+                <MetadataListItem label="Capture digest">
+                  <Identifier value={checkEvidence.captureDigest} label="capture digest" />
+                </MetadataListItem>
+              )}
+              {observationIdentifierItems(parsedCheck.observations)}
+            </Facts>
+          </TightStack>
+        ) : (
+          <ObservationIdentifiers observations={parsedCheck.observations} title={<Heading level={3}>Details</Heading>} />
+        )}
       </ContentStack>
     );
   }

@@ -56,7 +56,7 @@ import PinnedRisks from "./PinnedRisks";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
-import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
+import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget, PinnedSelection } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
@@ -234,6 +234,16 @@ export function EngagementDetailSheet({
     }
     return map;
   }, [engagementNonconformities.items]);
+
+  const prowlerChecks = useMemo(() => {
+    if (!detail) return [];
+    const canRead = access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt);
+    if (!canRead) return [];
+    return detail.selections.filter(
+      (selection): selection is Extract<PinnedSelection, { kind: "check" }> =>
+        selection.kind === "check" && selection.checkId.startsWith("prowler-"),
+    );
+  }, [access.role, detail]);
 
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
@@ -752,8 +762,16 @@ export function EngagementDetailSheet({
             />
           )}
 
-          {prowlerEvidence.length > 0 && (
-            <PinnedProwlerEvidence items={prowlerEvidence} />
+          {(prowlerEvidence.length > 0 || prowlerChecks.length > 0) && (
+            <PinnedProwlerEvidence
+              items={prowlerEvidence}
+              prowlerChecks={prowlerChecks}
+              access={access}
+              engagementId={engagement.id}
+              activeSelection={activeSelection}
+              onInspectCheck={onSelectItem}
+              onAuthFailure={onAuthFailure}
+            />
           )}
 
           {documentVersions.length > 0 && (

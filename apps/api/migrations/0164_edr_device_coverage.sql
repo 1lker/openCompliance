@@ -213,5 +213,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'bitbucket_retrospective_approved', 'bitbucket_manual_evidence_recorded',
     'gitlab_connected', 'gitlab_disconnected', 'gitlab_collected',
     'gitlab_schedule_configured', 'gitlab_project_decided', 'gitlab_retrospective_approved',
+    'prowler_scan_imported', 'prowler_import_settings_updated',
+    'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured'));

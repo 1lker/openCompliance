@@ -63,6 +63,7 @@ export type WorkspaceView =
   | "connectors"
   | "notifications"
   | "tests"
+  | "prowler-scans"
   | "connector-coverage"
   | "processing-activities"
   | "data-subject-requests"

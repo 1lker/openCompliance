@@ -14,6 +14,7 @@ pub mod evidence_documents;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
+pub mod prowler_imports;
 pub mod restore_drills;
 pub mod test_catalog;
 pub mod vulnerabilities;

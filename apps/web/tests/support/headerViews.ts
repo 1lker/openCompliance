@@ -1014,6 +1014,52 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       nextBefore: null,
       summary: { total: 0, open: 0, inProgress: 0, openPastDue: 0, fixedOnTime: 0, fixedLate: 0, accepted: 0, falsePositive: 0 },
     }],
+    [/\/api\/prowler-imports\/settings(?:\?|$)/, {
+      settings: {
+        expectedAccountId: null,
+        accountSource: "unconfigured",
+        configuredAwsConnectorAccountId: null,
+        declaredAccountId: null,
+        accountLocked: false,
+        expectedChecks: [],
+        expectedRegions: [],
+        expectedServices: [],
+        updatedByMemberId: null,
+        updatedAt: null,
+      },
+      supportedVersionRange: "5.51.0..=5.54.0",
+      supportedReleases: [
+        {
+          version: "5.51.0",
+          releaseDate: "2026-11-19",
+          ocsfVersion: "1.5.0",
+          releaseNotesUrl: "https://github.com/prowler-cloud/prowler/releases/tag/5.51.0",
+          reportingDocsUrl: "https://github.com/prowler-cloud/prowler/blob/5.51.0/docs/user-guide/cli/tutorials/reporting.mdx",
+          mutelistDocsUrl: "https://github.com/prowler-cloud/prowler/blob/5.51.0/docs/user-guide/cli/tutorials/mutelist.mdx",
+          ocsfSchemaUrl: "https://schema.ocsf.io/1.5.0/classes/detection_finding",
+        },
+        {
+          version: "5.54.0",
+          releaseDate: "2026-12-04",
+          ocsfVersion: "1.5.0",
+          releaseNotesUrl: "https://github.com/prowler-cloud/prowler/releases/tag/5.54.0",
+          reportingDocsUrl: "https://github.com/prowler-cloud/prowler/blob/5.54.0/docs/user-guide/cli/tutorials/reporting.mdx",
+          mutelistDocsUrl: "https://github.com/prowler-cloud/prowler/blob/5.54.0/docs/user-guide/cli/tutorials/mutelist.mdx",
+          ocsfSchemaUrl: "https://schema.ocsf.io/1.5.0/classes/detection_finding",
+        },
+      ],
+    }],
+    [/\/api\/prowler-imports\/catalog(?:\?|$)/, {
+      version: "5.54.0",
+      supportedVersionRange: "5.51.0..=5.54.0",
+      supportedReleases: [],
+      checks: [],
+      services: [],
+    }],
+    [/\/api\/prowler-imports(?:\?|$)/, {
+      imports: [],
+      nextAfter: null,
+    }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {

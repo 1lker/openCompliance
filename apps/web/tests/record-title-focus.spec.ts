@@ -115,6 +115,16 @@ const kinds: RecordKind[] = [
         route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
       await page.route("**/api/controls/12/prowler-evidence*", (route) =>
         route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+      await page.route("**/api/controls/12/prowler-findings*", (route) => {
+        const controlId = /\/api\/controls\/([^/]+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+        return route.fulfill({
+          json: {
+            access: operator, controlId, catalogRuleIds: [],
+            summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+            scopeAssessments: [], findings: [], nextAfter: null,
+          },
+        });
+      });
     },
     opener: (page) => page.getByRole("link", { name: "Open full record", exact: true }),
   },

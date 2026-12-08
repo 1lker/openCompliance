@@ -149,6 +149,18 @@ export function TestsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A radar sweep inside a circle: imported Prowler AWS scan reports and expected-scope coverage. */
+export function ProwlerScansIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 12 18.4 5.6" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+    </NavIcon>
+  );
+}
+
 /** An arrow entering a tray: importing compliance records from another platform. */
 export function MigrationsIcon(props: SVGProps<SVGSVGElement>) {
   return (
