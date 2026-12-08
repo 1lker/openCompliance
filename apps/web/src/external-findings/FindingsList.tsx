@@ -11,6 +11,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   buildFindingsRouteSearch,
@@ -31,6 +32,7 @@ export interface FindingsListProps {
   pageNumber: number;
   getPageHref: (targetPage: number) => string;
   onClearFilters: () => void;
+  onOpenPeek?: (findingId: string) => void;
 }
 
 function findingCountText(visibleCount: number, totalCount: number, narrowed: boolean): string {
@@ -92,6 +94,7 @@ export function FindingsList({
   pageNumber,
   getPageHref,
   onClearFilters,
+  onOpenPeek,
 }: FindingsListProps) {
   const compact = useIsCompact();
   const people = useMemberPeople(viewer);
@@ -109,7 +112,12 @@ export function FindingsList({
       width: proportional(1),
       renderCell: (finding) => (
         <TightStack>
-          <Link href={recordHref(finding.id)}>{finding.title}</Link>
+          <Link
+            href={recordHref(finding.id)}
+            aria-current={finding.id === selectedPeekId ? "true" : undefined}
+          >
+            {finding.title}
+          </Link>
           <InlineFacts
             items={[
               people(finding.tester ?? finding.testerMemberId, "Tester"),
@@ -133,6 +141,11 @@ export function FindingsList({
           <Link
             href={peekHref(finding.id)}
             aria-current={isCurrent ? "true" : undefined}
+            onClick={onOpenPeek ? (event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              onOpenPeek(finding.id);
+            } : undefined}
           >
             {finding.title}
           </Link>

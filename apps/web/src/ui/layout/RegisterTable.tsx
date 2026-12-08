@@ -103,7 +103,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div className="oc-whole-times">
+      <div className="oc-whole-times oc-register-table">
         <Table<T>
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
