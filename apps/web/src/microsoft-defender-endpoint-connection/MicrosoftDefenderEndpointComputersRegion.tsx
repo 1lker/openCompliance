@@ -5,9 +5,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
-import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import {
   computerDisplayName,
   formatExcludedDeviceNames,
@@ -27,16 +27,24 @@ import type {
 function computerCell(item: MicrosoftDefenderEndpointComputerResult) {
   const named = item.name?.trim() || item.serialNumber?.trim() || null;
   const serial = item.name?.trim() && item.serialNumber?.trim() && item.serialNumber.trim() !== item.name.trim()
-    ? <BreakAtSeparators value={item.serialNumber.trim()} />
+    ? (
+      <MachineText as="span" type="supporting" color="secondary">
+        <BreakAtSeparators value={item.serialNumber.trim()} />
+      </MachineText>
+    )
     : null;
   const entraId = !serial && item.entraDeviceId?.trim() && item.entraDeviceId.trim() !== named
-    ? <Identifier value={item.entraDeviceId.trim()} label="Entra device ID" />
+    ? (
+      <MachineText as="span" type="supporting" color="secondary" title={item.entraDeviceId.trim()}>
+        {truncateMiddle(item.entraDeviceId.trim())}
+      </MachineText>
+    )
     : null;
   return (
     <TightStack>
       {named
         ? <Text weight="semibold"><BreakAtSeparators value={named} /></Text>
-        : <Identifier value={item.deviceId} label="device ID" />}
+        : <MachineText title={item.deviceId}>{truncateMiddle(item.deviceId)}</MachineText>}
       <InlineFacts items={[PLATFORM_LABELS[item.platform], serial ?? entraId]} />
     </TightStack>
   );
@@ -50,7 +58,7 @@ function defenderMachineCell(item: MicrosoftDefenderEndpointComputerResult) {
   const onboarding = item.onboardingStatus?.trim() || null;
   return (
     <TightStack>
-      <Identifier value={item.matchedMachineId} label="Defender machine ID" />
+      <MachineText title={item.matchedMachineId}>{truncateMiddle(item.matchedMachineId)}</MachineText>
       <InlineFacts items={[matchedBy, onboarding]} />
     </TightStack>
   );
@@ -142,7 +150,7 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
         <TightStack>
           {dnsName
             ? <Text weight="semibold"><BreakAtSeparators value={dnsName} /></Text>
-            : <Identifier value={item.machineId} label="Defender machine ID" />}
+            : <MachineText title={item.machineId}>{truncateMiddle(item.machineId)}</MachineText>}
           <InlineFacts
             items={[
               item.osPlatform?.trim() || "Platform not reported",
@@ -166,11 +174,17 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
           <TightStack>
             {dnsName
               ? <Text weight="semibold"><BreakAtSeparators value={dnsName} /></Text>
-              : <Identifier value={item.machineId} label="Defender machine ID" />}
+              : <MachineText title={item.machineId}>{truncateMiddle(item.machineId)}</MachineText>}
             <InlineFacts
               items={[
                 item.osPlatform?.trim() || "Platform not reported",
-                item.aadDeviceId ? <Identifier value={item.aadDeviceId} label="Entra device ID" /> : null,
+                item.aadDeviceId
+                  ? (
+                    <MachineText as="span" type="supporting" color="secondary" title={item.aadDeviceId}>
+                      {truncateMiddle(item.aadDeviceId)}
+                    </MachineText>
+                  )
+                  : null,
               ]}
             />
           </TightStack>

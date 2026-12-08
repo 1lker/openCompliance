@@ -301,6 +301,7 @@ test("loads Defender connection, renders facts, tests, managed computers, unmatc
   await expect(facts).toContainText("Every 24 hours");
   await expect(facts.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
   await expect(facts).toContainText("Microsoft Intune");
+  await expect(facts).not.toContainText(/incomplete/i);
   await expect(facts).not.toContainText(/Client (secret|certificate) file/);
 
   const row = testRow(page, ruleTitle);
@@ -927,11 +928,15 @@ test("surfaces all 6 token failure modes, missing permission, missing parameters
   for (const item of incompleteCases) {
     current = item.connection;
     await page.goto("/microsoft-defender-endpoint");
-    await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+    const facts = page.getByRole("region", { name: "Connection" });
+    await expect(facts).toBeVisible();
     const banner = pageStatuses(page).first();
     await expect(banner, item.label).toBeVisible();
     const text = (await banner.innerText()).trim();
     expect(text, item.label).toMatch(item.expectToken);
+    if (item.label === "incomplete_roster") {
+      await expect(facts).toContainText(/Jamf Pro.*incomplete/i);
+    }
     diagnosticTexts.push(text);
   }
   expect(new Set(diagnosticTexts).size).toBe(incompleteCases.length);

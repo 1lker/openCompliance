@@ -24,6 +24,7 @@ import { views } from "../workspace-nav";
 import {
   buildDefenderTestRows,
   DEFENDER_MARK,
+  isMissingOrIncompleteRoster,
   type CatalogLoadState,
   type DataFailure,
 } from "./defenderMeta";
@@ -68,7 +69,11 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 function rosterFactValue(connection: Connection): string {
   const run = connection.latestRun;
   if (!run) return "Not read yet";
-  if (run.assessment.rosterSource) return run.assessment.rosterSource;
+  if (run.assessment.rosterSource) {
+    return isMissingOrIncompleteRoster(connection)
+      ? `${run.assessment.rosterSource} (incomplete)`
+      : run.assessment.rosterSource;
+  }
   if (run.failure !== null) return "Not read";
   return "None recorded";
 }
