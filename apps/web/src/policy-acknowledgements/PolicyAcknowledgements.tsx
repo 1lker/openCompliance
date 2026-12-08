@@ -5,6 +5,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,15 +28,14 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
 import {
-  Actions,
   ContentStack,
   Facts,
   FilterBar,
   InlineFacts,
   InlineRow,
   ItemLines,
+  MachineText,
   Region,
   RegisterTable,
   TightStack,
@@ -45,6 +45,7 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import ReassignRecipientDialog from "./ReassignRecipientDialog";
 import {
   addPolicyRoundRecipients,
@@ -77,6 +78,8 @@ type RoundQueryKey = {
 
 type LoadedRoundDetail = {
   key: RoundQueryKey;
+  page: number;
+  cursors: Array<string | null>;
   detail: PolicyDistributionRoundDetail;
 };
 
@@ -159,7 +162,13 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
         }
         supporting={
           recipient.acknowledgedRevisionDigest ? (
-            <Identifier value={recipient.acknowledgedRevisionDigest} label="acknowledged version digest" />
+            <MachineText
+              type="supporting"
+              color="secondary"
+              title={recipient.acknowledgedRevisionDigest}
+            >
+              {truncateMiddle(recipient.acknowledgedRevisionDigest)}
+            </MachineText>
           ) : undefined
         }
       />
@@ -173,6 +182,30 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
           recipient.closedAt ? (
             <Text type="supporting" color="secondary">
               <DateText value={recipient.closedAt} />
+            </Text>
+          ) : undefined
+        }
+      />
+    );
+  }
+  if (recipient.state === "overdue") {
+    return (
+      <ItemLines
+        lead={
+          recipient.lastRemindedAt ? (
+            <Text color="secondary">
+              Reminded {recipient.reminderCount}× · <DateText value={recipient.lastRemindedAt} />
+            </Text>
+          ) : (
+            <Text color="secondary">
+              Added <DateText value={recipient.addedAt} />
+            </Text>
+          )
+        }
+        supporting={
+          recipient.lastRemindedAt ? (
+            <Text type="supporting" color="secondary">
+              Added <DateText value={recipient.addedAt} />
             </Text>
           ) : undefined
         }
@@ -244,6 +277,8 @@ export default function PolicyAcknowledgements({
 
   const [legacyAssignments, setLegacyAssignments] = useState<Assignment[]>([]);
   const [legacyNextBefore, setLegacyNextBefore] = useState<string | null>(null);
+  const [legacyPage, setLegacyPage] = useState(1);
+  const [legacyCursors, setLegacyCursors] = useState<Array<string | null>>([null]);
   const [legacyStatus, setLegacyStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
   const [reminding, setReminding] = useState(false);
@@ -374,7 +409,13 @@ export default function PolicyAcknowledgements({
   }, [loadOverview, refreshKey]);
 
   const loadRound = useCallback(
-    (roundId: string, before: string | null = null) => {
+    (
+      roundId: string,
+      before: string | null = null,
+      targetPage = 1,
+      nextCursors: Array<string | null> = [null],
+      isPageChange = false,
+    ) => {
       const queryKey: RoundQueryKey = {
         roundId,
         statusFilter,
@@ -383,8 +424,9 @@ export default function PolicyAcknowledgements({
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
-      if (before) setPagingMore(true);
-      else {
+      if (isPageChange) {
+        setPagingMore(true);
+      } else {
         setPagingMore(false);
         setRoundStatus("loading");
       }
@@ -402,17 +444,12 @@ export default function PolicyAcknowledgements({
       ).then(
         (detail) => {
           if (controller.signal.aborted) return;
-          setLoadedRound((previous) =>
-            before && previous && sameRoundQueryKey(previous.key, queryKey)
-              ? {
-                  key: queryKey,
-                  detail: {
-                    ...detail,
-                    recipients: [...previous.detail.recipients, ...detail.recipients],
-                  },
-                }
-              : { key: queryKey, detail },
-          );
+          setLoadedRound({
+            key: queryKey,
+            page: targetPage,
+            cursors: nextCursors.slice(0, targetPage),
+            detail,
+          });
           setRoundStatus("ready");
           setPagingMore(false);
         },
@@ -423,8 +460,8 @@ export default function PolicyAcknowledgements({
             onScopeErrorRef.current(failure);
             return;
           }
-          if (!before) setRoundStatus("error");
-          else toast.failed("Could not load more recipients.");
+          if (!isPageChange) setRoundStatus("error");
+          else toast.failed("Could not load recipients page.");
         },
       );
     },
@@ -432,19 +469,30 @@ export default function PolicyAcknowledgements({
   );
 
   const loadLegacy = useCallback(
-    (before: string | null = null) => {
+    (
+      before: string | null = null,
+      targetPage = 1,
+      nextCursors: Array<string | null> = [null],
+      isPageChange = false,
+    ) => {
       if (!lastPublishedRevision) return;
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
-      if (before) setPagingMore(true);
-      else setLegacyStatus("loading");
+      if (isPageChange) {
+        setPagingMore(true);
+      } else {
+        setPagingMore(false);
+        setLegacyStatus("loading");
+      }
 
       void listPolicyAssignments(access, lastPublishedRevision, before, withRequestTimeout(controller.signal)).then(
         (page) => {
           if (controller.signal.aborted) return;
-          setLegacyAssignments((previous) => (before ? [...previous, ...page.items] : page.items));
+          setLegacyAssignments(page.items);
           setLegacyNextBefore(page.nextBefore);
+          setLegacyPage(targetPage);
+          setLegacyCursors(nextCursors.slice(0, targetPage));
           setLegacyStatus("ready");
           setPagingMore(false);
         },
@@ -455,8 +503,8 @@ export default function PolicyAcknowledgements({
             onScopeErrorRef.current(failure);
             return;
           }
-          if (!before) setLegacyStatus("error");
-          else toast.failed("Could not load older legacy assignments.");
+          if (!isPageChange) setLegacyStatus("error");
+          else toast.failed("Could not load legacy assignments page.");
         },
       );
     },
@@ -484,17 +532,64 @@ export default function PolicyAcknowledgements({
     loadedRound && selectedRoundId && loadedRound.detail.round.id === selectedRoundId
       ? loadedRound.detail
       : null;
-  const canLoadMoreRecipients = Boolean(
-    matchingRoundDetail?.nextBefore &&
-      activeQueryKey &&
+  const isLoadedQueryCurrent = Boolean(
+    activeQueryKey &&
       loadedRound &&
-      sameRoundQueryKey(loadedRound.key, activeQueryKey) &&
+      sameRoundQueryKey(loadedRound.key, activeQueryKey),
+  );
+  const recipientPage = isLoadedQueryCurrent && loadedRound ? loadedRound.page : 1;
+  const recipientCursors = isLoadedQueryCurrent && loadedRound ? loadedRound.cursors : [null];
+  const canPageRecipients = Boolean(
+    isLoadedQueryCurrent &&
       roundStatus !== "loading" &&
       !pagingMore,
+  );
+  const showRecipientsPagination = Boolean(
+    matchingRoundDetail &&
+      loadedRound &&
+      (loadedRound.page > 1 || matchingRoundDetail.nextBefore !== null),
   );
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
   const isRoundClosed = Boolean(activeRound?.closedAt);
+
+  function goToRecipientsPage(target: number) {
+    if (!canPageRecipients || !matchingRoundDetail || target < 1 || target === recipientPage) return;
+    if (target === 1) {
+      loadRound(matchingRoundDetail.round.id, null, 1, [null], true);
+      return;
+    }
+    if (target <= recipientCursors.length) {
+      loadRound(
+        matchingRoundDetail.round.id,
+        recipientCursors[target - 1] ?? null,
+        target,
+        recipientCursors.slice(0, target),
+        true,
+      );
+      return;
+    }
+    if (target === recipientPage + 1 && matchingRoundDetail.nextBefore) {
+      const nextCursors = [...recipientCursors.slice(0, target - 1), matchingRoundDetail.nextBefore];
+      loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore, target, nextCursors, true);
+    }
+  }
+
+  function goToLegacyPage(target: number) {
+    if (legacyStatus === "loading" || pagingMore || target < 1 || target === legacyPage) return;
+    if (target === 1) {
+      loadLegacy(null, 1, [null], true);
+      return;
+    }
+    if (target <= legacyCursors.length) {
+      loadLegacy(legacyCursors[target - 1] ?? null, target, legacyCursors.slice(0, target), true);
+      return;
+    }
+    if (target === legacyPage + 1 && legacyNextBefore) {
+      const nextCursors = [...legacyCursors.slice(0, target - 1), legacyNextBefore];
+      loadLegacy(legacyNextBefore, target, nextCursors, true);
+    }
+  }
 
   const anyDialogOpen = Boolean(
     (reassignTarget && activeRound) ||
@@ -531,6 +626,8 @@ export default function PolicyAcknowledgements({
     if (statusFilter === "all" && trimmedSearch === "") {
       setLoadedRound({
         key: { roundId: updated.round.id, statusFilter: "all", searchQuery: "" },
+        page: 1,
+        cursors: [null],
         detail: updated,
       });
     } else {
@@ -677,6 +774,8 @@ export default function PolicyAcknowledgements({
       setSelectedRoundId(created.round.id);
       setLoadedRound({
         key: { roundId: created.round.id, statusFilter: "all", searchQuery: "" },
+        page: 1,
+        cursors: [null],
         detail: created,
       });
       loadOverview();
@@ -936,6 +1035,7 @@ export default function PolicyAcknowledgements({
           },
           {
             label: "Exclude with reason",
+            variant: "destructive",
             onClick: () => {
               const trigger = rowMenuRefs.current.get(recipient.id) ?? null;
               trigger?.focus();
@@ -955,7 +1055,7 @@ export default function PolicyAcknowledgements({
     {
       key: "person",
       header: "Person",
-      width: proportional(2.2, { minWidth: 0 }),
+      width: proportional(2.9, { minWidth: 236 }),
       renderCell: (recipient) => (
         <Person
           person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
@@ -966,7 +1066,7 @@ export default function PolicyAcknowledgements({
     {
       key: "source",
       header: "Source",
-      width: proportional(1.4, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 104 }),
       renderCell: (recipient) => (
         <Text>
           {recipient.sourceKind === "group" && recipient.sourceGroupName
@@ -978,13 +1078,13 @@ export default function PolicyAcknowledgements({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 116 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
       key: "detail",
       header: "Due / Recorded",
-      width: proportional(2.1, { minWidth: 0 }),
+      width: proportional(1.6, { minWidth: 148 }),
       renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
     {
@@ -1001,7 +1101,7 @@ export default function PolicyAcknowledgements({
       header: "Recipient",
       width: proportional(1),
       renderCell: (recipient) => (
-        <InlineRow justify="between" vAlign="start">
+        <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
           <ItemLines
             lead={
               <Person
@@ -1440,21 +1540,19 @@ export default function PolicyAcknowledgements({
                     emptyState={false}
                     columns={recipientWideColumns}
                     narrowColumns={recipientNarrowColumns}
+                    pagination={
+                      showRecipientsPagination ? (
+                        <Pagination
+                          variant="none"
+                          label="Recipient pages"
+                          page={loadedRound?.page ?? 1}
+                          hasMore={Boolean(matchingRoundDetail.nextBefore)}
+                          isDisabled={!canPageRecipients}
+                          onChange={goToRecipientsPage}
+                        />
+                      ) : undefined
+                    }
                   />
-                )}
-                {matchingRoundDetail.nextBefore && (
-                  <Actions>
-                    <Button
-                      label="Load more recipients"
-                      variant="secondary"
-                      isLoading={pagingMore}
-                      isDisabled={!canLoadMoreRecipients}
-                      onClick={() => {
-                        if (!canLoadMoreRecipients || !matchingRoundDetail.nextBefore) return;
-                        loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore);
-                      }}
-                    />
-                  </Actions>
                 )}
               </>
             )}
@@ -1471,27 +1569,27 @@ export default function PolicyAcknowledgements({
               />
             )}
             {isLegacyView && legacyStatus === "ready" && (
-              <>
-                <RegisterTable
-                  kind="records"
-                  aria-label="Legacy policy acknowledgement assignments"
-                  data={legacyAssignments}
-                  idKey="id"
-                  emptyState={false}
-                  columns={legacyWideColumns}
-                  narrowColumns={legacyNarrowColumns}
-                />
-                {legacyNextBefore && (
-                  <Actions>
-                    <Button
-                      label="Load older assignments"
-                      variant="secondary"
-                      isLoading={pagingMore}
-                      onClick={() => loadLegacy(legacyNextBefore)}
+              <RegisterTable
+                kind="records"
+                aria-label="Legacy policy acknowledgement assignments"
+                data={legacyAssignments}
+                idKey="id"
+                emptyState={false}
+                columns={legacyWideColumns}
+                narrowColumns={legacyNarrowColumns}
+                pagination={
+                  legacyPage > 1 || legacyNextBefore !== null ? (
+                    <Pagination
+                      variant="none"
+                      label="Legacy assignment pages"
+                      page={legacyPage}
+                      hasMore={legacyNextBefore !== null}
+                      isDisabled={pagingMore}
+                      onChange={goToLegacyPage}
                     />
-                  </Actions>
-                )}
-              </>
+                  ) : undefined
+                }
+              />
             )}
           </ContentStack>
         )}
@@ -1545,7 +1643,7 @@ export default function PolicyAcknowledgements({
         }}
         reasonError={excludeFieldError || undefined}
         actionLabel="Exclude person"
-        actionVariant="primary"
+        actionVariant="destructive"
         isOpen={excludeTarget !== null}
         isSubmitting={excludeBusy}
         isSubmitDisabled={!excludeReason.trim()}
