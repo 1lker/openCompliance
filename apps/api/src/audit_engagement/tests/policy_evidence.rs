@@ -1368,8 +1368,7 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     let policy_id = f
         .publish_v1("immut-v1", "Access Control Policy", "Version 1 approved.")
         .await;
-    f.set_effective_from(&policy_id, 1, today - Days::new(30))
-        .await;
+    f.set_effective_from(&policy_id, 1, today - Days::new(30)).await;
 
     let eng = f
         .create_and_release(json!({

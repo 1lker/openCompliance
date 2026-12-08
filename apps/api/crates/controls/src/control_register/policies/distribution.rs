@@ -2099,32 +2099,6 @@ pub async fn record_recipient_reminded_in_tx(
     Ok(())
 }
 
-/// Records that a reminder was suppressed (not dispatched) for one recipient in an open round,
-/// logging the audit event without incrementing `reminder_count` or setting `last_reminded_at`.
-pub async fn record_recipient_reminder_suppressed_in_tx(
-    connection: &mut PgConnection,
-    workspace_id: &str,
-    round_id: i64,
-    recipient_id: i64,
-    actor_member_id: &str,
-    detail: &str,
-) -> Result<(), AppError> {
-    sqlx::query(
-        "INSERT INTO policy_distribution_events
-             (workspace_id, round_id, recipient_id, kind, detail, actor_member_id)
-         VALUES ($1, $2, $3, 'recipient_reminded', $4, $5)",
-    )
-    .bind(workspace_id)
-    .bind(round_id)
-    .bind(recipient_id)
-    .bind(detail)
-    .bind(actor_member_id)
-    .execute(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok(())
-}
-
 /// Records one `policy_acknowledgement_reminded` Workspace Activity event for a reminder action.
 pub async fn record_round_reminded_access_event_in_tx(
     connection: &mut PgConnection,

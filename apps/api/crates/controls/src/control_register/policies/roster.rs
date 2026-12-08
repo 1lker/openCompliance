@@ -633,7 +633,9 @@ pub async fn snapshot_as_of(
                         PolicyRecipientState::NotRequired,
                         None,
                         None,
-                        r.closed_reason.or_else(|| Some(LEFT_WORKSPACE_REASON.to_owned())),
+                        r.closed_reason
+                            .filter(|_| r.closed_state.as_deref() == Some("not_required"))
+                            .or_else(|| Some(LEFT_WORKSPACE_REASON.to_owned())),
                     )
                 } else if as_of_on > r.due_on {
                     (PolicyRecipientState::Overdue, None, None, None)

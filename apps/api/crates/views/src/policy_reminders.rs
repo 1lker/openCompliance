@@ -9,7 +9,6 @@ use axum::{
     http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{
@@ -27,6 +26,8 @@ use crate::{
 
 /// Maximum number of explicit recipient IDs accepted in a single reminder request.
 const MAX_RECIPIENT_IDS: usize = 500;
+const REMIND_SCOPE_KIND: &str = "remind";
+const REMIND_FINGERPRINT_DOMAIN: &str = "oc-policy-remind-round-v1";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -50,12 +51,21 @@ pub struct RemindPolicyRoundResponse {
     pub skipped_closed_count: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemindFingerprint {
+    policy_id: i64,
+    round_id: i64,
+    recipient_ids: Option<Vec<i64>>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ReminderCounts {
-    reminded: i64,
-    already_reminded_today: i64,
-    suppressed: i64,
-    skipped_closed: i64,
+    reminded_count: i64,
+    already_reminded_today_count: i64,
+    suppressed_count: i64,
+    skipped_closed_count: i64,
 }
 
 fn bind_actor(
@@ -94,69 +104,23 @@ fn parse_recipient_ids(raw: Option<&[String]>) -> Result<Option<Vec<i64>>, AppEr
             parsed.push(id);
         }
     }
+    parsed.sort_unstable();
     Ok(Some(parsed))
 }
 
-fn reminder_targets_digest(recipient_ids: Option<&[i64]>) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(b"oc-policy-remind-targets-v1\0");
-    match recipient_ids {
-        None => hasher.update(b"all"),
-        Some(ids) => {
-            let mut sorted = ids.to_vec();
-            sorted.sort_unstable();
-            hasher.update(b"ids:");
-            for (index, id) in sorted.iter().enumerate() {
-                if index > 0 {
-                    hasher.update(b",");
-                }
-                hasher.update(id.to_string().as_bytes());
-            }
-        }
-    }
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn format_reminder_marker(
-    request_id: &str,
-    targets_digest: &str,
-    counts: ReminderCounts,
-) -> String {
-    format!(
-        "request_id={request_id}|targets={targets_digest}|counts={},{},{},{}",
-        counts.reminded, counts.already_reminded_today, counts.suppressed, counts.skipped_closed
-    )
-}
-
-fn parse_reminder_marker(detail: &str) -> Option<(&str, ReminderCounts)> {
-    let mut parts = detail.split('|');
-    let _req = parts.next()?.strip_prefix("request_id=")?;
-    let targets = parts.next()?.strip_prefix("targets=")?;
-    let counts_raw = parts.next()?.strip_prefix("counts=")?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let mut nums = counts_raw.split(',');
-    let reminded = nums.next()?.parse().ok()?;
-    let already_reminded_today = nums.next()?.parse().ok()?;
-    let suppressed = nums.next()?.parse().ok()?;
-    let skipped_closed = nums.next()?.parse().ok()?;
-    if nums.next().is_some() {
-        return None;
-    }
-    Some((
-        targets,
-        ReminderCounts {
-            reminded,
-            already_reminded_today,
-            suppressed,
-            skipped_closed,
+fn remind_fingerprint(
+    policy_id: i64,
+    round_id: i64,
+    recipient_ids: Option<Vec<i64>>,
+) -> Result<String, AppError> {
+    distribution::request_fingerprint(
+        REMIND_FINGERPRINT_DOMAIN,
+        &RemindFingerprint {
+            policy_id,
+            round_id,
+            recipient_ids,
         },
-    ))
+    )
 }
 
 #[utoipa::path(
@@ -196,8 +160,7 @@ pub async fn remind_round(
         &input.request_id,
     )?;
     let filter_ids = parse_recipient_ids(input.recipient_ids.as_deref())?;
-    let targets_digest = reminder_targets_digest(filter_ids.as_deref());
-    let request_tag = format!("request_id={}", input.request_id);
+    let fingerprint = remind_fingerprint(policy_id, round_id, filter_ids.clone())?;
 
     let retired: Option<bool> = sqlx::query_scalar(
         "SELECT retired_at IS NOT NULL FROM program_policies
@@ -231,40 +194,25 @@ pub async fn remind_round(
         return Err(errors::not_found());
     }
 
-    let previous_marker: Option<String> = sqlx::query_scalar(
-        "SELECT detail
-         FROM policy_distribution_events
-         WHERE workspace_id = $1
-           AND round_id = $2
-           AND recipient_id IS NULL
-           AND kind = 'recipient_reminded'
-           AND actor_member_id = $3
-           AND split_part(detail, '|', 1) = $4
-         ORDER BY id ASC
-         LIMIT 1",
+    if let Some(saved) = distribution::check_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        REMIND_SCOPE_KIND,
+        &input.request_id,
+        &fingerprint,
     )
-    .bind(&member.workspace_id)
-    .bind(round_id)
-    .bind(&member.member_id)
-    .bind(&request_tag)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-
-    if let Some(detail) = previous_marker {
-        let Some((saved_targets, counts)) = parse_reminder_marker(&detail) else {
-            return Err(errors::conflict(ErrorCode::RequestIdReused));
-        };
-        if saved_targets != targets_digest {
-            return Err(errors::conflict(ErrorCode::RequestIdReused));
-        }
+    .await?
+    {
+        let counts: ReminderCounts = serde_json::from_value(saved)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(RemindPolicyRoundResponse {
             access: member,
-            reminded_count: counts.reminded,
-            already_reminded_today_count: counts.already_reminded_today,
-            suppressed_count: counts.suppressed,
-            skipped_closed_count: counts.skipped_closed,
+            reminded_count: counts.reminded_count,
+            already_reminded_today_count: counts.already_reminded_today_count,
+            suppressed_count: counts.suppressed_count,
+            skipped_closed_count: counts.skipped_closed_count,
         }));
     }
 
@@ -376,24 +324,23 @@ pub async fn remind_round(
     }
 
     let counts = ReminderCounts {
-        reminded: reminded_count,
-        already_reminded_today: already_reminded_today_count,
-        suppressed: suppressed_count,
-        skipped_closed: skipped_closed_count,
+        reminded_count,
+        already_reminded_today_count,
+        suppressed_count,
+        skipped_closed_count,
     };
-    let marker = format_reminder_marker(&input.request_id, &targets_digest, counts);
-    sqlx::query(
-        "INSERT INTO policy_distribution_events
-             (workspace_id, round_id, recipient_id, kind, detail, actor_member_id)
-         VALUES ($1, $2, NULL, 'recipient_reminded', $3, $4)",
+    let counts_json = serde_json::to_value(counts)
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    distribution::save_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        REMIND_SCOPE_KIND,
+        &input.request_id,
+        &fingerprint,
+        &counts_json,
     )
-    .bind(&member.workspace_id)
-    .bind(round.round_id)
-    .bind(&marker)
-    .bind(&member.member_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    .await?;
 
     if reminded_count > 0 {
         distribution::record_round_reminded_access_event_in_tx(
@@ -440,11 +387,11 @@ mod tests {
     }
 
     #[test]
-    fn parse_recipient_ids_deduplicates_caps_batch_and_treats_empty_as_none() {
+    fn parse_recipient_ids_sorts_deduplicates_caps_batch_and_treats_empty_as_none() {
         assert_eq!(parse_recipient_ids(None).unwrap(), None);
         assert_eq!(parse_recipient_ids(Some(&[])).unwrap(), None);
         let ids = vec!["10".to_owned(), "2".to_owned(), "10".to_owned()];
-        assert_eq!(parse_recipient_ids(Some(&ids)).unwrap(), Some(vec![10, 2]));
+        assert_eq!(parse_recipient_ids(Some(&ids)).unwrap(), Some(vec![2, 10]));
 
         let bad = vec!["01".to_owned()];
         let err = parse_recipient_ids(Some(&bad)).unwrap_err();
@@ -458,27 +405,24 @@ mod tests {
     }
 
     #[test]
-    fn reminder_marker_round_trips_and_hashes_targets_canonically() {
-        let all = reminder_targets_digest(None);
-        let a = reminder_targets_digest(Some(&[10, 2]));
-        let b = reminder_targets_digest(Some(&[2, 10]));
-        let c = reminder_targets_digest(Some(&[2]));
-        assert_eq!(a, b);
-        assert_ne!(a, all);
-        assert_ne!(a, c);
-        assert_eq!(a.len(), 64);
+    fn remind_fingerprint_is_order_independent_and_distinguishes_targets_and_rounds() {
+        let raw_first = ["10".to_owned(), "2".to_owned(), "10".to_owned()];
+        let raw_second = ["2".to_owned(), "10".to_owned()];
+        let first = parse_recipient_ids(Some(&raw_first)).unwrap();
+        let second = parse_recipient_ids(Some(&raw_second)).unwrap();
+        let fp_first = remind_fingerprint(7, 3, first).unwrap();
+        let fp_second = remind_fingerprint(7, 3, second).unwrap();
+        let fp_all = remind_fingerprint(7, 3, None).unwrap();
+        let fp_subset = remind_fingerprint(7, 3, Some(vec![2])).unwrap();
+        let fp_other_round = remind_fingerprint(7, 4, Some(vec![2, 10])).unwrap();
+        let fp_other_policy = remind_fingerprint(8, 3, Some(vec![2, 10])).unwrap();
 
-        let counts = ReminderCounts {
-            reminded: 3,
-            already_reminded_today: 1,
-            suppressed: 2,
-            skipped_closed: 4,
-        };
-        let marker = format_reminder_marker("rem_1", &a, counts);
-        assert!(marker.len() <= 2000);
-        let (parsed_targets, parsed_counts) = parse_reminder_marker(&marker).unwrap();
-        assert_eq!(parsed_targets, a);
-        assert_eq!(parsed_counts, counts);
-        assert!(parse_reminder_marker("Reminder queued").is_none());
+        assert_eq!(fp_first, fp_second);
+        assert!(fp_first.starts_with("sha256:"));
+        assert_eq!(fp_first.len(), 71);
+        assert_ne!(fp_first, fp_all);
+        assert_ne!(fp_first, fp_subset);
+        assert_ne!(fp_first, fp_other_round);
+        assert_ne!(fp_first, fp_other_policy);
     }
 }

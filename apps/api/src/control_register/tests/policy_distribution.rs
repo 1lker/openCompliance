@@ -1766,6 +1766,57 @@ async fn round_csv_and_json_export_reassign_and_remind_end_to_end() {
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "request_id_reused");
 
+    // Snapshot history must never leak internal request_id markers.
+    let (status, round_after_remind) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{round_after_remind}");
+    let history = round_after_remind["snapshotHistory"].as_array().unwrap();
+    let mut saw_reminded = false;
+    for ev in history {
+        let detail = ev["detail"].as_str().unwrap_or("");
+        assert!(!detail.contains("request_id="), "{history:?}");
+        if ev["kind"] == "recipient_reminded" {
+            saw_reminded = true;
+        }
+    }
+    assert!(saw_reminded, "{history:?}");
+
+    // Reusing the same remind requestId on a second round returns 409 request_id_reused.
+    let (status, round2) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "round-2-for-remind-idem",
+            "trigger": "reissue",
+            "memberIds": ["p-rep"],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round2}");
+    let round2_id = round2["round"]["id"].as_str().unwrap().to_owned();
+    let (status, cross_round_conflict) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round2_id}/remind"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "remind-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{cross_round_conflict}");
+    assert_eq!(cross_round_conflict["error"], "request_id_reused");
+
     // Activity events recorded for reassignment and reminder.
     let event_kinds: Vec<String> = sqlx::query_scalar(
         "SELECT kind FROM access_events
@@ -2704,6 +2755,22 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
     assert_eq!(status, StatusCode::OK, "{rem_none}");
     assert_eq!(rem_none["remindedCount"], 0);
     assert_eq!(rem_none["suppressedCount"], 2);
+
+    // Suppressed-only remind must not emit recipient_reminded or leak request_id= in history.
+    let (status, suppressed_round) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{suppressed_round}");
+    let suppressed_history = suppressed_round["snapshotHistory"].as_array().unwrap();
+    for ev in suppressed_history {
+        let detail = ev["detail"].as_str().unwrap_or("");
+        assert!(!detail.contains("request_id="), "{suppressed_history:?}");
+        assert_ne!(ev["kind"], "recipient_reminded", "{suppressed_history:?}");
+    }
 
     // 5. reassign_recipient exact replay -> 200, mismatch -> 409, A -> B -> A -> 409 closed.
     let due_a = (today + Days::new(12)).format("%Y-%m-%d").to_string();
