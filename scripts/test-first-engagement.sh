@@ -65,12 +65,13 @@ fi
 
 build_db_url() {
     if command -v python3 >/dev/null 2>&1; then
-        printf '%s' "$1" | python3 - "$2" <<'PY'
+        printf '%s' "$1" | DB_NAME="$2" python3 -c '
+import os
 import sys
 from urllib.parse import parse_qsl
 
 raw = sys.stdin.read()
-db_name = sys.argv[1]
+db_name = os.environ["DB_NAME"]
 
 
 def fail(reason):
@@ -98,7 +99,7 @@ else:
     netloc = authority_and_path
 
 if netloc.count("@") > 1:
-    fail("authority contains multiple '@' separators")
+    fail("authority contains multiple @ separators")
 if "@" in netloc:
     _, _, hostport = netloc.rpartition("@")
 else:
@@ -140,12 +141,12 @@ else:
 
 suffix = f"?{query}" if query else ""
 sys.stdout.write(f"{scheme}://{netloc}/{db_name}{suffix}\n")
-PY
+'
     elif command -v node >/dev/null 2>&1; then
-        printf '%s' "$1" | node - "$2" <<'JS'
+        printf '%s' "$1" | DB_NAME="$2" node -e '
 const fs = require("node:fs");
 const raw = fs.readFileSync(0, "utf8");
-const dbName = process.argv[2];
+const dbName = process.env.DB_NAME;
 
 function fail(reason) {
   process.stderr.write(`Invalid admin-database-url: ${reason}\n`);
@@ -180,7 +181,7 @@ if (slashIdx !== -1) {
 
 const firstAt = netloc.indexOf("@");
 const lastAt = netloc.lastIndexOf("@");
-if (firstAt !== lastAt) fail("authority contains multiple '@' separators");
+if (firstAt !== lastAt) fail("authority contains multiple @ separators");
 const hostport = lastAt === -1 ? netloc : netloc.slice(lastAt + 1);
 
 const params = query ? new URLSearchParams(query) : new URLSearchParams();
@@ -226,7 +227,7 @@ if (!hostport) {
 
 const suffix = query ? `?${query}` : "";
 process.stdout.write(`${scheme}://${netloc}/${dbName}${suffix}\n`);
-JS
+'
     else
         echo "python3 or node is required to parse admin-database-url" >&2
         exit 2
