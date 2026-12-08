@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
@@ -59,6 +59,7 @@ export default function RiskSnapshotDrawer({
   }, [detailQuery.error, onAccessChange]);
 
   const snapshot = detailQuery.data?.snapshot;
+  const isSnapshotNotFound = isNotFoundError(detailQuery.error);
 
   return (
     <InfoDrawer
@@ -78,6 +79,14 @@ export default function RiskSnapshotDrawer({
     >
       {detailQuery.isLoading && !snapshot ? (
         <PeekSkeleton label="Loading frozen risk assessment snapshot" />
+      ) : isSnapshotNotFound && !snapshot ? (
+        <Banner
+          status="error"
+          role="alert"
+          title="Risk assessment snapshot not found"
+          description="The requested risk assessment snapshot is unavailable in this workspace."
+          endContent={<Button label="Close" variant="secondary" onClick={onClose} />}
+        />
       ) : detailQuery.isError && !snapshot ? (
         <Banner
           status="error"

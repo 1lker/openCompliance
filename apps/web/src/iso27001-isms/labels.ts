@@ -1,4 +1,3 @@
-import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import type {
   ImplementationStatus,
   IsmsGapKind,
@@ -10,18 +9,8 @@ import type {
   RiskTreatmentStrategy,
 } from "./transport";
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function todayUtcDate(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-export function toDateValue(value: string): DateInputProps["value"] {
-  return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
-}
-
-export function isIsoDateString(value: string): boolean {
-  return ISO_DATE.test(value);
 }
 
 export const ANNEX_A_DOMAIN_LABELS: Record<"A.5" | "A.6" | "A.7" | "A.8", string> = {

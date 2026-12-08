@@ -585,6 +585,7 @@ export function EngagementDetailSheet({
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
             window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
           }}
+          onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
             setAddingEvidence(false);
             refreshDetail();

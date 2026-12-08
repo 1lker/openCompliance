@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -9,17 +8,18 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { drainWorkspaceControls } from "../controls/controlChoices";
 import { controlHref } from "../controls/links";
-import { isControlDate, listControls, type Control } from "../controls/transport";
+import { isControlDate } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DateField } from "../ui/DateField";
+import { DateField, toDateValue } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Actions, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -56,30 +56,13 @@ function TreatmentItemStatusText({ status, size }: { status: RiskTreatmentItemSt
   return <StatusMark form="progress" label="In progress" size={size} />;
 }
 
-const MAX_CONTROL_DRAIN_PAGES = 20;
-
-async function drainWorkspaceControls(access: WorkspaceAccess, signal: AbortSignal): Promise<Control[]> {
-  const all: Control[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_CONTROL_DRAIN_PAGES; page += 1) {
-    const result = await listControls(access, cursor, withRequestTimeout(signal));
-    all.push(...result.controls);
-    if (!result.nextBefore || result.controls.length === 0) break;
-    cursor = result.nextBefore;
-  }
-  return all;
-}
-
-function toDateValue(value: string): ISODateString | undefined {
-  return isControlDate(value) ? (value as ISODateString) : undefined;
-}
-
 function TreatmentItemDrawer({
   access,
   editing,
   busy,
   conflict,
   error,
+  returnFocusFallbackRef,
   onOwnerAccessError,
   onSave,
   onReload,
@@ -90,6 +73,7 @@ function TreatmentItemDrawer({
   busy: boolean;
   conflict: boolean;
   error: string;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onOwnerAccessError: (failure?: ApiError) => void;
   onSave: (input: RiskTreatmentItemInput) => void;
   onReload: () => void;
@@ -126,14 +110,14 @@ function TreatmentItemDrawer({
 
   const controlOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
-    if (editing?.controlId) {
-      map.set(editing.controlId, {
-        value: editing.controlId,
-        label: editing.controlTitle ?? `Control ${editing.controlId}`,
-      });
-    }
     for (const control of controlsQuery.data ?? []) {
       map.set(control.id, { value: control.id, label: control.title });
+    }
+    if (editing?.controlId && !map.has(editing.controlId)) {
+      map.set(editing.controlId, {
+        value: editing.controlId,
+        label: editing.controlTitle ?? "Unavailable control",
+      });
     }
     return [...map.values()];
   }, [controlsQuery.data, editing?.controlId, editing?.controlTitle]);
@@ -150,12 +134,12 @@ function TreatmentItemDrawer({
     const validOwner = currentOwner || owners.has(ownerMemberId);
 
     if (!trimmedTitle || trimmedTitle.includes("\0") || codePointLength(trimmedTitle) > TITLE_MAX) {
-      setProblem({ field: "title", message: "Enter a title of up to 160 characters." });
+      setProblem({ field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` });
       setFocusInvalid((count) => count + 1);
       return;
     }
     if (trimmedDescription.includes("\0") || codePointLength(trimmedDescription) > TEXT_MAX) {
-      setProblem({ field: "description", message: "Enter a description of up to 2,000 characters." });
+      setProblem({ field: "description", message: `Enter a description of up to ${TEXT_MAX.toLocaleString("en-US")} characters.` });
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -200,6 +184,7 @@ function TreatmentItemDrawer({
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
       formRef={form}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onSubmit={submit}
       onClose={onClose}
     >
@@ -305,8 +290,20 @@ export default function TreatmentItemsSection({
   const pending = useRef(false);
   const createRequests = useRef(new Map<string, string>());
   const controllerRef = useRef<AbortController | null>(null);
+  const headingFallbackRef = useRef<HTMLElement | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(() => {
+    headingFallbackRef.current = document.getElementById("risk-treatment-items-heading");
+  }, []);
+
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const query = useInfiniteQuery({
     queryKey: riskRegisterKeys.treatmentItems(access, risk.id),
@@ -489,7 +486,10 @@ export default function TreatmentItemsSection({
           aria-label={`Edit ${item.title}`}
           variant="ghost"
           isDisabled={busy}
-          onClick={() => openEdit(item)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            openEdit(item);
+          }}
         />
       ),
     }] : []),
@@ -536,7 +536,10 @@ export default function TreatmentItemsSection({
           aria-label={`Edit ${item.title}`}
           variant="ghost"
           isDisabled={busy}
-          onClick={() => openEdit(item)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            openEdit(item);
+          }}
         />
       ),
     }] : []),
@@ -547,7 +550,10 @@ export default function TreatmentItemsSection({
       label="Add treatment item"
       variant="secondary"
       isDisabled={busy || drawerState.open}
-      onClick={openNew}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        openNew();
+      }}
     />
   ) : undefined;
 
@@ -555,6 +561,7 @@ export default function TreatmentItemsSection({
     <Region
       title="Treatment plan items"
       headingId="risk-treatment-items-heading"
+      isFocusTarget
       meta={query.data ? String(items.length) : undefined}
       description="Actionable treatment tasks with owner, due date and completion status."
       actions={addAction}
@@ -606,6 +613,7 @@ export default function TreatmentItemsSection({
           busy={busy}
           conflict={conflict}
           error={formError}
+          returnFocusFallbackRef={headingFallbackRef}
           onOwnerAccessError={(failure) => onAccessError(failure)}
           onSave={(input) => void saveItem(input)}
           onReload={() => void reloadStale()}

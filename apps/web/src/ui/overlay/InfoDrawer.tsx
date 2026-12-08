@@ -1,11 +1,12 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useRef, type ReactNode, type RefObject } from "react";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 /**
  * Non-modal read-only side peek (LAYOUT-SPEC §2, §3 and Q5, DESIGN 1.1):
@@ -13,7 +14,7 @@ import "../ui.css";
  * at `gap={4}` with a divider between blocks ([T:incident-console:426, 478-481]), and pins an
  * end-aligned `Actions` footer when `footer` is passed.
  */
-export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, wholeTimes = false, footer, children }: {
+export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, wholeTimes = false, footer, returnFocusFallbackRef, children }: {
   title: string;
   /** The framework or connector the panel is about: its mark is drawn before the title. */
   mark?: MarkRef;
@@ -26,35 +27,19 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   wholeTimes?: boolean;
   /** Actions at the end of the footer. No footer shows when absent. */
   footer?: ReactNode;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
-  const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
-  useEffect(() => {
-    if (isOpen && !wasOpenRef.current) {
-      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    } else if (!isOpen && wasOpenRef.current) {
-      const opener = openerRef.current;
-      openerRef.current = null;
-      if (opener && opener.isConnected) opener.focus();
-    }
-    wasOpenRef.current = isOpen;
-  }, [isOpen]);
-  useEffect(() => () => {
-    const opener = openerRef.current;
-    openerRef.current = null;
-    if (wasOpenRef.current && opener && opener.isConnected) {
-      queueMicrotask(() => {
-        if (opener.isConnected) opener.focus();
-      });
-    }
-  }, []);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before Drawer's non-modal
   // `showPopover()` runs so focus lands on the heading instead of the close button whose tooltip
   // would absorb the next Escape keypress.
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
     const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
+    dialogElRef.current = heading?.closest<HTMLDialogElement>("dialog") ?? null;
     if (heading) {
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");

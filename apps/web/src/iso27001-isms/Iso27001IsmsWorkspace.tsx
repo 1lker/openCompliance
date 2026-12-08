@@ -2,10 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
@@ -62,10 +62,34 @@ export default function Iso27001IsmsWorkspace({
   const [approveSoaRequested, setApproveSoaRequested] = useState(false);
   const [freezeSnapshotRequested, setFreezeSnapshotRequested] = useState(false);
   const [addObjectiveRequested, setAddObjectiveRequested] = useState(false);
+  const seedControllerRef = useRef<AbortController | null>(null);
+  const seedRequestIdRef = useRef<string | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    seedRequestIdRef.current = null;
+    setSeedingSoa(false);
+    return () => {
+      seedControllerRef.current?.abort();
+      seedControllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const navigate = useCallback(
     (next: Partial<Iso27001Route>, replace = false) => {
-      onNavigateSearch(buildIso27001Search({ ...route, ...next }), { replace });
+      const merged: Iso27001Route = { ...route, ...next };
+      const section = merged.section;
+      const cleaned: Iso27001Route = {
+        section,
+        version: section === "soa" ? merged.version : null,
+        domain: section === "soa" ? merged.domain : null,
+        entry: section === "soa" ? merged.entry : null,
+        snapshot: section === "risks" ? merged.snapshot : null,
+        risk: section === "traceability" ? merged.risk : null,
+        gapKind: section === "gaps" ? merged.gapKind : null,
+        engagementId: merged.engagementId,
+      };
+      onNavigateSearch(buildIso27001Search(cleaned), { replace });
     },
     [onNavigateSearch, route],
   );
@@ -90,26 +114,43 @@ export default function Iso27001IsmsWorkspace({
 
   const handleSeedSoaFromOverview = useCallback(async () => {
     if (seedingSoa) return;
-    setSeedingSoa(true);
+    seedControllerRef.current?.abort();
     const controller = new AbortController();
+    seedControllerRef.current = controller;
+    const requestId = seedRequestIdRef.current ?? (seedRequestIdRef.current = createRequestId("soa-seed"));
+    setSeedingSoa(true);
     try {
       const created = await seedIso27001SoaFromAdopted(
         access,
         null,
-        createRequestId("soa-seed"),
+        requestId,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
+      seedRequestIdRef.current = null;
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
       upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
-      navigate({ section: "soa", version: created.version.id });
+      navigate({ section: "soa", version: created.version.id, entry: null });
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
+        seedRequestIdRef.current = null;
         onAccessChange(failure);
         return;
       }
       const code = apiErrorCode(failure);
+      const status = failure instanceof ApiError ? failure.status : undefined;
+      if (
+        code === "iso27001_no_adopted_controls"
+        || code === "iso27001_soa_draft_already_exists"
+        || code === "request_id_reused"
+        || status === 400
+        || status === 403
+      ) {
+        seedRequestIdRef.current = null;
+      }
       if (code === "iso27001_no_adopted_controls") {
         toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
       } else if (code === "iso27001_soa_draft_already_exists") {
@@ -120,7 +161,10 @@ export default function Iso27001IsmsWorkspace({
         toast.failed("Could not seed the Statement of Applicability from adopted controls.");
       }
     } finally {
-      setSeedingSoa(false);
+      if (seedControllerRef.current === controller) {
+        seedControllerRef.current = null;
+        if (!controller.signal.aborted) setSeedingSoa(false);
+      }
     }
   }, [access, navigate, onAccessChange, queryClient, seedingSoa, toast]);
 
@@ -148,7 +192,10 @@ export default function Iso27001IsmsWorkspace({
             <Button
               label="Approve version"
               variant="primary"
-              onClick={() => setApproveSoaRequested(true)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setApproveSoaRequested(true);
+              }}
             />
           );
         }
@@ -157,7 +204,10 @@ export default function Iso27001IsmsWorkspace({
             <Button
               label="New draft"
               variant="primary"
-              onClick={() => setNewDraftRequested(true)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setNewDraftRequested(true);
+              }}
             />
           );
         }
@@ -167,7 +217,10 @@ export default function Iso27001IsmsWorkspace({
           <Button
             label="Freeze snapshot"
             variant="primary"
-            onClick={() => setFreezeSnapshotRequested(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setFreezeSnapshotRequested(true);
+            }}
           />
         ) : undefined;
       case "clauses":
@@ -175,7 +228,10 @@ export default function Iso27001IsmsWorkspace({
           <Button
             label="Add objective"
             variant="primary"
-            onClick={() => setAddObjectiveRequested(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setAddObjectiveRequested(true);
+            }}
           />
         ) : undefined;
       case "traceability":
@@ -188,8 +244,7 @@ export default function Iso27001IsmsWorkspace({
     <TabList
       value={route.section}
       onChange={(value) => {
-        const next = value as Iso27001Section;
-        navigate({ section: next, snapshot: next === "risks" ? route.snapshot : null }, true);
+        navigate({ section: value as Iso27001Section }, true);
       }}
       aria-label="ISO 27001 ISMS sections"
     >

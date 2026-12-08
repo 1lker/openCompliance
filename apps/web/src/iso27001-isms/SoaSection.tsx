@@ -11,7 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
-import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
@@ -96,8 +97,19 @@ function NewDraftDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("soa-draft"));
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
-  const titleTooLong = title.trim().length > TITLE_MAX;
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
+
+  const trimmedTitle = trimProgramText(title);
+  const titleTooLong = codePointLength(trimmedTitle) > TITLE_MAX;
 
   const copyOptions = useMemo(
     () => [
@@ -112,21 +124,25 @@ function NewDraftDialog({
 
   async function handleSubmit() {
     if (busy || titleTooLong) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
-    const controller = new AbortController();
     try {
       const created = await createIso27001SoaDraft(
         access,
         {
-          title: title.trim() || null,
+          title: trimmedTitle || null,
           copyFromVersionId: copyFromId || null,
         },
         requestIdRef.current,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
       onCreated(created);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -141,7 +157,10 @@ function NewDraftDialog({
       }
       setError("Could not create a new Statement of Applicability draft. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -216,6 +235,24 @@ export default function SoaSection({
   const [approveOpen, setApproveOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const seedControllerRef = useRef<AbortController | null>(null);
+  const exportControllerRef = useRef<AbortController | null>(null);
+  const seedRequestIdRef = useRef<string | null>(null);
+  const rowButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const selectedTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    seedRequestIdRef.current = null;
+    setSeeding(false);
+    setExportingId(null);
+    return () => {
+      seedControllerRef.current?.abort();
+      seedControllerRef.current = null;
+      exportControllerRef.current?.abort();
+      exportControllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const versionsQuery = useQuery(iso27001SoaListQuery(access, true));
   const versions = versionsQuery.data ?? [];
@@ -232,13 +269,15 @@ export default function SoaSection({
   );
 
   const resolvedVersionId = useMemo(() => {
-    if (route.version && versions.some((v) => v.id === route.version)) return route.version;
+    if (route.version) return route.version;
     if (draftFromList) return draftFromList.id;
-    return versions[0]?.id ?? soaSummary.latestApproved?.id ?? null;
+    return soaSummary.latestApproved?.id ?? versions[0]?.id ?? null;
   }, [route.version, versions, draftFromList, soaSummary.latestApproved]);
 
   const detailQuery = useQuery(iso27001SoaDetailQuery(access, resolvedVersionId));
   const detail = detailQuery.data;
+  const isVersionNotFound = Boolean(route.version && isNotFoundError(detailQuery.error));
+  const hasAnyVersion = versions.length > 0 || Boolean(soaSummary.activeDraft || soaSummary.latestApproved);
   const activeDraft = useMemo(() => {
     if (detail?.version.status === "draft") return detail.version;
     return draftFromList;
@@ -257,7 +296,7 @@ export default function SoaSection({
   useEffect(() => {
     if (approveRequested && activeDraft) {
       if (resolvedVersionId !== activeDraft.id) {
-        onNavigate({ version: activeDraft.id }, true);
+        onNavigate({ section: "soa", version: activeDraft.id, entry: null }, true);
       }
       setApproveOpen(true);
       onClearExternalRequests();
@@ -308,26 +347,43 @@ export default function SoaSection({
 
   async function handleSeedFromAdopted() {
     if (seeding) return;
-    setSeeding(true);
+    seedControllerRef.current?.abort();
     const controller = new AbortController();
+    seedControllerRef.current = controller;
+    const requestId = seedRequestIdRef.current ?? (seedRequestIdRef.current = createRequestId("soa-seed"));
+    setSeeding(true);
     try {
       const created = await seedIso27001SoaFromAdopted(
         access,
         null,
-        createRequestId("soa-seed"),
+        requestId,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
+      seedRequestIdRef.current = null;
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
       upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
-      onNavigate({ section: "soa", version: created.version.id }, true);
+      onNavigate({ section: "soa", version: created.version.id, entry: null }, true);
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
+        seedRequestIdRef.current = null;
         onAccessChange(failure);
         return;
       }
       const code = apiErrorCode(failure);
+      const status = failure instanceof ApiError ? failure.status : undefined;
+      if (
+        code === "iso27001_no_adopted_controls"
+        || code === "iso27001_soa_draft_already_exists"
+        || code === "request_id_reused"
+        || status === 400
+        || status === 403
+      ) {
+        seedRequestIdRef.current = null;
+      }
       if (code === "iso27001_no_adopted_controls") {
         toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
       } else if (code === "iso27001_soa_draft_already_exists") {
@@ -337,27 +393,51 @@ export default function SoaSection({
         toast.failed("Could not seed the Statement of Applicability from adopted controls.");
       }
     } finally {
-      setSeeding(false);
+      if (seedControllerRef.current === controller) {
+        seedControllerRef.current = null;
+        if (!controller.signal.aborted) setSeeding(false);
+      }
     }
   }
 
   async function handleExport(ver: Iso27001SoaHeader) {
     if (exportingId) return;
-    setExportingId(ver.id);
+    exportControllerRef.current?.abort();
     const controller = new AbortController();
+    exportControllerRef.current = controller;
+    setExportingId(ver.id);
     try {
       const downloaded = await exportIso27001SoaVersion(access, ver.id, ver.versionNumber, controller.signal);
+      if (controller.signal.aborted) return;
       triggerFileDownload(downloaded.blob, downloaded.filename);
       toast.done(`Statement of Applicability v${ver.versionNumber} exported.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
       toast.failed("Could not export the Statement of Applicability.");
     } finally {
-      setExportingId(null);
+      if (exportControllerRef.current === controller) {
+        exportControllerRef.current = null;
+        if (!controller.signal.aborted) setExportingId(null);
+      }
     }
+  }
+
+  function openEntry(code: string) {
+    const trigger = rowButtonRefs.current.get(code) ?? null;
+    trigger?.focus();
+    selectedTriggerRef.current = trigger;
+    setSelectedCode(code);
+  }
+
+  function registerRowButton(code: string) {
+    return (node: HTMLButtonElement | null) => {
+      if (node) rowButtonRefs.current.set(code, node);
+      else rowButtonRefs.current.delete(code);
+    };
   }
 
   const entryColumns: TableColumn<Iso27001SoaEntry>[] = [
@@ -375,7 +455,8 @@ export default function SoaSection({
           <TableRowButton
             selected={selectedCode === entry.annexACode}
             label={`${entry.annexACode} ${entry.annexATitle}`}
-            onClick={() => setSelectedCode(entry.annexACode)}
+            buttonRef={registerRowButton(entry.annexACode)}
+            onClick={() => openEntry(entry.annexACode)}
           >
             <TightStack as="span">
               <Text type="label" weight="semibold" display="block">
@@ -449,7 +530,8 @@ export default function SoaSection({
             <TableRowButton
               selected={selectedCode === entry.annexACode}
               label={`${entry.annexACode} ${entry.annexATitle}`}
-              onClick={() => setSelectedCode(entry.annexACode)}
+              buttonRef={registerRowButton(entry.annexACode)}
+              onClick={() => openEntry(entry.annexACode)}
             >
               <Text type="label" weight="semibold" display="block">
                 <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
@@ -482,11 +564,12 @@ export default function SoaSection({
             <Link
               href={iso27001Href({ ...route, section: "soa", version: ver.id })}
               aria-current={ver.id === resolvedVersionId ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onNavigate({ version: ver.id }, true);
-              }}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  setSelectedCode(null);
+                  onNavigate({ section: "soa", version: ver.id, entry: null }, true);
+                }}
             >
               Version {ver.versionNumber} — {ver.title}
             </Link>
@@ -535,7 +618,10 @@ export default function SoaSection({
           <Button
             label="View"
             variant="ghost"
-            onClick={() => onNavigate({ version: ver.id }, true)}
+            onClick={() => {
+              setSelectedCode(null);
+              onNavigate({ section: "soa", version: ver.id, entry: null }, true);
+            }}
           />
           {ver.status === "approved" && (
             <Button
@@ -559,11 +645,12 @@ export default function SoaSection({
           lead={(
             <Link
               href={iso27001Href({ ...route, section: "soa", version: ver.id })}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onNavigate({ version: ver.id }, true);
-              }}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  setSelectedCode(null);
+                  onNavigate({ section: "soa", version: ver.id, entry: null }, true);
+                }}
             >
               Version {ver.versionNumber} — {ver.title}
             </Link>
@@ -588,16 +675,32 @@ export default function SoaSection({
 
   return (
     <>
-      {versionsQuery.isLoading && versions.length === 0 ? (
+      {isVersionNotFound ? (
+        <EmptyState
+          headingLevel={2}
+          title="Statement of Applicability version not found"
+          description="The requested Statement of Applicability version is unavailable in this workspace."
+          actions={(
+            <Button
+              label={hasAnyVersion ? "Show latest version" : "Clear version"}
+              variant="secondary"
+              onClick={() => {
+                setSelectedCode(null);
+                onNavigate({ section: "soa", version: null, entry: null }, true);
+              }}
+            />
+          )}
+        />
+      ) : (versionsQuery.isLoading && versions.length === 0 && !detail) || (Boolean(route.version) && detailQuery.isLoading && !detail && versions.length === 0) ? (
         <RegionSkeleton label="Loading Statement of Applicability versions" rows={4} />
-      ) : versionsQuery.isError && versions.length === 0 ? (
+      ) : versionsQuery.isError && versions.length === 0 && !detail ? (
         <Banner
           status="error"
           role="alert"
           title="Could not load Statement of Applicability versions"
           endContent={<Button label="Retry" variant="secondary" onClick={() => void versionsQuery.refetch()} />}
         />
-      ) : versions.length === 0 ? (
+      ) : versions.length === 0 && !detail && !detailQuery.isError ? (
         <EmptyState
           headingLevel={2}
           title="No ISO 27001 Statement of Applicability yet"
@@ -647,7 +750,7 @@ export default function SoaSection({
                 onChange={(value) => {
                   if (value) {
                     setSelectedCode(null);
-                    onNavigate({ version: value }, true);
+                    onNavigate({ section: "soa", version: value, entry: null }, true);
                   }
                 }}
               />
@@ -816,7 +919,7 @@ export default function SoaSection({
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
             upsertSoaHeaderInCache(queryClient, access, created.version);
             invalidateSoaQueries(queryClient, access, created.version.id);
-            onNavigate({ version: created.version.id }, true);
+            onNavigate({ section: "soa", version: created.version.id, entry: null }, true);
             toast.done(`Draft v${created.version.versionNumber} created.`);
           }}
           onClose={() => setNewDraftOpen(false)}
@@ -852,6 +955,7 @@ export default function SoaSection({
           version={currentVersion}
           entry={selectedEntry}
           canManage={canManageSoa}
+          returnFocusFallbackRef={selectedTriggerRef}
           onSaved={(updated, message) => {
             setSelectedCode(null);
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);

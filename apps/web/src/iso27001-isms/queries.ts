@@ -1,9 +1,9 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { listControls, type Control } from "../controls/transport";
+import { drainWorkspaceControls } from "../controls/controlChoices";
 import { sessionScopeKey } from "../shared/access";
-import { withRequestTimeout } from "../shared/timeouts";
 import {
+  Iso27001ScopeError,
   listIsmsObjectives,
   listIso27001SoaVersions,
   listRiskAssessmentSnapshots,
@@ -40,57 +40,45 @@ export const riskAssessmentKeys = {
     [...riskAssessmentKeys.snapshots(access), id] as const,
 };
 
-const MAX_DRAIN_PAGES = 25;
-
-async function drainSoaVersions(access: WorkspaceAccess, signal: AbortSignal): Promise<Iso27001SoaHeader[]> {
-  const all: Iso27001SoaHeader[] = [];
+async function drainCursorPages<T>(
+  fetchPage: (cursor: string | null) => Promise<{ items: T[]; nextBefore: string | null }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | null = null;
-  for (let page = 0; page < MAX_DRAIN_PAGES; page += 1) {
-    const result = await listIso27001SoaVersions(access, cursor, signal);
-    all.push(...result.versions);
-    if (!result.nextBefore || result.versions.length === 0) break;
-    cursor = result.nextBefore;
+  for (;;) {
+    const { items, nextBefore } = await fetchPage(cursor);
+    all.push(...items);
+    if (!nextBefore || items.length === 0) break;
+    if (seenCursors.has(nextBefore)) throw new Iso27001ScopeError("Duplicate pagination cursor");
+    seenCursors.add(nextBefore);
+    cursor = nextBefore;
   }
   return all;
 }
 
-async function drainRiskSnapshots(
+function drainSoaVersions(access: WorkspaceAccess, signal: AbortSignal): Promise<Iso27001SoaHeader[]> {
+  return drainCursorPages(async (cursor) => {
+    const result = await listIso27001SoaVersions(access, cursor, signal);
+    return { items: result.versions, nextBefore: result.nextBefore };
+  });
+}
+
+function drainRiskSnapshots(
   access: WorkspaceAccess,
   signal: AbortSignal,
 ): Promise<RiskAssessmentSnapshotHeader[]> {
-  const all: RiskAssessmentSnapshotHeader[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_DRAIN_PAGES; page += 1) {
+  return drainCursorPages(async (cursor) => {
     const result = await listRiskAssessmentSnapshots(access, cursor, signal);
-    all.push(...result.snapshots);
-    if (!result.nextBefore || result.snapshots.length === 0) break;
-    cursor = result.nextBefore;
-  }
-  return all;
+    return { items: result.snapshots, nextBefore: result.nextBefore };
+  });
 }
 
-async function drainObjectives(access: WorkspaceAccess, signal: AbortSignal): Promise<IsmsObjective[]> {
-  const all: IsmsObjective[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_DRAIN_PAGES; page += 1) {
+function drainObjectives(access: WorkspaceAccess, signal: AbortSignal): Promise<IsmsObjective[]> {
+  return drainCursorPages(async (cursor) => {
     const result = await listIsmsObjectives(access, cursor, signal);
-    all.push(...result.objectives);
-    if (!result.nextBefore || result.objectives.length === 0) break;
-    cursor = result.nextBefore;
-  }
-  return all;
-}
-
-async function drainWorkspaceControls(access: WorkspaceAccess, signal: AbortSignal): Promise<Control[]> {
-  const all: Control[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_DRAIN_PAGES; page += 1) {
-    const result = await listControls(access, cursor, withRequestTimeout(signal));
-    all.push(...result.controls);
-    if (!result.nextBefore || result.controls.length === 0) break;
-    cursor = result.nextBefore;
-  }
-  return all;
+    return { items: result.objectives, nextBefore: result.nextBefore };
+  });
 }
 
 export function iso27001ReadinessQuery(access: WorkspaceAccess, engagementId: string | null) {

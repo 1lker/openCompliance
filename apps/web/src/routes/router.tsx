@@ -258,7 +258,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const iso27001IsmsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["iso27001-isms"],
-    validateSearch: searchParams("section", "version", "snapshot", "domain", "gapKind", "engagementId"),
+    validateSearch: searchParams("section", "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId"),
     ...screenOptions("iso27001-isms", () => import("./screens/Iso27001IsmsScreen")),
   });
   const googleWorkspaceRoute = createRoute({

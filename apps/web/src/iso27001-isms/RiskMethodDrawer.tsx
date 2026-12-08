@@ -3,9 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -13,22 +14,6 @@ import {
   upsertRiskAssessmentMethod,
   type RiskAssessmentMethod,
 } from "./transport";
-
-const STARTING_CRITERIA = {
-  title: "Information security risk assessment method",
-  likelihoodLow: "Unlikely during the next 12 months under existing operational conditions.",
-  likelihoodMedium: "Possible during the next 12 months based on known threats or prior incidents.",
-  likelihoodHigh: "Likely during the next 12 months without additional technical or procedural controls.",
-  impactLow: "Contained operational disruption with negligible impact on confidentiality, integrity, or availability.",
-  impactMedium: "Material service disruption or limited disclosure of internal or customer data requiring remediation.",
-  impactHigh: "Severe outage, widespread unauthorised data disclosure, or major contractual or legal impact.",
-  ratingMatrixNote:
-    "Combine inherent likelihood and impact on a 3×3 scale (Low, Medium, High) before treatment, then re-score residual likelihood and impact after planned controls.",
-  acceptanceCriteria:
-    "Low residual risks may be accepted by the risk owner with documented rationale. Medium and High residual risks require formal risk acceptance approval by an independent approver with a scheduled review date.",
-  reviewCadenceNote:
-    "Review the risk register and treatment plans at least annually and whenever material architectural, scope, or threat changes occur.",
-};
 
 export default function RiskMethodDrawer({
   access,
@@ -73,6 +58,16 @@ export default function RiskMethodDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const isDirty = title !== initialRef.current.title
     || likelihoodLow !== initialRef.current.likelihoodLow
@@ -86,8 +81,9 @@ export default function RiskMethodDrawer({
     || reviewCadenceNote !== initialRef.current.reviewCadenceNote;
 
   const missingReason = (() => {
-    if (!title.trim()) return "Enter a method title.";
-    if (title.trim().length > TITLE_MAX) return `Keep the title within ${TITLE_MAX} characters.`;
+    const trimmedTitle = trimProgramText(title);
+    if (!trimmedTitle) return "Enter a method title.";
+    if (codePointLength(trimmedTitle) > TITLE_MAX) return `Keep the title within ${TITLE_MAX} characters.`;
     const requiredText: [string, string][] = [
       [likelihoodLow, "Describe the low likelihood level."],
       [likelihoodMedium, "Describe the medium likelihood level."],
@@ -100,60 +96,50 @@ export default function RiskMethodDrawer({
       [reviewCadenceNote, "Document the review cadence."],
     ];
     for (const [value, message] of requiredText) {
-      if (!value.trim()) return message;
-      if (value.trim().length > TEXT_MAX) return `Keep every criteria field within ${TEXT_MAX} characters.`;
+      const trimmed = trimProgramText(value);
+      if (!trimmed) return message;
+      if (codePointLength(trimmed) > TEXT_MAX) return `Keep every criteria field within ${TEXT_MAX} characters.`;
     }
     return null;
   })();
 
-  function prefillStartingCriteria() {
-    setTitle(STARTING_CRITERIA.title);
-    setLikelihoodLow(STARTING_CRITERIA.likelihoodLow);
-    setLikelihoodMedium(STARTING_CRITERIA.likelihoodMedium);
-    setLikelihoodHigh(STARTING_CRITERIA.likelihoodHigh);
-    setImpactLow(STARTING_CRITERIA.impactLow);
-    setImpactMedium(STARTING_CRITERIA.impactMedium);
-    setImpactHigh(STARTING_CRITERIA.impactHigh);
-    setRatingMatrixNote(STARTING_CRITERIA.ratingMatrixNote);
-    setAcceptanceCriteria(STARTING_CRITERIA.acceptanceCriteria);
-    setReviewCadenceNote(STARTING_CRITERIA.reviewCadenceNote);
-    setError("");
-    setRevisionConflict(false);
-  }
-
   async function handleSubmit() {
     setSubmitted(true);
     if (missingReason || busy) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
     setRevisionConflict(false);
-    const controller = new AbortController();
     try {
       const response = await upsertRiskAssessmentMethod(
         access,
         {
           expectedRevision: existing ? existing.revision : 0,
-          title: title.trim(),
+          title: trimProgramText(title),
           likelihoodCriteria: {
-            low: likelihoodLow.trim(),
-            medium: likelihoodMedium.trim(),
-            high: likelihoodHigh.trim(),
+            low: trimProgramText(likelihoodLow),
+            medium: trimProgramText(likelihoodMedium),
+            high: trimProgramText(likelihoodHigh),
           },
           impactCriteria: {
-            low: impactLow.trim(),
-            medium: impactMedium.trim(),
-            high: impactHigh.trim(),
+            low: trimProgramText(impactLow),
+            medium: trimProgramText(impactMedium),
+            high: trimProgramText(impactHigh),
           },
-          ratingMatrixNote: ratingMatrixNote.trim(),
-          acceptanceCriteria: acceptanceCriteria.trim(),
-          reviewCadenceNote: reviewCadenceNote.trim(),
+          ratingMatrixNote: trimProgramText(ratingMatrixNote),
+          acceptanceCriteria: trimProgramText(acceptanceCriteria),
+          reviewCadenceNote: trimProgramText(reviewCadenceNote),
         },
         controller.signal,
       );
+      if (controller.signal.aborted) return;
       if (response.method) {
         onSaved(response.method);
       }
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -165,13 +151,17 @@ export default function RiskMethodDrawer({
       }
       setError("Could not save the risk assessment method. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
   function fieldError(value: string, label: string, max: number = TEXT_MAX) {
-    if (submitted && !value.trim()) return { type: "error" as const, message: `${label} is required.` };
-    if (value.trim().length > max) return { type: "error" as const, message: `Keep within ${max} characters.` };
+    const trimmed = trimProgramText(value);
+    if (submitted && !trimmed) return { type: "error" as const, message: `${label} is required.` };
+    if (codePointLength(trimmed) > max) return { type: "error" as const, message: `Keep within ${max} characters.` };
     return undefined;
   }
 
@@ -190,14 +180,6 @@ export default function RiskMethodDrawer({
       isDirty={isDirty}
       error={revisionConflict ? undefined : error || undefined}
       disabledReason={submitted && missingReason ? missingReason : undefined}
-      secondaryActions={!existing ? (
-        <Button
-          label="Pre-fill starting criteria"
-          variant="secondary"
-          isDisabled={busy}
-          onClick={prefillStartingCriteria}
-        />
-      ) : undefined}
     >
       {revisionConflict && (
         <Banner

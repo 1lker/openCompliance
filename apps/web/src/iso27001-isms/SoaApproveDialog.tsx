@@ -4,9 +4,10 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Facts } from "../ui/layout";
@@ -42,8 +43,19 @@ export default function SoaApproveDialog({
   const [error, setError] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
   const requestIdRef = useRef(createRequestId("soa-approve"));
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
-  const noteTooLong = approvalNote.trim().length > TEXT_MAX;
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
+
+  const trimmedApprovalNote = trimProgramText(approvalNote);
+  const noteTooLong = codePointLength(trimmedApprovalNote) > TEXT_MAX;
 
   function resetRequestId() {
     requestIdRef.current = createRequestId("soa-approve");
@@ -51,24 +63,28 @@ export default function SoaApproveDialog({
 
   async function handleSubmit() {
     if (busy || noteTooLong) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
     setRevisionConflict(false);
-    const controller = new AbortController();
     try {
       const approved = await approveIso27001SoaVersion(
         access,
         version.id,
         {
           expectedRevision: version.revision,
-          approvalNote: approvalNote.trim() || null,
+          approvalNote: trimmedApprovalNote || null,
           singleOperator,
         },
         requestIdRef.current,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
       onApproved(approved);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (failure instanceof IndependentApproverRequiredError) {
         setNeedsSingleOperator(true);
         resetRequestId();
@@ -106,7 +122,10 @@ export default function SoaApproveDialog({
       }
       setError("Could not approve this Statement of Applicability draft. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 

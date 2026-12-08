@@ -5,19 +5,19 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isControlDate } from "../controls/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { DateField } from "../ui/DateField";
+import { DateField, toDateValue } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
-  isIsoDateString,
   OBJECTIVE_STATUS_LABELS,
   sameIdSet,
-  toDateValue,
   todayUtcDate,
 } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
@@ -71,16 +71,28 @@ export default function ObjectiveDrawer({
   const [error, setError] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
   const requestIdRef = useRef(createRequestId("isms-obj"));
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, true));
 
   const controlOptions = useMemo(() => {
     const byId = new Map<string, string>();
-    for (const cid of initialRef.current.linkedControlIds) {
-      byId.set(cid, `Control #${cid}`);
-    }
     for (const control of controlsQuery.data ?? []) {
       byId.set(control.id, control.title);
+    }
+    for (const cid of initialRef.current.linkedControlIds) {
+      if (!byId.has(cid)) {
+        byId.set(cid, controlsQuery.data ? "Unavailable control" : "Linked control");
+      }
     }
     return [...byId.entries()].map(([value, label]) => ({ value, label }));
   }, [controlsQuery.data]);
@@ -98,14 +110,21 @@ export default function ObjectiveDrawer({
     || status !== initialRef.current.status
     || !sameIdSet(linkedControlIds, initialRef.current.linkedControlIds);
 
+  const trimmedTitle = trimProgramText(title);
+  const trimmedDescription = trimProgramText(description);
+  const trimmedMeasurementMethod = trimProgramText(measurementMethod);
+  const titleTooLong = codePointLength(trimmedTitle) > TITLE_MAX;
+  const descriptionTooLong = codePointLength(trimmedDescription) > TEXT_MAX;
+  const measurementTooLong = codePointLength(trimmedMeasurementMethod) > TEXT_MAX;
+
   const missingReason = (() => {
-    if (!title.trim()) return "Enter an objective title.";
-    if (title.trim().length > TITLE_MAX) return `Keep the title within ${TITLE_MAX} characters.`;
-    if (!description.trim()) return "Describe what the objective achieves.";
-    if (description.trim().length > TEXT_MAX) return `Keep the description within ${TEXT_MAX} characters.`;
-    if (!measurementMethod.trim()) return "Explain how the objective is measured.";
-    if (measurementMethod.trim().length > TEXT_MAX) return `Keep the measurement method within ${TEXT_MAX} characters.`;
-    if (!isIsoDateString(targetOn)) return "Choose a valid target date (UTC).";
+    if (!trimmedTitle) return "Enter an objective title.";
+    if (titleTooLong) return `Keep the title within ${TITLE_MAX} characters.`;
+    if (!trimmedDescription) return "Describe what the objective achieves.";
+    if (descriptionTooLong) return `Keep the description within ${TEXT_MAX} characters.`;
+    if (!trimmedMeasurementMethod) return "Explain how the objective is measured.";
+    if (measurementTooLong) return `Keep the measurement method within ${TEXT_MAX} characters.`;
+    if (!isControlDate(targetOn)) return "Choose a valid target date (UTC).";
     if (!ownerMemberId) return "Choose an owner for this objective.";
     if (linkedControlIds.length > LINKED_ITEMS_MAX) return `Link at most ${LINKED_ITEMS_MAX} controls.`;
     return null;
@@ -118,10 +137,12 @@ export default function ObjectiveDrawer({
   async function handleSubmit() {
     setSubmitted(true);
     if (missingReason || busy) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
     setRevisionConflict(false);
-    const controller = new AbortController();
     try {
       const response = existing
         ? await updateIsmsObjective(
@@ -129,9 +150,9 @@ export default function ObjectiveDrawer({
             existing.id,
             {
               expectedRevision: existing.revision,
-              title: title.trim(),
-              description: description.trim(),
-              measurementMethod: measurementMethod.trim(),
+              title: trimmedTitle,
+              description: trimmedDescription,
+              measurementMethod: trimmedMeasurementMethod,
               targetOn,
               ownerMemberId,
               status,
@@ -142,9 +163,9 @@ export default function ObjectiveDrawer({
         : await createIsmsObjective(
             access,
             {
-              title: title.trim(),
-              description: description.trim(),
-              measurementMethod: measurementMethod.trim(),
+              title: trimmedTitle,
+              description: trimmedDescription,
+              measurementMethod: trimmedMeasurementMethod,
               targetOn,
               ownerMemberId,
               status,
@@ -153,9 +174,11 @@ export default function ObjectiveDrawer({
             requestIdRef.current,
             controller.signal,
           );
+      if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("isms-obj");
       onSaved(response.objective, existing ? "ISMS objective updated." : "ISMS objective recorded.");
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -171,7 +194,10 @@ export default function ObjectiveDrawer({
       }
       setError("Could not save the ISMS objective. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -216,9 +242,9 @@ export default function ObjectiveDrawer({
         onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
         status={
-          submitted && !title.trim()
+          submitted && !trimmedTitle
             ? { type: "error", message: "Enter an objective title." }
-            : title.trim().length > TITLE_MAX
+            : titleTooLong
               ? { type: "error", message: `Keep within ${TITLE_MAX} characters.` }
               : undefined
         }
@@ -233,9 +259,9 @@ export default function ObjectiveDrawer({
         maxLength={TEXT_MAX}
         isDisabled={busy}
         status={
-          submitted && !description.trim()
+          submitted && !trimmedDescription
             ? { type: "error", message: "Describe the objective." }
-            : description.trim().length > TEXT_MAX
+            : descriptionTooLong
               ? { type: "error", message: `Keep within ${TEXT_MAX} characters.` }
               : undefined
         }
@@ -250,9 +276,9 @@ export default function ObjectiveDrawer({
         maxLength={TEXT_MAX}
         isDisabled={busy}
         status={
-          submitted && !measurementMethod.trim()
+          submitted && !trimmedMeasurementMethod
             ? { type: "error", message: "Specify how this objective is measured." }
-            : measurementMethod.trim().length > TEXT_MAX
+            : measurementTooLong
               ? { type: "error", message: `Keep within ${TEXT_MAX} characters.` }
               : undefined
         }
@@ -263,7 +289,7 @@ export default function ObjectiveDrawer({
         value={toDateValue(targetOn)}
         onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
-        status={submitted && !isIsoDateString(targetOn) ? { type: "error", message: "Choose a target date." } : undefined}
+        status={submitted && !isControlDate(targetOn) ? { type: "error", message: "Choose a target date." } : undefined}
       />
 
       <PersonPicker

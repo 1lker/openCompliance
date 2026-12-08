@@ -1,192 +1,43 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
-import { isPersonOf, optionalPersonOf } from "../people/personRecord";
+import {
+  decodeRiskSnapshot,
+  decodeRiskSnapshotHeader,
+  decodeSoaDetail,
+  decodeSoaHeader,
+} from "../iso27001-isms/transport";
 import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
 import { sameMemberScope } from "../shared/access";
-import { readErrorCode } from "../shared/apiError";
-import {
-  isNonEmptyString,
-  isNonNegativeSafeInteger,
-  isNullableString,
-  isPositiveSafeInteger,
-  isRecord,
-  isTimestamp,
-} from "../shared/decoders";
-import { isMember, isValidIsoDate } from "./helpers";
-import {
-  EngagementApiError,
-  type EngagementActor,
-  type FrozenRiskEntry,
-  type Iso27001SoaDetail,
-  type Iso27001SoaEntry,
-  type Iso27001SoaHeader,
-  type RiskAssessmentMethod,
-  type RiskAssessmentSnapshot,
-  type RiskAssessmentSnapshotHeader,
+import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
+import { isMember } from "./helpers";
+import { fetchJson, parseErrorResponse } from "./http";
+import type {
+  Iso27001SoaDetail,
+  Iso27001SoaHeader,
+  RiskAssessmentSnapshot,
+  RiskAssessmentSnapshotHeader,
 } from "./types";
-
-async function parseIsoError(response: Response): Promise<EngagementApiError> {
-  return new EngagementApiError(response.status, await readErrorCode(response));
-}
-
-async function fetchJsonChecked(path: string, init: RequestInit): Promise<unknown> {
-  const response = await fetch(path, { ...init, cache: "no-store" });
-  if (!response.ok) throw await parseIsoError(response);
-  return response.json();
-}
-
-function isImplementationStatus(value: unknown): value is Iso27001SoaEntry["implementationStatus"] {
-  return value === null || value === "not_implemented" || value === "in_progress" || value === "implemented";
-}
-
-export function decodeIso27001SoaHeader(value: unknown): Iso27001SoaHeader {
-  if (!isRecord(value)) throw new Error("Invalid ISO 27001 SoA header");
-  const {
-    id, versionNumber, status, title, edition, revision,
-    applicableCount, excludedCount, missingJustificationCount,
-    implementedCount, inProgressCount, notImplementedCount, unlinkedApplicableCount,
-    createdAt, createdByMemberId, createdBy, updatedAt, updatedByMemberId, updatedBy,
-    approvedAt, approvedByMemberId, approvedBy, singleOperator, approvalNote, contentDigest, seededFromAdopted,
-  } = value;
-  if (!isProgramRecordId(id)
-    || !isPositiveSafeInteger(versionNumber)
-    || (status !== "draft" && status !== "approved")
-    || !isNonEmptyString(title)
-    || !isNonEmptyString(edition)
-    || !isPositiveSafeInteger(revision)
-    || ![
-      applicableCount, excludedCount, missingJustificationCount,
-      implementedCount, inProgressCount, notImplementedCount, unlinkedApplicableCount,
-    ].every(isNonNegativeSafeInteger)
-    || !isTimestamp(createdAt)
-    || !isNonEmptyString(createdByMemberId)
-    || !isPersonOf(createdBy, createdByMemberId)
-    || !isTimestamp(updatedAt)
-    || !isNonEmptyString(updatedByMemberId)
-    || !isPersonOf(updatedBy, updatedByMemberId)
-    || (approvedAt !== null && !isTimestamp(approvedAt))
-    || (approvedByMemberId !== null && !isNonEmptyString(approvedByMemberId))
-    || optionalPersonOf(approvedBy, typeof approvedByMemberId === "string" ? approvedByMemberId : null) === undefined
-    || typeof singleOperator !== "boolean"
-    || !isNullableString(approvalNote)
-    || !isNullableString(contentDigest)
-    || typeof seededFromAdopted !== "boolean") {
-    throw new Error("Invalid ISO 27001 SoA header");
-  }
-  return value as unknown as Iso27001SoaHeader;
-}
-
-function decodeSoaEntry(value: unknown): Iso27001SoaEntry {
-  if (!isRecord(value)) throw new Error("Invalid ISO 27001 SoA entry");
-  const {
-    annexACode, annexATitle, domain, position, applicable,
-    justification, implementationStatus, linkedControls, suggestedExclusion,
-  } = value;
-  if (!isNonEmptyString(annexACode)
-    || !isNonEmptyString(annexATitle)
-    || !isNonEmptyString(domain)
-    || !isPositiveSafeInteger(position)
-    || typeof applicable !== "boolean"
-    || !isNullableString(justification)
-    || !isImplementationStatus(implementationStatus)
-    || !Array.isArray(linkedControls)
-    || !linkedControls.every((ctrl) =>
-      isRecord(ctrl) && isProgramRecordId(ctrl.controlId) && isPositiveSafeInteger(ctrl.controlRevision)
-      && isNonEmptyString(ctrl.controlTitle))
-    || (suggestedExclusion !== null && suggestedExclusion !== undefined && !isRecord(suggestedExclusion))) {
-    throw new Error("Invalid ISO 27001 SoA entry");
-  }
-  return value as unknown as Iso27001SoaEntry;
-}
-
-export function decodeRiskSnapshotHeader(value: unknown): RiskAssessmentSnapshotHeader {
-  if (!isRecord(value)) throw new Error("Invalid risk assessment snapshot header");
-  const {
-    id, title, notes, capturedAt, capturedOn, capturedByMemberId, capturedBy, riskCount, hasMethod, contentDigest,
-  } = value;
-  if (!isProgramRecordId(id)
-    || !isNonEmptyString(title)
-    || !isNullableString(notes)
-    || !isTimestamp(capturedAt)
-    || !isValidIsoDate(capturedOn)
-    || !isNonEmptyString(capturedByMemberId)
-    || !isPersonOf(capturedBy, capturedByMemberId)
-    || !isNonNegativeSafeInteger(riskCount)
-    || typeof hasMethod !== "boolean"
-    || !isNonEmptyString(contentDigest)) {
-    throw new Error("Invalid risk assessment snapshot header");
-  }
-  return value as unknown as RiskAssessmentSnapshotHeader;
-}
-
-function decodeRiskMethod(value: unknown): RiskAssessmentMethod | null {
-  if (value === null || value === undefined) return null;
-  if (!isRecord(value)) throw new Error("Invalid risk assessment method");
-  const {
-    title, revision, likelihoodCriteria, impactCriteria, ratingMatrixNote,
-    acceptanceCriteria, reviewCadenceNote, updatedAt, updatedByMemberId, updatedBy,
-  } = value;
-  const isScale = (scale: unknown) =>
-    isRecord(scale) && typeof scale.low === "string" && typeof scale.medium === "string" && typeof scale.high === "string";
-  if (!isNonEmptyString(title)
-    || !isPositiveSafeInteger(revision)
-    || !isScale(likelihoodCriteria)
-    || !isScale(impactCriteria)
-    || typeof ratingMatrixNote !== "string"
-    || typeof acceptanceCriteria !== "string"
-    || typeof reviewCadenceNote !== "string"
-    || !isTimestamp(updatedAt)
-    || !isNonEmptyString(updatedByMemberId)
-    || !isPersonOf(updatedBy, updatedByMemberId)) {
-    throw new Error("Invalid risk assessment method");
-  }
-  return value as unknown as RiskAssessmentMethod;
-}
-
-function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
-  if (!isRecord(value)) throw new Error("Invalid frozen risk entry");
-  if (!isProgramRecordId(value.riskId)
-    || !isPositiveSafeInteger(value.riskRevision)
-    || !isNonEmptyString(value.title)
-    || typeof value.riskStatement !== "string"
-    || !isNonEmptyString(value.ownerMemberId)
-    || !isPersonOf(value.owner, value.ownerMemberId)
-    || !Array.isArray(value.annexACodes)
-    || !Array.isArray(value.linkedControls)
-    || !Array.isArray(value.treatmentItems)
-    || !Array.isArray(value.scopeEntries)) {
-    throw new Error("Invalid frozen risk entry");
-  }
-  return value as unknown as FrozenRiskEntry;
-}
-
-function decodeRiskSnapshot(value: unknown): RiskAssessmentSnapshot {
-  const header = decodeRiskSnapshotHeader(value);
-  const raw = value as Record<string, unknown>;
-  const method = decodeRiskMethod(raw.method);
-  if (!Array.isArray(raw.risks)) throw new Error("Invalid risk assessment snapshot");
-  const risks = raw.risks.map(decodeFrozenRiskEntry);
-  return { ...header, method, risks };
-}
 
 /** Selects or replaces an approved ISO 27001 SoA version for an open engagement (operator only). */
 export async function selectEngagementIso27001Soa(
   engagementId: string,
-  actor: EngagementActor,
+  access: WorkspaceAccess,
   soaVersionId: string,
   signal?: AbortSignal,
 ): Promise<Iso27001SoaHeader> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/iso-27001-soa`;
-  const payload = await fetchJsonChecked(path, {
+  const payload = await fetchJson(path, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...actor, soaVersionId }),
-    signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, soaVersionId }),
+    signal: withRequestTimeout(signal),
   });
   if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid selected ISO 27001 SoA response");
   }
-  const soa = decodeIso27001SoaHeader(payload.iso27001Soa);
+  if (!sameMemberScope(payload.access, access)) throw new ControlScopeError();
+  const soa = decodeSoaHeader(payload.iso27001Soa);
   if (soa.id !== soaVersionId || soa.status !== "approved") {
     throw new Error("Invalid selected ISO 27001 SoA response");
   }
@@ -199,8 +50,8 @@ export async function removeEngagementIso27001Soa(
   signal?: AbortSignal,
 ): Promise<void> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/iso-27001-soa`;
-  const response = await fetch(path, { method: "DELETE", cache: "no-store", signal });
-  if (!response.ok) throw await parseIsoError(response);
+  const response = await fetch(path, { method: "DELETE", cache: "no-store", signal: withRequestTimeout(signal) });
+  if (!response.ok) throw await parseErrorResponse(response);
 }
 
 /** Reads the frozen approved ISO 27001 SoA version selected in this engagement (operator or assigned reviewer). */
@@ -210,33 +61,32 @@ export async function getAuditEngagementIso27001Soa(
   signal?: AbortSignal,
 ): Promise<Iso27001SoaDetail> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/iso-27001-soa`;
-  const payload = await fetchJsonChecked(path, { method: "GET", signal });
-  if (!isRecord(payload) || !isMember(payload.access) || !Array.isArray(payload.entries)) {
+  const payload = await fetchJson(path, { method: "GET", signal: withRequestTimeout(signal) });
+  if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid engagement ISO 27001 SoA detail");
   }
   if (!sameMemberScope(payload.access, access)) throw new ControlScopeError();
-  const version = decodeIso27001SoaHeader(payload.version);
-  const entries = payload.entries.map(decodeSoaEntry);
-  return { access: payload.access, version, entries };
+  return decodeSoaDetail(payload, payload.access);
 }
 
 /** Selects a frozen Risk Assessment Snapshot for an open engagement (operator only). */
 export async function selectEngagementRiskSnapshot(
   engagementId: string,
-  actor: EngagementActor,
+  access: WorkspaceAccess,
   snapshotId: string,
   signal?: AbortSignal,
 ): Promise<RiskAssessmentSnapshotHeader> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/risk-snapshots`;
-  const payload = await fetchJsonChecked(path, {
+  const payload = await fetchJson(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...actor, snapshotId }),
-    signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, snapshotId }),
+    signal: withRequestTimeout(signal),
   });
   if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid selected risk snapshot response");
   }
+  if (!sameMemberScope(payload.access, access)) throw new ControlScopeError();
   const snapshot = decodeRiskSnapshotHeader(payload.snapshot);
   if (snapshot.id !== snapshotId) {
     throw new Error("Invalid selected risk snapshot response");
@@ -251,8 +101,8 @@ export async function removeEngagementRiskSnapshot(
   signal?: AbortSignal,
 ): Promise<void> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/risk-snapshots/${encodeURIComponent(snapshotId)}`;
-  const response = await fetch(path, { method: "DELETE", cache: "no-store", signal });
-  if (!response.ok) throw await parseIsoError(response);
+  const response = await fetch(path, { method: "DELETE", cache: "no-store", signal: withRequestTimeout(signal) });
+  if (!response.ok) throw await parseErrorResponse(response);
 }
 
 /** Reads a frozen Risk Assessment Snapshot selected in this engagement (operator or assigned reviewer). */
@@ -263,7 +113,7 @@ export async function getAuditEngagementRiskSnapshot(
   signal?: AbortSignal,
 ): Promise<RiskAssessmentSnapshot> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/risk-snapshots/${encodeURIComponent(snapshotId)}`;
-  const payload = await fetchJsonChecked(path, { method: "GET", signal });
+  const payload = await fetchJson(path, { method: "GET", signal: withRequestTimeout(signal) });
   if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid engagement risk assessment snapshot");
   }
@@ -283,13 +133,15 @@ export async function listApprovedIso27001SoaVersions(
 ): Promise<ScopePage<Iso27001SoaHeader>> {
   if (access.role !== "operator") throw new ControlScopeError();
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const { payload, status } = await requestControlResponse(`/api/iso-27001/soa-versions${query}`, access, { signal });
+  const { payload, status } = await requestControlResponse(`/api/iso-27001/soa-versions${query}`, access, {
+    signal: withRequestTimeout(signal),
+  });
   const { versions, nextBefore } = payload;
   if (status !== 200 || !Array.isArray(versions)
-    || (nextBefore !== null && (typeof nextBefore !== "string" || nextBefore.length === 0))) {
+    || (nextBefore !== null && !isProgramRecordId(nextBefore))) {
     throw new ControlScopeError();
   }
-  const items = versions.map(decodeIso27001SoaHeader).filter((version) => version.status === "approved");
+  const items = versions.map(decodeSoaHeader).filter((version) => version.status === "approved");
   return { items, nextBefore };
 }
 
@@ -301,10 +153,12 @@ export async function listRiskAssessmentSnapshots(
 ): Promise<ScopePage<RiskAssessmentSnapshotHeader>> {
   if (access.role !== "operator") throw new ControlScopeError();
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const { payload, status } = await requestControlResponse(`/api/program/risks/snapshots${query}`, access, { signal });
+  const { payload, status } = await requestControlResponse(`/api/program/risks/snapshots${query}`, access, {
+    signal: withRequestTimeout(signal),
+  });
   const { snapshots, nextBefore } = payload;
   if (status !== 200 || !Array.isArray(snapshots)
-    || (nextBefore !== null && (typeof nextBefore !== "string" || nextBefore.length === 0))) {
+    || (nextBefore !== null && !isProgramRecordId(nextBefore))) {
     throw new ControlScopeError();
   }
   const items = snapshots.map(decodeRiskSnapshotHeader);

@@ -30,7 +30,14 @@ import { ReadinessText } from "../ui/status/ReadinessText";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
 import { iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
-import type { ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
+import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
+
+export function formatClauseMetric(metric: ClauseMetric): string {
+  if (metric.key === "risk_method_documented") {
+    return metric.count > 0 ? "Risk assessment method: Documented" : "Risk assessment method: Not documented";
+  }
+  return `${metric.label}: ${metric.count}`;
+}
 
 function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
   if (link.view === "iso27001-isms") {
@@ -162,7 +169,10 @@ export default function ClausesSection({
           <Button
             label="Edit"
             variant="ghost"
-            onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setDrawerMode({ kind: "edit", objective: obj });
+            }}
           />
         ) : null
       ),
@@ -198,7 +208,10 @@ export default function ClausesSection({
                   <Button
                     label="Edit objective"
                     variant="ghost"
-                    onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      setDrawerMode({ kind: "edit", objective: obj });
+                    }}
                   />
                 </Actions>
               )}
@@ -227,9 +240,9 @@ export default function ClausesSection({
               )}
               supporting={(
                 <InlineFacts>
-                  {clause.metrics.slice(0, 3).map((metric) => (
+                  {clause.metrics.map((metric) => (
                     <InlineFact key={metric.key}>
-                      {metric.label}: {metric.count}
+                      {formatClauseMetric(metric)}
                     </InlineFact>
                   ))}
                 </InlineFacts>

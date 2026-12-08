@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
-import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
+import { isProgramRecordId } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import {
@@ -10,8 +10,8 @@ import {
   decodeSelectedManagementReview,
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
+import { decodeRiskSnapshotHeader, decodeSoaHeader } from "../iso27001-isms/transport";
 import { sameMemberScope } from "../shared/access";
-import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import {
   isNonEmptyString,
   isNonNegativeSafeInteger,
@@ -20,12 +20,9 @@ import {
 } from "../shared/decoders";
 import { SELECTION_LIST_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
-import {
-  decodeIso27001SoaHeader,
-  decodeRiskSnapshotHeader,
-} from "./iso27001Transport";
+import { fetchJson, parseErrorResponse } from "./http";
 import { decodeSelectedRisks } from "./riskTransport";
-import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
+import type { SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -34,13 +31,11 @@ import {
   isExternalFinding,
   isExternalReport,
   isMember,
-  isRecordPeriod,
   isRole,
   isValidSha256,
   prowlerRecordKey,
 } from "./helpers";
 import {
-  EngagementApiError,
   type AuditCheckEvidence,
   type AuditEngagement,
   type AuditEngagementDetail,
@@ -132,38 +127,7 @@ function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSe
     && isPositiveSafeInteger(value.controlRevision);
 }
 
-type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
-
-function isInScopeDates(value: unknown): value is InScopeDates {
-  return isRecord(value) && isScopeDay(value.inScopeFrom) && (value.retiredOn === null || isScopeDay(value.retiredOn));
-}
-
-/** A refused scope entry: its ID, name and every stretch of days it is in scope. */
-function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
-  return isRecord(value) && isProgramRecordId(value.id) && typeof value.kind === "string"
-    && typeof value.name === "string" && value.name.length > 0
-    && (value.inScope === undefined || (Array.isArray(value.inScope) && value.inScope.every(isInScopeDates)));
-}
-
-export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
-  const body = await readErrorPayload(response);
-  const code = errorCodeFromPayload(body);
-  const refused = isRecord(body) && Array.isArray(body.refused)
-    ? body.refused.filter(isRecordPeriod)
-    : [];
-  const refusedScopeEntries = isRecord(body) && Array.isArray(body.scopeEntries)
-    ? body.scopeEntries.filter(isRefusedScopeEntry)
-    : [];
-  return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
-}
-
-export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
-  const response = await fetch(path, { ...init, cache: "no-store" });
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-  return response.json();
-}
+export { fetchJson, parseErrorResponse } from "./http";
 
 export async function listAuditEngagements(
   after?: string,
@@ -252,7 +216,7 @@ export async function getAuditEngagement(
   const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeSelectedInternalAudit);
   const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeSelectedManagementReview);
   const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
-  const iso27001Soa = payload.iso27001Soa == null ? undefined : decodeIso27001SoaHeader(payload.iso27001Soa);
+  const iso27001Soa = payload.iso27001Soa == null ? undefined : decodeSoaHeader(payload.iso27001Soa);
   const riskSnapshots = decodeSelectedGovernanceList(payload.riskSnapshots, decodeRiskSnapshotHeader);
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)

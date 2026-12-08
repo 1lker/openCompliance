@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { withRequestTimeout } from "../shared/timeouts";
 import {
   getAuditEngagementIso27001Soa,
   getAuditEngagementRiskSnapshot,
@@ -56,7 +55,7 @@ export function useEngagementIso27001Soa(
 ) {
   return useQuery({
     queryKey: auditEngagementKeys.iso27001Soa(access, engagementId, soaVersionId ?? ""),
-    queryFn: ({ signal }) => getAuditEngagementIso27001Soa(access, engagementId, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => getAuditEngagementIso27001Soa(access, engagementId, signal),
     enabled: enabled && Boolean(soaVersionId),
   });
 }
@@ -69,7 +68,7 @@ export function useEngagementRiskSnapshot(
 ) {
   return useQuery({
     queryKey: auditEngagementKeys.riskSnapshot(access, engagementId, snapshotId ?? ""),
-    queryFn: ({ signal }) => getAuditEngagementRiskSnapshot(access, engagementId, snapshotId!, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => getAuditEngagementRiskSnapshot(access, engagementId, snapshotId!, signal),
     enabled: enabled && Boolean(snapshotId),
   });
 }
@@ -80,7 +79,7 @@ export function useSelectEngagementIso27001Soa(access: WorkspaceAccess, engageme
     mutationFn: ({ soaVersionId, signal }: { soaVersionId: string; signal?: AbortSignal }) =>
       selectEngagementIso27001Soa(
         engagementId,
-        { workspaceId: access.workspaceId, memberId: access.memberId },
+        access,
         soaVersionId,
         signal,
       ),
@@ -106,7 +105,7 @@ export function useSelectEngagementRiskSnapshot(access: WorkspaceAccess, engagem
     mutationFn: ({ snapshotId, signal }: { snapshotId: string; signal?: AbortSignal }) =>
       selectEngagementRiskSnapshot(
         engagementId,
-        { workspaceId: access.workspaceId, memberId: access.memberId },
+        access,
         snapshotId,
         signal,
       ),

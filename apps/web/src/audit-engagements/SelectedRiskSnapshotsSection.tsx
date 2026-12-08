@@ -5,11 +5,12 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { SELECTION_LIST_MAX } from "../shared/limits";
 import { riskAcceptanceStateLabels } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { treatmentItemStatuses, treatmentStrategies } from "../risk-register/transport";
@@ -23,11 +24,11 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
-import { personName } from "../ui/personName";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
+import { reviewerDisplayName } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
 import {
   assuranceChoiceKeys,
@@ -43,16 +44,11 @@ import {
   type RiskAssessmentSnapshotHeader,
 } from "./types";
 
-function reviewerDisplayName(entry: AuditFeedbackEvent): string | null {
-  if (entry.author) return personName(entry.author);
-  return entry.authorDisplayName?.trim() || null;
-}
-
 function snapshotErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof EngagementApiError)) return fallback;
   switch (error.code) {
     case "audit_selection_limit":
-      return "This engagement already holds the maximum of 50 selected records.";
+      return `This engagement already holds the maximum of ${SELECTION_LIST_MAX} selected records.`;
     case "engagement_completed":
     case "engagement_revoked":
       return "This engagement is closed, so its selections cannot be changed.";
@@ -71,6 +67,7 @@ function SelectRiskSnapshotDrawer({
   access,
   engagementId,
   heldSnapshotIds,
+  returnFocusFallbackRef,
   onSelected,
   onClose,
   onEngagementMissing,
@@ -79,6 +76,7 @@ function SelectRiskSnapshotDrawer({
   access: WorkspaceAccess;
   engagementId: string;
   heldSnapshotIds: readonly string[];
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSelected: () => void;
   onClose: () => void;
   onEngagementMissing: () => void;
@@ -88,6 +86,13 @@ function SelectRiskSnapshotDrawer({
   const [selectedId, setSelectedId] = useState("");
   const [submitError, setSubmitError] = useState("");
   const selectMutation = useSelectEngagementRiskSnapshot(access, engagementId);
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+  }, [scopeKey]);
 
   const onAccessError = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAuthFailure(failure);
@@ -119,14 +124,19 @@ function SelectRiskSnapshotDrawer({
 
   async function submit() {
     if (!selectedId || selectMutation.isPending) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setSubmitError("");
     try {
-      await selectMutation.mutateAsync({ snapshotId: selectedId });
+      await selectMutation.mutateAsync({ snapshotId: selectedId, signal: controller.signal });
+      if (controller.signal.aborted) return;
       toast.done("Risk assessment snapshot selected.");
       onSelected();
     } catch (failure: unknown) {
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure) || failure instanceof ControlScopeError) {
+        onAuthFailure(isAuthError(failure) ? failure : undefined);
         return;
       }
       if (isNotFoundError(failure)) {
@@ -134,6 +144,10 @@ function SelectRiskSnapshotDrawer({
         return;
       }
       setSubmitError(snapshotErrorMessage(failure, "Could not select the risk assessment snapshot. Try again."));
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
     }
   }
 
@@ -149,6 +163,7 @@ function SelectRiskSnapshotDrawer({
       isDirty={selectedId !== ""}
       disabledReason={!selectedId ? "Choose a frozen risk assessment snapshot." : undefined}
       error={submitError || undefined}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {snapshots.status === "error" && (
         <Banner
@@ -268,6 +283,7 @@ function RiskSnapshotInspectorDrawer({
   header,
   latestDisposition,
   isOpen,
+  returnFocusFallbackRef,
   onClose,
   onEngagementMissing,
   onAuthFailure,
@@ -277,6 +293,7 @@ function RiskSnapshotInspectorDrawer({
   header: RiskAssessmentSnapshotHeader | undefined;
   latestDisposition?: AuditFeedbackEvent;
   isOpen: boolean;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -300,6 +317,7 @@ function RiskSnapshotInspectorDrawer({
       subtitle={header ? `Frozen risk assessment snapshot · ${header.riskCount} ${header.riskCount === 1 ? "risk" : "risks"}` : undefined}
       isOpen={isOpen}
       onClose={onClose}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {snapshotQuery.isPending && !snapshot ? (
         <PeekSkeleton label="Loading frozen risk assessment snapshot" />
@@ -442,6 +460,18 @@ export default function SelectedRiskSnapshotsSection({
   const [removing, setRemoving] = useState<RiskAssessmentSnapshotHeader | null>(null);
   const [removeError, setRemoveError] = useState("");
   const removeMutation = useRemoveEngagementRiskSnapshot(access, engagementId);
+  const removeControllerRef = useRef<AbortController | null>(null);
+  const headingFallbackRef = useRef<HTMLElement | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    headingFallbackRef.current = document.getElementById("selected-risk-snapshots-heading");
+  }, []);
+
+  useEffect(() => () => {
+    removeControllerRef.current?.abort();
+    removeControllerRef.current = null;
+  }, [scopeKey]);
 
   useEffect(() => {
     if (!inspectorRef) return;
@@ -455,15 +485,20 @@ export default function SelectedRiskSnapshotsSection({
 
   async function confirmRemove(target: RiskAssessmentSnapshotHeader) {
     if (removeMutation.isPending) return;
+    removeControllerRef.current?.abort();
+    const controller = new AbortController();
+    removeControllerRef.current = controller;
     setRemoveError("");
     try {
-      await removeMutation.mutateAsync({ snapshotId: target.id });
+      await removeMutation.mutateAsync({ snapshotId: target.id, signal: controller.signal });
+      if (controller.signal.aborted) return;
       setRemoving(null);
       toast.done("Risk assessment snapshot removed from engagement.");
       onChanged();
     } catch (failure: unknown) {
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure) || failure instanceof ControlScopeError) {
+        onAuthFailure(isAuthError(failure) ? failure : undefined);
         return;
       }
       if (isNotFoundError(failure)) {
@@ -472,6 +507,10 @@ export default function SelectedRiskSnapshotsSection({
         return;
       }
       setRemoveError(snapshotErrorMessage(failure, "Could not remove the selected risk snapshot. Try again."));
+    } finally {
+      if (removeControllerRef.current === controller) {
+        removeControllerRef.current = null;
+      }
     }
   }
 
@@ -479,6 +518,7 @@ export default function SelectedRiskSnapshotsSection({
     <Region
       title="Risk assessment snapshots"
       headingId="selected-risk-snapshots-heading"
+      isFocusTarget
       level={2}
       meta={snapshots.length > 0 ? String(snapshots.length) : undefined}
       description="Frozen point-in-time risk assessments selected for this engagement."
@@ -486,7 +526,10 @@ export default function SelectedRiskSnapshotsSection({
         <Button
           label="Select snapshot"
           variant="secondary"
-          onClick={() => setSelecting(true)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setSelecting(true);
+          }}
         />
       ) : undefined}
     >
@@ -523,7 +566,10 @@ export default function SelectedRiskSnapshotsSection({
                       label="Inspect"
                       aria-label={`Inspect ${snapshot.title}`}
                       variant="ghost"
-                      onClick={() => setInspectingId(snapshot.id)}
+                      onClick={(event) => {
+                        event.currentTarget.focus();
+                        setInspectingId(snapshot.id);
+                      }}
                     />
                     {canReview && (
                       <ReviewerFeedbackActions
@@ -569,6 +615,7 @@ export default function SelectedRiskSnapshotsSection({
         header={inspectingHeader}
         latestDisposition={inspectingHeader ? dispositionsBySnapshotId.get(inspectingHeader.id)?.[0] : undefined}
         isOpen={Boolean(inspectingId && inspectingHeader)}
+        returnFocusFallbackRef={headingFallbackRef}
         onClose={() => setInspectingId(null)}
         onEngagementMissing={onEngagementMissing}
         onAuthFailure={onAuthFailure}
@@ -579,6 +626,7 @@ export default function SelectedRiskSnapshotsSection({
           access={access}
           engagementId={engagementId}
           heldSnapshotIds={snapshots.map((item) => item.id)}
+          returnFocusFallbackRef={headingFallbackRef}
           onSelected={() => {
             setSelecting(false);
             onChanged();
@@ -603,6 +651,7 @@ export default function SelectedRiskSnapshotsSection({
           actionVariant="destructive"
           cancelLabel="Cancel"
           isBusy={removeMutation.isPending}
+          returnFocusFallbackRef={headingFallbackRef}
           onConfirm={() => void confirmRemove(removing)}
         />
       )}

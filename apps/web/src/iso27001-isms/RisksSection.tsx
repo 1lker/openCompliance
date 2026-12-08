@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
@@ -70,29 +71,45 @@ function FreezeSnapshotDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId("risk-snap"));
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
-  const titleMissing = title.trim().length === 0;
-  const titleTooLong = title.trim().length > TITLE_MAX;
-  const notesTooLong = notes.trim().length > TEXT_MAX;
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
+
+  const trimmedTitle = trimProgramText(title);
+  const trimmedNotes = trimProgramText(notes);
+  const titleMissing = trimmedTitle.length === 0;
+  const titleTooLong = codePointLength(trimmedTitle) > TITLE_MAX;
+  const notesTooLong = codePointLength(trimmedNotes) > TEXT_MAX;
 
   async function handleSubmit() {
     setSubmitted(true);
     if (titleMissing || titleTooLong || notesTooLong || busy) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
-    const controller = new AbortController();
     try {
       const response = await createRiskAssessmentSnapshot(
         access,
         {
-          title: title.trim(),
-          notes: notes.trim() || null,
+          title: trimmedTitle,
+          notes: trimmedNotes || null,
         },
         requestIdRef.current,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
       onCreated(response.snapshot);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -102,7 +119,10 @@ function FreezeSnapshotDialog({
       }
       setError("Could not freeze the risk assessment snapshot. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -188,6 +208,16 @@ export default function RisksSection({
   const [methodDrawerOpen, setMethodDrawerOpen] = useState(false);
   const [freezeDialogOpen, setFreezeDialogOpen] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const exportControllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    setExportingId(null);
+    return () => {
+      exportControllerRef.current?.abort();
+      exportControllerRef.current = null;
+    };
+  }, [scopeKey]);
 
   const methodQuery = useQuery(riskAssessmentMethodQuery(access, true));
   const snapshotsQuery = useQuery(riskAssessmentSnapshotsQuery(access, true));
@@ -211,20 +241,27 @@ export default function RisksSection({
 
   async function handleExportSnapshot(id: string) {
     if (exportingId) return;
-    setExportingId(id);
+    exportControllerRef.current?.abort();
     const controller = new AbortController();
+    exportControllerRef.current = controller;
+    setExportingId(id);
     try {
       const downloaded = await exportRiskAssessmentSnapshot(access, id, controller.signal);
+      if (controller.signal.aborted) return;
       triggerFileDownload(downloaded.blob, downloaded.filename);
       toast.done("Risk assessment snapshot exported.");
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
       toast.failed("Could not export the risk assessment snapshot.");
     } finally {
-      setExportingId(null);
+      if (exportControllerRef.current === controller) {
+        exportControllerRef.current = null;
+        if (!controller.signal.aborted) setExportingId(null);
+      }
     }
   }
 
@@ -242,6 +279,7 @@ export default function RisksSection({
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
+                event.currentTarget.focus();
                 onNavigate({ snapshot: snap.id });
               }}
             >
@@ -286,7 +324,10 @@ export default function RisksSection({
           <Button
             label="Inspect"
             variant="ghost"
-            onClick={() => onNavigate({ snapshot: snap.id })}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              onNavigate({ snapshot: snap.id });
+            }}
           />
           <Button
             label="Export JSON"
@@ -311,6 +352,7 @@ export default function RisksSection({
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
+                event.currentTarget.focus();
                 onNavigate({ snapshot: snap.id });
               }}
             >
@@ -337,7 +379,10 @@ export default function RisksSection({
           <Button
             label={method ? "Edit method" : "Document method"}
             variant="secondary"
-            onClick={() => setMethodDrawerOpen(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setMethodDrawerOpen(true);
+            }}
           />
         ) : undefined}
       >
@@ -357,7 +402,14 @@ export default function RisksSection({
             title="No risk assessment method documented yet"
             description="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
             actions={canManageRisk ? (
-              <Button label="Document method" variant="secondary" onClick={() => setMethodDrawerOpen(true)} />
+              <Button
+                label="Document method"
+                variant="secondary"
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setMethodDrawerOpen(true);
+                }}
+              />
             ) : undefined}
           />
         ) : (

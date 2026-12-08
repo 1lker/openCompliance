@@ -7,10 +7,11 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, SHORT_REASON_MAX } from "../shared/limits";
 import {
   Actions,
@@ -61,6 +62,7 @@ export default function SoaEntryDrawer({
   version,
   entry,
   canManage,
+  returnFocusFallbackRef,
   onSaved,
   onReload,
   onClose,
@@ -70,6 +72,7 @@ export default function SoaEntryDrawer({
   version: Iso27001SoaHeader;
   entry: Iso27001SoaEntry;
   canManage: boolean;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSaved: (detail: Iso27001SoaDetail, message: string) => void;
   onReload: () => void;
   onClose: () => void;
@@ -82,6 +85,7 @@ export default function SoaEntryDrawer({
       <InfoDrawer
         isOpen
         onClose={onClose}
+        returnFocusFallbackRef={returnFocusFallbackRef}
         title={`${entry.annexACode} — ${entry.annexATitle}`}
         subtitle={`Version ${version.versionNumber} · ${version.status === "approved" ? "Approved (immutable)" : "Draft"}`}
       >
@@ -136,6 +140,7 @@ export default function SoaEntryDrawer({
       access={access}
       version={version}
       entry={entry}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onSaved={onSaved}
       onReload={onReload}
       onClose={onClose}
@@ -148,6 +153,7 @@ function DraftEntryFormDrawer({
   access,
   version,
   entry,
+  returnFocusFallbackRef,
   onSaved,
   onReload,
   onClose,
@@ -156,6 +162,7 @@ function DraftEntryFormDrawer({
   access: WorkspaceAccess;
   version: Iso27001SoaHeader;
   entry: Iso27001SoaEntry;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSaved: (detail: Iso27001SoaDetail, message: string) => void;
   onReload: () => void;
   onClose: () => void;
@@ -176,10 +183,31 @@ function DraftEntryFormDrawer({
   );
   const [linkedControlIds, setLinkedControlIds] = useState<string[]>(initialRef.current.linkedControlIds);
   const [clearSuggestedExclusion, setClearSuggestedExclusion] = useState(false);
+  const [pendingFocus, setPendingFocus] = useState<"justification" | "applicability" | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [scopeKey]);
+
+  useEffect(() => {
+    if (!pendingFocus) return;
+    const target = pendingFocus === "justification"
+      ? formRef.current?.querySelector<HTMLTextAreaElement>("textarea")
+      : formRef.current?.querySelector<HTMLElement>('[role="combobox"], [aria-haspopup="listbox"]');
+    target?.focus();
+    setPendingFocus(null);
+  }, [pendingFocus]);
 
   const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, true));
 
@@ -194,9 +222,9 @@ function DraftEntryFormDrawer({
     return [...byId.entries()].map(([value, label]) => ({ value, label }));
   }, [controlsQuery.data, entry.linkedControls]);
 
-  const trimmedJustification = justification.trim();
+  const trimmedJustification = trimProgramText(justification);
   const justificationMissing = !applicable && trimmedJustification.length === 0;
-  const justificationTooLong = trimmedJustification.length > SHORT_REASON_MAX;
+  const justificationTooLong = codePointLength(trimmedJustification) > SHORT_REASON_MAX;
   const tooManyControls = linkedControlIds.length > LINKED_ITEMS_MAX;
 
   const isDirty = applicable !== initialRef.current.applicable
@@ -208,10 +236,10 @@ function DraftEntryFormDrawer({
   function handleConfirmSuggestedExclusion() {
     if (!entry.suggestedExclusion) return;
     setApplicable(false);
-    setJustification(entry.suggestedExclusion.rationale);
     setClearSuggestedExclusion(true);
     setError("");
     setRevisionConflict(false);
+    setPendingFocus("justification");
   }
 
   function handleDismissSuggestion() {
@@ -219,15 +247,18 @@ function DraftEntryFormDrawer({
     setClearSuggestedExclusion(true);
     setError("");
     setRevisionConflict(false);
+    setPendingFocus("applicability");
   }
 
   async function handleSubmit() {
     setSubmitted(true);
     if (justificationMissing || justificationTooLong || tooManyControls || busy) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError("");
     setRevisionConflict(false);
-    const controller = new AbortController();
     try {
       const updated = await updateIso27001SoaDraft(
         access,
@@ -247,8 +278,10 @@ function DraftEntryFormDrawer({
         },
         controller.signal,
       );
+      if (controller.signal.aborted) return;
       onSaved(updated, `${entry.annexACode} updated in draft v${updated.version.versionNumber}.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -265,7 +298,10 @@ function DraftEntryFormDrawer({
       }
       setError("Could not save this Statement of Applicability entry. Try again.");
     } finally {
-      setBusy(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -282,6 +318,8 @@ function DraftEntryFormDrawer({
       submitLabel="Save entry"
       isSubmitting={busy}
       isDirty={isDirty}
+      formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       error={revisionConflict ? undefined : error || undefined}
       disabledReason={
         justificationTooLong
@@ -325,16 +363,8 @@ function DraftEntryFormDrawer({
           <Banner
             status="warning"
             title="Currently applicable — nothing is excluded until you confirm"
-            description={`Starter control ${suggestion.starterControlId} suggests excluding this Annex A control for a cloud-native organisation.`}
+            description={`Starter control “${suggestion.starterControlTitle}” is marked as a suggested exclusion. Confirming switches this Annex A control to excluded so you can write your workspace's justification.`}
           />
-          <Facts placement="stack">
-            <MetadataListItem label="Suggested rationale">
-              <WrittenText>{suggestion.rationale}</WrittenText>
-            </MetadataListItem>
-            <MetadataListItem label="When this flips back to applicable">
-              <WrittenText>{suggestion.flipTrigger}</WrittenText>
-            </MetadataListItem>
-          </Facts>
           <Actions>
             <Button
               label="Confirm exclusion"
@@ -369,7 +399,7 @@ function DraftEntryFormDrawer({
         label="Justification"
         description={applicable
           ? "Optional rationale for why this Annex A control is included."
-          : "Required explanation for excluding this Annex A control (up to 1,000 characters)."}
+          : `Required explanation for excluding this Annex A control (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
         value={justification}
         onChange={(value) => {
           setJustification(value);

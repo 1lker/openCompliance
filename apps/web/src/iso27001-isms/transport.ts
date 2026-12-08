@@ -3,12 +3,18 @@ import {
   isCheckStatus,
   type WorkspaceAccess,
 } from "../api";
+import { isControlDate } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { personOf } from "../people/personRecord";
+import { optionalPersonOf, personOf } from "../people/personRecord";
+import { isProgramRecordId } from "../program-scope/transport";
 import { sameAccess } from "../shared/access";
 import { ApiError, errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import {
+  isNonEmptyString,
   isNonNegativeSafeInteger,
+  isNullableString,
+  isOneOf,
+  isOptionalString,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -128,27 +134,24 @@ const OBJECTIVES_PATH = "/api/iso-27001/objectives";
 const RISK_METHOD_PATH = "/api/program/risks/method";
 const RISK_SNAPSHOTS_PATH = "/api/program/risks/snapshots";
 
-const POSITIVE_ID = /^[1-9][0-9]*$/;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-const REQUIREMENT_READINESS: ReadonlySet<string> = new Set<RequirementReadiness>([
+const REQUIREMENT_READINESS: ReadonlySet<RequirementReadiness> = new Set([
   "met", "due_soon", "not_met", "not_applicable",
 ]);
-const SOA_STATUSES: ReadonlySet<string> = new Set<Iso27001SoaStatus>(["draft", "approved"]);
-const IMPLEMENTATION_STATUSES: ReadonlySet<string> = new Set<ImplementationStatus>([
+const SOA_STATUSES: ReadonlySet<Iso27001SoaStatus> = new Set(["draft", "approved"]);
+const IMPLEMENTATION_STATUSES: ReadonlySet<ImplementationStatus> = new Set([
   "not_implemented", "in_progress", "implemented",
 ]);
-const RISK_LEVELS: ReadonlySet<string> = new Set<RiskLevel>(["low", "medium", "high"]);
-const RISK_STRATEGIES: ReadonlySet<string> = new Set<RiskTreatmentStrategy>([
+const RISK_LEVELS: ReadonlySet<RiskLevel> = new Set(["low", "medium", "high"]);
+const RISK_STRATEGIES: ReadonlySet<RiskTreatmentStrategy> = new Set([
   "mitigate", "accept", "avoid", "transfer",
 ]);
-const TREATMENT_ITEM_STATUSES: ReadonlySet<string> = new Set<RiskTreatmentItemStatus>([
+const TREATMENT_ITEM_STATUSES: ReadonlySet<RiskTreatmentItemStatus> = new Set([
   "open", "in_progress", "completed",
 ]);
-const EVIDENCE_ITEM_STATES: ReadonlySet<string> = new Set<EvidenceItemState>([
+const EVIDENCE_ITEM_STATES: ReadonlySet<EvidenceItemState> = new Set([
   "missing", "current", "due_soon", "stale", "not_applicable",
 ]);
-const GAP_KINDS: ReadonlySet<string> = new Set<IsmsGapKind>([
+const GAP_KINDS: ReadonlySet<IsmsGapKind> = new Set([
   "annex_a_unlinked",
   "annex_a_evidence_not_defined",
   "annex_a_evidence_missing_or_stale",
@@ -158,49 +161,50 @@ const GAP_KINDS: ReadonlySet<string> = new Set<IsmsGapKind>([
   "risk_accepted_unapproved",
   "treatment_item_overdue",
 ]);
-const GAP_SEVERITIES: ReadonlySet<string> = new Set<IsmsGapSeverity>(["high", "medium"]);
-const RECORDED_DISPOSITIONS: ReadonlySet<string> = new Set<RecordedDisposition>([
+const GAP_SEVERITIES: ReadonlySet<IsmsGapSeverity> = new Set(["high", "medium"]);
+const RECORDED_DISPOSITIONS: ReadonlySet<RecordedDisposition> = new Set([
   "accepted", "follow_up_requested", "exception_noted",
 ]);
-const REVIEWER_TARGET_KINDS: ReadonlySet<string> = new Set<IsmsReviewerTargetKind>([
+const REVIEWER_TARGET_KINDS: ReadonlySet<IsmsReviewerTargetKind> = new Set([
   "iso27001_soa", "risk_snapshot",
 ]);
-const OBJECTIVE_STATUSES: ReadonlySet<string> = new Set<IsmsObjectiveStatus>([
+const OBJECTIVE_STATUSES: ReadonlySet<IsmsObjectiveStatus> = new Set([
   "active", "met", "retired",
 ]);
-const SCOPE_KINDS: ReadonlySet<string> = new Set<FrozenScopeEntry["kind"]>([
+const SCOPE_KINDS: ReadonlySet<FrozenScopeEntry["kind"]> = new Set([
   "system", "entity", "environment",
 ]);
-const ACCEPTANCE_STATES: ReadonlySet<string> = new Set<RiskAcceptanceState>([
+const ACCEPTANCE_STATES: ReadonlySet<RiskAcceptanceState> = new Set([
   "pending", "approved", "review_due", "rejected", "lapsed", "superseded",
 ]);
-const ACCEPTANCE_REASONS: ReadonlySet<string> = new Set<RiskAcceptanceReason>([
+const ACCEPTANCE_REASONS: ReadonlySet<RiskAcceptanceReason> = new Set([
   "RESIDUAL_RISK_WITHIN_APPETITE",
   "PROPORTIONALITY_COST_VS_IMPACT",
   "SHARED_CLOUD_PLATFORM_LIMITATION",
   "INSURED_OR_CONTRACTUALLY_CAPPED",
 ]);
-const ACCEPTANCE_DECISIONS: ReadonlySet<string> = new Set<RiskAcceptanceDecision["decision"]>([
+const ACCEPTANCE_DECISIONS: ReadonlySet<RiskAcceptanceDecision["decision"]> = new Set([
   "approved", "rejected",
 ]);
-
-function isPositiveId(value: unknown): value is string {
-  return typeof value === "string" && POSITIVE_ID.test(value);
-}
-
-function isIsoDate(value: unknown): value is string {
-  return typeof value === "string" && ISO_DATE.test(value);
-}
 
 function asString(value: unknown, field: string): string {
   if (typeof value !== "string") throw new Iso27001ScopeError(`Invalid ${field}`);
   return value;
 }
 
-function asNullableString(value: unknown, field: string): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "string") throw new Iso27001ScopeError(`Invalid ${field}`);
+function asNonEmptyString(value: unknown, field: string): string {
+  if (!isNonEmptyString(value)) throw new Iso27001ScopeError(`Invalid ${field}`);
   return value;
+}
+
+function decodeNullableString(value: unknown, field: string): string | null {
+  if (!isNullableString(value)) throw new Iso27001ScopeError(`Invalid ${field}`);
+  return value;
+}
+
+function decodeOptionalString(value: unknown, field: string): string | null {
+  if (!isOptionalString(value)) throw new Iso27001ScopeError(`Invalid ${field}`);
+  return value ?? null;
 }
 
 function asBool(value: unknown, field: string): boolean {
@@ -214,7 +218,7 @@ function asCount(value: unknown, field: string): number {
 }
 
 function decodePersonRequired(value: unknown, memberId?: string): PersonRef {
-  if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.displayName !== "string") {
     throw new Iso27001ScopeError("Invalid person record");
   }
   const checked = personOf(value, memberId ?? value.id);
@@ -223,8 +227,13 @@ function decodePersonRequired(value: unknown, memberId?: string): PersonRef {
 }
 
 function decodePersonNullable(value: unknown, memberId?: string | null): PersonRef | null {
+  if (memberId !== undefined) {
+    const checked = optionalPersonOf(value, memberId);
+    if (checked === undefined) throw new Iso27001ScopeError("Person record mismatch");
+    return checked;
+  }
   if (value === null || value === undefined) return null;
-  return decodePersonRequired(value, memberId ?? undefined);
+  return decodePersonRequired(value);
 }
 
 function verifyScope(body: unknown, access: WorkspaceAccess): { record: Record<string, unknown>; access: WorkspaceAccess } {
@@ -304,7 +313,7 @@ function decodeSubsetSummary(value: unknown): RequirementSubsetSummary {
 
 function decodeReadinessMetrics(value: unknown): Iso27001ReadinessMetrics | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || !isTimestamp(value.asOf) || !isIsoDate(value.judgedOn)) {
+  if (!isRecord(value) || !isTimestamp(value.asOf) || !isControlDate(value.judgedOn)) {
     throw new Iso27001ScopeError("Invalid readiness metrics");
   }
   return {
@@ -320,29 +329,31 @@ function decodeReadinessMetrics(value: unknown): Iso27001ReadinessMetrics | null
 export function decodeSoaHeader(value: unknown): Iso27001SoaHeader {
   if (
     !isRecord(value)
-    || !isPositiveId(value.id)
+    || !isProgramRecordId(value.id)
     || !isPositiveSafeInteger(value.versionNumber)
-    || typeof value.status !== "string"
-    || !SOA_STATUSES.has(value.status)
+    || !isOneOf(SOA_STATUSES, value.status)
     || !isPositiveSafeInteger(value.revision)
     || !isTimestamp(value.createdAt)
     || !isTimestamp(value.updatedAt)
   ) {
     throw new Iso27001ScopeError("Invalid SoA version header");
   }
-  const createdByMemberId = asString(value.createdByMemberId, "createdByMemberId");
-  const updatedByMemberId = asString(value.updatedByMemberId, "updatedByMemberId");
-  const approvedByMemberId = asNullableString(value.approvedByMemberId, "approvedByMemberId");
-  const approvedAt = asNullableString(value.approvedAt, "approvedAt");
+  const createdByMemberId = asNonEmptyString(value.createdByMemberId, "createdByMemberId");
+  const updatedByMemberId = asNonEmptyString(value.updatedByMemberId, "updatedByMemberId");
+  const approvedByMemberId = decodeNullableString(value.approvedByMemberId, "approvedByMemberId");
+  if (approvedByMemberId !== null && !isNonEmptyString(approvedByMemberId)) {
+    throw new Iso27001ScopeError("Invalid approvedByMemberId");
+  }
+  const approvedAt = decodeNullableString(value.approvedAt, "approvedAt");
   if (approvedAt !== null && !isTimestamp(approvedAt)) {
     throw new Iso27001ScopeError("Invalid approvedAt");
   }
   return {
     id: value.id,
     versionNumber: value.versionNumber,
-    status: value.status as Iso27001SoaStatus,
-    title: asString(value.title, "title"),
-    edition: asString(value.edition, "edition"),
+    status: value.status,
+    title: asNonEmptyString(value.title, "title"),
+    edition: asNonEmptyString(value.edition, "edition"),
     revision: value.revision,
     applicableCount: asCount(value.applicableCount, "applicableCount"),
     excludedCount: asCount(value.excludedCount, "excludedCount"),
@@ -361,36 +372,45 @@ export function decodeSoaHeader(value: unknown): Iso27001SoaHeader {
     approvedByMemberId,
     approvedBy: decodePersonNullable(value.approvedBy, approvedByMemberId),
     singleOperator: asBool(value.singleOperator, "singleOperator"),
-    approvalNote: asNullableString(value.approvalNote, "approvalNote"),
-    contentDigest: asNullableString(value.contentDigest, "contentDigest"),
+    approvalNote: decodeNullableString(value.approvalNote, "approvalNote"),
+    contentDigest: decodeNullableString(value.contentDigest, "contentDigest"),
     seededFromAdopted: asBool(value.seededFromAdopted, "seededFromAdopted"),
   };
 }
 
 function decodeSoaLinkedControl(value: unknown): SoaLinkedControl {
-  if (!isRecord(value) || !isPositiveId(value.controlId) || !isPositiveSafeInteger(value.controlRevision)) {
+  if (!isRecord(value) || !isProgramRecordId(value.controlId) || !isPositiveSafeInteger(value.controlRevision)) {
     throw new Iso27001ScopeError("Invalid SoA linked control");
+  }
+  const evidenceDefined = value.evidenceDefined;
+  if (evidenceDefined !== undefined && evidenceDefined !== null && typeof evidenceDefined !== "boolean") {
+    throw new Iso27001ScopeError("Invalid SoA linked control evidenceDefined");
+  }
+  const readinessState = value.readinessState;
+  if (!isOptionalString(readinessState)) {
+    throw new Iso27001ScopeError("Invalid SoA linked control readinessState");
   }
   return {
     controlId: value.controlId,
     controlRevision: value.controlRevision,
-    controlTitle: asString(value.controlTitle, "controlTitle"),
-    ...(typeof value.evidenceDefined === "boolean" || value.evidenceDefined === null
-      ? { evidenceDefined: value.evidenceDefined }
-      : {}),
-    ...(typeof value.readinessState === "string" || value.readinessState === null
-      ? { readinessState: value.readinessState }
-      : {}),
+    controlTitle: asNonEmptyString(value.controlTitle, "controlTitle"),
+    ...(evidenceDefined !== undefined ? { evidenceDefined } : {}),
+    ...(readinessState !== undefined ? { readinessState } : {}),
   };
 }
 
 function decodeSuggestedExclusion(value: unknown): SuggestedExclusion | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value)) throw new Iso27001ScopeError("Invalid suggestedExclusion");
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.starterControlId)
+    || !isNonEmptyString(value.starterControlTitle)
+  ) {
+    throw new Iso27001ScopeError("Invalid suggestedExclusion");
+  }
   return {
-    starterControlId: asString(value.starterControlId, "starterControlId"),
-    rationale: asString(value.rationale, "rationale"),
-    flipTrigger: asString(value.flipTrigger, "flipTrigger"),
+    starterControlId: value.starterControlId,
+    starterControlTitle: value.starterControlTitle,
   };
 }
 
@@ -401,21 +421,32 @@ export function decodeSoaEntry(value: unknown): Iso27001SoaEntry {
   const rawImpl = value.implementationStatus;
   let implementationStatus: ImplementationStatus | null = null;
   if (rawImpl !== null && rawImpl !== undefined) {
-    if (typeof rawImpl !== "string" || !IMPLEMENTATION_STATUSES.has(rawImpl)) {
+    if (!isOneOf(IMPLEMENTATION_STATUSES, rawImpl)) {
       throw new Iso27001ScopeError("Invalid implementationStatus");
     }
-    implementationStatus = rawImpl as ImplementationStatus;
+    implementationStatus = rawImpl;
   }
   return {
-    annexACode: asString(value.annexACode, "annexACode"),
-    annexATitle: asString(value.annexATitle, "annexATitle"),
-    domain: asString(value.domain, "domain"),
+    annexACode: asNonEmptyString(value.annexACode, "annexACode"),
+    annexATitle: asNonEmptyString(value.annexATitle, "annexATitle"),
+    domain: asNonEmptyString(value.domain, "domain"),
     position: value.position,
     applicable: asBool(value.applicable, "applicable"),
-    justification: asNullableString(value.justification, "justification"),
+    justification: decodeNullableString(value.justification, "justification"),
     implementationStatus,
     linkedControls: value.linkedControls.map(decodeSoaLinkedControl),
     suggestedExclusion: decodeSuggestedExclusion(value.suggestedExclusion),
+  };
+}
+
+export function decodeSoaDetail(value: unknown, access: WorkspaceAccess): Iso27001SoaDetail {
+  if (!isRecord(value) || !Array.isArray(value.entries)) {
+    throw new Iso27001ScopeError("Invalid SoA detail");
+  }
+  return {
+    access,
+    version: decodeSoaHeader(value.version),
+    entries: value.entries.map(decodeSoaEntry),
   };
 }
 
@@ -432,10 +463,10 @@ function decodeSoaSummary(value: unknown): Iso27001SoaSummary {
 
 function decodeRiskLevelNullable(value: unknown): RiskLevel | null {
   if (value === null || value === undefined) return null;
-  if (typeof value !== "string" || !RISK_LEVELS.has(value)) {
+  if (!isOneOf(RISK_LEVELS, value)) {
     throw new Iso27001ScopeError("Invalid risk level");
   }
-  return value as RiskLevel;
+  return value;
 }
 
 function decodeRiskScaleCriteria(value: unknown): RiskScaleCriteria {
@@ -452,10 +483,10 @@ export function decodeRiskAssessmentMethod(value: unknown): RiskAssessmentMethod
   if (!isRecord(value) || !isPositiveSafeInteger(value.revision) || !isTimestamp(value.updatedAt)) {
     throw new Iso27001ScopeError("Invalid risk assessment method");
   }
-  const updatedByMemberId = asString(value.updatedByMemberId, "updatedByMemberId");
+  const updatedByMemberId = asNonEmptyString(value.updatedByMemberId, "updatedByMemberId");
   return {
     revision: value.revision,
-    title: asString(value.title, "title"),
+    title: asNonEmptyString(value.title, "title"),
     likelihoodCriteria: decodeRiskScaleCriteria(value.likelihoodCriteria),
     impactCriteria: decodeRiskScaleCriteria(value.impactCriteria),
     ratingMatrixNote: asString(value.ratingMatrixNote, "ratingMatrixNote"),
@@ -470,34 +501,34 @@ export function decodeRiskAssessmentMethod(value: unknown): RiskAssessmentMethod
 export function decodeRiskSnapshotHeader(value: unknown): RiskAssessmentSnapshotHeader {
   if (
     !isRecord(value)
-    || !isPositiveId(value.id)
+    || !isProgramRecordId(value.id)
     || !isTimestamp(value.capturedAt)
-    || !isIsoDate(value.capturedOn)
+    || !isControlDate(value.capturedOn)
   ) {
     throw new Iso27001ScopeError("Invalid risk assessment snapshot header");
   }
-  const capturedByMemberId = asString(value.capturedByMemberId, "capturedByMemberId");
+  const capturedByMemberId = asNonEmptyString(value.capturedByMemberId, "capturedByMemberId");
   return {
     id: value.id,
-    title: asString(value.title, "title"),
-    notes: asNullableString(value.notes, "notes"),
+    title: asNonEmptyString(value.title, "title"),
+    notes: decodeNullableString(value.notes, "notes"),
     capturedAt: value.capturedAt,
     capturedOn: value.capturedOn,
     capturedByMemberId,
     capturedBy: decodePersonRequired(value.capturedBy, capturedByMemberId),
     riskCount: asCount(value.riskCount, "riskCount"),
     hasMethod: asBool(value.hasMethod, "hasMethod"),
-    contentDigest: asString(value.contentDigest, "contentDigest"),
+    contentDigest: asNonEmptyString(value.contentDigest, "contentDigest"),
   };
 }
 
 function decodeRiskTreatment(value: unknown): RiskTreatment | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || typeof value.strategy !== "string" || !RISK_STRATEGIES.has(value.strategy)) {
+  if (!isRecord(value) || !isOneOf(RISK_STRATEGIES, value.strategy)) {
     throw new Iso27001ScopeError("Invalid risk treatment");
   }
   return {
-    strategy: value.strategy as RiskTreatmentStrategy,
+    strategy: value.strategy,
     rationale: asString(value.rationale, "treatment.rationale"),
   };
 }
@@ -506,15 +537,14 @@ function decodeRiskAcceptanceDecision(value: unknown): RiskAcceptanceDecision | 
   if (value === null || value === undefined) return null;
   if (
     !isRecord(value)
-    || typeof value.decision !== "string"
-    || !ACCEPTANCE_DECISIONS.has(value.decision)
+    || !isOneOf(ACCEPTANCE_DECISIONS, value.decision)
     || !isTimestamp(value.decidedAt)
   ) {
     throw new Iso27001ScopeError("Invalid risk acceptance decision");
   }
-  const decidedByMemberId = asString(value.decidedByMemberId, "decidedByMemberId");
+  const decidedByMemberId = asNonEmptyString(value.decidedByMemberId, "decidedByMemberId");
   return {
-    decision: value.decision as RiskAcceptanceDecision["decision"],
+    decision: value.decision,
     reason: asString(value.reason, "decision.reason"),
     decidedAt: value.decidedAt,
     decidedByMemberId,
@@ -527,28 +557,26 @@ function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
   if (value === null || value === undefined) return null;
   if (
     !isRecord(value)
-    || !isPositiveId(value.id)
+    || !isProgramRecordId(value.id)
     || !isPositiveSafeInteger(value.riskRevision)
-    || typeof value.reasonCode !== "string"
-    || !ACCEPTANCE_REASONS.has(value.reasonCode)
-    || !isIsoDate(value.reviewOn)
+    || !isOneOf(ACCEPTANCE_REASONS, value.reasonCode)
+    || !isControlDate(value.reviewOn)
     || !isTimestamp(value.proposedAt)
-    || typeof value.state !== "string"
-    || !ACCEPTANCE_STATES.has(value.state)
+    || !isOneOf(ACCEPTANCE_STATES, value.state)
   ) {
     throw new Iso27001ScopeError("Invalid risk acceptance");
   }
-  const proposedByMemberId = asString(value.proposedByMemberId, "proposedByMemberId");
+  const proposedByMemberId = asNonEmptyString(value.proposedByMemberId, "proposedByMemberId");
   return {
     id: value.id,
     riskRevision: value.riskRevision,
-    reasonCode: value.reasonCode as RiskAcceptanceReason,
+    reasonCode: value.reasonCode,
     reason: asString(value.reason, "acceptance.reason"),
     reviewOn: value.reviewOn,
     proposedAt: value.proposedAt,
     proposedByMemberId,
     proposedBy: decodePersonRequired(value.proposedBy, proposedByMemberId),
-    state: value.state as RiskAcceptanceState,
+    state: value.state,
     decision: decodeRiskAcceptanceDecision(value.decision),
   };
 }
@@ -558,7 +586,7 @@ function decodeFrozenOwnerAcceptance(value: unknown): FrozenRiskOwnerAcceptance 
   if (!isRecord(value) || !isPositiveSafeInteger(value.riskRevision) || !isTimestamp(value.acceptedAt)) {
     throw new Iso27001ScopeError("Invalid owner acceptance");
   }
-  const acceptedByMemberId = asString(value.acceptedByMemberId, "acceptedByMemberId");
+  const acceptedByMemberId = asNonEmptyString(value.acceptedByMemberId, "acceptedByMemberId");
   return {
     riskRevision: value.riskRevision,
     acceptedAt: value.acceptedAt,
@@ -568,42 +596,45 @@ function decodeFrozenOwnerAcceptance(value: unknown): FrozenRiskOwnerAcceptance 
 }
 
 function decodeFrozenScopeEntry(value: unknown): FrozenScopeEntry {
-  if (!isRecord(value) || typeof value.kind !== "string" || !SCOPE_KINDS.has(value.kind)) {
+  if (!isRecord(value) || !isOneOf(SCOPE_KINDS, value.kind)) {
     throw new Iso27001ScopeError("Invalid frozen scope entry");
   }
   return {
-    id: asString(value.id, "scopeEntry.id"),
-    kind: value.kind as FrozenScopeEntry["kind"],
-    name: asString(value.name, "scopeEntry.name"),
+    id: asNonEmptyString(value.id, "scopeEntry.id"),
+    kind: value.kind,
+    name: asNonEmptyString(value.name, "scopeEntry.name"),
   };
 }
 
 function decodeFrozenTreatmentItem(value: unknown): FrozenTreatmentItem {
   if (
     !isRecord(value)
-    || !isPositiveId(value.id)
-    || !isIsoDate(value.dueOn)
-    || typeof value.status !== "string"
-    || !TREATMENT_ITEM_STATUSES.has(value.status)
+    || !isProgramRecordId(value.id)
+    || !isControlDate(value.dueOn)
+    || !isOneOf(TREATMENT_ITEM_STATUSES, value.status)
   ) {
     throw new Iso27001ScopeError("Invalid frozen treatment item");
   }
-  const ownerMemberId = asString(value.ownerMemberId, "ownerMemberId");
-  const completedAt = asNullableString(value.completedAt, "completedAt");
+  const ownerMemberId = asNonEmptyString(value.ownerMemberId, "ownerMemberId");
+  const completedAt = decodeNullableString(value.completedAt, "completedAt");
   if (completedAt !== null && !isTimestamp(completedAt)) {
     throw new Iso27001ScopeError("Invalid completedAt");
   }
+  const controlId = decodeNullableString(value.controlId, "controlId");
+  if (controlId !== null && !isProgramRecordId(controlId)) {
+    throw new Iso27001ScopeError("Invalid controlId");
+  }
   return {
     id: value.id,
-    title: asString(value.title, "treatmentItem.title"),
-    description: asNullableString(value.description, "treatmentItem.description"),
+    title: asNonEmptyString(value.title, "treatmentItem.title"),
+    description: decodeNullableString(value.description, "treatmentItem.description"),
     ownerMemberId,
     owner: decodePersonRequired(value.owner, ownerMemberId),
     dueOn: value.dueOn,
-    status: value.status as RiskTreatmentItemStatus,
+    status: value.status,
     overdueAsOfCapture: asBool(value.overdueAsOfCapture, "overdueAsOfCapture"),
-    controlId: asNullableString(value.controlId, "controlId"),
-    controlTitle: asNullableString(value.controlTitle, "controlTitle"),
+    controlId,
+    controlTitle: decodeNullableString(value.controlTitle, "controlTitle"),
     completedAt,
   };
 }
@@ -611,7 +642,7 @@ function decodeFrozenTreatmentItem(value: unknown): FrozenTreatmentItem {
 function decodeFrozenLinkedControl(value: unknown): FrozenLinkedControl {
   if (
     !isRecord(value)
-    || !isPositiveId(value.controlId)
+    || !isProgramRecordId(value.controlId)
     || !isPositiveSafeInteger(value.controlRevision)
     || !Array.isArray(value.annexACitations)
   ) {
@@ -620,15 +651,15 @@ function decodeFrozenLinkedControl(value: unknown): FrozenLinkedControl {
   return {
     controlId: value.controlId,
     controlRevision: value.controlRevision,
-    controlTitle: asString(value.controlTitle, "controlTitle"),
-    annexACitations: value.annexACitations.map((code) => asString(code, "annexACitation")),
+    controlTitle: asNonEmptyString(value.controlTitle, "controlTitle"),
+    annexACitations: value.annexACitations.map((code) => asNonEmptyString(code, "annexACitation")),
   };
 }
 
-function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
+export function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
   if (
     !isRecord(value)
-    || !isPositiveId(value.riskId)
+    || !isProgramRecordId(value.riskId)
     || !isPositiveSafeInteger(value.riskRevision)
     || !Array.isArray(value.scopeEntries)
     || !Array.isArray(value.annexACodes)
@@ -637,11 +668,11 @@ function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
   ) {
     throw new Iso27001ScopeError("Invalid frozen risk entry");
   }
-  const ownerMemberId = asString(value.ownerMemberId, "ownerMemberId");
+  const ownerMemberId = asNonEmptyString(value.ownerMemberId, "ownerMemberId");
   return {
     riskId: value.riskId,
     riskRevision: value.riskRevision,
-    title: asString(value.title, "risk.title"),
+    title: asNonEmptyString(value.title, "risk.title"),
     riskStatement: asString(value.riskStatement, "riskStatement"),
     ownerMemberId,
     owner: decodePersonRequired(value.owner, ownerMemberId),
@@ -651,7 +682,7 @@ function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
     residualLikelihood: decodeRiskLevelNullable(value.residualLikelihood),
     residualImpact: decodeRiskLevelNullable(value.residualImpact),
     treatment: decodeRiskTreatment(value.treatment),
-    annexACodes: value.annexACodes.map((code) => asString(code, "annexACode")),
+    annexACodes: value.annexACodes.map((code) => asNonEmptyString(code, "annexACode")),
     treatmentItems: value.treatmentItems.map(decodeFrozenTreatmentItem),
     linkedControls: value.linkedControls.map(decodeFrozenLinkedControl),
     acceptance: decodeRiskAcceptance(value.acceptance),
@@ -673,7 +704,7 @@ export function decodeRiskSnapshot(value: unknown): RiskAssessmentSnapshot {
 
 function decodeRiskSummary(value: unknown): Iso27001RiskSummary {
   if (!isRecord(value)) throw new Iso27001ScopeError("Invalid risk summary");
-  const methodUpdatedAt = asNullableString(value.methodUpdatedAt, "methodUpdatedAt");
+  const methodUpdatedAt = decodeOptionalString(value.methodUpdatedAt, "methodUpdatedAt");
   if (methodUpdatedAt !== null && !isTimestamp(methodUpdatedAt)) {
     throw new Iso27001ScopeError("Invalid methodUpdatedAt");
   }
@@ -695,10 +726,10 @@ function decodeClauseStatus(value: unknown): IsmsClauseStatus {
   }
   let readinessState: RequirementReadiness | null = null;
   if (value.readinessState !== null && value.readinessState !== undefined) {
-    if (typeof value.readinessState !== "string" || !REQUIREMENT_READINESS.has(value.readinessState)) {
+    if (!isOneOf(REQUIREMENT_READINESS, value.readinessState)) {
       throw new Iso27001ScopeError("Invalid clause readinessState");
     }
-    readinessState = value.readinessState as RequirementReadiness;
+    readinessState = value.readinessState;
   }
   return {
     clause: asString(value.clause, "clause"),
@@ -717,7 +748,7 @@ function decodeClauseStatus(value: unknown): IsmsClauseStatus {
       return {
         label: asString(link.label, "link.label"),
         view: asString(link.view, "link.view"),
-        section: asNullableString(link.section, "link.section"),
+        section: decodeOptionalString(link.section, "link.section"),
         count: asCount(link.count, "link.count"),
       };
     }),
@@ -727,7 +758,7 @@ function decodeClauseStatus(value: unknown): IsmsClauseStatus {
 function decodeTraceabilityRow(value: unknown): TraceabilityRow {
   if (
     !isRecord(value)
-    || !isPositiveId(value.riskId)
+    || !isProgramRecordId(value.riskId)
     || !isPositiveSafeInteger(value.riskRevision)
     || !Array.isArray(value.treatmentItems)
     || !Array.isArray(value.controls)
@@ -743,14 +774,13 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
     inherentImpact: decodeRiskLevelNullable(value.inherentImpact),
     residualLikelihood: decodeRiskLevelNullable(value.residualLikelihood),
     residualImpact: decodeRiskLevelNullable(value.residualImpact),
-    treatmentRationale: asNullableString(value.treatmentRationale, "treatmentRationale"),
+    treatmentRationale: decodeOptionalString(value.treatmentRationale, "treatmentRationale"),
     treatmentItems: value.treatmentItems.map((item): TraceTreatmentItem => {
       if (
         !isRecord(item)
-        || !isPositiveId(item.id)
-        || !isIsoDate(item.dueOn)
-        || typeof item.status !== "string"
-        || !TREATMENT_ITEM_STATUSES.has(item.status)
+        || !isProgramRecordId(item.id)
+        || !isControlDate(item.dueOn)
+        || !isOneOf(TREATMENT_ITEM_STATUSES, item.status)
       ) {
         throw new Iso27001ScopeError("Invalid trace treatment item");
       }
@@ -759,14 +789,14 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
         title: asString(item.title, "traceItem.title"),
         owner: decodePersonRequired(item.owner),
         dueOn: item.dueOn,
-        status: item.status as RiskTreatmentItemStatus,
+        status: item.status,
         overdue: asBool(item.overdue, "traceItem.overdue"),
       };
     }),
     controls: value.controls.map((node): TraceControlNode => {
       if (
         !isRecord(node)
-        || !isPositiveId(node.controlId)
+        || !isProgramRecordId(node.controlId)
         || !isPositiveSafeInteger(node.controlRevision)
         || !Array.isArray(node.annexACodes)
         || !Array.isArray(node.inForcePolicies)
@@ -795,7 +825,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
           };
         }),
         inForcePolicies: node.inForcePolicies.map((policy): TracePolicyVersion => {
-          if (!isRecord(policy) || !isPositiveId(policy.policyId) || !isPositiveSafeInteger(policy.revision) || !isIsoDate(policy.effectiveFrom)) {
+          if (!isRecord(policy) || !isProgramRecordId(policy.policyId) || !isPositiveSafeInteger(policy.revision) || !isControlDate(policy.effectiveFrom)) {
             throw new Iso27001ScopeError("Invalid trace policy version");
           }
           return {
@@ -809,16 +839,15 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
           requiredItems: node.evidence.requiredItems.map((item): TraceEvidenceItem => {
             if (
               !isRecord(item)
-              || !isPositiveId(item.id)
-              || typeof item.state !== "string"
-              || !EVIDENCE_ITEM_STATES.has(item.state)
+              || !isProgramRecordId(item.id)
+              || !isOneOf(EVIDENCE_ITEM_STATES, item.state)
             ) {
               throw new Iso27001ScopeError("Invalid trace evidence item");
             }
             return {
               id: item.id,
               name: asString(item.name, "evidenceItem.name"),
-              state: item.state as EvidenceItemState,
+              state: item.state,
             };
           }),
           checks: node.evidence.checks.map((check): TraceCheckEvidence => {
@@ -833,7 +862,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
             };
           }),
           documents: node.evidence.documents.map((doc): TraceDocumentEvidence => {
-            if (!isRecord(doc) || !isPositiveId(doc.documentId) || !isPositiveSafeInteger(doc.version) || !isIsoDate(doc.evidenceOn)) {
+            if (!isRecord(doc) || !isProgramRecordId(doc.documentId) || !isPositiveSafeInteger(doc.version) || !isControlDate(doc.evidenceOn)) {
               throw new Iso27001ScopeError("Invalid trace document");
             }
             return {
@@ -844,7 +873,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
             };
           }),
           manualEvidence: node.evidence.manualEvidence.map((item): TraceManualEvidence => {
-            if (!isRecord(item) || !isPositiveId(item.id) || !isPositiveId(item.controlId) || !isIsoDate(item.evidenceOn)) {
+            if (!isRecord(item) || !isProgramRecordId(item.id) || !isProgramRecordId(item.controlId) || !isControlDate(item.evidenceOn)) {
               throw new Iso27001ScopeError("Invalid trace manual evidence");
             }
             return {
@@ -864,33 +893,29 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
 function decodeGap(value: unknown): IsmsGap {
   if (
     !isRecord(value)
-    || typeof value.kind !== "string"
-    || !GAP_KINDS.has(value.kind)
-    || typeof value.severity !== "string"
-    || !GAP_SEVERITIES.has(value.severity)
+    || !isOneOf(GAP_KINDS, value.kind)
+    || !isOneOf(GAP_SEVERITIES, value.severity)
   ) {
     throw new Iso27001ScopeError("Invalid ISMS gap");
   }
   return {
     id: asString(value.id, "gap.id"),
-    kind: value.kind as IsmsGapKind,
-    severity: value.severity as IsmsGapSeverity,
-    referenceCode: asNullableString(value.referenceCode, "gap.referenceCode"),
+    kind: value.kind,
+    severity: value.severity,
+    referenceCode: decodeOptionalString(value.referenceCode, "gap.referenceCode"),
     title: asString(value.title, "gap.title"),
     detail: asString(value.detail, "gap.detail"),
     targetKind: asString(value.targetKind, "gap.targetKind"),
     targetId: asString(value.targetId, "gap.targetId"),
-    secondaryId: asNullableString(value.secondaryId, "gap.secondaryId"),
+    secondaryId: decodeOptionalString(value.secondaryId, "gap.secondaryId"),
   };
 }
 
 function decodeReviewerDisposition(value: unknown): IsmsReviewerDisposition {
   if (
     !isRecord(value)
-    || typeof value.targetKind !== "string"
-    || !REVIEWER_TARGET_KINDS.has(value.targetKind)
-    || typeof value.disposition !== "string"
-    || !RECORDED_DISPOSITIONS.has(value.disposition)
+    || !isOneOf(REVIEWER_TARGET_KINDS, value.targetKind)
+    || !isOneOf(RECORDED_DISPOSITIONS, value.disposition)
     || !isTimestamp(value.recordedAt)
   ) {
     throw new Iso27001ScopeError("Invalid reviewer disposition");
@@ -899,11 +924,11 @@ function decodeReviewerDisposition(value: unknown): IsmsReviewerDisposition {
     engagementId: asString(value.engagementId, "engagementId"),
     engagementTitle: asString(value.engagementTitle, "engagementTitle"),
     assuranceType: asString(value.assuranceType, "assuranceType"),
-    targetKind: value.targetKind as IsmsReviewerTargetKind,
+    targetKind: value.targetKind,
     targetId: asString(value.targetId, "targetId"),
     targetTitle: asString(value.targetTitle, "targetTitle"),
-    disposition: value.disposition as RecordedDisposition,
-    rationale: asNullableString(value.rationale, "rationale"),
+    disposition: value.disposition,
+    rationale: decodeOptionalString(value.rationale, "rationale"),
     recordedAt: value.recordedAt,
     reviewer: decodePersonRequired(value.reviewer),
   };
@@ -912,10 +937,9 @@ function decodeReviewerDisposition(value: unknown): IsmsReviewerDisposition {
 export function decodeIsmsObjective(value: unknown): IsmsObjective {
   if (
     !isRecord(value)
-    || !isPositiveId(value.id)
-    || !isIsoDate(value.targetOn)
-    || typeof value.status !== "string"
-    || !OBJECTIVE_STATUSES.has(value.status)
+    || !isProgramRecordId(value.id)
+    || !isControlDate(value.targetOn)
+    || !isOneOf(OBJECTIVE_STATUSES, value.status)
     || !Array.isArray(value.linkedControlIds)
     || !isPositiveSafeInteger(value.revision)
     || !isTimestamp(value.createdAt)
@@ -923,9 +947,9 @@ export function decodeIsmsObjective(value: unknown): IsmsObjective {
   ) {
     throw new Iso27001ScopeError("Invalid ISMS objective");
   }
-  const ownerMemberId = asString(value.ownerMemberId, "ownerMemberId");
-  const createdByMemberId = asString(value.createdByMemberId, "createdByMemberId");
-  const updatedByMemberId = asString(value.updatedByMemberId, "updatedByMemberId");
+  const ownerMemberId = asNonEmptyString(value.ownerMemberId, "ownerMemberId");
+  const createdByMemberId = asNonEmptyString(value.createdByMemberId, "createdByMemberId");
+  const updatedByMemberId = asNonEmptyString(value.updatedByMemberId, "updatedByMemberId");
   return {
     id: value.id,
     title: asString(value.title, "objective.title"),
@@ -935,7 +959,7 @@ export function decodeIsmsObjective(value: unknown): IsmsObjective {
     ownerMemberId,
     owner: decodePersonRequired(value.owner, ownerMemberId),
     ownerActive: asBool(value.ownerActive, "ownerActive"),
-    status: value.status as IsmsObjectiveStatus,
+    status: value.status,
     linkedControlIds: value.linkedControlIds.map((cid) => asString(cid, "linkedControlId")),
     revision: value.revision,
     createdAt: value.createdAt,
@@ -1000,8 +1024,8 @@ export async function listIso27001SoaVersions(
   const path = before ? `${SOA_PATH}?${new URLSearchParams({ before })}` : SOA_PATH;
   const { record, access: verifiedAccess } = await requestScopedJson(path, access, {}, signal);
   if (!Array.isArray(record.versions)) throw new Iso27001ScopeError("Invalid SoA versions page");
-  const nextBefore = asNullableString(record.nextBefore, "nextBefore");
-  if (nextBefore !== null && !isPositiveId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
+  const nextBefore = decodeOptionalString(record.nextBefore, "nextBefore");
+  if (nextBefore !== null && !isProgramRecordId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
   return {
     access: verifiedAccess,
     versions: record.versions.map(decodeSoaHeader),
@@ -1016,12 +1040,7 @@ export async function readIso27001SoaVersion(
 ): Promise<Iso27001SoaDetail> {
   const path = `${SOA_PATH}/${encodeURIComponent(id)}`;
   const { record, access: verifiedAccess } = await requestScopedJson(path, access, {}, signal);
-  if (!Array.isArray(record.entries)) throw new Iso27001ScopeError("Invalid SoA detail entries");
-  return {
-    access: verifiedAccess,
-    version: decodeSoaHeader(record.version),
-    entries: record.entries.map(decodeSoaEntry),
-  };
+  return decodeSoaDetail(record, verifiedAccess);
 }
 
 export async function createIso27001SoaDraft(
@@ -1047,12 +1066,7 @@ export async function createIso27001SoaDraft(
     },
     signal,
   );
-  if (!Array.isArray(record.entries)) throw new Iso27001ScopeError("Invalid created SoA draft");
-  return {
-    access: verifiedAccess,
-    version: decodeSoaHeader(record.version),
-    entries: record.entries.map(decodeSoaEntry),
-  };
+  return decodeSoaDetail(record, verifiedAccess);
 }
 
 export async function seedIso27001SoaFromAdopted(
@@ -1077,12 +1091,7 @@ export async function seedIso27001SoaFromAdopted(
     },
     signal,
   );
-  if (!Array.isArray(record.entries)) throw new Iso27001ScopeError("Invalid seeded SoA draft");
-  return {
-    access: verifiedAccess,
-    version: decodeSoaHeader(record.version),
-    entries: record.entries.map(decodeSoaEntry),
-  };
+  return decodeSoaDetail(record, verifiedAccess);
 }
 
 export async function updateIso27001SoaDraft(
@@ -1109,12 +1118,7 @@ export async function updateIso27001SoaDraft(
     },
     signal,
   );
-  if (!Array.isArray(record.entries)) throw new Iso27001ScopeError("Invalid updated SoA draft");
-  return {
-    access: verifiedAccess,
-    version: decodeSoaHeader(record.version),
-    entries: record.entries.map(decodeSoaEntry),
-  };
+  return decodeSoaDetail(record, verifiedAccess);
 }
 
 export async function approveIso27001SoaVersion(
@@ -1146,12 +1150,7 @@ export async function approveIso27001SoaVersion(
     },
     signal,
   );
-  if (!Array.isArray(record.entries)) throw new Iso27001ScopeError("Invalid approved SoA");
-  return {
-    access: verifiedAccess,
-    version: decodeSoaHeader(record.version),
-    entries: record.entries.map(decodeSoaEntry),
-  };
+  return decodeSoaDetail(record, verifiedAccess);
 }
 
 export async function exportIso27001SoaVersion(
@@ -1241,8 +1240,8 @@ export async function listRiskAssessmentSnapshots(
   const path = before ? `${RISK_SNAPSHOTS_PATH}?${new URLSearchParams({ before })}` : RISK_SNAPSHOTS_PATH;
   const { record, access: verifiedAccess } = await requestScopedJson(path, access, {}, signal);
   if (!Array.isArray(record.snapshots)) throw new Iso27001ScopeError("Invalid risk snapshots page");
-  const nextBefore = asNullableString(record.nextBefore, "nextBefore");
-  if (nextBefore !== null && !isPositiveId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
+  const nextBefore = decodeOptionalString(record.nextBefore, "nextBefore");
+  if (nextBefore !== null && !isProgramRecordId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
   return {
     access: verifiedAccess,
     snapshots: record.snapshots.map(decodeRiskSnapshotHeader),
@@ -1328,8 +1327,8 @@ export async function listIsmsObjectives(
   const path = before ? `${OBJECTIVES_PATH}?${new URLSearchParams({ before })}` : OBJECTIVES_PATH;
   const { record, access: verifiedAccess } = await requestScopedJson(path, access, {}, signal);
   if (!Array.isArray(record.objectives)) throw new Iso27001ScopeError("Invalid ISMS objectives page");
-  const nextBefore = asNullableString(record.nextBefore, "nextBefore");
-  if (nextBefore !== null && !isPositiveId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
+  const nextBefore = decodeOptionalString(record.nextBefore, "nextBefore");
+  if (nextBefore !== null && !isProgramRecordId(nextBefore)) throw new Iso27001ScopeError("Invalid nextBefore");
   return {
     access: verifiedAccess,
     objectives: record.objectives.map(decodeIsmsObjective),

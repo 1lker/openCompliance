@@ -6,12 +6,13 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { SELECTION_LIST_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -21,11 +22,11 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
-import { personName } from "../ui/personName";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
+import { reviewerDisplayName } from "./helpers";
 import { listApprovedIso27001SoaVersions } from "./iso27001Transport";
 import {
   assuranceChoiceKeys,
@@ -49,18 +50,13 @@ const IMPLEMENTATION_LABELS: Record<NonNullable<Iso27001SoaEntry["implementation
   not_implemented: "Not implemented",
 };
 
-function reviewerDisplayName(entry: AuditFeedbackEvent): string | null {
-  if (entry.author) return personName(entry.author);
-  return entry.authorDisplayName?.trim() || null;
-}
-
 function selectionErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof EngagementApiError)) return fallback;
   switch (error.code) {
     case "iso27001_soa_not_approved":
       return "Only an approved ISO 27001 Statement of Applicability version can be selected.";
     case "audit_selection_limit":
-      return "This engagement already holds the maximum of 50 selected records.";
+      return `This engagement already holds the maximum of ${SELECTION_LIST_MAX} selected records.`;
     case "engagement_completed":
     case "engagement_revoked":
       return "This engagement is closed, so its selections cannot be changed.";
@@ -79,6 +75,7 @@ function SelectIsoSoaDrawer({
   access,
   engagementId,
   currentId,
+  returnFocusFallbackRef,
   onSelected,
   onClose,
   onEngagementMissing,
@@ -87,6 +84,7 @@ function SelectIsoSoaDrawer({
   access: WorkspaceAccess;
   engagementId: string;
   currentId: string | null;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSelected: () => void;
   onClose: () => void;
   onEngagementMissing: () => void;
@@ -96,6 +94,13 @@ function SelectIsoSoaDrawer({
   const [selectedId, setSelectedId] = useState<string>(currentId ?? "");
   const [submitError, setSubmitError] = useState("");
   const selectMutation = useSelectEngagementIso27001Soa(access, engagementId);
+  const controllerRef = useRef<AbortController | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+  }, [scopeKey]);
 
   const onAccessError = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAuthFailure(failure);
@@ -125,14 +130,19 @@ function SelectIsoSoaDrawer({
 
   async function submit() {
     if (!selectedId || selectMutation.isPending) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setSubmitError("");
     try {
-      await selectMutation.mutateAsync({ soaVersionId: selectedId });
+      await selectMutation.mutateAsync({ soaVersionId: selectedId, signal: controller.signal });
+      if (controller.signal.aborted) return;
       toast.done(currentId ? "ISO 27001 Statement of Applicability replaced." : "ISO 27001 Statement of Applicability selected.");
       onSelected();
     } catch (failure: unknown) {
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure) || failure instanceof ControlScopeError) {
+        onAuthFailure(isAuthError(failure) ? failure : undefined);
         return;
       }
       if (isNotFoundError(failure)) {
@@ -140,6 +150,10 @@ function SelectIsoSoaDrawer({
         return;
       }
       setSubmitError(selectionErrorMessage(failure, "Could not select the ISO 27001 Statement of Applicability. Try again."));
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
     }
   }
 
@@ -155,6 +169,7 @@ function SelectIsoSoaDrawer({
       isDirty={selectedId !== (currentId ?? "")}
       disabledReason={!selectedId ? "Choose an approved Statement of Applicability version." : undefined}
       error={submitError || undefined}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {versions.status === "error" && (
         <Banner
@@ -187,6 +202,7 @@ function IsoSoaInspectorDrawer({
   soa,
   latestDisposition,
   isOpen,
+  returnFocusFallbackRef,
   onClose,
   onEngagementMissing,
   onAuthFailure,
@@ -196,6 +212,7 @@ function IsoSoaInspectorDrawer({
   soa: Iso27001SoaHeader;
   latestDisposition?: AuditFeedbackEvent;
   isOpen: boolean;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -228,6 +245,7 @@ function IsoSoaInspectorDrawer({
       subtitle={version.title}
       isOpen={isOpen}
       onClose={onClose}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <PeekBlock title="Statement details">
         <Facts placement="stack">
@@ -370,6 +388,18 @@ export default function SelectedIsoSoaSection({
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const removeMutation = useRemoveEngagementIso27001Soa(access, engagementId);
+  const removeControllerRef = useRef<AbortController | null>(null);
+  const headingFallbackRef = useRef<HTMLElement | null>(null);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  useEffect(() => {
+    headingFallbackRef.current = document.getElementById("selected-iso-soa-heading");
+  }, []);
+
+  useEffect(() => () => {
+    removeControllerRef.current?.abort();
+    removeControllerRef.current = null;
+  }, [scopeKey]);
 
   useEffect(() => {
     if (!inspectorRef) return;
@@ -383,15 +413,20 @@ export default function SelectedIsoSoaSection({
 
   async function confirmRemove() {
     if (removeMutation.isPending) return;
+    removeControllerRef.current?.abort();
+    const controller = new AbortController();
+    removeControllerRef.current = controller;
     setRemoveError("");
     try {
-      await removeMutation.mutateAsync({});
+      await removeMutation.mutateAsync({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setRemoving(false);
       toast.done("ISO 27001 Statement of Applicability removed from engagement.");
       onChanged();
     } catch (failure: unknown) {
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure) || failure instanceof ControlScopeError) {
+        onAuthFailure(isAuthError(failure) ? failure : undefined);
         return;
       }
       if (isNotFoundError(failure)) {
@@ -400,6 +435,10 @@ export default function SelectedIsoSoaSection({
         return;
       }
       setRemoveError(selectionErrorMessage(failure, "Could not remove the selected Statement of Applicability. Try again."));
+    } finally {
+      if (removeControllerRef.current === controller) {
+        removeControllerRef.current = null;
+      }
     }
   }
 
@@ -408,7 +447,10 @@ export default function SelectedIsoSoaSection({
       <Button
         label="Inspect statement"
         variant="secondary"
-        onClick={() => setInspecting(true)}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          setInspecting(true);
+        }}
       />
       {canReview && (
         <ReviewerFeedbackActions
@@ -425,7 +467,10 @@ export default function SelectedIsoSoaSection({
         <Button
           label="Replace version"
           variant="secondary"
-          onClick={() => setSelecting(true)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setSelecting(true);
+          }}
         />
       )}
     </>
@@ -433,7 +478,10 @@ export default function SelectedIsoSoaSection({
     <Button
       label="Select version"
       variant="secondary"
-      onClick={() => setSelecting(true)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setSelecting(true);
+      }}
     />
   ) : undefined;
 
@@ -454,6 +502,7 @@ export default function SelectedIsoSoaSection({
       title="ISO 27001 Statement of Applicability"
       mark={{ kind: "framework", id: "iso-iec-27001" }}
       headingId="selected-iso-soa-heading"
+      isFocusTarget
       level={2}
       actions={actions}
       menu={menu}
@@ -516,6 +565,7 @@ export default function SelectedIsoSoaSection({
           soa={soa}
           latestDisposition={latestDisposition}
           isOpen={inspecting}
+          returnFocusFallbackRef={headingFallbackRef}
           onClose={() => setInspecting(false)}
           onEngagementMissing={onEngagementMissing}
           onAuthFailure={onAuthFailure}
@@ -527,6 +577,7 @@ export default function SelectedIsoSoaSection({
           access={access}
           engagementId={engagementId}
           currentId={soa?.id ?? null}
+          returnFocusFallbackRef={headingFallbackRef}
           onSelected={() => {
             setSelecting(false);
             onChanged();
@@ -551,6 +602,7 @@ export default function SelectedIsoSoaSection({
           actionVariant="destructive"
           cancelLabel="Cancel"
           isBusy={removeMutation.isPending}
+          returnFocusFallbackRef={headingFallbackRef}
           onConfirm={() => void confirmRemove()}
         />
       )}

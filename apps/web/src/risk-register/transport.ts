@@ -6,7 +6,7 @@ import type { components, paths } from "../generated/schema";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
-import { isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { FieldProblem } from "../ui/feedback";
 import {
@@ -267,15 +267,17 @@ function decodeOwnerAcceptance(value: unknown, revision: number): RiskOwnerAccep
   }
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function decodeTreatmentItemCounts(value: unknown): TreatmentItemCounts | undefined {
   if (value === undefined) return undefined;
   const raw = record(value);
   const { total, open, inProgress, completed, overdue } = raw;
-  if (!isCount(total) || !isCount(open) || !isCount(inProgress) || !isCount(completed) || !isCount(overdue)) {
+  if (
+    !isNonNegativeSafeInteger(total)
+    || !isNonNegativeSafeInteger(open)
+    || !isNonNegativeSafeInteger(inProgress)
+    || !isNonNegativeSafeInteger(completed)
+    || !isNonNegativeSafeInteger(overdue)
+  ) {
     throw new ControlScopeError();
   }
   return { total, open, inProgress, completed, overdue };

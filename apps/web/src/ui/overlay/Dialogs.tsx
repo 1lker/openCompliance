@@ -9,6 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { Actions } from "../layout/Actions";
+import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
 const noValidate: Record<string, unknown> = { noValidate: true };
@@ -34,6 +35,8 @@ export type FormDialogProps = {
   formAriaLabel?: string;
   /** When false, renders children in `VStack gap={4}` without wrapping in `FormLayout`. */
   useFormLayout?: boolean;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
@@ -60,8 +63,10 @@ export function FormDialog({
   formRef,
   formAriaLabel,
   useFormLayout = true,
+  returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
   const close = (open: boolean) => { if (!open && !isSubmitting) onClose(); };
 
@@ -135,6 +140,8 @@ export type ConfirmDialogProps = {
   isBusy?: boolean;
   /** Optional error message prepended to the description when a confirm action fails. */
   error?: string;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onConfirm: () => void;
 };
 
@@ -152,8 +159,10 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   isBusy = false,
   error,
+  returnFocusFallbackRef,
   onConfirm,
 }: ConfirmDialogProps) {
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
   return (
     <AlertDialog
       isOpen={isOpen}
@@ -187,6 +196,8 @@ export type ReasonDialogProps = {
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
   error?: string;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSubmit: () => void;
   children?: ReactNode;
 };
@@ -213,6 +224,7 @@ export function ReasonDialog({
   isSubmitting = false,
   isSubmitDisabled = false,
   error,
+  returnFocusFallbackRef,
   onSubmit,
   children,
 }: ReasonDialogProps) {
@@ -229,6 +241,7 @@ export function ReasonDialog({
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
       error={error}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {consequence && (
         typeof consequence === "string"
@@ -259,6 +272,8 @@ export type InfoDialogProps = {
   /** Shows a close icon button in the header; set false when Close button in footer is the sole dismiss control. */
   hasHeaderClose?: boolean;
   footer?: ReactNode;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
@@ -275,8 +290,10 @@ export function InfoDialog({
   closeLabel = "Close",
   hasHeaderClose = true,
   footer,
+  returnFocusFallbackRef,
   children,
 }: InfoDialogProps) {
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
   const close = (open: boolean) => { if (!open) onClose(); };
   return (
     <Dialog isOpen={isOpen} onOpenChange={close} purpose={purpose} width={DIALOG_WIDTH}>

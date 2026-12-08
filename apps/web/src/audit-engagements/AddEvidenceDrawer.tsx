@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import {
   listInternalAudits,
@@ -295,6 +296,7 @@ export default function AddEvidenceDrawer({
   heldRiskSnapshotIds = [],
   heldCount,
   onAdded,
+  onPartialCommit,
   onClose,
   onEngagementMissing,
   onAuthFailure,
@@ -313,6 +315,8 @@ export default function AddEvidenceDrawer({
   heldCount: number;
   /** `added` is false when the engagement already held every chosen item. */
   onAdded: (added: boolean) => void;
+  /** Called when one or more selections committed before a subsequent step failed. */
+  onPartialCommit?: () => void;
   onClose: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -335,7 +339,14 @@ export default function AddEvidenceDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const running = useRef<AbortController | null>(null);
-  useEffect(() => () => running.current?.abort(), []);
+  const scopeKey = `${access.workspaceId}:${access.memberId}`;
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      running.current?.abort();
+      running.current = null;
+    };
+  }, [scopeKey]);
   const governanceChosen = internalAuditIds.length + managementReviewIds.length + nonconformityIds.length;
   const standardChosen = policyIds.length + documents.length + riskIds.length + governanceChosen;
   const isoSoaNewSlots = isoSoaVersionId && !heldIsoSoaVersionId ? 1 : 0;
@@ -352,13 +363,16 @@ export default function AddEvidenceDrawer({
 
   async function submit() {
     if (busy || !hasAnySelection) return;
+    running.current?.abort();
     const controller = new AbortController();
     running.current = controller;
     setBusy(true);
     setError("");
-    const signal = withRequestTimeout(controller.signal);
+    let anyAdded = false;
+    let committedCount = 0;
+    let committedIso = false;
+    const pendingSnapshots = [...riskSnapshotIds];
     try {
-      let anyAdded = false;
       if (standardChosen > 0) {
         const { added } = await addEngagementEvidence(access, engagement.id, {
           policyIds,
@@ -367,35 +381,64 @@ export default function AddEvidenceDrawer({
           ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
           ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
           documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
-        }, signal);
+        }, withRequestTimeout(controller.signal));
+        if (controller.signal.aborted) return;
         anyAdded = anyAdded || added;
+        committedCount += 1;
+        setPolicyIds([]);
+        setRiskIds([]);
+        setDocuments([]);
+        setInternalAuditIds([]);
+        setManagementReviewIds([]);
+        setNonconformityIds([]);
       }
-      const actor = { workspaceId: access.workspaceId, memberId: access.memberId };
       if (isoSoaVersionId) {
-        await selectEngagementIso27001Soa(engagement.id, actor, isoSoaVersionId, signal);
+        await selectEngagementIso27001Soa(engagement.id, access, isoSoaVersionId, controller.signal);
+        if (controller.signal.aborted) return;
         anyAdded = true;
+        committedIso = true;
+        committedCount += 1;
+        setIsoSoaVersionId(null);
       }
-      for (const snapshotId of riskSnapshotIds) {
-        await selectEngagementRiskSnapshot(engagement.id, actor, snapshotId, signal);
+      for (const snapshotId of pendingSnapshots) {
+        await selectEngagementRiskSnapshot(engagement.id, access, snapshotId, controller.signal);
+        if (controller.signal.aborted) return;
         anyAdded = true;
+        committedIso = true;
+        committedCount += 1;
+        setRiskSnapshotIds((prev) => prev.filter((id) => id !== snapshotId));
       }
-      if (isoSoaVersionId || riskSnapshotIds.length > 0) {
+      if (committedIso) {
         void invalidateIso27001ReadinessForEngagement(queryClient, access);
       }
       if (!controller.signal.aborted) onAdded(anyAdded);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
+      if (committedIso) {
+        void invalidateIso27001ReadinessForEngagement(queryClient, access);
+      }
+      if (committedCount > 0) {
+        onPartialCommit?.();
+      }
+      if (isAuthError(failure) || failure instanceof ControlScopeError) {
+        onAuthFailure(isAuthError(failure) ? failure : undefined);
         return;
       }
       if (isNotFoundError(failure)) {
         onEngagementMissing();
         return;
       }
-      setError(failureMessage(failure));
+      const detail = failureMessage(failure);
+      setError(
+        committedCount > 0
+          ? `Earlier selections were added to the engagement before a later step failed. ${detail}`
+          : detail,
+      );
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (running.current === controller) {
+        running.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 

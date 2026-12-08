@@ -12,6 +12,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { personName } from "../ui/personName";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -558,4 +559,9 @@ export function roleLabel(role: WorkspaceAccess["role"]): string {
   if (role === "operator") return "Operator";
   if (role === "reviewer") return "Reviewer";
   return "Tester";
+}
+
+export function reviewerDisplayName(entry: AuditFeedbackEvent): string | null {
+  if (entry.author) return personName(entry.author);
+  return entry.authorDisplayName?.trim() || null;
 }
