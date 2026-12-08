@@ -39,19 +39,21 @@ pub const DEFAULT_PROTECTION_READ: &str = "defaultDeploymentProtection:read";
 pub const DOMAIN_CERT_READ: &str = "domainCertificate:list,read";
 /// Lists custom domains verified on each project.
 pub const PROJECT_DOMAIN_READ: &str = "projectDomain:list,read";
-/// Lists project environment variable metadata (always with `decrypt=false`, never values).
+/// Lists project environment variable metadata (metadata-only decoding, never values).
 pub const PROJECT_ENV_READ: &str = "projectEnvVars:list,read";
 /// Lists team shared environment variable metadata (never values).
 pub const SHARED_ENV_READ: &str = "sharedEnvVars:list,read";
 
 pub const SOURCE: &str = "Vercel REST API";
-pub const COLLECTOR_VERSION: &str = "vercel-collector@1";
+pub const COLLECTOR_VERSION: &str = "vercel-collector@2";
+pub const COLLECTOR_VERSION_V1: &str = "vercel-collector@1";
 
 const OWNER_COUNT_PERMISSIONS: [&str; 2] = [TEAM_READ, TEAM_MEMBERS_LIST];
 const LEAVERS_PERMISSIONS: [&str; 2] = [TEAM_READ, TEAM_MEMBERS_LIST];
 const SAML_PERMISSIONS: [&str; 2] = [TEAM_READ, SAML_CONFIG_READ];
 const AUDIT_DRAIN_PERMISSIONS: [&str; 2] = [TEAM_READ, DRAIN_READ];
 const WAF_PERMISSIONS: [&str; 2] = [PROJECT_READ, IP_BLOCKING_READ];
+const WAF_V2_PERMISSIONS: [&str; 3] = [TEAM_READ, PROJECT_READ, IP_BLOCKING_READ];
 const PREVIEW_PERMISSIONS: [&str; 2] = [PROJECT_READ, DEFAULT_PROTECTION_READ];
 const GIT_FORK_PERMISSIONS: [&str; 1] = [PROJECT_READ];
 const TLS_CERT_PERMISSIONS: [&str; 3] = [DOMAIN_CERT_READ, PROJECT_READ, PROJECT_DOMAIN_READ];
@@ -117,12 +119,19 @@ pub const AUDIT_LOG_DRAIN: RuleIdentity = identity(
 
 pub const WAF_ENABLED: RuleIdentity = identity(
     "vercel-waf-enabled",
-    "vercel-waf-enabled@1",
+    "vercel-waf-enabled@2",
     "vercel-waf-enabled",
-    &WAF_PERMISSIONS,
+    &WAF_V2_PERMISSIONS,
     "Vercel Web Application Firewall enabled on every project",
-    "Every project in the Vercel team must have Vercel Web Application Firewall active in its published firewall configuration.",
+    "Every project in the Vercel team must have Vercel Web Application Firewall enabled with at least one active enforcing rule, IP block, managed ruleset, or OWASP Core Ruleset group.",
 );
+
+pub const WAF_ENABLED_V1: RuleIdentity = RuleIdentity {
+    version: "vercel-waf-enabled@1",
+    permissions: &WAF_PERMISSIONS,
+    statement: "Every project in the Vercel team must have Vercel Web Application Firewall active in its published firewall configuration.",
+    ..WAF_ENABLED
+};
 
 pub const PREVIEW_DEPLOYMENT_PROTECTION: RuleIdentity = identity(
     "vercel-preview-deployment-protection",
@@ -153,12 +162,18 @@ pub const TLS_CERTIFICATES_VALID: RuleIdentity = identity(
 
 pub const ENV_NO_READABLE_SECRETS: RuleIdentity = identity(
     "vercel-env-no-readable-secrets",
-    "vercel-env-no-readable-secrets@1",
+    "vercel-env-no-readable-secrets@2",
     "vercel-env-secrets",
     &ENV_READABLE_PERMISSIONS,
     "No secret environment variable stored readable or plaintext",
-    "No non-system project or shared environment variable may be stored as plaintext or leave a credential-named secret readable instead of write-only sensitive.",
+    "No non-system project or shared environment variable may carry Vercel's readable-secret issue, store a credential-named secret outside write-only sensitive storage, or use plaintext type 'plain' without Config visibility or a browser-public prefix.",
 );
+
+pub const ENV_NO_READABLE_SECRETS_V1: RuleIdentity = RuleIdentity {
+    version: "vercel-env-no-readable-secrets@1",
+    statement: "No non-system project or shared environment variable may be stored as plaintext or leave a credential-named secret readable instead of write-only sensitive.",
+    ..ENV_NO_READABLE_SECRETS
+};
 
 pub const PRODUCTION_SECRETS_SEPARATED: RuleIdentity = identity(
     "vercel-production-secrets-separated",
@@ -181,6 +196,9 @@ pub const ALL: [RuleIdentity; 10] = [
     ENV_NO_READABLE_SECRETS,
     PRODUCTION_SECRETS_SEPARATED,
 ];
+
+/// Historical `@1` rule identities kept replayable for exported bundles recorded before `@2`.
+pub const V1_RULES: [RuleIdentity; 2] = [WAF_ENABLED_V1, ENV_NO_READABLE_SECRETS_V1];
 
 pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
@@ -233,15 +251,24 @@ pub const CATALOG: [CatalogRule; 10] = [
     },
     CatalogRule {
         rule: WAF_ENABLED,
-        resource_scope: "The active Vercel WAF configuration of every project in the Vercel team.",
-        how_to_fix: "Enable Vercel WAF on each listed project under Project > Firewall and publish the active configuration. When evidence is insufficient under Pro Viewer (VIEWER_FOR_PLUS), note that ipBlocking:list,read is omitted from Pro Viewer.",
-        versions: &[RuleVersion {
-            version: WAF_ENABLED.version,
-            checks: "Lists every project in the team and reads each project's active firewall configuration to confirm firewallEnabled is true.",
-            passes_when: "Every project in the team was listed and reports firewallEnabled: true in its active firewall configuration.",
-            fails_when: "Any project reports firewallEnabled: false in its active firewall configuration.",
-            insufficient_when: "The project list is empty or incomplete, or any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled.",
-        }],
+        resource_scope: "The active Vercel WAF configuration of every project in the Vercel team, along with team plan and project tier for OWASP Core Ruleset entitlement.",
+        how_to_fix: "Enable Vercel WAF on each listed project under Project > Firewall, turn on active enforcing OWASP Core Ruleset groups (Enterprise or Pro Priority projects), enforcing Managed Rulesets, or enforcing custom WAF rules/IP blocks (not log-only), and publish the active configuration. When evidence is insufficient under Pro Viewer (VIEWER_FOR_PLUS), note that ipBlocking:list,read is omitted from Pro Viewer.",
+        versions: &[
+            RuleVersion {
+                version: WAF_ENABLED.version,
+                checks: "Lists every project in the team, reads each project's active firewall configuration, and verifies both firewallEnabled: true and at least one active enforcing WAF rule, IP block, managed ruleset, or OWASP Core Ruleset group (not log-only), using team plan and project tier to determine OWASP Core Ruleset entitlement.",
+                passes_when: "Every project in the team was listed and reports firewallEnabled: true with at least one active enforcing OWASP Core Ruleset group (action deny), enforcing Managed Ruleset (action deny or challenge), active enforcing custom rule (deny, challenge, rate_limit or redirect), or enforcing IP block (deny or challenge).",
+                fails_when: "Any project reports firewallEnabled: false, or an Enterprise project or Pro Priority/Critical project reports firewallEnabled: true with zero active enforcing rules, IP blocks, managed rulesets, or OWASP Core Ruleset groups (including log-only configurations).",
+                insufficient_when: "The project list is empty or incomplete, any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled, a Hobby or standard Pro project has firewallEnabled: true with no active enforcing rules (OWASP Core Ruleset is out of licence on Hobby and standard Pro), or team plan could not be verified when a project has no active enforcing rules.",
+            },
+            RuleVersion {
+                version: WAF_ENABLED_V1.version,
+                checks: "Lists every project in the team and reads each project's active firewall configuration to confirm firewallEnabled is true.",
+                passes_when: "Every project in the team was listed and reports firewallEnabled: true in its active firewall configuration.",
+                fails_when: "Any project reports firewallEnabled: false in its active firewall configuration.",
+                insufficient_when: "The project list is empty or incomplete, or any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled.",
+            },
+        ],
     },
     CatalogRule {
         rule: PREVIEW_DEPLOYMENT_PROTECTION,
@@ -281,15 +308,24 @@ pub const CATALOG: [CatalogRule; 10] = [
     },
     CatalogRule {
         rule: ENV_NO_READABLE_SECRETS,
-        resource_scope: "Metadata of project environment variables (read with decrypt=false) and team shared environment variables.",
-        how_to_fix: "Recreate each flagged credential as a write-only Secret (type sensitive, visibility secret) and rotate the underlying credential. Under Viewer roles that lack projectEnvVars:list,read or sharedEnvVars:list,read, the check stays insufficient evidence.",
-        versions: &[RuleVersion {
-            version: ENV_NO_READABLE_SECRETS.version,
-            checks: "Reads project environment variable metadata with decrypt=false and team shared environment variable metadata without ever reading or storing values. Flags readable-secret security issues, plaintext variables and credential-named variables not stored as write-only secrets.",
-            passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
-            fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, uses type plain, or has a non-public-prefix credential-like key stored readable instead of sensitive/secret.",
-            insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
-        }],
+        resource_scope: "Metadata of project environment variables and team shared environment variables (values are never decoded or stored).",
+        how_to_fix: "Recreate each flagged credential as a write-only Secret (type sensitive, visibility secret) and rotate the underlying credential. For non-sensitive configuration stored with type plain, set visibility to Config (or use a browser-public prefix such as NEXT_PUBLIC_, VITE_ or PUBLIC_). Under Viewer roles that lack projectEnvVars:list,read or sharedEnvVars:list,read, the check stays insufficient evidence.",
+        versions: &[
+            RuleVersion {
+                version: ENV_NO_READABLE_SECRETS.version,
+                checks: "Reads project and team shared environment variable metadata without ever decoding or storing values. Flags Vercel readable-secret security issues, credential-named variables not stored as write-only secrets, and type plain variables that lack Config visibility and a browser-public prefix (NEXT_PUBLIC_, VITE_, PUBLIC_).",
+                passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
+                fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, has a non-public-prefix credential-like key stored with type plain or readable instead of write-only sensitive/secret, or uses type plain without Config visibility or a browser-public prefix.",
+                insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+            },
+            RuleVersion {
+                version: ENV_NO_READABLE_SECRETS_V1.version,
+                checks: "Reads project and team shared environment variable metadata without ever decoding or storing values. Flags readable-secret security issues, all plaintext variables and credential-named variables not stored as write-only secrets.",
+                passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
+                fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, uses type plain, or has a non-public-prefix credential-like key stored readable instead of sensitive/secret.",
+                insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+            },
+        ],
     },
     CatalogRule {
         rule: PRODUCTION_SECRETS_SEPARATED,
@@ -297,7 +333,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Separate Production Secret Values under Team Settings > Security & Privacy, split any Secret targeting both production and preview or development into separate entries, and rotate the shared secret.",
         versions: &[RuleVersion {
             version: PRODUCTION_SECRETS_SEPARATED.version,
-            checks: "Reads team disjunctiveProductionSecretPolicy and project and shared environment variable metadata (always with decrypt=false, never storing values) to verify that Separate Production Secret Values is enabled on team plans and no non-exempt secret variable spans production together with preview or development targets.",
+            checks: "Reads team disjunctiveProductionSecretPolicy and project and shared environment variable metadata (metadata-only decoding, never storing values) to verify that Separate Production Secret Values is enabled on team plans and no non-exempt secret variable spans production together with preview or development targets.",
             passes_when: "Team disjunctiveProductionSecretPolicy is 'on', all project and shared environment variable metadata was read in full with zero hidden production variables, and no non-exempt secret variable is shared across production and non-production targets.",
             fails_when: "Team disjunctiveProductionSecretPolicy is not 'on' on a team plan, or any non-exempt secret or sensitive variable carries flags-secret-needs-split or targets production together with preview or development.",
             insufficient_when: "Team metadata, projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), hiddenProductionEnvCount is greater than zero, or disjunctiveProductionSecretPolicy is absent (including on Hobby personal accounts).",
@@ -435,9 +471,9 @@ pub const PARAMETERS: [RuleParameters; 6] = [
     },
 ];
 
-/// The replay judges matching [`PARAMETERS`]. Only these six rules carry settings and judged
-/// inputs in their recorded checks.
-pub const JUDGES: [Judge; 6] = [
+/// The replay judges matching [`PARAMETERS`], including historical `@1` rule versions whose
+/// judged input shape remains replayable offline.
+pub const JUDGES: [Judge; 7] = [
     Judge {
         rule_id: TEAM_OWNER_COUNT.id,
         rule_version: TEAM_OWNER_COUNT.version,
@@ -464,6 +500,11 @@ pub const JUDGES: [Judge; 6] = [
         judge: judge_env_readable,
     },
     Judge {
+        rule_id: ENV_NO_READABLE_SECRETS_V1.id,
+        rule_version: ENV_NO_READABLE_SECRETS_V1.version,
+        judge: judge_env_readable,
+    },
+    Judge {
         rule_id: PRODUCTION_SECRETS_SEPARATED.id,
         rule_version: PRODUCTION_SECRETS_SEPARATED.version,
         judge: judge_production_secrets,
@@ -475,7 +516,7 @@ pub const JUDGES: [Judge; 6] = [
 #[serde(rename_all = "snake_case")]
 #[schema(as = VercelSourceError)]
 pub enum SourceError {
-    /// HTTP 401: invalid, revoked or expired token.
+    /// HTTP 401 or HTTP 403 (`invalidToken` / `missingToken`): invalid, revoked or expired token.
     Authentication,
     /// HTTP 403: the token's role lacks the permission for this endpoint.
     PermissionDenied,
@@ -779,6 +820,25 @@ pub struct FirewallConfig {
     pub bot_id_enabled: Option<bool>,
     pub rule_count: usize,
     pub ip_count: usize,
+    #[serde(default)]
+    pub enforcing_managed_rules: Vec<String>,
+    #[serde(default)]
+    pub enforcing_crs_groups: Vec<String>,
+    #[serde(default)]
+    pub enforcing_rule_count: usize,
+    #[serde(default)]
+    pub enforcing_ip_count: usize,
+    #[serde(default)]
+    pub log_only_count: usize,
+}
+
+impl FirewallConfig {
+    fn has_enforcing(&self) -> bool {
+        !self.enforcing_managed_rules.is_empty()
+            || !self.enforcing_crs_groups.is_empty()
+            || self.enforcing_rule_count > 0
+            || self.enforcing_ip_count > 0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -898,13 +958,21 @@ impl Receipt {
     }
 
     /// Replays every rule offline from the recorded inputs and recorded settings, ignoring the
-    /// stored outcomes map. `None` for a collector version this release does not know.
+    /// stored outcomes map. Replays both `"vercel-collector@2"` (`@2` rule semantics) and
+    /// historical `"vercel-collector@1"` (`@1` semantics for `vercel-waf-enabled@1` and
+    /// `vercel-env-no-readable-secrets@1`). Returns `None` for a collector version this release
+    /// does not know.
     pub fn replay(&self) -> Option<BTreeMap<String, Outcome>> {
-        if self.collector_version != COLLECTOR_VERSION {
-            return None;
-        }
         let settings = self.inputs.settings.to_rule_settings();
-        let results = evaluate_all("receipt", &self.inputs, &settings, self.inputs.observed_at);
+        let results = match self.collector_version.as_str() {
+            COLLECTOR_VERSION => {
+                evaluate_all("receipt", &self.inputs, &settings, self.inputs.observed_at)
+            }
+            COLLECTOR_VERSION_V1 => {
+                evaluate_all_v1("receipt", &self.inputs, &settings, self.inputs.observed_at)
+            }
+            _ => return None,
+        };
         Some(
             results
                 .into_iter()
@@ -937,6 +1005,7 @@ pub fn evaluate_all(
                 TeamInfo::display_name,
             ),
         },
+        collector_version: COLLECTOR_VERSION,
         started_at,
         finished_at,
     };
@@ -950,6 +1019,42 @@ pub fn evaluate_all(
         eval_git_fork_protection(&ctx, inputs),
         eval_tls_certificates_valid(&ctx, inputs, &settings.tls_certs),
         eval_env_no_readable_secrets(&ctx, inputs, &settings.env_readable),
+        eval_production_secrets_separated(&ctx, inputs, &settings.prod_secrets),
+    ]
+}
+
+/// Evaluates all ten Vercel rules with historical `vercel-collector@1` semantics so stored `@1`
+/// receipts replay without changing outcomes.
+pub(crate) fn evaluate_all_v1(
+    workspace: &str,
+    inputs: &Inputs,
+    settings: &RuleSettings,
+    started_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    let finished_at = inputs.observed_at.max(started_at);
+    let ctx = EvalContext {
+        workspace,
+        target: Target {
+            id: inputs.team_id.clone(),
+            name: inputs.team.as_ref().map_or_else(
+                || format!("Vercel team {}", inputs.team_id),
+                TeamInfo::display_name,
+            ),
+        },
+        collector_version: COLLECTOR_VERSION_V1,
+        started_at,
+        finished_at,
+    };
+    vec![
+        eval_team_owner_count(&ctx, inputs, &settings.owner_count),
+        eval_leavers_removed(&ctx, inputs, &settings.leavers),
+        eval_saml_sso_enforced(&ctx, inputs),
+        eval_audit_log_drain(&ctx, inputs),
+        eval_waf_enabled_v1(&ctx, inputs),
+        eval_preview_deployment_protection(&ctx, inputs, &settings.preview_protection),
+        eval_git_fork_protection(&ctx, inputs),
+        eval_tls_certificates_valid(&ctx, inputs, &settings.tls_certs),
+        eval_env_no_readable_secrets_v1(&ctx, inputs, &settings.env_readable),
         eval_production_secrets_separated(&ctx, inputs, &settings.prod_secrets),
     ]
 }
@@ -1087,6 +1192,7 @@ pub fn permission_states(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
 struct EvalContext<'a> {
     workspace: &'a str,
     target: Target,
+    collector_version: &'static str,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 }
@@ -1100,7 +1206,7 @@ impl EvalContext<'_> {
                 requested_scope: scope,
                 window_from: None,
                 as_of: self.finished_at,
-                collector_version: COLLECTOR_VERSION,
+                collector_version: self.collector_version,
                 started_at: self.started_at,
                 finished_at: self.finished_at,
             },
@@ -1133,7 +1239,7 @@ impl EvalContext<'_> {
     ) -> Observation {
         let detail = match error {
             SourceError::Authentication => format!(
-                "Vercel refused the token (HTTP 401: invalid or expired token) while reading {resource}."
+                "Vercel refused the token (HTTP 401 or HTTP 403 invalidToken: invalid, revoked, or expired token) while reading {resource}."
             ),
             SourceError::PermissionDenied => format!(
                 "Vercel refused access to {resource} (HTTP 403): missing permission {permission}."
@@ -2407,6 +2513,45 @@ fn eval_audit_log_drain(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
 // 5. vercel-waf-enabled (unparameterized)
 // ---------------------------------------------------------------------------
 
+fn is_priority_project(project: &Project) -> bool {
+    project.tier.as_deref().is_some_and(|tier| {
+        let lower = tier.trim().to_ascii_lowercase();
+        matches!(lower.as_str(), "priority" | "critical")
+    })
+}
+
+fn format_enforcing_waf_summary(config: &FirewallConfig) -> String {
+    let mut parts = Vec::new();
+    if !config.enforcing_crs_groups.is_empty() {
+        parts.push(format!(
+            "OWASP CRS groups: {}",
+            config.enforcing_crs_groups.join(", ")
+        ));
+    }
+    if !config.enforcing_managed_rules.is_empty() {
+        parts.push(format!(
+            "managed rulesets: {}",
+            config.enforcing_managed_rules.join(", ")
+        ));
+    }
+    if config.enforcing_rule_count > 0 {
+        parts.push(format!(
+            "enforcing custom rules: {}",
+            config.enforcing_rule_count
+        ));
+    }
+    if config.enforcing_ip_count > 0 {
+        parts.push(format!(
+            "enforcing IP blocks: {}",
+            config.enforcing_ip_count
+        ));
+    }
+    if config.log_only_count > 0 {
+        parts.push(format!("log-only: {}", config.log_only_count));
+    }
+    format!("WAF enabled and enforcing ({}).", parts.join("; "))
+}
+
 fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     let scope = vec![
         format!("team:{}", inputs.team_id),
@@ -2414,7 +2559,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
         "firewall".to_owned(),
     ];
     let description = format!(
-        "Active Vercel WAF state across projects in Vercel team {}.",
+        "Active Vercel WAF enforcement across projects in Vercel team {}.",
         inputs.team_id
     );
     if let Some(error) = inputs.projects_error {
@@ -2434,6 +2579,267 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
         return CheckResult::new(
             ctx.collection(
                 WAF_ENABLED,
+                scope,
+                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            ),
+            ContractOutcome::InsufficientEvidence,
+            vec![ctx.observation(
+                "no-projects",
+                "Evidence gap",
+                "No projects were returned for the Vercel team.",
+                SOURCE,
+            )],
+            description,
+        );
+    }
+    let by_project: BTreeMap<&str, &ProjectFirewallRead> = inputs
+        .firewalls
+        .iter()
+        .map(|entry| (entry.project_id.as_str(), entry))
+        .collect();
+    let team_plan = inputs.team.as_ref().and_then(TeamInfo::plan_name);
+    let mut gap_reasons: Vec<CoverageReason> = Vec::new();
+    let mut enforcing_count: usize = 0;
+    let mut failing_count: usize = 0;
+    let mut gapped_count: usize = 0;
+    let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
+    let mut saw_permission_denied = false;
+    let mut needed_team_error = false;
+
+    for project in &projects {
+        match by_project.get(project.id.as_str()) {
+            Some(read) => {
+                if let Some(error) = read.error {
+                    gapped_count = gapped_count.saturating_add(1);
+                    if error == SourceError::PermissionDenied {
+                        saw_permission_denied = true;
+                    }
+                    gap_reasons.push(coverage_reason(error));
+                    prioritized_items.push((
+                        1,
+                        ctx.error_observation(
+                            format!("project-{}", project.id),
+                            IP_BLOCKING_READ,
+                            &format!("active firewall config for project {}", project.name),
+                            error,
+                        ),
+                    ));
+                } else if let Some(config) = &read.config {
+                    match config.firewall_enabled {
+                        Some(true) if config.has_enforcing() => {
+                            enforcing_count = enforcing_count.saturating_add(1);
+                            prioritized_items.push((
+                                2,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("Project {}", project.name),
+                                    format_enforcing_waf_summary(config),
+                                    format!("{SOURCE}, project {}", project.id),
+                                ),
+                            ));
+                        }
+                        Some(true) => {
+                            let log_note = if config.log_only_count > 0 {
+                                format!(
+                                    " ({} rule(s)/ruleset(s) configured in log-only mode)",
+                                    config.log_only_count
+                                )
+                            } else {
+                                String::new()
+                            };
+                            let owasp_entitled = team_plan.as_deref() == Some("enterprise")
+                                || (team_plan.as_deref() == Some("pro")
+                                    && is_priority_project(project));
+                            let non_owasp_entitled = team_plan.as_deref() == Some("hobby")
+                                || (team_plan.as_deref() == Some("pro")
+                                    && !is_priority_project(project));
+                            if owasp_entitled {
+                                failing_count = failing_count.saturating_add(1);
+                                prioritized_items.push((
+                                    0,
+                                    ctx.observation(
+                                        format!("project-{}", project.id),
+                                        format!("WAF not enforcing: {}", project.name),
+                                        format!(
+                                            "Active firewall configuration reports firewallEnabled=true with zero active enforcing WAF rules, IP blocks, managed rulesets, or OWASP Core Ruleset groups{log_note}."
+                                        ),
+                                        format!("{SOURCE}, project {}", project.id),
+                                    ),
+                                ));
+                            } else if non_owasp_entitled {
+                                gapped_count = gapped_count.saturating_add(1);
+                                gap_reasons.push(CoverageReason::OutOfLicence);
+                                prioritized_items.push((
+                                    1,
+                                    ctx.observation(
+                                        format!("project-{}", project.id),
+                                        format!("WAF out of licence: {}", project.name),
+                                        format!(
+                                            "Active firewall configuration reports firewallEnabled=true with no active enforcing custom rules, IP blocks, or managed rulesets{log_note} on plan {} (OWASP Core Ruleset requires Enterprise or a Pro Priority project).",
+                                            plan_label(inputs.team.as_ref()),
+                                        ),
+                                        format!("{SOURCE}, project {}", project.id),
+                                    ),
+                                ));
+                            } else {
+                                gapped_count = gapped_count.saturating_add(1);
+                                let reason = inputs
+                                    .team_error
+                                    .map_or(CoverageReason::SourceUnavailable, coverage_reason);
+                                if inputs.team_error.is_some() {
+                                    needed_team_error = true;
+                                }
+                                gap_reasons.push(reason);
+                                let detail = if inputs.team_error.is_some() {
+                                    format!(
+                                        "Active firewall configuration reports firewallEnabled=true with no active enforcing WAF rules or rulesets{log_note}, and team metadata could not be read to confirm OWASP Core Ruleset entitlement."
+                                    )
+                                } else {
+                                    format!(
+                                        "Active firewall configuration reports firewallEnabled=true with no active enforcing WAF rules or rulesets{log_note}, and Vercel team plan is {}, so OWASP Core Ruleset entitlement cannot be confirmed.",
+                                        plan_label(inputs.team.as_ref()),
+                                    )
+                                };
+                                prioritized_items.push((
+                                    1,
+                                    ctx.observation(
+                                        format!("project-{}", project.id),
+                                        format!("WAF plan unknown: {}", project.name),
+                                        detail,
+                                        format!("{SOURCE}, project {}", project.id),
+                                    ),
+                                ));
+                            }
+                        }
+                        Some(false) => {
+                            failing_count = failing_count.saturating_add(1);
+                            prioritized_items.push((
+                                0,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("WAF disabled: {}", project.name),
+                                    "Active firewall configuration reports firewallEnabled=false.",
+                                    format!("{SOURCE}, project {}", project.id),
+                                ),
+                            ));
+                        }
+                        None => {
+                            gapped_count = gapped_count.saturating_add(1);
+                            gap_reasons.push(CoverageReason::SourceUnavailable);
+                            prioritized_items.push((
+                                1,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("WAF state omitted: {}", project.name),
+                                    "Active firewall configuration did not report firewallEnabled.",
+                                    format!("{SOURCE}, project {}", project.id),
+                                ),
+                            ));
+                        }
+                    }
+                } else {
+                    gapped_count = gapped_count.saturating_add(1);
+                    gap_reasons.push(CoverageReason::SourceUnavailable);
+                    prioritized_items.push((
+                        1,
+                        ctx.observation(
+                            format!("project-{}", project.id),
+                            format!("WAF unread: {}", project.name),
+                            "No active firewall configuration was returned for this project.",
+                            format!("{SOURCE}, project {}", project.id),
+                        ),
+                    ));
+                }
+            }
+            None => {
+                gapped_count = gapped_count.saturating_add(1);
+                gap_reasons.push(CoverageReason::SourceUnavailable);
+                prioritized_items.push((
+                    1,
+                    ctx.observation(
+                        format!("project-{}", project.id),
+                        format!("WAF unread: {}", project.name),
+                        "Active firewall configuration was not read for this project.",
+                        format!("{SOURCE}, project {}", project.id),
+                    ),
+                ));
+            }
+        }
+    }
+    prioritized_items.sort_by_key(|(priority, _)| *priority);
+    let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
+    let observed_any = enforcing_count > 0 || failing_count > 0;
+    let coverage = gap_reasons
+        .into_iter()
+        .fold(Coverage::complete(), |cov, reason| {
+            cov.and(observed_any, reason)
+        });
+    let outcome = if failing_count > 0 {
+        ContractOutcome::Failed
+    } else if gapped_count > 0 || coverage.state() != CoverageState::Complete {
+        ContractOutcome::InsufficientEvidence
+    } else {
+        ContractOutcome::Passed
+    };
+    let mut base = vec![ctx.observation(
+        "summary",
+        "Project WAF status",
+        format!(
+            "{enforcing_count} of {} projects have enforcing WAF rules; {failing_count} disabled or unenforced; {gapped_count} unread or out of licence.",
+            projects.len(),
+        ),
+        SOURCE,
+    )];
+    if saw_permission_denied {
+        base.push(ctx.observation(
+            "permission-ip-blocking",
+            "Permission missing",
+            format!(
+                "Vercel refused one or more active firewall reads (HTTP 403): missing permission {IP_BLOCKING_READ}."
+            ),
+            SOURCE,
+        ));
+    }
+    if needed_team_error && let Some(error) = inputs.team_error {
+        base.push(ctx.error_observation("evidence-gap-team", TEAM_READ, "team metadata", error));
+    }
+    build_bounded(ctx, base, items, "projects", |observations| {
+        CheckResult::new(
+            ctx.collection(WAF_ENABLED, scope.clone(), coverage.clone()),
+            outcome,
+            observations,
+            description.clone(),
+        )
+    })
+}
+
+fn eval_waf_enabled_v1(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
+    let scope = vec![
+        format!("team:{}", inputs.team_id),
+        "projects".to_owned(),
+        "firewall".to_owned(),
+    ];
+    let description = format!(
+        "Active Vercel WAF state across projects in Vercel team {}.",
+        inputs.team_id
+    );
+    if let Some(error) = inputs.projects_error {
+        return CheckResult::new(
+            ctx.collection(
+                WAF_ENABLED_V1,
+                scope,
+                Coverage::interrupted(!inputs.projects.is_empty(), coverage_reason(error)),
+            ),
+            ContractOutcome::InsufficientEvidence,
+            vec![ctx.error_observation("evidence-gap-projects", PROJECT_READ, "projects", error)],
+            description,
+        );
+    }
+    let projects = dedup_projects(&inputs.projects);
+    if projects.is_empty() {
+        return CheckResult::new(
+            ctx.collection(
+                WAF_ENABLED_V1,
                 scope,
                 Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             ),
@@ -2585,7 +2991,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     }
     build_bounded(ctx, base, items, "projects", |observations| {
         CheckResult::new(
-            ctx.collection(WAF_ENABLED, scope.clone(), coverage.clone()),
+            ctx.collection(WAF_ENABLED_V1, scope.clone(), coverage.clone()),
             outcome,
             observations,
             description.clone(),
@@ -3402,12 +3808,12 @@ fn is_system_env(env: &EnvVarMetadata) -> bool {
         || env
             .env_type
             .as_deref()
-            .is_some_and(|t| t.eq_ignore_ascii_case("system"))
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("system"))
 }
 
 fn is_write_only_secret(env: &EnvVarMetadata, is_shared: bool) -> bool {
     if let Some(visibility) = env.visibility.as_deref() {
-        return visibility.eq_ignore_ascii_case("secret");
+        return visibility.trim().eq_ignore_ascii_case("secret");
     }
     match env.env_type.as_deref().map(str::trim) {
         Some(t) if t.eq_ignore_ascii_case("sensitive") || t.eq_ignore_ascii_case("secret") => true,
@@ -3417,6 +3823,43 @@ fn is_write_only_secret(env: &EnvVarMetadata, is_shared: bool) -> bool {
 }
 
 fn readable_secret_reason(env: &EnvVarMetadata, is_shared: bool) -> Option<&'static str> {
+    if is_system_env(env) {
+        return None;
+    }
+    if env
+        .security_issues
+        .iter()
+        .any(|issue| issue.trim().eq_ignore_ascii_case("readable-secret"))
+    {
+        return Some("Vercel flagged securityIssues: readable-secret");
+    }
+    let is_plain = env
+        .env_type
+        .as_deref()
+        .is_some_and(|t| t.trim().eq_ignore_ascii_case("plain"));
+    let is_config = env
+        .visibility
+        .as_deref()
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("config"));
+    if is_sensitive_key(&env.key) {
+        if is_plain {
+            return Some("sensitive-named key stored with plaintext type 'plain'");
+        }
+        if !is_write_only_secret(env, is_shared) {
+            return Some("sensitive-named key is readable instead of write-only sensitive/secret");
+        }
+        return None;
+    }
+    if is_plain {
+        if is_config || has_public_browser_prefix(&env.key) {
+            return None;
+        }
+        return Some("stored with plaintext type 'plain' without Config visibility");
+    }
+    None
+}
+
+fn readable_secret_reason_v1(env: &EnvVarMetadata, is_shared: bool) -> Option<&'static str> {
     if is_system_env(env) {
         return None;
     }
@@ -3780,6 +4223,36 @@ fn eval_env_no_readable_secrets(
     inputs: &Inputs,
     settings: &Settings,
 ) -> CheckResult {
+    eval_env_no_readable_secrets_with(
+        ctx,
+        inputs,
+        settings,
+        ENV_NO_READABLE_SECRETS,
+        readable_secret_reason,
+    )
+}
+
+fn eval_env_no_readable_secrets_v1(
+    ctx: &EvalContext<'_>,
+    inputs: &Inputs,
+    settings: &Settings,
+) -> CheckResult {
+    eval_env_no_readable_secrets_with(
+        ctx,
+        inputs,
+        settings,
+        ENV_NO_READABLE_SECRETS_V1,
+        readable_secret_reason_v1,
+    )
+}
+
+fn eval_env_no_readable_secrets_with(
+    ctx: &EvalContext<'_>,
+    inputs: &Inputs,
+    settings: &Settings,
+    rule: RuleIdentity,
+    classifier: fn(&EnvVarMetadata, bool) -> Option<&'static str>,
+) -> CheckResult {
     let scope = vec![
         format!("team:{}", inputs.team_id),
         "project-env-metadata".to_owned(),
@@ -3806,7 +4279,7 @@ fn eval_env_no_readable_secrets(
         let source_scope = format!("project {}", project_read.project_id);
         for env in dedup_envs(&project_read.envs) {
             inspected = inspected.saturating_add(1);
-            if let Some(reason) = readable_secret_reason(env, false) {
+            if let Some(reason) = classifier(env, false) {
                 let key_ref = EnvKeyRef::for_project(project_read, &env.key);
                 let is_exempt = key_ref.is_exempt(&exempt);
                 candidates.insert(key_ref);
@@ -3833,7 +4306,7 @@ fn eval_env_no_readable_secrets(
     }
     for env in dedup_envs(&inputs.shared_envs) {
         inspected = inspected.saturating_add(1);
-        if let Some(reason) = readable_secret_reason(env, true) {
+        if let Some(reason) = classifier(env, true) {
             let key_ref = EnvKeyRef::for_shared(&env.key);
             let is_exempt = key_ref.is_exempt(&exempt);
             candidates.insert(key_ref);
@@ -3866,7 +4339,7 @@ fn eval_env_no_readable_secrets(
         "summary",
         "Environment variable metadata",
         format!(
-            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {flagged_count} flagged as readable or plaintext secrets ({exempt_count} allowlisted)."
+            "Inspected metadata of {inspected} project and shared environment variables (metadata-only decoding, no values stored): {flagged_count} flagged as readable or plaintext secrets ({exempt_count} allowlisted)."
         ),
         SOURCE,
     )];
@@ -3880,7 +4353,7 @@ fn eval_env_no_readable_secrets(
         "environment variable findings and gaps",
         |observations| {
             CheckResult::new(
-                ctx.collection(ENV_NO_READABLE_SECRETS, scope.clone(), coverage.clone()),
+                ctx.collection(rule, scope.clone(), coverage.clone()),
                 outcome,
                 observations,
                 description.clone(),
@@ -4161,7 +4634,7 @@ fn eval_production_secrets_separated(
         "summary",
         "Production secret separation",
         format!(
-            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {shared_count} secret(s) span production and preview/development ({exempt_count} allowlisted); team policy {}.",
+            "Inspected metadata of {inspected} project and shared environment variables (metadata-only decoding, no values stored): {shared_count} secret(s) span production and preview/development ({exempt_count} allowlisted); team policy {}.",
             team_policy.label(),
         ),
         SOURCE,

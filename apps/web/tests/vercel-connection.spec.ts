@@ -48,7 +48,7 @@ const PERMISSIONS: readonly [string, string][] = [
   ["defaultDeploymentProtection:read", "Team-level default Deployment Protection settings for preview deployments."],
   ["domainCertificate:list,read", "Active TLS certificates issued for or uploaded to the team and their expiration times."],
   ["projectDomain:list,read", "Verified custom domains configured on each project."],
-  ["projectEnvVars:list,read", "Project environment variable metadata only (always decrypt=false, never values)."],
+  ["projectEnvVars:list,read", "Project environment variable metadata only (never values)."],
   ["sharedEnvVars:list,read", "Team shared environment variable metadata only (never values)."],
 ];
 
