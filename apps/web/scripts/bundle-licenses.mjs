@@ -1,12 +1,37 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+const webRoot = fileURLToPath(new URL("../", import.meta.url));
 const licenses = new URL("../dist/licenses/", import.meta.url);
-const listed = JSON.parse(execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
-  cwd: new URL("../", import.meta.url),
-  encoding: "utf8",
-}));
+
+function listProdLicenses() {
+  const args = ["licenses", "list", "--prod", "--json"];
+  const options = { cwd: webRoot, encoding: "utf8" };
+  const npmExecPath = process.env.npm_execpath;
+
+  if (npmExecPath && existsSync(npmExecPath)) {
+    const entry = basename(npmExecPath);
+    if (/^pnpm\.[cm]?js$/i.test(entry)) {
+      return execFileSync(process.execPath, [npmExecPath, ...args], options);
+    }
+    if (process.platform === "win32" && /^pnpm\.exe$/i.test(entry)) {
+      return execFileSync(npmExecPath, args, options);
+    }
+  }
+  if (process.platform === "win32") {
+    return execFileSync(
+      process.env.ComSpec || "cmd.exe",
+      ["/d", "/s", "/c", "pnpm", ...args],
+      options,
+    );
+  }
+  return execFileSync("pnpm", args, options);
+}
+
+const listed = JSON.parse(listProdLicenses());
 
 await mkdir(licenses, { recursive: true });
 await copyFile(

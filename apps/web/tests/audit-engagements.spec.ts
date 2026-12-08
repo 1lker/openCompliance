@@ -412,7 +412,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
 });
 
-test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
+test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@narrow" }, async ({ page }) => {
   let forbiddenCalls = 0;
   let revoked = false;
   let threadResolved = false;
@@ -706,7 +706,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(forbiddenCalls).toBe(0);
 });
 
-test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@matrix" }, async ({ page }) => {
+test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@webkit" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: {
@@ -757,7 +757,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
-test("shows a reviewer with nothing assigned one empty state and no empty list", { tag: "@matrix" }, async ({ page }) => {
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },
@@ -835,6 +835,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 });
 
 test("displays pinned evidence 404 error without infinite refetch loop when engagement detail remains 200", async ({ page }) => {
+  await page.clock.install();
   let detailCalls = 0;
   let evidenceCalls = 0;
   const engagement = {
@@ -878,7 +879,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
   // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
   // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(1);
   expect(detailCalls).toBeLessThanOrEqual(3);
   const settledDetailCalls = detailCalls;
@@ -887,7 +889,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect.poll(() => evidenceCalls).toBe(2);
   await expect.poll(() => detailCalls).toBe(settledDetailCalls + 1);
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(2);
   expect(detailCalls).toBe(settledDetailCalls + 1);
 });

@@ -118,7 +118,7 @@ async function expectAccessible(page: Page) {
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("filters vendors by search, status, tier and owner, keeps filters in the URL across reload, and updates the count", { tag: "@matrix" }, async ({ page }) => {
+test("filters vendors by search, status, tier and owner, keeps filters in the URL across reload, and updates the count", { tag: "@narrow" }, async ({ page }) => {
   const queries = await mockFilteredRegister(page);
   await page.goto("/vendors");
 
@@ -325,7 +325,7 @@ test("J and K step the side peek through adjacent vendors, update the address, a
   await expect(page).toHaveURL(/\/controls$/);
 });
 
-test("keeps one page heading and waits for session verification before fetching a vendor record on Open full record", { tag: "@matrix" }, async ({ page }) => {
+test("keeps one page heading and waits for session verification before fetching a vendor record on Open full record", { tag: "@narrow" }, async ({ page }) => {
   await mockFilteredRegister(page);
   const wide = (page.viewportSize()?.width ?? 1440) >= 640;
 

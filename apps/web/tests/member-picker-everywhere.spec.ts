@@ -39,7 +39,7 @@ function labelledElements(text: string, component: string): string[] {
 test("no owner, assignee or reviewer field takes its person through anything but the member picker", () => {
   const offenders: string[] = [];
   for (const file of sources(SRC)) {
-    const name = relative(join(SRC, ".."), file);
+    const name = relative(join(SRC, ".."), file).replaceAll("\\", "/");
     if (name === PICKER) continue;
     const text = readFileSync(file, "utf8");
     for (const component of INPUTS) {

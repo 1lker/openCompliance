@@ -466,7 +466,7 @@ function scanFindingCandidate(finding: ProwlerFindingView) {
   });
 }
 
-test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
   const page1Items = [
@@ -644,7 +644,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   });
 });
 
-test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", { tag: "@matrix" }, async ({ page }) => {
+test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", async ({ page }) => {
   const checks: Check[] = Array.from({ length: 48 }, (_, index) => ({
     ...legacyCheck,
     id: `check-${index + 1}`,
@@ -706,11 +706,19 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });
 
-test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", { tag: "@matrix" }, async ({ page }) => {
+test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   let releaseSlowSearch!: () => void;
   const slowSearchReady = new Promise<void>((resolve) => {
     releaseSlowSearch = resolve;
+  });
+  let markSlowSearchStarted!: () => void;
+  const slowSearchStarted = new Promise<void>((resolve) => {
+    markSlowSearchStarted = resolve;
+  });
+  let markSlowSearchSettled!: () => void;
+  const slowSearchSettled = new Promise<void>((resolve) => {
+    markSlowSearchSettled = resolve;
   });
   const candidate401 = legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev);
   const candidate501 = legacyProwlerCandidate(control13, prowlerControl13Record);
@@ -718,8 +726,14 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await page.route("**/api/audit-engagements/evidence-candidates*", async (route) => {
     const search = new URL(route.request().url()).searchParams.get("search") ?? "";
     if (search === "slow-401") {
+      markSlowSearchStarted();
       await slowSearchReady;
-      return route.fulfill({ json: { access: operator, items: [candidate401], nextCursor: null } }).catch(() => undefined);
+      try {
+        await route.fulfill({ json: { access: operator, items: [candidate401], nextCursor: null } }).catch(() => undefined);
+      } finally {
+        markSlowSearchSettled();
+      }
+      return;
     }
     if (search === "501") {
       return route.fulfill({ json: { access: operator, items: [candidate501], nextCursor: null } });
@@ -757,15 +771,21 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   const form = await openFilledCreateForm(page);
   await chooseEvidenceTypes(page, ["Prowler result"], form);
 
-  // Start slow search, immediately supersede with fast search "501", then release slow search.
+  // Start slow search, wait for its request to be held, supersede with fast search "501", then release slow search.
   const searchBox = form.getByRole("searchbox", { name: "Search evidence", exact: true });
-  await searchBox.fill("slow-401");
-  await searchBox.press("Enter");
-  await searchBox.fill("501");
-  await searchBox.press("Enter");
-  await expect(form.getByRole("checkbox", { name: "Prowler result 501", exact: true })).toBeVisible();
-  releaseSlowSearch();
-  await page.waitForTimeout(100);
+  try {
+    await searchBox.fill("slow-401");
+    await searchBox.press("Enter");
+    await slowSearchStarted;
+    await searchBox.fill("501");
+    await searchBox.press("Enter");
+    await expect(form.getByRole("checkbox", { name: "Prowler result 501", exact: true })).toBeVisible();
+    releaseSlowSearch();
+    await slowSearchSettled;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  } finally {
+    releaseSlowSearch();
+  }
   await expect(form.getByRole("checkbox", { name: "Prowler result 501", exact: true })).toBeVisible();
   await expect(form.getByRole("checkbox", { name: "Prowler result 401", exact: true })).toHaveCount(0);
 
@@ -790,7 +810,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   expect(requestIds[2]).not.toBe(requestIds[1]);
 });
 
-test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let operatorCatalogCalls = 0;
@@ -1048,7 +1068,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   }
 });
 
-test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
 
@@ -1201,7 +1221,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expectNoHorizontalOverflow(page);
 });
 
-test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let forbiddenCalls = 0;

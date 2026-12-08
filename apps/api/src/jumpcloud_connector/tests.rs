@@ -406,7 +406,7 @@ async fn single_org_connect_and_run_never_passes_admin_mfa_on_flag_alone() {
 
     // Multi-org administrator omitting orgId is told x-org-id is required.
     fake.set(
-        "/api/organizations?limit=100&skip=0",
+        "/api/organizations?limit=100&skip=0&sort=_id",
         Reply::ok(json!({
             "results": [
                 { "_id": ORG_ID, "displayName": ORG_NAME },
@@ -521,7 +521,7 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         })),
     );
     fake.set(
-        "/api/systemusers?limit=100&skip=0",
+        "/api/systemusers?limit=100&skip=0&sort=_id",
         Reply::status(StatusCode::FORBIDDEN),
     );
     fake.set(
@@ -1038,7 +1038,7 @@ async fn healthy_single_org_without_hr_is_complete_in_ops_metrics_and_inventory(
 
     // A genuine JumpCloud API failure marks the run incomplete in both inventory and ops_metrics.
     fake.set(
-        "/api/systemusers?limit=100&skip=0",
+        "/api/systemusers?limit=100&skip=0&sort=_id",
         Reply::status(StatusCode::FORBIDDEN),
     );
     let (status, degraded) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;

@@ -141,7 +141,7 @@ for (const { form, role, field, open } of forms) {
       await expect(chosenPerson(scope, field)).toHaveText("Alex Rivera");
     });
 
-    test("says when the role has nobody, and offers Retry when people could not be loaded", { tag: "@matrix" }, async ({ page }) => {
+    test("says when the role has nobody, and offers Retry when people could not be loaded", async ({ page }) => {
       await routeWorkspace(page);
       let failing = false;
       const people: Partial<Record<Role, Person[]>> = { [role]: [] };
@@ -170,7 +170,7 @@ for (const { form, role, field, open } of forms) {
       await expect(page.getByText(/matches this name/)).toHaveCount(0);
     });
 
-    test("a failed search leaves the list closed, so the banner and its Retry are not covered, and Retry reads the search again", { tag: "@matrix" }, async ({ page }) => {
+    test("a failed search leaves the list closed, so the banner and its Retry are not covered, and Retry reads the search again", async ({ page }) => {
       await routeWorkspace(page);
       let failing = false;
       const people = [...crowd(role).slice(0, 3), ...(role === "operator" ? [signedIn] : [])];

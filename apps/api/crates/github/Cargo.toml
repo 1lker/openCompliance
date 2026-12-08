@@ -26,4 +26,5 @@ open-compliance-github-client.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+open-compliance-core = { workspace = true, features = ["test-support"] }
 open-compliance-migrations.workspace = true

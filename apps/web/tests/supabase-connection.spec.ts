@@ -246,7 +246,7 @@ function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Supabase tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("configured Supabase view shows org facts, all 11 test results with links, and read-only permissions", { tag: "@matrix" }, async ({ page }) => {
+test("configured Supabase view shows org facts, all 11 test results with links, and read-only permissions", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/supabase");
@@ -280,7 +280,7 @@ test("configured Supabase view shows org facts, all 11 test results with links, 
   await expectAccessible(page);
 });
 
-test("unconfigured server renders NotSetUp without actions or catalog fetch", { tag: "@matrix" }, async ({ page }) => {
+test("unconfigured server renders NotSetUp without actions or catalog fetch", async ({ page }) => {
   await mockSession(page, operator);
   let catalogReads = 0;
   await page.route(catalogPath, (route) => {

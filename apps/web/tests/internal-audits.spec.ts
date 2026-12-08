@@ -1148,7 +1148,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   await expect(pinnedSection.getByRole("link", { name: ncItem.title })).toBeVisible();
 });
 
-test("reviewers inspect selected governance records read-only without requesting cadences, and testers are denied", { tag: "@matrix" }, async ({ page }) => {
+test("reviewers inspect selected governance records read-only without requesting cadences, and testers are denied", async ({ page }) => {
   await mockBaseWorkspace(page, reviewer);
   let cadenceCalled = false;
   await page.route("**/api/governance/cadence", (route) => {

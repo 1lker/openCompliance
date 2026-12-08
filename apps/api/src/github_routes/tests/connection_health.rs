@@ -242,18 +242,7 @@ async fn start_source() -> (HealthSource, Url, tokio::task::JoinHandle<()>) {
 }
 
 fn fixture_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 async fn setup_without_legacy_repository() -> (

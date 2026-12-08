@@ -127,7 +127,7 @@ test("adding risks to an engagement sends their IDs, offers every page of the re
   await expect(risksRegion(page).getByRole("heading", { name: picked.title })).toBeVisible();
 });
 
-test("the engagement's reviewer reads a selected risk's acceptance, its proposer, approver, reason and review date, and cannot change it", { tag: "@matrix" }, async ({ page }) => {
+test("the engagement's reviewer reads a selected risk's acceptance, its proposer, approver, reason and review date, and cannot change it", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, reviewer);
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: reviewer, engagement, selections: [], risks: [independent] },

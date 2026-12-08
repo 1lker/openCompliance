@@ -7,15 +7,10 @@ const MINE: &str = "/api/policy-acknowledgements";
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn assigned_policy_participant_has_no_existing_resource_access_or_inherited_grants() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(
@@ -456,14 +451,10 @@ fn participant_provisioning_never_accepts_a_check_grant_argument() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL for a dedicated disposable PostgreSQL DB"]
 async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {
-    let pool =
-        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
-            .await
-            .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";
     let acr = "urn:fixture:mfa";

@@ -68,7 +68,7 @@ async function selectEntry(form: Locator, name: string) {
   await form.getByRole("table", { name: "Scope entries", exact: true }).getByRole("checkbox", { name, exact: true }).check();
 }
 
-test("records a scope entry with an exact canonical retry and reads older entries by cursor", { tag: "@matrix" }, async ({ page }) => {
+test("records a scope entry with an exact canonical retry and reads older entries by cursor", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: Create[] = [];
   const cursors: Array<string | null> = [];
@@ -156,7 +156,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("adding an entry states its first day in scope: today unless an earlier day is chosen", { tag: "@matrix" }, async ({ page }) => {
+test("adding an entry states its first day in scope: today unless an earlier day is chosen", async ({ page }) => {
   await mockSession(page);
   const writes: Create[] = [];
   const createdById = new Map<string, Entry>();
@@ -228,7 +228,7 @@ test("adding an entry states its first day in scope: today unless an earlier day
   await expect(rows.getByRole("row").filter({ hasText: "Ledger" }).locator('time[datetime="2025-06-01"]')).toBeVisible();
 });
 
-test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", { tag: "@matrix" }, async ({ page }) => {
+test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
@@ -303,7 +303,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", { tag: "@matrix" }, async ({ page }) => {
+test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let omitAccess = false;
   await mockSession(page, () => active);
@@ -341,7 +341,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
   expect(reads).toBe(operatorReads);
 });
 
-test("previews distinct coverage for entries with the same name and type before assigning the exact entry", { tag: "@matrix" }, async ({ page }) => {
+test("previews distinct coverage for entries with the same name and type before assigning the exact entry", async ({ page }) => {
   await mockSession(page);
   await mockControlRecord(page);
   const internal: Entry = {
@@ -413,7 +413,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(section).toHaveCount(0);
 });
 
-test("retires an entry from its detail with a required reason and lists open requests before confirming", { tag: "@matrix" }, async ({ page }, info) => {
+test("retires an entry from its detail with a required reason and lists open requests before confirming", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const retiredOn = "2026-12-31";
   let current: Entry = { ...environment, inScopeFrom: "2026-01-01" };
@@ -454,7 +454,6 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(peek.locator("code")).toHaveCount(0);
   await expect(peek).toContainText("Entered by Unknown member on 1 Jan 2026");
   await expect(peek).not.toContainText("prior-operator");
-  await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
   await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
   await page.getByRole("menuitem", { name: /Retire entry/ }).click();
@@ -467,7 +466,6 @@ test("retires an entry from its detail with a required reason and lists open req
   await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
   await expect(dialog.getByText("31 Dec 2026", { exact: true })).toBeVisible();
-  await page.screenshot({ path: `test-results/ian-105/program-scope-retire-${info.project.name}.png`, fullPage: true });
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
   expect(retirements).toEqual([{
@@ -490,7 +488,7 @@ test("retires an entry from its detail with a required reason and lists open req
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("keeps the filter and selected entry in the URL, opens them on load and returns focus on back", { tag: "@matrix" }, async ({ page }) => {
+test("keeps the filter and selected entry in the URL, opens them on load and returns focus on back", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const retired: Entry = { ...environment, status: "retired", inScopeFrom: "2026-01-01", retiredOn: "2026-11-01" };
   await page.route(scopePath, (route) => {
@@ -541,7 +539,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
 
-test("shows a scope entry retired on its first day without an inverted date range", { tag: "@matrix" }, async ({ page }) => {
+test("shows a scope entry retired on its first day without an inverted date range", async ({ page }) => {
   await mockSession(page);
   const startDay = "2026-12-05";
   let current: Entry = {

@@ -40,7 +40,7 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess) {
     route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
 }
 
-test("pins a single saved statement explicitly and retries the exact statement-only creation", { tag: "@matrix" }, async ({ page }) => {
+test("pins a single saved statement explicitly and retries the exact statement-only creation", async ({ page }) => {
   await mockWorkspace(page, operator);
   const writes: CreateAuditEngagement[] = [];
   const cursors: Array<string | null> = [];
@@ -128,7 +128,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
 });
 
-test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let catalogueReads = 0;
   let revoked = false;
