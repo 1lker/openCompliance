@@ -56,7 +56,7 @@ export function RetentionRulesTab({
     {
       key: "class",
       header: "Evidence class",
-      width: proportional(2.4),
+      width: proportional(2.2),
       renderCell: (rule) => (
         <ItemLines
           lead={<Text weight="semibold">{EVIDENCE_CLASS_LABELS[rule.evidenceClass]}</Text>}
@@ -68,18 +68,19 @@ export function RetentionRulesTab({
       key: "period",
       header: "Retention period",
       width: proportional(1.1),
-      renderCell: (rule) => <RetentionPeriodCell days={rule.retentionDays} />,
-    },
-    {
-      key: "records",
-      header: "Records tracked",
-      width: proportional(1),
-      renderCell: (rule) => <Text hasTabularNumbers>{rule.recordCount.toLocaleString()}</Text>,
+      renderCell: (rule) => (
+        <TightStack>
+          <RetentionPeriodCell days={rule.retentionDays} />
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {rule.recordCount.toLocaleString()} {rule.recordCount === 1 ? "record" : "records"}
+          </Text>
+        </TightStack>
+      ),
     },
     {
       key: "nextDue",
       header: "Next due deletion",
-      width: proportional(1.2),
+      width: proportional(1.1),
       renderCell: (rule) => rule.nextDueAt
         ? <Text hasTabularNumbers><DateText value={rule.nextDueAt} /></Text>
         : <Text color="secondary">None scheduled</Text>,
@@ -87,14 +88,14 @@ export function RetentionRulesTab({
     {
       key: "updated",
       header: "Last updated",
-      width: proportional(1.6),
+      width: proportional(1.4),
       renderCell: (rule) => <LastUpdatedCell rule={rule} selfMemberId={access.memberId} />,
     },
     ...(overview.canConfigureRetention
       ? [{
         key: "actions",
         header: "Action",
-        width: pixel(120),
+        width: pixel(140),
         renderCell: (rule: RetentionRuleSummary) => (
           <Button
             label="Configure"
@@ -136,7 +137,7 @@ export function RetentionRulesTab({
       ? [{
         key: "actions",
         header: "Action",
-        width: pixel(112),
+        width: pixel(136),
         renderCell: (rule: RetentionRuleSummary) => (
           <Button
             label="Configure"

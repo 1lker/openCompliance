@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -80,8 +80,13 @@ export function TombstonesTab({
     {
       key: "record",
       header: "Class & record",
-      width: proportional(1.6),
-      renderCell: (row) => (
+      width: proportional(1.2),
+      renderCell: (row) => row.recordId.length > 24 ? (
+        <TightStack>
+          <Text weight="semibold">{EVIDENCE_CLASS_LABELS[row.evidenceClass]}</Text>
+          <Identifier value={row.recordId} label="record ID" />
+        </TightStack>
+      ) : (
         <ItemLines
           lead={<Text weight="semibold">{EVIDENCE_CLASS_LABELS[row.evidenceClass]}</Text>}
           supporting={<MachineText type="supporting" color="secondary">{row.recordId}</MachineText>}
@@ -91,13 +96,13 @@ export function TombstonesTab({
     {
       key: "digest",
       header: "Original digest",
-      width: proportional(1.6),
+      width: pixel(196),
       renderCell: (row) => <Identifier value={row.originalDigest} label="original digest" />,
     },
     {
       key: "dates",
       header: "Dates",
-      width: proportional(1.6),
+      width: proportional(1.4),
       renderCell: (row) => (
         <TightStack>
           <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -117,7 +122,7 @@ export function TombstonesTab({
     {
       key: "actor",
       header: "Trigger & actor",
-      width: proportional(1.4),
+      width: proportional(1.2),
       renderCell: (row) => (
         <TightStack>
           <Text>{DELETION_TRIGGER_LABELS[row.deletionTrigger]}</Text>
@@ -128,7 +133,7 @@ export function TombstonesTab({
     {
       key: "reason",
       header: "Reason",
-      width: proportional(1.8),
+      width: proportional(1.3),
       renderCell: (row) => (
         <TightStack>
           <Text>{row.deletionReason}</Text>

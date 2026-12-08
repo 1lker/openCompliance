@@ -499,7 +499,7 @@ test("legal hold capability separates ComplianceManager retention operators from
   const holdsTable = page.getByRole("table", { name: "Legal holds" });
   await expect(holdsTable).toContainText("Baseline compliance inquiry");
   await expect(page.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Release/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Release|More actions for/ })).toHaveCount(0);
 
   // Switch to Administrator with legal_hold:workspace — places and releases a legal hold with required reasons.
   const holds: LegalHold[] = [existingHold];
@@ -607,7 +607,8 @@ test("legal hold capability separates ComplianceManager retention operators from
   await expect(placedRow).toContainText("Active hold");
   await expect(placedRow).toContainText("7:v1");
 
-  await page.getByRole("button", { name: "Release legal hold Matter 2026-09" }).click();
+  await page.getByRole("button", { name: "More actions for Matter 2026-09" }).click();
+  await page.getByRole("menuitem", { name: "Release hold" }).click();
   const releaseDialog = page.getByRole("dialog", { name: 'Release legal hold "Matter 2026-09"?' });
   await expect(releaseDialog).toBeVisible();
 
@@ -772,7 +773,8 @@ test("evidence retention refuses reviewer and participant with zero retention AP
 
   // 409 legal_hold_already_released inside Release hold dialog
   await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
-  await page.getByRole("button", { name: "Release legal hold Concurrent release hold" }).click();
+  await page.getByRole("button", { name: "More actions for Concurrent release hold" }).click();
+  await page.getByRole("menuitem", { name: "Release hold" }).click();
   const releaseDialog = page.getByRole("dialog", { name: 'Release legal hold "Concurrent release hold"?' });
   await releaseDialog.getByLabel("Release reason").fill("Closing duplicate hold");
   await releaseDialog.getByRole("button", { name: "Release hold" }).click();

@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,6 +10,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   Actions,
   ContentStack,
@@ -148,7 +150,7 @@ export function LegalHoldsTab({
     {
       key: "title",
       header: "Hold",
-      width: proportional(2),
+      width: proportional(1.9),
       renderCell: (hold) => (
         <ItemLines
           lead={<Text weight="semibold">{hold.title}</Text>}
@@ -160,7 +162,12 @@ export function LegalHoldsTab({
       key: "scope",
       header: "Scope & target",
       width: proportional(1.6),
-      renderCell: (hold) => (
+      renderCell: (hold) => hold.recordId && hold.recordId.length > 24 ? (
+        <TightStack>
+          <Text>{EVIDENCE_CLASS_LABELS[hold.evidenceClass]}</Text>
+          <Identifier value={hold.recordId} label="record ID" />
+        </TightStack>
+      ) : (
         <ItemLines
           lead={<Text>{EVIDENCE_CLASS_LABELS[hold.evidenceClass]}</Text>}
           supporting={hold.recordId
@@ -172,7 +179,7 @@ export function LegalHoldsTab({
     {
       key: "placed",
       header: "Placed",
-      width: proportional(1.5),
+      width: proportional(1.3),
       renderCell: (hold) => (
         <TightStack>
           <Person
@@ -190,20 +197,25 @@ export function LegalHoldsTab({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.6),
+      width: proportional(1.3),
       renderCell: (hold) => <HoldStatusCell hold={hold} />,
     },
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "Action",
-        width: pixel(136),
+        header: "",
+        width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
-          <Button
-            label="Release hold"
-            variant="ghost"
-            aria-label={`Release legal hold ${hold.title}`}
-            onClick={() => openRelease(hold)}
+          <MoreMenu
+            label={`More actions for ${hold.title}`}
+            alignment="end"
+            items={[
+              {
+                label: "Release hold",
+                variant: "destructive",
+                onClick: () => openRelease(hold),
+              },
+            ]}
           />
         ) : null,
       }]
@@ -215,40 +227,54 @@ export function LegalHoldsTab({
       key: "hold",
       header: "Legal hold",
       width: proportional(1),
-      renderCell: (hold) => (
-        <ItemLines
-          lead={<Text weight="semibold">{hold.title}</Text>}
-          supporting={(
-            <InlineFacts
-              items={[
-                EVIDENCE_CLASS_LABELS[hold.evidenceClass],
-                hold.recordId
-                  ? <MachineText key="rec" as="span" type="supporting" color="secondary">{hold.recordId}</MachineText>
-                  : "Entire class",
-                <>Placed <DateText value={hold.placedAt} /></>,
-              ]}
-            />
-          )}
-          body={(
-            <TightStack>
-              <HoldStatusCell hold={hold} />
-              <Text color="secondary">{hold.reason}</Text>
-            </TightStack>
-          )}
-        />
-      ),
+      renderCell: (hold) => {
+        const longRecordId = Boolean(hold.recordId && hold.recordId.length > 24);
+        return (
+          <ItemLines
+            lead={<Text weight="semibold">{hold.title}</Text>}
+            supporting={(
+              <InlineFacts
+                items={longRecordId ? [
+                  EVIDENCE_CLASS_LABELS[hold.evidenceClass],
+                  <>Placed <DateText value={hold.placedAt} /></>,
+                ] : [
+                  EVIDENCE_CLASS_LABELS[hold.evidenceClass],
+                  hold.recordId
+                    ? <MachineText key="rec" as="span" type="supporting" color="secondary">{hold.recordId}</MachineText>
+                    : "Entire class",
+                  <>Placed <DateText value={hold.placedAt} /></>,
+                ]}
+              />
+            )}
+            body={(
+              <TightStack>
+                {longRecordId && hold.recordId && (
+                  <Identifier value={hold.recordId} label="record ID" />
+                )}
+                <HoldStatusCell hold={hold} />
+                <Text color="secondary">{hold.reason}</Text>
+              </TightStack>
+            )}
+          />
+        );
+      },
     },
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "Action",
-        width: pixel(128),
+        header: "",
+        width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
-          <Button
-            label="Release hold"
-            variant="ghost"
-            aria-label={`Release legal hold ${hold.title}`}
-            onClick={() => openRelease(hold)}
+          <MoreMenu
+            label={`More actions for ${hold.title}`}
+            alignment="end"
+            items={[
+              {
+                label: "Release hold",
+                variant: "destructive",
+                onClick: () => openRelease(hold),
+              },
+            ]}
           />
         ) : null,
       }]
