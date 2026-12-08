@@ -50,7 +50,8 @@ const VERSION_FIELDS: &str = concat!(
     v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at, ",
     person_sql!("v.workspace_id", "v.uploaded_by_member_id"),
     " AS uploaded_by, (SELECT token.name FROM api_tokens token
-        WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through"
+        WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through,
+    v.retention_due_at, v.tombstoned_at"
 );
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -83,6 +84,13 @@ pub struct DocumentVersion {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub uploaded_through: Option<String>,
+    /// Scheduled retention deletion date computed from the workspace retention rule, or `null`
+    /// when no rule is configured for uploaded documents.
+    #[schema(required = true)]
+    pub retention_due_at: Option<DateTime<Utc>>,
+    /// Timestamp when retention or DSR erasure deleted the stored bytes to a digest tombstone.
+    #[schema(required = true)]
+    pub tombstoned_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -708,6 +716,7 @@ async fn new_version_scope(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot download the document; the attempt is recorded", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 409, description = "Stored bytes were deleted under retention or DSR erasure; the digest tombstone remains", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -731,6 +740,9 @@ pub async fn download(
     .await
     .map_err(database_unavailable)?
     .ok_or_else(not_found)?;
+    if stored.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     let store = storage(&state)?;
     let bytes = read_stored(store, stored.digest.trim_start_matches(DIGEST_PREFIX)).await?;
     record(
@@ -746,7 +758,7 @@ pub async fn download(
 }
 
 /// The stored bytes for a digest, checked against it on read.
-pub(crate) async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, AppError> {
+pub async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, AppError> {
     store.read(digest).await.map_err(|_| {
         tracing::error!("Stored evidence document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
@@ -1037,7 +1049,7 @@ pub async fn receive(
 }
 
 /// Reads the request body, refusing it as soon as it exceeds the configured size limit.
-async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
+pub async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
     let mut bytes = Vec::new();
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
@@ -1235,10 +1247,26 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
         return;
     }
     let referenced = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
-             OR EXISTS (SELECT 1 FROM external_finding_report_files WHERE content_digest = $1)
-             OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)
-             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE source_sha256 = $1)",
+        "SELECT EXISTS (
+             SELECT 1 FROM evidence_document_versions
+             WHERE content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM evidence_redactions
+             WHERE redacted_content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM external_finding_report_files
+             WHERE content_digest = $1
+         )
+         OR EXISTS (
+             SELECT 1 FROM github_change_captures
+             WHERE artifact_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM prowler_scan_imports
+             WHERE source_sha256 = $1
+         )",
     )
     .bind(digest)
     .fetch_one(&mut *tx)

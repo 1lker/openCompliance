@@ -171,7 +171,9 @@ pub async fn read(
         (status = 200, description = "Evidence snapshot retained for a recorded review, exception, retest, or operator-accessible control evidence link", body = Receipt),
         (status = 400, description = "Invalid digest", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Check access restricted or withdrawn for this reviewer", body = ApiError),
         (status = 404, description = "Check or revision unavailable in this scope", body = ApiError),
+        (status = 409, description = "Receipt was deleted under retention or DSR erasure; its digest tombstone remains", body = ApiError),
         (status = 500, description = "Review unavailable", body = ApiError)
     )
 )]
@@ -183,7 +185,9 @@ pub async fn read_revision(
     if !valid_revision(&digest) {
         return Err(errors::invalid());
     }
-    let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    let (tx, member) = authorize_member(&state, &headers).await?;
+    let mut tx = checks::reviewer_guard::enforce_reviewer_check_access(tx, &member, &id).await?;
+    require_check_row(&mut tx, &member, &id, CheckLock::Read, true).await?;
     sqlx::query_scalar::<_, bool>(
         "SELECT true WHERE EXISTS (
              SELECT 1 FROM review_mutation_requests WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
@@ -495,7 +499,8 @@ pub(crate) async fn authorize(
     id: &str,
     write: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
-    let (mut tx, member) = authorize_member(state, headers).await?;
+    let (tx, member) = authorize_member(state, headers).await?;
+    let mut tx = checks::reviewer_guard::enforce_reviewer_check_access(tx, &member, id).await?;
     let lock = if write {
         CheckLock::Write
     } else {
@@ -524,6 +529,16 @@ pub async fn require_check(
     id: &str,
     lock: CheckLock,
 ) -> Result<(), AppError> {
+    require_check_row(connection, member, id, lock, false).await
+}
+
+async fn require_check_row(
+    connection: &mut sqlx::PgConnection,
+    member: &Member,
+    id: &str,
+    lock: CheckLock,
+    allow_tombstoned: bool,
+) -> Result<(), AppError> {
     // An assignee reads only the checks their open tasks name; another check, or one whose task
     // has closed, reads as not found, as an unshared check does for a reviewer.
     if let Some(assignee) = member.task_scope() {
@@ -544,10 +559,23 @@ pub async fn require_check(
         ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)
             .await.map_err(database_error)?.ok_or_else(errors::not_found)?;
     }
-    let query = match lock {
-        CheckLock::None => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2",
-        CheckLock::Read => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
-        CheckLock::Write => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let query = match (lock, allow_tombstoned) {
+        (CheckLock::None, false) => {
+            "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL"
+        }
+        (CheckLock::Read, false) => {
+            "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL FOR SHARE"
+        }
+        (CheckLock::Write, false) => {
+            "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL FOR UPDATE"
+        }
+        (CheckLock::None, true) => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2",
+        (CheckLock::Read, true) => {
+            "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE"
+        }
+        (CheckLock::Write, true) => {
+            "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE"
+        }
     };
     sqlx::query_scalar::<_, i32>(query)
         .bind(&member.workspace_id)
@@ -700,6 +728,7 @@ fn database_write_error(error: sqlx::Error) -> AppError {
 fn store_error(error: store::Error) -> AppError {
     match error {
         store::Error::NotFound => errors::not_found(),
+        store::Error::Tombstoned => errors::conflict(ErrorCode::EvidenceTombstoned),
         store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
         store::Error::Conflict(code) => errors::conflict(code),
         store::Error::Storage(error) | store::Error::InputWrite(error) => database_error(error),
@@ -709,6 +738,7 @@ fn store_error(error: store::Error) -> AppError {
 fn store_write_error(error: store::Error) -> AppError {
     match error {
         store::Error::NotFound => errors::not_found(),
+        store::Error::Tombstoned => errors::conflict(ErrorCode::EvidenceTombstoned),
         store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
         store::Error::Conflict(code) => errors::conflict(code),
         store::Error::InputWrite(error) => database_write_error(error),

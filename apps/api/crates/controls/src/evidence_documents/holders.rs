@@ -13,13 +13,15 @@ use crate::{
     validation::positive_id,
 };
 
-/// What keeps a document version: a control pin or evidence request submission, or an audit
-/// engagement selection.
+/// What keeps a document version: a control pin or evidence request submission, an open audit
+/// engagement selection, an active legal hold, or an active Trust Center publication.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HolderKind {
     Control,
     AuditEngagement,
+    LegalHold,
+    TrustCenter,
 }
 
 impl TryFrom<String> for HolderKind {
@@ -29,6 +31,8 @@ impl TryFrom<String> for HolderKind {
         match value.as_str() {
             "control" => Ok(Self::Control),
             "audit_engagement" => Ok(Self::AuditEngagement),
+            "legal_hold" => Ok(Self::LegalHold),
+            "trust_center" => Ok(Self::TrustCenter),
             _ => Err("unknown holder kind"),
         }
     }
@@ -92,17 +96,20 @@ pub async fn delete_version(
     ))
 }
 
-/// Controls pinning the version or holding it as a submission, then engagements that selected it.
+/// Controls pinning the version or holding it as a submission, open engagements that selected it,
+/// active legal holds, and active Trust Center publications.
 pub(crate) async fn holders(
     connection: &mut PgConnection,
     workspace_id: &str,
     document: i64,
     version: i32,
 ) -> Result<Vec<VersionHolder>, AppError> {
+    let record_id = format!("{document}:v{version}");
     sqlx::query_as(
         "SELECT kind, id, title FROM (
              SELECT 'control'::text AS kind, c.id::text AS id,
-                    COALESCE(latest.definition->>'title', c.title) AS title, c.id AS control_order, NULL AS engagement_order
+                    COALESCE(latest.definition->>'title', c.title) AS title,
+                    1 AS kind_rank, c.id AS num_order, NULL::text AS text_order
              FROM program_controls c
              LEFT JOIN LATERAL (
                  SELECT definition FROM program_control_revisions r
@@ -117,18 +124,36 @@ pub(crate) async fn holders(
                  WHERE (s.workspace_id, s.control_id, s.document_id, s.document_version) = (c.workspace_id, c.id, $2, $3)
              ))
              UNION ALL
-             SELECT 'audit_engagement', e.id, e.title, NULL, e.id
+             SELECT 'audit_engagement'::text, e.id, e.title, 2, NULL::bigint, e.id
              FROM audit_engagements e
-             WHERE e.workspace_id = $1 AND EXISTS (
-                 SELECT 1 FROM audit_engagement_document_versions s
-                 WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = (e.workspace_id, e.id, $2, $3)
-             )
+             WHERE e.workspace_id = $1
+               AND e.completed_at IS NULL
+               AND e.revoked_at IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM audit_engagement_document_versions s
+                   WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = (e.workspace_id, e.id, $2, $3)
+               )
+             UNION ALL
+             SELECT 'legal_hold'::text, h.id::text, h.title, 3, h.id, NULL::text
+             FROM evidence_legal_holds h
+             WHERE h.workspace_id = $1
+               AND h.released_at IS NULL
+               AND h.evidence_class = 'uploaded_documents'
+               AND (h.record_id IS NULL OR h.record_id = $4)
+             UNION ALL
+             SELECT 'trust_center'::text, t.id, t.public_title, 4, NULL::bigint, t.id
+             FROM trust_center_documents t
+             WHERE t.workspace_id = $1
+               AND t.document_id = $2
+               AND t.document_version = $3
+               AND t.withdrawn_at IS NULL
          ) held
-         ORDER BY kind DESC, control_order, engagement_order LIMIT $4",
+         ORDER BY kind_rank, num_order, text_order LIMIT $5",
     )
     .bind(workspace_id)
     .bind(document)
     .bind(version)
+    .bind(&record_id)
     .bind(PAGE_SIZE as i64)
     .fetch_all(connection)
     .await

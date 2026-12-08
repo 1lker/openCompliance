@@ -25,9 +25,13 @@ use crate::{
     access::{self, Member},
     check_review,
     check_review_store::{self as reviews, Receipt},
-    checks::SelfReportedSource,
+    checks::{SelfReportedSource, reviewer_guard::deny_audit_record_access},
     control_register::applicability_statements::StatementHeader,
     errors::{self, conflict, invalid, not_found},
+    evidence_retention::{
+        redactions::{self, RedactionSummary},
+        types::RestrictedExportClass,
+    },
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
     limits,
@@ -69,6 +73,7 @@ pub mod applicability_statement;
 pub mod assurance;
 pub mod continuity;
 pub mod document_versions;
+pub mod export_restrictions;
 pub mod feedback;
 pub mod github_window_sample;
 pub mod governance_records;
@@ -80,6 +85,7 @@ pub(crate) mod policies;
 mod prowler;
 pub mod risks;
 pub mod team;
+pub mod withdrawals;
 
 const PAGE_SIZE: usize = 50;
 pub const MAX_SELECTIONS: usize = 50;
@@ -174,6 +180,10 @@ pub(crate) enum AuditSelection {
     },
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// A selected check revision or external report with the title people know it by.
 #[derive(Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -183,12 +193,35 @@ pub(crate) enum PinnedSelection {
         check_id: String,
         #[serde(rename = "evidenceRevisionDigest")]
         evidence_revision_digest: String,
-        /// The check's title in the pinned revision.
+        /// The check's title in the pinned revision (or redacted payload when restricted).
         title: String,
         /// Present when a script reported the check for a custom rule through an API token: the
         /// result is self-reported.
         #[serde(rename = "selfReported", skip_serializing_if = "Option::is_none")]
-        self_reported: Option<SelfReportedSource>,
+        self_reported: Option<Box<SelfReportedSource>>,
+        /// Original immutable revision digest when `redacted` is true.
+        #[serde(rename = "originalDigest", skip_serializing_if = "Option::is_none")]
+        original_digest: Option<String>,
+        /// True when this check resolves to an immutable redacted derivative.
+        #[serde(default, skip_serializing_if = "is_false")]
+        redacted: bool,
+        /// Summary of the redacted derivative linked to the original revision digest.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        redaction: Option<Box<RedactionSummary>>,
+        /// True when restricted export requires a redacted derivative and none exists yet.
+        #[serde(rename = "redactionMissing", default, skip_serializing_if = "is_false")]
+        redaction_missing: bool,
+        /// Set when retention or DSR erasure deleted the original receipt to a digest tombstone.
+        #[serde(rename = "tombstonedAt", skip_serializing_if = "Option::is_none")]
+        tombstoned_at: Option<DateTime<Utc>>,
+        #[serde(rename = "withdrawnByMemberId", skip_serializing_if = "Option::is_none")]
+        withdrawn_by_member_id: Option<String>,
+        #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
+        withdrawn_by_name: Option<String>,
+        #[serde(rename = "withdrawnAt", skip_serializing_if = "Option::is_none")]
+        withdrawn_at: Option<DateTime<Utc>>,
+        #[serde(rename = "withdrawnReason", skip_serializing_if = "Option::is_none")]
+        withdrawn_reason: Option<String>,
     },
     Report {
         #[serde(rename = "findingId")]
@@ -199,6 +232,14 @@ pub(crate) enum PinnedSelection {
         title: String,
         #[serde(rename = "revisionNumber")]
         revision_number: i32,
+        #[serde(rename = "withdrawnByMemberId", skip_serializing_if = "Option::is_none")]
+        withdrawn_by_member_id: Option<String>,
+        #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
+        withdrawn_by_name: Option<String>,
+        #[serde(rename = "withdrawnAt", skip_serializing_if = "Option::is_none")]
+        withdrawn_at: Option<DateTime<Utc>>,
+        #[serde(rename = "withdrawnReason", skip_serializing_if = "Option::is_none")]
+        withdrawn_reason: Option<String>,
     },
 }
 
@@ -270,6 +311,9 @@ pub struct CreateAuditEngagement {
     /// shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     nonconformity_ids: Vec<String>,
+    /// Record types restricted to redacted derivatives only in this engagement (default empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    restricted_export_classes: Vec<RestrictedExportClass>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -355,9 +399,29 @@ pub struct AuditEngagement {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     assurance_changes: Option<Vec<AssuranceChange>>,
+    /// Evidence record types restricted to redacted derivatives only in this engagement.
+    /// Omitted when empty to keep pre-restriction handoff exports byte-identical.
+    #[serde(skip_serializing_if = "export_restrictions::RestrictedExportClassList::is_empty")]
+    #[sqlx(try_from = "Vec<String>")]
+    #[schema(value_type = Vec<RestrictedExportClass>)]
+    restricted_export_classes: export_restrictions::RestrictedExportClassList,
 }
 
 impl AuditEngagement {
+    pub(crate) fn restricts_documents(&self) -> bool {
+        self.restricted_export_classes
+            .contains(RestrictedExportClass::DocumentVersions)
+    }
+
+    pub(crate) fn restricts_checks(&self) -> bool {
+        self.restricted_export_classes
+            .contains(RestrictedExportClass::CheckReceipts)
+    }
+
+    pub(crate) fn restricted_export_classes_vec(&self) -> Vec<RestrictedExportClass> {
+        self.restricted_export_classes.to_vec()
+    }
+
     /// The dates selected evidence must fall in.
     fn window(&self) -> EvidenceWindow {
         match self.as_of_on {
@@ -511,6 +575,12 @@ pub struct AuditCheckEvidence {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     remediation_closures_without_proof: Vec<remediation_tasks::RemediationClosureWithoutProof>,
+    /// True when the returned receipt payload is an immutable redacted derivative.
+    #[serde(default, skip_serializing_if = "is_false")]
+    redacted: bool,
+    /// Summary of the redacted derivative linking its redacted digest to the original digest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    redaction: Option<RedactionSummary>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -614,11 +684,13 @@ pub async fn create(
         .transpose()?;
     let bytes = serde_json::to_vec(&input).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(bytes).into();
+    let restricted_sql = export_restrictions::to_sql_values(&input.restricted_export_classes);
     let created = sqlx::query_scalar::<_, String>(
         "INSERT INTO audit_engagements
              (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id,
-              request_id, request_digest, access_starts_on, access_ends_on, assurance_type, as_of_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+              request_id, request_digest, access_starts_on, access_ends_on, assurance_type, as_of_on,
+              restricted_export_classes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -634,6 +706,7 @@ pub async fn create(
     .bind(input.access_ends_on)
     .bind(input.assurance_type.stored())
     .bind(input.as_of_on)
+    .bind(&restricted_sql)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -794,8 +867,7 @@ pub async fn read(
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = named_selections(
         &mut tx,
-        &member.workspace_id,
-        &id,
+        &engagement,
         (MAX_SELECTIONS + 1) as i64,
     )
     .await?;
@@ -874,72 +946,154 @@ pub async fn read(
     }))
 }
 
-/// The selected check revisions and external reports, each with its title, in the order
-/// `selections` lists them.
+#[derive(sqlx::FromRow)]
+struct NamedCheckRow {
+    check_id: String,
+    evidence_revision_digest: String,
+    title: String,
+    self_reported: Option<SqlJson<SelfReportedSource>>,
+    tombstoned_at: Option<DateTime<Utc>>,
+    redaction_id: Option<i64>,
+    withdrawn_by_member_id: Option<String>,
+    withdrawn_by_name: Option<String>,
+    withdrawn_at: Option<DateTime<Utc>>,
+    withdrawn_reason: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct NamedReportRow {
+    finding_id: String,
+    report_id: String,
+    title: String,
+    revision_number: i32,
+    withdrawn_by_member_id: Option<String>,
+    withdrawn_by_name: Option<String>,
+    withdrawn_at: Option<DateTime<Utc>>,
+    withdrawn_reason: Option<String>,
+}
+
+/// The selected check revisions and external reports, each with its title, redaction status, and
+/// withdrawal metadata, in the order `selections` lists them.
 async fn named_selections(
     connection: &mut PgConnection,
-    workspace_id: &str,
-    engagement_id: &str,
+    engagement: &AuditEngagement,
     limit: i64,
 ) -> Result<Vec<PinnedSelection>, AppError> {
-    let checks =
-        sqlx::query_as::<_, (String, String, String, Option<SqlJson<SelfReportedSource>>)>(
-            "SELECT pin.check_id, pin.evidence_revision_digest,
-                COALESCE(receipt.evidence->>'title', pin.check_id),
-                receipt.evidence->'selfReported'
+    let checks: Vec<NamedCheckRow> = sqlx::query_as(
+        "SELECT pin.check_id, pin.evidence_revision_digest,
+                COALESCE(receipt.evidence->>'title', pin.check_id) AS title,
+                receipt.evidence->'selfReported' AS self_reported,
+                receipt.tombstoned_at,
+                pin.redaction_id,
+                pin.withdrawn_by_member_id,
+                withdrawn_by.display_name AS withdrawn_by_name,
+                pin.withdrawn_at,
+                pin.withdrawn_reason
          FROM audit_engagement_checks pin
          JOIN review_evidence_receipts receipt
            ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
             = (pin.workspace_id, pin.check_id, pin.evidence_revision_digest)
+         LEFT JOIN workspace_member_profiles withdrawn_by
+           ON (withdrawn_by.workspace_id, withdrawn_by.member_id)
+            = (pin.workspace_id, pin.withdrawn_by_member_id)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
          ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3",
-        )
-        .bind(workspace_id)
-        .bind(engagement_id)
-        .bind(limit)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-    let reports = sqlx::query_as::<_, (String, String, String, i32)>(
-        "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(limit)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let reports: Vec<NamedReportRow> = sqlx::query_as(
+        "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number,
+                pin.withdrawn_by_member_id,
+                withdrawn_by.display_name AS withdrawn_by_name,
+                pin.withdrawn_at,
+                pin.withdrawn_reason
          FROM audit_engagement_reports pin
          JOIN external_finding_reports report
            ON (report.workspace_id, report.finding_id, report.id)
             = (pin.workspace_id, pin.finding_id, pin.report_id)
          JOIN external_findings finding
            ON (finding.workspace_id, finding.id) = (report.workspace_id, report.finding_id)
+         LEFT JOIN workspace_member_profiles withdrawn_by
+           ON (withdrawn_by.workspace_id, withdrawn_by.member_id)
+            = (pin.workspace_id, pin.withdrawn_by_member_id)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
          ORDER BY pin.finding_id, pin.report_id LIMIT $3",
     )
-    .bind(workspace_id)
-    .bind(engagement_id)
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
     .bind(limit)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(checks
-        .into_iter()
-        .map(
-            |(check_id, evidence_revision_digest, title, self_reported)| PinnedSelection::Check {
-                check_id,
-                evidence_revision_digest,
-                title,
-                self_reported: self_reported.map(|SqlJson(source)| source),
-            },
-        )
-        .chain(
-            reports
-                .into_iter()
-                .map(
-                    |(finding_id, report_id, title, revision_number)| PinnedSelection::Report {
-                        finding_id,
-                        report_id,
-                        title,
-                        revision_number,
-                    },
-                ),
-        )
-        .collect())
+
+    let mut out = Vec::with_capacity(checks.len() + reports.len());
+    for row in checks {
+        let mut title = row.title;
+        let mut original_digest = None;
+        let mut redacted = false;
+        let mut redaction = None;
+        let mut redaction_missing = false;
+
+        let restricted = engagement.restricts_checks() || row.redaction_id.is_some();
+        if restricted {
+            if let Some(resolved) = redactions::resolve_check_redaction(
+                connection,
+                &engagement.workspace_id,
+                &row.check_id,
+                &row.evidence_revision_digest,
+                row.redaction_id,
+            )
+            .await?
+            {
+                if let Some(redacted_title) =
+                    resolved.payload.get("title").and_then(serde_json::Value::as_str)
+                {
+                    title = redacted_title.to_owned();
+                }
+                original_digest = Some(row.evidence_revision_digest.clone());
+                redacted = true;
+                redaction = Some(Box::new(resolved.summary));
+            } else if row.withdrawn_at.is_none() && row.tombstoned_at.is_none() {
+                redaction_missing = true;
+            }
+        }
+
+        out.push(PinnedSelection::Check {
+            check_id: row.check_id,
+            evidence_revision_digest: row.evidence_revision_digest,
+            title,
+            self_reported: row.self_reported.map(|SqlJson(source)| Box::new(source)),
+            original_digest,
+            redacted,
+            redaction,
+            redaction_missing,
+            tombstoned_at: row.tombstoned_at,
+            withdrawn_by_member_id: row.withdrawn_by_member_id,
+            withdrawn_by_name: row.withdrawn_by_name,
+            withdrawn_at: row.withdrawn_at,
+            withdrawn_reason: row.withdrawn_reason,
+        });
+    }
+
+    for row in reports {
+        out.push(PinnedSelection::Report {
+            finding_id: row.finding_id,
+            report_id: row.report_id,
+            title: row.title,
+            revision_number: row.revision_number,
+            withdrawn_by_member_id: row.withdrawn_by_member_id,
+            withdrawn_by_name: row.withdrawn_by_name,
+            withdrawn_at: row.withdrawn_at,
+            withdrawn_reason: row.withdrawn_reason,
+        });
+    }
+
+    Ok(out)
 }
 
 async fn selections(
@@ -1034,23 +1188,142 @@ pub async fn revoke(
     Ok(Json(engagement))
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct SelectedCheckMeta {
+    pub withdrawn_by_member_id: Option<String>,
+    pub withdrawn_by_name: Option<String>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub withdrawn_reason: Option<String>,
+    pub redaction_id: Option<i64>,
+}
+
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub(crate) struct WithdrawnMeta {
+    pub withdrawn_by_member_id: Option<String>,
+    pub withdrawn_by_name: Option<String>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub withdrawn_reason: Option<String>,
+}
+
 #[utoipa::path(
     get, path = "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}", operation_id = "readAuditCheckRevision",
-    params(("id" = String, Path, description = "Audit engagement ID"), ("check_id" = String, Path, description = "Check ID"), ("digest" = String, Path, description = "Selected evidence revision digest")),
+    params(
+        ("id" = String, Path, description = "Audit engagement ID"),
+        ("check_id" = String, Path, description = "Check ID"),
+        ("digest" = String, Path, description = "Selected evidence revision digest"),
+        ("variant" = Option<document_versions::DownloadVariant>, Query, description = "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements")
+    ),
     responses(
-        (status = 200, description = "Exact check evidence selected for the engagement", body = AuditCheckEvidence),
+        (status = 200, description = "Exact check evidence (or its immutable redacted derivative when restricted) selected for the engagement", body = AuditCheckEvidence),
+        (status = 400, description = "Invalid variant query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Check revision unavailable in this scope", body = ApiError)
+        (status = 403, description = "Check access was withdrawn or restricted to redacted derivatives only; refusal is logged in Activity", body = ApiError),
+        (status = 404, description = "Check revision unavailable in this scope", body = ApiError),
+        (status = 409, description = "Original check receipt was tombstoned under retention, or a redacted derivative is required", body = ApiError)
     )
 )]
 pub async fn read_check(
     State(state): State<AppState>,
     Path((id, check_id, digest)): Path<(String, String, String)>,
     headers: HeaderMap,
+    query: Result<Query<document_versions::DownloadVariantQuery>, QueryRejection>,
 ) -> Result<Json<AuditCheckEvidence>, AppError> {
+    let Query(query) = query.map_err(|_| invalid())?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let receipt = selected_check(&mut tx, &member, &engagement, &check_id, &digest).await?;
+    let meta = selected_check_meta(&mut tx, &member, &engagement, &check_id, &digest).await?;
+    if meta.withdrawn_at.is_some() {
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            "check_receipt",
+            &check_id,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
+
+    let restricted = engagement.restricts_checks() || meta.redaction_id.is_some();
+    let (receipt, redacted, redaction) = if restricted {
+        if query.variant == Some(document_versions::DownloadVariant::Original) {
+            if member.is_reviewer() {
+                return Err(deny_audit_record_access(
+                    tx,
+                    &member,
+                    Some(&engagement.id),
+                    "check_receipt",
+                    &check_id,
+                    "unredacted_export_restricted",
+                    ErrorCode::UnredactedExportRestricted,
+                )
+                .await);
+            }
+            let receipt = reviews::receipt(&mut tx, &member, &check_id, &digest)
+                .await
+                .map_err(receipt_error)?;
+            (receipt, false, None)
+        } else if let Some(resolved) = redactions::resolve_check_redaction(
+            &mut tx,
+            &member.workspace_id,
+            &check_id,
+            &digest,
+            meta.redaction_id,
+        )
+        .await?
+        {
+            let receipt = Receipt {
+                evidence_revision_digest: resolved.summary.redacted_digest.clone(),
+                evidence: resolved.payload,
+                capture_digest: None,
+            };
+            (receipt, true, Some(resolved.summary))
+        } else if member.is_reviewer() {
+            return Err(deny_audit_record_access(
+                tx,
+                &member,
+                Some(&engagement.id),
+                "check_receipt",
+                &check_id,
+                "unredacted_export_restricted",
+                ErrorCode::UnredactedExportRestricted,
+            )
+            .await);
+        } else {
+            // Confirm whether the original itself was tombstoned before reporting missing redaction.
+            if let Err(reviews::Error::Tombstoned) =
+                reviews::receipt(&mut tx, &member, &check_id, &digest).await
+            {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
+            return Err(conflict(ErrorCode::RedactedDerivativeRequired));
+        }
+    } else if query.variant == Some(document_versions::DownloadVariant::Redacted) {
+        let Some(resolved) = redactions::resolve_check_redaction(
+            &mut tx,
+            &member.workspace_id,
+            &check_id,
+            &digest,
+            meta.redaction_id,
+        )
+        .await?
+        else {
+            return Err(conflict(ErrorCode::RedactedDerivativeRequired));
+        };
+        let receipt = Receipt {
+            evidence_revision_digest: resolved.summary.redacted_digest.clone(),
+            evidence: resolved.payload,
+            capture_digest: None,
+        };
+        (receipt, true, Some(resolved.summary))
+    } else {
+        let receipt = reviews::receipt(&mut tx, &member, &check_id, &digest)
+            .await
+            .map_err(receipt_error)?;
+        (receipt, false, None)
+    };
+
     let mut exception =
         check_review::exceptions::on_revision(&mut tx, &member.workspace_id, &check_id, &digest)
             .await
@@ -1083,6 +1356,8 @@ pub async fn read_check(
         exception,
         covered_by,
         remediation_closures_without_proof,
+        redacted,
+        redaction,
     }))
 }
 
@@ -1093,10 +1368,31 @@ async fn selected_check(
     check_id: &str,
     digest: &str,
 ) -> Result<Receipt, AppError> {
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM audit_engagement_checks
-         WHERE workspace_id = $1 AND engagement_id = $2 AND check_id = $3 AND evidence_revision_digest = $4
-           AND ($5::date IS NULL OR effective_on >= $5) AND effective_on < $6",
+    let meta = selected_check_meta(tx, member, engagement, check_id, digest).await?;
+    if meta.withdrawn_at.is_some() {
+        return Err(errors::forbidden(ErrorCode::AuditRecordWithdrawn));
+    }
+    reviews::receipt(tx, member, check_id, digest)
+        .await
+        .map_err(receipt_error)
+}
+
+async fn selected_check_meta(
+    tx: &mut PgConnection,
+    member: &Member,
+    engagement: &AuditEngagement,
+    check_id: &str,
+    digest: &str,
+) -> Result<SelectedCheckMeta, AppError> {
+    sqlx::query_as(
+        "SELECT c.withdrawn_by_member_id, p.display_name AS withdrawn_by_name,
+                c.withdrawn_at, c.withdrawn_reason, c.redaction_id
+         FROM audit_engagement_checks c
+         LEFT JOIN workspace_member_profiles p
+           ON (p.workspace_id, p.member_id) = (c.workspace_id, c.withdrawn_by_member_id)
+         WHERE c.workspace_id = $1 AND c.engagement_id = $2
+           AND c.check_id = $3 AND c.evidence_revision_digest = $4
+           AND ($5::date IS NULL OR c.effective_on >= $5) AND c.effective_on < $6",
     )
     .bind(&member.workspace_id)
     .bind(&engagement.id)
@@ -1104,13 +1400,10 @@ async fn selected_check(
     .bind(digest)
     .bind(engagement.window().from)
     .bind(engagement.window().until)
-    .fetch_optional(&mut **tx)
+    .fetch_optional(tx)
     .await
     .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-    reviews::receipt(tx, member, check_id, digest)
-        .await
-        .map_err(receipt_error)
+    .ok_or_else(not_found)
 }
 
 #[utoipa::path(
@@ -1119,6 +1412,7 @@ async fn selected_check(
     responses(
         (status = 200, description = "Exact external report selected for the engagement", body = AuditReportEvidence),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Report access was withdrawn; refusal is logged in Activity", body = ApiError),
         (status = 404, description = "Report unavailable in this scope", body = ApiError)
     )
 )]
@@ -1129,6 +1423,21 @@ pub async fn read_report(
 ) -> Result<Json<AuditReportEvidence>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let withdrawn =
+        selected_report_withdrawal(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    if withdrawn.withdrawn_at.is_some() {
+        let target_ref = format!("{finding_id}:{report_id}");
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            "external_report",
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
     let mut report =
         selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     event(
@@ -1152,6 +1461,7 @@ pub async fn read_report(
     responses(
         (status = 200, description = "The selected report's stored file as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Report access was withdrawn; refusal is logged in Activity", body = ApiError),
         (status = 404, description = "Report or its stored file unavailable in this scope", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
@@ -1164,6 +1474,21 @@ pub async fn read_report_file(
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let withdrawn =
+        selected_report_withdrawal(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    if withdrawn.withdrawn_at.is_some() {
+        let target_ref = format!("{finding_id}:{report_id}");
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            "external_report",
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
     selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     let file = report_files::stored(
         &state,
@@ -1176,6 +1501,39 @@ pub async fn read_report_file(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(file)
+}
+
+async fn selected_report_withdrawal(
+    tx: &mut PgConnection,
+    member: &Member,
+    engagement: &AuditEngagement,
+    finding_id: &str,
+    report_id: &str,
+) -> Result<WithdrawnMeta, AppError> {
+    sqlx::query_as(
+        "SELECT selection.withdrawn_by_member_id,
+                p.display_name AS withdrawn_by_name,
+                selection.withdrawn_at,
+                selection.withdrawn_reason
+         FROM audit_engagement_reports selection
+         JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
+             (selection.workspace_id, selection.finding_id, selection.report_id)
+         LEFT JOIN workspace_member_profiles p
+           ON (p.workspace_id, p.member_id) = (selection.workspace_id, selection.withdrawn_by_member_id)
+         WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
+           AND selection.finding_id = $3 AND selection.report_id = $4
+           AND ($5::date IS NULL OR r.assessed_on >= $5) AND r.assessed_on < $6",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(finding_id)
+    .bind(report_id)
+    .bind(engagement.window().from)
+    .bind(engagement.window().until)
+    .fetch_optional(tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 async fn selected_report(
@@ -1261,7 +1619,7 @@ async fn pin_check(
     digest: &str,
 ) -> Result<Governing, AppError> {
     sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL FOR SHARE",
     )
     .bind(&member.workspace_id)
     .bind(check_id)
@@ -1292,6 +1650,7 @@ async fn pin_check(
             }
             effective_date(&receipt.evidence, capture.as_ref()).ok_or_else(selection_unavailable)
         }
+        Err(reviews::Error::Tombstoned) => Err(conflict(ErrorCode::EvidenceTombstoned)),
         Err(reviews::Error::NotFound) => {
             let revision = check_review::evidence_revision(state, tx, member, check_id)
                 .await
@@ -1536,6 +1895,8 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     input.prowler_evidence_selections.sort();
     input.vendor_ids.sort();
     input.document_version_selections.sort();
+    input.restricted_export_classes =
+        export_restrictions::normalize(&input.restricted_export_classes);
     let mut policy_ids = input
         .policy_ids
         .iter()
@@ -1574,6 +1935,7 @@ fn selection_unavailable() -> AppError {
 fn receipt_error(error: reviews::Error) -> AppError {
     match error {
         reviews::Error::NotFound => not_found(),
+        reviews::Error::Tombstoned => conflict(ErrorCode::EvidenceTombstoned),
         _ => evidence_unavailable(),
     }
 }

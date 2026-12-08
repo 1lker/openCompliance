@@ -16,8 +16,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     config::DueSoonWindow,
     errors::{self, invalid},
+    evidence_retention::cleanup_unreferenced_blobs,
     limits::TEXT_MAX,
-    valid_id,
+    people, valid_id,
     validation::positive_id,
 };
 
@@ -29,13 +30,15 @@ pub use types::{
     BODY_LIMIT, CREATE_UPDATE_BODY_LIMIT, ChangeDsrOwner, CreateDataSubjectRequest,
     DataSubjectRequestDetail, DataSubjectRequestDetailResponse, DataSubjectRequestPage,
     DataSubjectRequestSummary, DsrActorBinding, DsrAffectedSystem, DsrArt19Status, DsrAuditEvent,
-    DsrClockPause, DsrEventKind, DsrEventPage, DsrExportRow, DsrIntakeChannel, DsrOutcome,
+    DsrClockPause, DsrErasureBlockedError, DsrErasureBlockedItem, DsrErasureResultResponse,
+    DsrErasureRetainedItem, DsrEventKind, DsrEventPage, DsrExportRow, DsrIntakeChannel, DsrOutcome,
     DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
     DsrRequesterType, DsrRetentionRunResult, DsrRightType, DsrSettings, DsrSettingsResponse,
     DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
-    DsrVerificationStatus, DsrWorkflowSteps, ExportDsrRequest, ExtendDsrDeadline,
-    ListDsrEventsQuery, ListDsrQuery, PauseDsrClock, RESPONSE_BODY_LIMIT, RecordDsrResponse,
-    RequesterDetails, RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock,
+    DsrVerificationStatus, DsrWorkflowSteps, ERASURE_BODY_LIMIT, ErasureTarget,
+    ExecuteDsrErasureRequest, ExportDsrRequest, ExtendDsrDeadline, ListDsrEventsQuery,
+    ListDsrQuery, PauseDsrClock, RESPONSE_BODY_LIMIT, RecordDsrResponse, RequesterDetails,
+    RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock, RetainedLegalBasisInput,
     SelectDsrEngagement, UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings,
     UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
 };
@@ -1025,4 +1028,68 @@ pub async fn remove_from_engagement(
         settings,
         request,
     }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/data-subject-requests/{id}/erasure/execute",
+    operation_id = "executeDataSubjectRequestErasure",
+    params(("id" = String, Path, description = "Data subject request ID")),
+    request_body = ExecuteDsrErasureRequest,
+    responses(
+        (status = 200, description = "Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis", body = DsrErasureResultResponse),
+        (status = 400, description = "Invalid ID, targets, or legal basis input", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Privacy capability or session binding required", body = ApiError),
+        (status = 404, description = "Data subject request or targeted evidence record not found in this workspace", body = ApiError),
+        (status = 409, description = "Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload", body = DsrErasureBlockedError),
+        (status = 500, description = "Erasure execution failed", body = ApiError)
+    )
+)]
+pub async fn execute_erasure(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ExecuteDsrErasureRequest>, JsonRejection>,
+) -> Result<Json<DsrErasureResultResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let dsr_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let targets = types::normalize_erasure_targets(&input.targets)?;
+    let retained_legal_bases = types::normalize_retained_legal_bases(&input.retained_legal_bases)?;
+    let digest = types::erasure_request_digest(dsr_id, &targets, &retained_legal_bases)?;
+
+    let outcome = store::execute_erasure(
+        &mut tx,
+        &member,
+        dsr_id,
+        &input.request_id,
+        digest,
+        &targets,
+        &retained_legal_bases,
+    )
+    .await?;
+
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    cleanup_unreferenced_blobs(
+        &state.pool,
+        state.evidence_store.as_ref(),
+        &outcome.candidate_digests,
+    )
+    .await;
+
+    let viewer_role = member.role;
+    let mut response = DsrErasureResultResponse {
+        access: member,
+        dsr_id: dsr_id.to_string(),
+        tombstones: outcome.tombstones,
+        retained_items: outcome.retained_items,
+    };
+    people::as_seen_by(viewer_role, [&mut response]);
+
+    Ok(Json(response))
 }

@@ -41,8 +41,11 @@ pub(crate) const SECTIONS: [&str; 11] = [
     "redaction",
 ];
 
+/// Note attached to the `"redaction"` manifest section when redacted derivatives are included.
+pub(crate) const REDACTION_INCLUDED_NOTE: &str = "This package contains redacted derivatives. Each redacted record in handoff.json names its redacted fields, its own SHA-256 digest and the original record's SHA-256 digest.";
+
 /// Sections the product cannot provide yet, with the words the manifest uses for each.
-pub(crate) const NOT_AVAILABLE: [(&str, &str); 5] = [
+pub(crate) const NOT_AVAILABLE: [(&str, &str); 4] = [
     (
         "engagementTypeAndScopeStatement",
         "The product does not record an engagement type or a scope statement yet. The engagement title and period are in handoff.json.",
@@ -58,9 +61,5 @@ pub(crate) const NOT_AVAILABLE: [(&str, &str); 5] = [
     (
         "requestList",
         "The product does not keep an audit request list yet.",
-    ),
-    (
-        "redaction",
-        "The product cannot redact records yet. Nothing in this package was redacted.",
     ),
 ];

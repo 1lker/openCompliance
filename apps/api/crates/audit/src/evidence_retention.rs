@@ -6,6 +6,7 @@ pub mod engine;
 pub mod holders;
 pub mod job;
 pub mod legal_holds;
+pub mod redactions;
 pub mod rules;
 pub mod types;
 

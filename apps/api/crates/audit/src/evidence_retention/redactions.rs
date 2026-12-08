@@ -1,0 +1,1622 @@
+//! Immutable redacted derivatives for uploaded document versions and connector check receipts.
+//!
+//! Redacted derivatives never alter original stored bytes, check receipts, or their digests:
+//! - Document redactions write a separate content-addressed object into `EvidenceStore` and record
+//!   both `original_digest` and `redacted_digest` in `evidence_redactions`.
+//! - Check receipt redactions deterministically mask named fields in a cloned canonical sorted-key
+//!   JSON payload and compute `redacted_digest = "sha256:" || sha256(canonical_json_bytes)`.
+
+use std::collections::BTreeSet;
+
+use axum::{
+    Extension, Json,
+    body::Body,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    response::Response,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    activity::{
+        EVENT_EVIDENCE_REDACTED, LifecycleEvent, TARGET_CHECK_RECEIPT, TARGET_DOCUMENT_VERSION,
+        record_lifecycle_event,
+    },
+    types::{EvidenceRetentionClass, bind_actor, canonical_sha256_prefixed},
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode, access, check_review, check_review_store as reviews,
+    errors::{self, conflict, database_input, database_unavailable, invalid, not_found},
+    evidence_documents::{self, FILE_NAME_LIMIT, ImportFileError, settings::DocumentLimits},
+    evidence_store,
+    limits::TEXT_MAX,
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id,
+    validation::{positive_id, single_line_text, text},
+};
+
+pub const HEADER_CONTENT_REDACTED: HeaderName = HeaderName::from_static("x-content-redacted");
+pub const HEADER_ORIGINAL_DIGEST: HeaderName = HeaderName::from_static("x-original-digest");
+pub const HEADER_REDACTED_DIGEST: HeaderName = HeaderName::from_static("x-redacted-digest");
+
+const DIGEST_PREFIX: &str = "sha256:";
+const MAX_REDACTED_FIELDS: usize = 50;
+const MAX_REDACT_TERMS: usize = 50;
+const MAX_FIELD_NAME_LEN: usize = 128;
+const MAX_TERM_LEN: usize = 256;
+const REDACTED_PLACEHOLDER: &str = "[REDACTED]";
+const PROTECTED_CHECK_FIELDS: [&str; 4] = ["id", "status", "rule", "checkedAt"];
+
+/// Target evidence type of an immutable redacted derivative.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RedactionTargetKind {
+    DocumentVersion,
+    CheckReceipt,
+}
+
+impl TryFrom<String> for RedactionTargetKind {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "document_version" => Ok(Self::DocumentVersion),
+            "check_receipt" => Ok(Self::CheckReceipt),
+            _ => Err("unknown redaction target kind"),
+        }
+    }
+}
+
+/// Compact redaction metadata surfaced on engagement selections, check reads, and handoffs.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactionSummary {
+    pub id: String,
+    pub original_digest: String,
+    pub redacted_digest: String,
+    pub redacted_fields: Vec<String>,
+    pub reason: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Complete metadata for one immutable redacted derivative record.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactionRecord {
+    pub id: String,
+    pub target_kind: RedactionTargetKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_version: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_revision_digest: Option<String>,
+    pub original_digest: String,
+    pub redacted_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redacted_file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redacted_content_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redacted_size_bytes: Option<i64>,
+    pub redacted_fields: Vec<String>,
+    pub reason: String,
+    pub created_by: PersonRef,
+    pub created_at: DateTime<Utc>,
+}
+
+impl NamesPeople for RedactionRecord {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.created_by]
+    }
+}
+
+/// Response for `GET /api/documents/{id}/versions/{version}/redactions`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentRedactionListResponse {
+    pub access: crate::access::Member,
+    pub original_digest: String,
+    pub redactions: Vec<RedactionRecord>,
+}
+
+/// Response for `GET /api/checks/{id}/revisions/{digest}/redactions`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckRedactionListResponse {
+    pub access: crate::access::Member,
+    pub original_digest: String,
+    pub redactions: Vec<RedactionRecord>,
+}
+
+/// Response for creating a document or check redacted derivative.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactionResponse {
+    pub access: crate::access::Member,
+    pub redaction: RedactionRecord,
+}
+
+/// Query string for `POST /api/documents/{id}/versions/{version}/redactions` (raw binary body).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadDocumentRedactionQuery {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub request_id: String,
+    pub file_name: String,
+    pub sha256: String,
+    /// Comma-separated list of 1..=50 non-empty field names removed in this derivative.
+    pub redacted_fields: String,
+    pub reason: String,
+}
+
+/// Request body for `POST /api/documents/{id}/versions/{version}/redactions/text`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateTextDocumentRedactionRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub redacted_fields: Vec<String>,
+    pub redact_terms: Vec<String>,
+    #[schema(min_length = 1, max_length = 2000)]
+    pub reason: String,
+}
+
+/// Request body for `POST /api/checks/{id}/revisions/{digest}/redactions`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateCheckRedactionRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub redacted_fields: Vec<String>,
+    #[schema(min_length = 1, max_length = 2000)]
+    pub reason: String,
+}
+
+/// Resolved non-tombstoned document derivative ready for reviewer download or handoff export.
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedDocumentRedaction {
+    pub summary: RedactionSummary,
+    pub content_digest: String,
+    pub file_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+}
+
+/// Resolved non-tombstoned check receipt derivative ready for reviewer read or handoff export.
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedCheckRedaction {
+    pub summary: RedactionSummary,
+    pub payload: Value,
+}
+
+#[derive(FromRow)]
+struct RedactionRow {
+    id: String,
+    #[sqlx(try_from = "String")]
+    target_kind: RedactionTargetKind,
+    document_id: Option<String>,
+    document_version: Option<i32>,
+    check_id: Option<String>,
+    evidence_revision_digest: Option<String>,
+    original_digest: String,
+    redacted_digest: String,
+    redacted_file_name: Option<String>,
+    redacted_content_type: Option<String>,
+    redacted_size_bytes: Option<i64>,
+    redacted_fields: Vec<String>,
+    reason: String,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    created_at: DateTime<Utc>,
+}
+
+impl From<RedactionRow> for RedactionRecord {
+    fn from(row: RedactionRow) -> Self {
+        Self {
+            id: row.id,
+            target_kind: row.target_kind,
+            document_id: row.document_id,
+            document_version: row.document_version,
+            check_id: row.check_id,
+            evidence_revision_digest: row.evidence_revision_digest,
+            original_digest: row.original_digest,
+            redacted_digest: row.redacted_digest,
+            redacted_file_name: row.redacted_file_name,
+            redacted_content_type: row.redacted_content_type,
+            redacted_size_bytes: row.redacted_size_bytes,
+            redacted_fields: row.redacted_fields,
+            reason: row.reason,
+            created_by: row.created_by,
+            created_at: row.created_at,
+        }
+    }
+}
+
+const REDACTION_COLUMNS: &str = concat!(
+    "r.id::text AS id, r.target_kind, r.document_id::text AS document_id, r.document_version,
+     r.check_id, r.evidence_revision_digest, r.original_digest, r.redacted_digest,
+     r.redacted_file_name, r.redacted_content_type, r.redacted_size_bytes,
+     r.redacted_fields, r.reason, ",
+    person_sql!("r.workspace_id", "r.created_by_member_id"),
+    " AS created_by, r.created_at"
+);
+
+#[derive(FromRow)]
+struct DocVersionMeta {
+    content_digest: String,
+    file_name: String,
+    content_type: String,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct DownloadRedactionRow {
+    original_digest: String,
+    redacted_digest: String,
+    redacted_content_digest: String,
+    redacted_file_name: String,
+    redacted_content_type: String,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct ResolvedDocRow {
+    id: String,
+    original_digest: String,
+    redacted_digest: String,
+    redacted_content_digest: String,
+    redacted_file_name: String,
+    redacted_content_type: String,
+    redacted_size_bytes: i64,
+    redacted_fields: Vec<String>,
+    reason: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct ResolvedCheckRow {
+    id: String,
+    original_digest: String,
+    redacted_digest: String,
+    #[sqlx(json)]
+    redacted_payload: Value,
+    redacted_fields: Vec<String>,
+    reason: String,
+    created_at: DateTime<Utc>,
+}
+
+/// Wraps [`evidence_documents::attachment`] with explicit redaction provenance headers.
+pub fn redacted_attachment(
+    content_type: &str,
+    file_name: &str,
+    bytes: Vec<u8>,
+    original_digest: &str,
+    redacted_digest: &str,
+) -> Response {
+    let mut response = evidence_documents::attachment(content_type, file_name, bytes);
+    let headers = response.headers_mut();
+    headers.insert(HEADER_CONTENT_REDACTED, HeaderValue::from_static("true"));
+    if let Ok(value) = HeaderValue::from_str(original_digest) {
+        headers.insert(HEADER_ORIGINAL_DIGEST, value);
+    }
+    if let Ok(value) = HeaderValue::from_str(redacted_digest) {
+        headers.insert(HEADER_REDACTED_DIGEST, value);
+    }
+    response
+}
+
+/// Resolves the bound (or latest active) non-tombstoned redacted derivative for a document version.
+pub(crate) async fn resolve_document_redaction(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    document_id: i64,
+    document_version: i32,
+    bound_redaction_id: Option<i64>,
+) -> Result<Option<ResolvedDocumentRedaction>, AppError> {
+    let row: Option<ResolvedDocRow> = if let Some(redaction_id) = bound_redaction_id {
+        sqlx::query_as(
+            "SELECT id::text AS id, original_digest, redacted_digest,
+                    redacted_content_digest, redacted_file_name, redacted_content_type,
+                    redacted_size_bytes, redacted_fields, reason, created_at
+             FROM evidence_redactions
+             WHERE workspace_id = $1
+               AND id = $2
+               AND target_kind = 'document_version'
+               AND document_id = $3
+               AND document_version = $4
+               AND tombstoned_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(redaction_id)
+        .bind(document_id)
+        .bind(document_version)
+        .fetch_optional(connection)
+        .await
+        .map_err(database_unavailable)?
+    } else {
+        sqlx::query_as(
+            "SELECT id::text AS id, original_digest, redacted_digest,
+                    redacted_content_digest, redacted_file_name, redacted_content_type,
+                    redacted_size_bytes, redacted_fields, reason, created_at
+             FROM evidence_redactions
+             WHERE workspace_id = $1
+               AND target_kind = 'document_version'
+               AND document_id = $2
+               AND document_version = $3
+               AND tombstoned_at IS NULL
+             ORDER BY id DESC
+             LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(document_id)
+        .bind(document_version)
+        .fetch_optional(connection)
+        .await
+        .map_err(database_unavailable)?
+    };
+    Ok(row.map(|row| ResolvedDocumentRedaction {
+        summary: RedactionSummary {
+            id: row.id,
+            original_digest: row.original_digest,
+            redacted_digest: row.redacted_digest,
+            redacted_fields: row.redacted_fields,
+            reason: row.reason,
+            created_at: row.created_at,
+        },
+        content_digest: row.redacted_content_digest,
+        file_name: row.redacted_file_name,
+        content_type: row.redacted_content_type,
+        size_bytes: row.redacted_size_bytes,
+    }))
+}
+
+/// Resolves the bound (or latest active) non-tombstoned redacted derivative for a check receipt.
+pub(crate) async fn resolve_check_redaction(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    check_id: &str,
+    evidence_revision_digest: &str,
+    bound_redaction_id: Option<i64>,
+) -> Result<Option<ResolvedCheckRedaction>, AppError> {
+    let row: Option<ResolvedCheckRow> = if let Some(redaction_id) = bound_redaction_id {
+        sqlx::query_as(
+            "SELECT id::text AS id, original_digest, redacted_digest,
+                    redacted_payload, redacted_fields, reason, created_at
+             FROM evidence_redactions
+             WHERE workspace_id = $1
+               AND id = $2
+               AND target_kind = 'check_receipt'
+               AND check_id = $3
+               AND evidence_revision_digest = $4
+               AND tombstoned_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(redaction_id)
+        .bind(check_id)
+        .bind(evidence_revision_digest)
+        .fetch_optional(connection)
+        .await
+        .map_err(database_unavailable)?
+    } else {
+        sqlx::query_as(
+            "SELECT id::text AS id, original_digest, redacted_digest,
+                    redacted_payload, redacted_fields, reason, created_at
+             FROM evidence_redactions
+             WHERE workspace_id = $1
+               AND target_kind = 'check_receipt'
+               AND check_id = $2
+               AND evidence_revision_digest = $3
+               AND tombstoned_at IS NULL
+             ORDER BY id DESC
+             LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(check_id)
+        .bind(evidence_revision_digest)
+        .fetch_optional(connection)
+        .await
+        .map_err(database_unavailable)?
+    };
+    Ok(row.map(|row| {
+        let mut payload = row.redacted_payload;
+        payload.sort_all_objects();
+        ResolvedCheckRedaction {
+            summary: RedactionSummary {
+                id: row.id,
+                original_digest: row.original_digest,
+                redacted_digest: row.redacted_digest,
+                redacted_fields: row.redacted_fields,
+                reason: row.reason,
+                created_at: row.created_at,
+            },
+            payload,
+        }
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/documents/{id}/versions/{version}/redactions",
+    operation_id = "listDocumentVersionRedactions",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("version" = String, Path, description = "Version number")
+    ),
+    responses(
+        (status = 200, description = "Active immutable redacted derivatives for this document version, newest first", body = DocumentRedactionListResponse),
+        (status = 400, description = "Invalid document ID or version", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role cannot list document redactions", body = ApiError),
+        (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 500, description = "Redactions could not be read", body = ApiError)
+    )
+)]
+pub async fn list_document_redactions(
+    State(state): State<AppState>,
+    Path((id, version)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<DocumentRedactionListResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let document_id = positive_id(&id)?;
+    let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let original_hex: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    let rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+        "SELECT {REDACTION_COLUMNS}
+         FROM evidence_redactions r
+         WHERE r.workspace_id = $1
+           AND r.target_kind = 'document_version'
+           AND r.document_id = $2
+           AND r.document_version = $3
+           AND r.tombstoned_at IS NULL
+         ORDER BY r.id DESC"
+    ))
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
+
+    let mut redactions: Vec<RedactionRecord> = rows.into_iter().map(Into::into).collect();
+    people::as_seen_by(member.role, &mut redactions);
+    Ok(Json(DocumentRedactionListResponse {
+        access: member,
+        original_digest: format!("{DIGEST_PREFIX}{original_hex}"),
+        redactions,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/documents/{id}/versions/{version}/redactions",
+    operation_id = "createDocumentVersionFileRedaction",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("version" = String, Path, description = "Version number"),
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this redaction"),
+        ("fileName" = String, Query, description = "Redacted derivative file name"),
+        ("sha256" = String, Query, description = "SHA-256 of the redacted bytes prefixed with sha256:"),
+        ("redactedFields" = String, Query, description = "Comma-separated list of 1..=50 named fields removed"),
+        ("reason" = String, Query, description = "Reason for creating this redacted derivative")
+    ),
+    request_body(content = Vec<u8>, description = "Redacted derivative file bytes. Verified against the document allow-list and magic bytes.", content_type = "application/octet-stream"),
+    responses(
+        (status = 201, description = "Immutable redacted derivative stored without altering the original", body = RedactionResponse),
+        (status = 200, description = "Idempotent replay for the same requestId", body = RedactionResponse),
+        (status = 400, description = "Invalid metadata, empty file, or declared SHA-256 mismatch", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management capability or session binding required", body = ApiError),
+        (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 409, description = "Original is tombstoned, bytes are unchanged from original, or requestId conflicts", body = ApiError),
+        (status = 413, description = "File exceeds the configured size limit", body = ApiError),
+        (status = 415, description = "File type is not allowed or bytes do not match extension", body = ApiError),
+        (status = 500, description = "Redacted derivative could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn create_document_file_redaction(
+    State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
+    Path((id, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    query: Result<Query<UploadDocumentRedactionQuery>, QueryRejection>,
+    body: Body,
+) -> Result<(StatusCode, Json<RedactionResponse>), AppError> {
+    let document_id = positive_id(&id)?;
+    let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let Query(input) = query.map_err(|_| invalid())?;
+
+    // Phase 1: Authorize and verify version existence without holding a DB connection during streaming.
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let declared_hex = parse_sha256_prefixed(&input.sha256)?;
+    let redacted_fields = parse_redacted_fields_csv(&input.redacted_fields)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    tx.commit().await.map_err(database_unavailable)?;
+
+    let store = evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits);
+    let bytes = evidence_documents::read_limited(body, limits.max_bytes()).await?;
+    let verified = evidence_documents::verify_import_file(&limits, &input.file_name, &bytes)
+        .map_err(map_import_file_error)?;
+
+    if let Some(declared_media) = declared_content_type(&headers)
+        && declared_media != "application/octet-stream"
+        && declared_media != verified.content_type
+    {
+        return Err(AppError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode::DocumentTypeNotAllowed,
+        ));
+    }
+    if verified.digest != declared_hex {
+        return Err(errors::invalid_code(ErrorCode::DocumentHashMismatch));
+    }
+
+    // Phase 2: Re-check session + version state inside write transaction and store immutably.
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    if verified.digest == version_meta.content_digest {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
+    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
+    let size_bytes = i64::try_from(bytes.len()).map_err(|_| invalid())?;
+
+    if let Some(existing) =
+        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
+            .await?
+    {
+        let same = existing.target_kind == RedactionTargetKind::DocumentVersion
+            && existing.document_id.as_deref() == Some(&document_id.to_string())
+            && existing.document_version == Some(version)
+            && existing.redacted_digest == redacted_digest
+            && existing.redacted_file_name.as_deref() == Some(verified.file_name.as_str())
+            && existing.redacted_fields == redacted_fields
+            && existing.reason == reason;
+        if !same {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
+
+    let mut wrote_object = false;
+    let outcome = async {
+        evidence_documents::lock_evidence_object_shared(&mut tx, &verified.digest).await?;
+        let stored_digest = store.write(bytes.to_vec()).await.map_err(|_| {
+            tracing::error!("Redacted evidence document bytes could not be stored");
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        })?;
+        if stored_digest != verified.digest {
+            return Err(AppError::internal(ErrorCode::DocumentUnavailable));
+        }
+        wrote_object = true;
+
+        let inserted = insert_document_redaction(
+            &mut tx,
+            &member,
+            document_id,
+            version,
+            &original_digest,
+            &redacted_digest,
+            &verified.digest,
+            &verified.file_name,
+            &verified.content_type,
+            size_bytes,
+            &redacted_fields,
+            &reason,
+            &input.request_id,
+        )
+        .await?;
+        Ok(inserted)
+    }
+    .await;
+
+    let mut redaction = match outcome {
+        Ok(record) => record,
+        Err(error) => {
+            let _ = tx.rollback().await;
+            if wrote_object {
+                evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
+                    .await;
+            }
+            return Err(error);
+        }
+    };
+
+    if let Err(error) = tx.commit().await.map_err(database_unavailable) {
+        if wrote_object {
+            evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
+                .await;
+        }
+        return Err(error);
+    }
+
+    people::as_seen_by(member.role, [&mut redaction]);
+    Ok((
+        StatusCode::CREATED,
+        Json(RedactionResponse {
+            access: member,
+            redaction,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/documents/{id}/versions/{version}/redactions/text",
+    operation_id = "createDocumentVersionTextRedaction",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("version" = String, Path, description = "Version number")
+    ),
+    request_body = CreateTextDocumentRedactionRequest,
+    responses(
+        (status = 201, description = "Server-side redacted text/CSV derivative stored without altering the original", body = RedactionResponse),
+        (status = 200, description = "Idempotent replay for the same requestId", body = RedactionResponse),
+        (status = 400, description = "Invalid request fields", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management capability or session binding required", body = ApiError),
+        (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 409, description = "Original is tombstoned, no terms matched original text, or requestId conflicts", body = ApiError),
+        (status = 415, description = "Only text/plain and text/csv originals support server-side text redaction", body = ApiError),
+        (status = 500, description = "Redacted derivative could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn create_document_text_redaction(
+    State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
+    Path((id, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateTextDocumentRedactionRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<RedactionResponse>), AppError> {
+    let document_id = positive_id(&id)?;
+    let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let redacted_fields = normalize_redacted_fields(&input.redacted_fields)?;
+    let redact_terms = normalize_redact_terms(&input.redact_terms)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+
+    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    if version_meta.content_type != "text/plain" && version_meta.content_type != "text/csv" {
+        return Err(AppError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode::DocumentTypeNotAllowed,
+        ));
+    }
+
+    let store = evidence_documents::storage(&state)?;
+    let original_bytes =
+        evidence_documents::read_stored(store, &version_meta.content_digest).await?;
+    let original_text = std::str::from_utf8(&original_bytes)
+        .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
+    let (redacted_text, changed) = replace_case_insensitive_terms(original_text, &redact_terms);
+    if !changed {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    let redacted_bytes = redacted_text.into_bytes();
+    let redacted_file_name =
+        redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
+    let limits = evidence_documents::configured(limits);
+    let verified =
+        evidence_documents::verify_import_file(&limits, &redacted_file_name, &redacted_bytes)
+            .map_err(map_import_file_error)?;
+
+    if verified.digest == version_meta.content_digest {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
+    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
+    let size_bytes = i64::try_from(redacted_bytes.len()).map_err(|_| invalid())?;
+
+    if let Some(existing) =
+        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
+            .await?
+    {
+        let same = existing.target_kind == RedactionTargetKind::DocumentVersion
+            && existing.document_id.as_deref() == Some(&document_id.to_string())
+            && existing.document_version == Some(version)
+            && existing.redacted_digest == redacted_digest
+            && existing.redacted_fields == redacted_fields
+            && existing.reason == reason;
+        if !same {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
+
+    let mut wrote_object = false;
+    let outcome = async {
+        evidence_documents::lock_evidence_object_shared(&mut tx, &verified.digest).await?;
+        let stored_digest = store.write(redacted_bytes).await.map_err(|_| {
+            tracing::error!("Redacted text document bytes could not be stored");
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        })?;
+        if stored_digest != verified.digest {
+            return Err(AppError::internal(ErrorCode::DocumentUnavailable));
+        }
+        wrote_object = true;
+
+        insert_document_redaction(
+            &mut tx,
+            &member,
+            document_id,
+            version,
+            &original_digest,
+            &redacted_digest,
+            &verified.digest,
+            &verified.file_name,
+            &verified.content_type,
+            size_bytes,
+            &redacted_fields,
+            &reason,
+            &input.request_id,
+        )
+        .await
+    }
+    .await;
+
+    let mut redaction = match outcome {
+        Ok(record) => record,
+        Err(error) => {
+            let _ = tx.rollback().await;
+            if wrote_object {
+                evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
+                    .await;
+            }
+            return Err(error);
+        }
+    };
+
+    if let Err(error) = tx.commit().await.map_err(database_unavailable) {
+        if wrote_object {
+            evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
+                .await;
+        }
+        return Err(error);
+    }
+
+    people::as_seen_by(member.role, [&mut redaction]);
+    Ok((
+        StatusCode::CREATED,
+        Json(RedactionResponse {
+            access: member,
+            redaction,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/documents/{id}/versions/{version}/redactions/{redaction_id}/download",
+    operation_id = "downloadDocumentVersionRedaction",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("version" = String, Path, description = "Version number"),
+        ("redaction_id" = String, Path, description = "Redaction derivative ID")
+    ),
+    responses(
+        (status = 200, description = "Redacted derivative bytes as an attachment with redaction provenance headers", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid ID or version", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role cannot download document redactions", body = ApiError),
+        (status = 404, description = "Redacted derivative not found in this workspace", body = ApiError),
+        (status = 409, description = "Redacted derivative was tombstoned under retention or DSR erasure", body = ApiError),
+        (status = 500, description = "Stored redacted bytes are unavailable", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn download_document_redaction(
+    State(state): State<AppState>,
+    Path((id, version, redaction_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let document_id = positive_id(&id)?;
+    let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let redaction_id = positive_id(&redaction_id)?;
+
+    let row: DownloadRedactionRow = sqlx::query_as(
+        "SELECT original_digest, redacted_digest, redacted_content_digest,
+                redacted_file_name, redacted_content_type, tombstoned_at
+         FROM evidence_redactions
+         WHERE workspace_id = $1
+           AND id = $2
+           AND target_kind = 'document_version'
+           AND document_id = $3
+           AND document_version = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(redaction_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    if row.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
+    let store = evidence_documents::storage(&state)?;
+    let bytes = evidence_documents::read_stored(store, &row.redacted_content_digest).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+
+    Ok(redacted_attachment(
+        &row.redacted_content_type,
+        &row.redacted_file_name,
+        bytes,
+        &row.original_digest,
+        &row.redacted_digest,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/checks/{id}/revisions/{digest}/redactions",
+    operation_id = "listCheckRevisionRedactions",
+    params(
+        ("id" = String, Path, description = "Check ID"),
+        ("digest" = String, Path, description = "Original evidence revision digest (sha256:...)")
+    ),
+    responses(
+        (status = 200, description = "Active immutable redacted derivatives for this check revision, newest first", body = CheckRedactionListResponse),
+        (status = 400, description = "Invalid digest", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role cannot list check redactions", body = ApiError),
+        (status = 404, description = "Check revision not found in this workspace", body = ApiError),
+        (status = 500, description = "Redactions could not be read", body = ApiError)
+    )
+)]
+pub async fn list_check_redactions(
+    State(state): State<AppState>,
+    Path((id, digest)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<CheckRedactionListResponse>, AppError> {
+    if !check_review::valid_revision(&digest) || id.is_empty() || id.contains('\0') {
+        return Err(invalid());
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+
+    let receipt_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM review_evidence_receipts
+             WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3
+         )",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&digest)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+
+    if !receipt_exists {
+        let revision = check_review::evidence_revision(&state, &mut tx, &member, &id).await?;
+        if revision.digest != digest {
+            return Err(not_found());
+        }
+    }
+
+    let rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+        "SELECT {REDACTION_COLUMNS}
+         FROM evidence_redactions r
+         WHERE r.workspace_id = $1
+           AND r.target_kind = 'check_receipt'
+           AND r.check_id = $2
+           AND r.evidence_revision_digest = $3
+           AND r.tombstoned_at IS NULL
+         ORDER BY r.id DESC"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&digest)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
+
+    let mut redactions: Vec<RedactionRecord> = rows.into_iter().map(Into::into).collect();
+    people::as_seen_by(member.role, &mut redactions);
+    Ok(Json(CheckRedactionListResponse {
+        access: member,
+        original_digest: digest,
+        redactions,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/revisions/{digest}/redactions",
+    operation_id = "createCheckRevisionRedaction",
+    params(
+        ("id" = String, Path, description = "Check ID"),
+        ("digest" = String, Path, description = "Original evidence revision digest (sha256:...)")
+    ),
+    request_body = CreateCheckRedactionRequest,
+    responses(
+        (status = 201, description = "Immutable redacted check receipt stored without altering the original receipt", body = RedactionResponse),
+        (status = 200, description = "Idempotent replay for the same requestId", body = RedactionResponse),
+        (status = 400, description = "Invalid request fields or digest", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management capability or session binding required", body = ApiError),
+        (status = 404, description = "Check revision not found in this workspace", body = ApiError),
+        (status = 409, description = "Original receipt is tombstoned, requested fields produced no change, or requestId conflicts", body = ApiError),
+        (status = 500, description = "Redacted derivative could not be stored", body = ApiError)
+    )
+)]
+pub async fn create_check_redaction(
+    State(state): State<AppState>,
+    Path((id, digest)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateCheckRedactionRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<RedactionResponse>), AppError> {
+    if !check_review::valid_revision(&digest) || id.is_empty() || id.contains('\0') {
+        return Err(invalid());
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let redacted_fields = normalize_redacted_fields(&input.redacted_fields)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+
+    let evidence = match reviews::receipt(&mut tx, &member, &id, &digest).await {
+        Ok(receipt) => receipt.evidence,
+        Err(reviews::Error::Tombstoned) => return Err(conflict(ErrorCode::EvidenceTombstoned)),
+        Err(reviews::Error::NotFound) => {
+            let revision = check_review::evidence_revision(&state, &mut tx, &member, &id).await?;
+            if revision.digest != digest {
+                return Err(not_found());
+            }
+            reviews::save_receipt(
+                &mut tx,
+                &member,
+                &id,
+                &digest,
+                &revision.evidence,
+                revision.capture_digest(),
+            )
+            .await
+            .map_err(|error| match error {
+                reviews::Error::Tombstoned => conflict(ErrorCode::EvidenceTombstoned),
+                reviews::Error::NotFound => not_found(),
+                _ => AppError::internal(ErrorCode::EvidenceUnavailable),
+            })?;
+            revision.evidence
+        }
+        Err(_) => return Err(AppError::internal(ErrorCode::EvidenceUnavailable)),
+    };
+
+    let (redacted_payload, changed) = redact_check_payload(&evidence, &redacted_fields);
+    let redacted_digest = canonical_sha256_prefixed(&redacted_payload);
+    if !changed || redacted_digest == digest {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    if let Some(existing) =
+        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
+            .await?
+    {
+        let same = existing.target_kind == RedactionTargetKind::CheckReceipt
+            && existing.check_id.as_deref() == Some(id.as_str())
+            && existing.evidence_revision_digest.as_deref() == Some(digest.as_str())
+            && existing.redacted_digest == redacted_digest
+            && existing.redacted_fields == redacted_fields
+            && existing.reason == reason;
+        if !same {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
+
+    let inserted: RedactionRow = sqlx::query_as(&format!(
+        "INSERT INTO evidence_redactions (
+             workspace_id, target_kind, check_id, evidence_revision_digest,
+             original_digest, redacted_digest, redacted_payload,
+             redacted_fields, reason, created_by_member_id, request_id
+         )
+         VALUES ($1, 'check_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id::text AS id, target_kind, document_id::text AS document_id,
+                   document_version, check_id, evidence_revision_digest,
+                   original_digest, redacted_digest, redacted_file_name,
+                   redacted_content_type, redacted_size_bytes, redacted_fields, reason,
+                   {person} AS created_by, created_at",
+        person = person_sql!(
+            "evidence_redactions.workspace_id",
+            "evidence_redactions.created_by_member_id"
+        ),
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&digest)
+    .bind(&digest)
+    .bind(&redacted_digest)
+    .bind(sqlx::types::Json(&redacted_payload))
+    .bind(&redacted_fields)
+    .bind(&reason)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_input)?;
+
+    let mut redaction: RedactionRecord = inserted.into();
+    record_lifecycle_event(
+        &mut tx,
+        LifecycleEvent {
+            workspace_id: &member.workspace_id,
+            actor_member_id: &member.member_id,
+            kind: EVENT_EVIDENCE_REDACTED,
+            evidence_class: Some(EvidenceRetentionClass::ConnectorReceipts),
+            target_kind: Some(TARGET_CHECK_RECEIPT),
+            target_ref: Some(&id),
+            reason: Some(&reason),
+            audit_engagement_id: None,
+            metadata: json!({
+                "redactionId": redaction.id,
+                "checkId": id,
+                "originalDigest": redaction.original_digest,
+                "redactedDigest": redaction.redacted_digest,
+                "redactedFields": redaction.redacted_fields,
+            }),
+        },
+    )
+    .await
+    .map_err(database_unavailable)?;
+
+    tx.commit().await.map_err(database_unavailable)?;
+    people::as_seen_by(member.role, [&mut redaction]);
+    Ok((
+        StatusCode::CREATED,
+        Json(RedactionResponse {
+            access: member,
+            redaction,
+        }),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_document_redaction(
+    connection: &mut PgConnection,
+    member: &crate::access::Member,
+    document_id: i64,
+    version: i32,
+    original_digest: &str,
+    redacted_digest: &str,
+    redacted_content_digest: &str,
+    redacted_file_name: &str,
+    redacted_content_type: &str,
+    redacted_size_bytes: i64,
+    redacted_fields: &[String],
+    reason: &str,
+    request_id: &str,
+) -> Result<RedactionRecord, AppError> {
+    let inserted: RedactionRow = sqlx::query_as(&format!(
+        "INSERT INTO evidence_redactions (
+             workspace_id, target_kind, document_id, document_version,
+             original_digest, redacted_digest, redacted_content_digest,
+             redacted_file_name, redacted_content_type, redacted_size_bytes,
+             redacted_fields, reason, created_by_member_id, request_id
+         )
+         VALUES ($1, 'document_version', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         RETURNING id::text AS id, target_kind, document_id::text AS document_id,
+                   document_version, check_id, evidence_revision_digest,
+                   original_digest, redacted_digest, redacted_file_name,
+                   redacted_content_type, redacted_size_bytes, redacted_fields, reason,
+                   {person} AS created_by, created_at",
+        person = person_sql!(
+            "evidence_redactions.workspace_id",
+            "evidence_redactions.created_by_member_id"
+        ),
+    ))
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .bind(original_digest)
+    .bind(redacted_digest)
+    .bind(redacted_content_digest)
+    .bind(redacted_file_name)
+    .bind(redacted_content_type)
+    .bind(redacted_size_bytes)
+    .bind(redacted_fields)
+    .bind(reason)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_input)?;
+
+    let redaction: RedactionRecord = inserted.into();
+    let target_ref = format!("{document_id}:v{version}");
+    record_lifecycle_event(
+        connection,
+        LifecycleEvent {
+            workspace_id: &member.workspace_id,
+            actor_member_id: &member.member_id,
+            kind: EVENT_EVIDENCE_REDACTED,
+            evidence_class: Some(EvidenceRetentionClass::UploadedDocuments),
+            target_kind: Some(TARGET_DOCUMENT_VERSION),
+            target_ref: Some(&target_ref),
+            reason: Some(reason),
+            audit_engagement_id: None,
+            metadata: json!({
+                "redactionId": redaction.id,
+                "documentId": document_id.to_string(),
+                "version": version,
+                "originalDigest": redaction.original_digest,
+                "redactedDigest": redaction.redacted_digest,
+                "redactedFields": redaction.redacted_fields,
+            }),
+        },
+    )
+    .await
+    .map_err(database_unavailable)?;
+
+    Ok(redaction)
+}
+
+async fn load_doc_version(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    document_id: i64,
+    version: i32,
+) -> Result<DocVersionMeta, AppError> {
+    sqlx::query_as(
+        "SELECT content_digest, file_name, content_type, tombstoned_at
+         FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+async fn load_redaction_by_request(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    request_id: &str,
+) -> Result<Option<RedactionRow>, AppError> {
+    sqlx::query_as(&format!(
+        "SELECT {REDACTION_COLUMNS}
+         FROM evidence_redactions r
+         WHERE r.workspace_id = $1 AND r.created_by_member_id = $2 AND r.request_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)
+}
+
+fn parse_sha256_prefixed(raw: &str) -> Result<String, AppError> {
+    let hex = raw.strip_prefix(DIGEST_PREFIX).ok_or_else(invalid)?;
+    evidence_store::validate_digest(hex).map_err(|_| invalid())?;
+    Ok(hex.to_owned())
+}
+
+fn declared_content_type(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::CONTENT_TYPE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .next()
+        .map(|part| part.trim().to_ascii_lowercase())
+        .filter(|part| !part.is_empty())
+}
+
+fn map_import_file_error(error: ImportFileError) -> AppError {
+    match error {
+        ImportFileError::Empty => errors::invalid_code(ErrorCode::DocumentEmpty),
+        ImportFileError::TooLarge => AppError::payload_too_large(ErrorCode::DocumentTooLarge),
+        ImportFileError::UnsafeFileName => invalid(),
+        ImportFileError::UnsupportedType => AppError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode::DocumentTypeNotAllowed,
+        ),
+    }
+}
+
+fn parse_redacted_fields_csv(raw: &str) -> Result<Vec<String>, AppError> {
+    let items: Vec<String> = raw.split(',').map(str::to_owned).collect();
+    normalize_redacted_fields(&items)
+}
+
+fn normalize_redacted_fields(raw: &[String]) -> Result<Vec<String>, AppError> {
+    if raw.is_empty() {
+        return Err(invalid());
+    }
+    let mut seen = BTreeSet::new();
+    let mut normalized = Vec::new();
+    for item in raw {
+        let field = single_line_text(item, MAX_FIELD_NAME_LEN).ok_or_else(invalid)?;
+        if seen.insert(field.clone()) {
+            normalized.push(field);
+        }
+    }
+    if normalized.is_empty() || normalized.len() > MAX_REDACTED_FIELDS {
+        return Err(invalid());
+    }
+    Ok(normalized)
+}
+
+fn normalize_redact_terms(raw: &[String]) -> Result<Vec<String>, AppError> {
+    if raw.is_empty() {
+        return Err(invalid());
+    }
+    let mut seen = BTreeSet::new();
+    let mut normalized = Vec::new();
+    for item in raw {
+        let term = single_line_text(item, MAX_TERM_LEN).ok_or_else(invalid)?;
+        let key = term.to_lowercase();
+        if seen.insert(key) {
+            normalized.push(term);
+        }
+    }
+    if normalized.is_empty() || normalized.len() > MAX_REDACT_TERMS {
+        return Err(invalid());
+    }
+    Ok(normalized)
+}
+
+fn redacted_text_file_name(original: &str, content_type: &str) -> String {
+    let default_ext = if content_type == "text/csv" {
+        "csv"
+    } else {
+        "txt"
+    };
+    let (stem, ext) = match original.rsplit_once('.') {
+        Some((stem, ext))
+            if !stem.is_empty()
+                && (ext.eq_ignore_ascii_case("txt") || ext.eq_ignore_ascii_case("csv")) =>
+        {
+            (stem, ext)
+        }
+        _ => (original.trim(), default_ext),
+    };
+    let suffix = format!("-redacted.{ext}");
+    let max_stem_chars = FILE_NAME_LIMIT.saturating_sub(suffix.chars().count());
+    let truncated_stem: String = stem.chars().take(max_stem_chars).collect();
+    if truncated_stem.is_empty() {
+        format!("redacted.{ext}")
+    } else {
+        format!("{truncated_stem}{suffix}")
+    }
+}
+
+/// Deterministically clones a check evidence JSON object, replaces every matched field selector
+/// with `"[REDACTED]"` while preserving root `id`, `status`, `rule`, and `checkedAt`, and sorts
+/// all object keys canonically.
+///
+/// Returns `(canonical_redacted_value, changed)`.
+pub fn redact_check_payload(evidence: &Value, fields: &[String]) -> (Value, bool) {
+    let mut redacted = evidence.clone();
+    let mut changed = false;
+
+    for field in fields {
+        if field.contains('.') {
+            let segments: Vec<&str> = field
+                .split('.')
+                .map(|seg| seg.trim().trim_end_matches("[]"))
+                .filter(|seg| !seg.is_empty())
+                .collect();
+            if !segments.is_empty() && redact_by_path(&mut redacted, &segments, 0) {
+                changed = true;
+            }
+        } else if redact_by_key_recursive(&mut redacted, field, 0) {
+            changed = true;
+        }
+    }
+
+    redacted.sort_all_objects();
+    (redacted, changed)
+}
+
+fn is_protected_root_field(key: &str, depth: usize) -> bool {
+    depth == 0 && PROTECTED_CHECK_FIELDS.contains(&key)
+}
+
+fn redact_by_path(node: &mut Value, segments: &[&str], depth: usize) -> bool {
+    let Some((&first, rest)) = segments.split_first() else {
+        return false;
+    };
+    match node {
+        Value::Object(map) => {
+            if rest.is_empty() {
+                if is_protected_root_field(first, depth) {
+                    return false;
+                }
+                if let Some(slot) = map.get_mut(first) {
+                    let already_masked =
+                        slot.as_str().is_some_and(|text| text == REDACTED_PLACEHOLDER);
+                    *slot = Value::String(REDACTED_PLACEHOLDER.to_owned());
+                    return !already_masked;
+                }
+                false
+            } else if let Some(child) = map.get_mut(first) {
+                redact_by_path(child, rest, depth + 1)
+            } else {
+                false
+            }
+        }
+        Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                if redact_by_path(item, segments, depth + 1) {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
+fn redact_by_key_recursive(node: &mut Value, key: &str, depth: usize) -> bool {
+    match node {
+        Value::Object(map) => {
+            let mut changed = false;
+            for (k, value) in map.iter_mut() {
+                if k == key && !is_protected_root_field(k, depth) {
+                    let already_masked = value
+                        .as_str()
+                        .is_some_and(|text| text == REDACTED_PLACEHOLDER);
+                    *value = Value::String(REDACTED_PLACEHOLDER.to_owned());
+                    if !already_masked {
+                        changed = true;
+                    }
+                } else if redact_by_key_recursive(value, key, depth + 1) {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                if redact_by_key_recursive(item, key, depth + 1) {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
+/// Case-insensitive literal replacement of every term in `terms` with `"[REDACTED]"`,
+/// longest term first, preserving original casing on untouched text.
+pub fn replace_case_insensitive_terms(input: &str, terms: &[String]) -> (String, bool) {
+    let mut ordered: Vec<&str> = terms.iter().map(String::as_str).collect();
+    ordered.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then_with(|| a.cmp(b)));
+
+    let mut current = input.to_owned();
+    for term in ordered {
+        if term.is_empty() {
+            continue;
+        }
+        current = replace_case_insensitive_literal(&current, term, REDACTED_PLACEHOLDER);
+    }
+    let changed = current != input;
+    (current, changed)
+}
+
+fn replace_case_insensitive_literal(input: &str, term: &str, replacement: &str) -> String {
+    let needle: Vec<char> = term.chars().flat_map(char::to_lowercase).collect();
+    if needle.is_empty() {
+        return input.to_owned();
+    }
+
+    // Map every lowercased character back to its enclosing UTF-8 byte span in `input`.
+    let mut lower_chars: Vec<(usize, usize, char)> = Vec::with_capacity(input.len());
+    for (byte_start, ch) in input.char_indices() {
+        let byte_end = byte_start + ch.len_utf8();
+        for lower in ch.to_lowercase() {
+            lower_chars.push((byte_start, byte_end, lower));
+        }
+    }
+
+    let mut out = String::with_capacity(input.len());
+    let mut copied_until = 0usize;
+    let mut idx = 0usize;
+    while idx + needle.len() <= lower_chars.len() {
+        let matched = needle
+            .iter()
+            .enumerate()
+            .all(|(offset, expected)| lower_chars[idx + offset].2 == *expected);
+        if matched {
+            let match_start = lower_chars[idx].0;
+            let match_end = lower_chars[idx + needle.len() - 1].1;
+            if match_start >= copied_until {
+                out.push_str(&input[copied_until..match_start]);
+                out.push_str(replacement);
+                copied_until = match_end;
+                idx += needle.len();
+                // Advance past any remaining lowered chars belonging to the same source char.
+                while idx < lower_chars.len() && lower_chars[idx].0 < match_end {
+                    idx += 1;
+                }
+                continue;
+            }
+        }
+        idx += 1;
+    }
+    out.push_str(&input[copied_until..]);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn check_payload_redaction_masks_paths_and_nested_keys_while_preserving_protected_fields() {
+        let original = json!({
+            "id": "gh-pr-42",
+            "status": "passed",
+            "rule": "change-approval",
+            "checkedAt": "2026-01-10T00:00:00Z",
+            "title": "PR #42 by alice@example.com",
+            "repository": "acme/payroll-service",
+            "description": "Private payroll deployment",
+            "observations": [
+                {
+                    "id": "obs-1",
+                    "label": "PR author",
+                    "detail": "alice@example.com merged commit abc",
+                    "source": "https://github.com/acme/payroll-service/pull/42"
+                }
+            ]
+        });
+
+        let fields = vec![
+            "observations.detail".to_owned(),
+            "observations.source".to_owned(),
+            "repository".to_owned(),
+            "id".to_owned(),
+            "status".to_owned(),
+        ];
+        let (redacted, changed) = redact_check_payload(&original, &fields);
+        assert!(changed);
+        // Protected root fields remain intact.
+        assert_eq!(redacted["id"], "gh-pr-42");
+        assert_eq!(redacted["status"], "passed");
+        assert_eq!(redacted["rule"], "change-approval");
+        assert_eq!(redacted["checkedAt"], "2026-01-10T00:00:00Z");
+        // Matched fields are masked.
+        assert_eq!(redacted["repository"], "[REDACTED]");
+        assert_eq!(redacted["observations"][0]["detail"], "[REDACTED]");
+        assert_eq!(redacted["observations"][0]["source"], "[REDACTED]");
+        assert_eq!(redacted["observations"][0]["label"], "PR author");
+        // Canonical SHA-256 is deterministic.
+        let d1 = canonical_sha256_prefixed(&redacted);
+        let (redacted_again, _) = redact_check_payload(&original, &fields);
+        let d2 = canonical_sha256_prefixed(&redacted_again);
+        assert_eq!(d1, d2);
+        assert_ne!(d1, canonical_sha256_prefixed(&original));
+    }
+
+    #[test]
+    fn check_payload_redaction_reports_unchanged_when_no_mutable_field_matches() {
+        let original = json!({
+            "id": "chk-1",
+            "status": "passed",
+            "rule": "r1",
+            "checkedAt": "2026-01-10T00:00:00Z",
+        });
+        let (_, changed_protected) = redact_check_payload(&original, &["id".to_owned()]);
+        assert!(!changed_protected);
+        let (_, changed_missing) = redact_check_payload(&original, &["nonexistent".to_owned()]);
+        assert!(!changed_missing);
+    }
+
+    #[test]
+    fn text_redaction_replaces_terms_case_insensitively_longest_first() {
+        let input = "User Alice@Example.com (Alice) accessed payroll for café user.\n";
+        let (out, changed) = replace_case_insensitive_terms(
+            input,
+            &["alice".to_owned(), "alice@example.com".to_owned(), "CAFÉ".to_owned()],
+        );
+        assert!(changed);
+        assert_eq!(
+            out,
+            "User [REDACTED] ([REDACTED]) accessed payroll for [REDACTED] user.\n"
+        );
+
+        let (unchanged_out, unchanged) =
+            replace_case_insensitive_terms(input, &["not-present".to_owned()]);
+        assert!(!unchanged);
+        assert_eq!(unchanged_out, input);
+    }
+}

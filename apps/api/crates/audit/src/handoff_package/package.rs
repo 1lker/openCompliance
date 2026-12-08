@@ -10,7 +10,7 @@ use futures_util::{Stream, stream};
 use super::{
     format::{
         ALGORITHM, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
-        MANIFEST_FILE, NOT_AVAILABLE, SECTIONS, SIGNATURE_FILE, STATEMENT,
+        MANIFEST_FILE, NOT_AVAILABLE, REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
         EngagementHeader, Exporter, FileEntry, Manifest, Section, SectionStatus, SigningKeyHeader,
@@ -55,6 +55,7 @@ pub fn document_path(document_id: &str, version: i32, file_name: &str) -> String
 pub struct Selected {
     pub documents: bool,
     pub statement_of_applicability: bool,
+    pub redacted: bool,
 }
 
 /// Everything the manifest header states besides the key and the files.
@@ -101,6 +102,11 @@ fn sections(selected: &Selected) -> Vec<Section> {
                 ("statementOfApplicability", None) if !selected.statement_of_applicability => {
                     (SectionStatus::NotSelected, None)
                 }
+                ("redaction", None) if selected.redacted => (
+                    SectionStatus::Included,
+                    Some(REDACTION_INCLUDED_NOTE.to_owned()),
+                ),
+                ("redaction", None) => (SectionStatus::NotSelected, None),
                 _ => (SectionStatus::Included, None),
             };
             Section {

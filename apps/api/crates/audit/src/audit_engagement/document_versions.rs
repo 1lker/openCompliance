@@ -1,11 +1,15 @@
 use axum::{
     Json,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::HeaderMap,
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -17,16 +21,27 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors::{self, invalid, not_found},
+    checks::reviewer_guard::deny_audit_record_access,
+    errors::{self, conflict, invalid, not_found},
     evidence_documents,
-    validation::positive_id,
+    evidence_retention::{
+        activity::{
+            EVENT_AUDIT_RECORD_WITHDRAWN, LifecycleEvent, TARGET_DOCUMENT_VERSION,
+            record_lifecycle_event,
+        },
+        redactions::{self, RedactionSummary},
+        types::EvidenceRetentionClass,
+    },
+    limits::TEXT_MAX,
+    validation::{positive_id, text},
 };
 
 /// Frozen columns of a selected version with the document's current title. Alias `s` is the selection.
 const SELECTED_FIELDS: &str = "s.control_id::text AS control_id, s.pin_id::text AS pin_id,
     s.document_id::text AS document_id, d.title AS document_title, s.document_version AS version,
     'sha256:' || s.content_digest AS digest, v.file_name, v.content_type, v.size_bytes, v.uploaded_at,
-    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, s.withdrawn_at,
+    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name,
+    s.withdrawn_at, s.withdrawn_reason, v.tombstoned_at, s.redaction_id,
     (SELECT token.name FROM api_tokens token
      WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through";
 
@@ -37,6 +52,38 @@ const SELECTED_JOINS: &str = "JOIN evidence_documents d
             = (s.workspace_id, s.document_id, s.document_version, s.content_digest)
          LEFT JOIN workspace_member_profiles withdrawn_by
            ON (withdrawn_by.workspace_id, withdrawn_by.member_id) = (s.workspace_id, s.withdrawn_by_member_id)";
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// Optional download/read variant for engagement documents and checks.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadVariant {
+    Original,
+    Redacted,
+}
+
+/// Optional `?variant=original|redacted` query parameter for engagement reads and downloads.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DownloadVariantQuery {
+    pub variant: Option<DownloadVariant>,
+}
+
+/// Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.
+/// `reason` is optional for backward compatibility with earlier callers; when provided it must
+/// contain 1..=2000 non-whitespace characters.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithdrawDocumentVersionRequest {
+    #[serde(flatten)]
+    actor: EngagementActor,
+    #[serde(default)]
+    #[schema(max_length = 2000)]
+    reason: Option<String>,
+}
 
 /// A document version pinned to a control, chosen for the engagement by its pin.
 #[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -56,8 +103,31 @@ impl DocumentVersionSelection {
     }
 }
 
-/// The exact version and digest frozen when the engagement was created.
-#[derive(FromRow, Serialize, ToSchema)]
+#[derive(FromRow)]
+struct SelectedDocumentVersionRow {
+    control_id: String,
+    pin_id: String,
+    document_id: String,
+    document_title: String,
+    version: i32,
+    digest: String,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    uploaded_at: DateTime<Utc>,
+    evidence_on: NaiveDate,
+    uploaded_through: Option<String>,
+    withdrawn_by_member_id: Option<String>,
+    withdrawn_by_name: Option<String>,
+    withdrawn_at: Option<DateTime<Utc>>,
+    withdrawn_reason: Option<String>,
+    tombstoned_at: Option<DateTime<Utc>>,
+    redaction_id: Option<i64>,
+}
+
+/// The exact version and digest frozen when the engagement was created (or its immutable redacted
+/// derivative when restricted export applies).
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SelectedDocumentVersion {
     control_id: String,
@@ -65,8 +135,11 @@ pub(crate) struct SelectedDocumentVersion {
     document_id: String,
     document_title: String,
     version: i32,
-    /// SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn.
+    /// SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted).
     digest: String,
+    /// Original immutable SHA-256 digest when `redacted` is true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_digest: Option<String>,
     file_name: String,
     content_type: String,
     size_bytes: i64,
@@ -86,6 +159,24 @@ pub(crate) struct SelectedDocumentVersion {
     /// Set once an operator withdraws the reviewer's access to this version.
     #[schema(required = true)]
     withdrawn_at: Option<DateTime<Utc>>,
+    /// Operator-supplied reason for withdrawing access to this version, if provided.
+    #[schema(required = true)]
+    withdrawn_reason: Option<String>,
+    /// Set when retention or DSR erasure deleted the original stored bytes to a digest tombstone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tombstoned_at: Option<DateTime<Utc>>,
+    /// True when this selection resolves to an immutable redacted derivative.
+    #[serde(default, skip_serializing_if = "is_false")]
+    redacted: bool,
+    /// Summary of the redacted derivative linked to the original digest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    redaction: Option<RedactionSummary>,
+    /// True when restricted export requires a redacted derivative and none exists yet.
+    #[serde(default, skip_serializing_if = "is_false")]
+    redaction_missing: bool,
+    /// 64-hex `EvidenceStore` digest of the redacted derivative bytes when `redacted` is true.
+    #[serde(skip)]
+    redacted_content_digest: Option<String>,
 }
 
 impl SelectedDocumentVersion {
@@ -93,8 +184,26 @@ impl SelectedDocumentVersion {
         self.withdrawn_at.is_some()
     }
 
+    pub(super) fn tombstoned(&self) -> bool {
+        self.tombstoned_at.is_some()
+    }
+
+    pub(super) fn is_redacted(&self) -> bool {
+        self.redacted
+    }
+
+    pub(super) fn redaction_missing(&self) -> bool {
+        self.redaction_missing
+    }
+
+    pub(super) fn redaction(&self) -> Option<&RedactionSummary> {
+        self.redaction.as_ref()
+    }
+
     pub(super) fn stored_digest(&self) -> &str {
-        self.digest.trim_start_matches("sha256:")
+        self.redacted_content_digest
+            .as_deref()
+            .unwrap_or_else(|| self.digest.trim_start_matches("sha256:"))
     }
 
     pub(super) fn document_id(&self) -> Result<i64, AppError> {
@@ -114,6 +223,64 @@ impl SelectedDocumentVersion {
     }
 }
 
+async fn hydrate_selection(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    row: SelectedDocumentVersionRow,
+) -> Result<SelectedDocumentVersion, AppError> {
+    let mut selection = SelectedDocumentVersion {
+        control_id: row.control_id,
+        pin_id: row.pin_id,
+        document_id: row.document_id,
+        document_title: row.document_title,
+        version: row.version,
+        digest: row.digest,
+        original_digest: None,
+        file_name: row.file_name,
+        content_type: row.content_type,
+        size_bytes: row.size_bytes,
+        uploaded_at: row.uploaded_at,
+        evidence_on: row.evidence_on,
+        uploaded_through: row.uploaded_through,
+        withdrawn_by_member_id: row.withdrawn_by_member_id,
+        withdrawn_by_name: row.withdrawn_by_name,
+        withdrawn_at: row.withdrawn_at,
+        withdrawn_reason: row.withdrawn_reason,
+        tombstoned_at: row.tombstoned_at,
+        redacted: false,
+        redaction: None,
+        redaction_missing: false,
+        redacted_content_digest: None,
+    };
+
+    let restricted = engagement.restricts_documents() || row.redaction_id.is_some();
+    if restricted {
+        let doc_id = positive_id(&selection.document_id)?;
+        if let Some(resolved) = redactions::resolve_document_redaction(
+            connection,
+            &engagement.workspace_id,
+            doc_id,
+            selection.version,
+            row.redaction_id,
+        )
+        .await?
+        {
+            selection.original_digest = Some(selection.digest.clone());
+            selection.digest = resolved.summary.redacted_digest.clone();
+            selection.file_name = resolved.file_name;
+            selection.content_type = resolved.content_type;
+            selection.size_bytes = resolved.size_bytes;
+            selection.redacted = true;
+            selection.redaction = Some(resolved.summary);
+            selection.redacted_content_digest = Some(resolved.content_digest);
+        } else if !selection.withdrawn() && !selection.tombstoned() {
+            selection.redaction_missing = true;
+        }
+    }
+
+    Ok(selection)
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct WithdrawnDocumentVersion {
     access: Member,
@@ -126,14 +293,16 @@ pub struct WithdrawnDocumentVersion {
     params(
         ("id" = String, Path, description = "Audit engagement ID"),
         ("document_id" = String, Path, description = "Selected document ID"),
-        ("version" = String, Path, description = "Selected version number")
+        ("version" = String, Path, description = "Selected version number"),
+        ("variant" = Option<DownloadVariant>, Query, description = "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements")
     ),
     responses(
-        (status = 200, description = "The selected version's bytes, matching the frozen digest, as an attachment", content_type = "application/octet-stream", body = Vec<u8>),
-        (status = 400, description = "Invalid document ID or version", body = ApiError),
+        (status = 200, description = "The selected version's bytes (or its immutable redacted derivative when restricted) as an attachment", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid document ID, version, or variant", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded", body = ApiError),
+        (status = 403, description = "Access to this version was withdrawn, restricted to redacted derivatives only, or another version was requested; the attempt is recorded", body = ApiError),
         (status = 404, description = "Engagement or document unavailable in this scope", body = ApiError),
+        (status = 409, description = "Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -142,12 +311,14 @@ pub async fn download(
     State(state): State<AppState>,
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,
+    query: Result<Query<DownloadVariantQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| invalid())?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selected = sqlx::query_as::<_, SelectedDocumentVersion>(&format!(
+    let selected = sqlx::query_as::<_, SelectedDocumentVersionRow>(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE s.workspace_id = $1 AND s.engagement_id = $2 AND s.document_id = $3
          ORDER BY s.document_version = $4 DESC LIMIT 1"
@@ -160,21 +331,148 @@ pub async fn download(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    if selected.version != version || selected.withdrawn() {
+
+    if selected.version != version || selected.withdrawn_at.is_some() {
         let requested = evidence_documents::version_exists(&mut tx, &member, document, version)
             .await?
             .then_some(version);
         return Err(evidence_documents::deny(tx, &member, Some(document), requested).await);
     }
-    let store = evidence_documents::storage(&state)?;
-    let bytes = store.read(selected.stored_digest()).await.map_err(|_| {
+
+    let restricted = engagement.restricts_documents() || selected.redaction_id.is_some();
+    let target_ref = format!("{document}:v{version}");
+
+    if restricted {
+        if query.variant == Some(DownloadVariant::Original) {
+            if member.is_reviewer() {
+                return Err(deny_audit_record_access(
+                    tx,
+                    &member,
+                    Some(&engagement.id),
+                    "document_version",
+                    &target_ref,
+                    "unredacted_export_restricted",
+                    ErrorCode::UnredactedExportRestricted,
+                )
+                .await);
+            }
+            if selected.tombstoned_at.is_some() {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
+            return serve_original(&state, tx, member, &engagement.id, document, version, selected)
+                .await;
+        }
+
+        if let Some(resolved) = redactions::resolve_document_redaction(
+            &mut tx,
+            &member.workspace_id,
+            document,
+            version,
+            selected.redaction_id,
+        )
+        .await?
+        {
+            let store = evidence_documents::storage(&state)?;
+            let bytes = store.read(&resolved.content_digest).await.map_err(|_| {
+                tracing::error!("Redacted evidence document bytes are missing or changed");
+                AppError::internal(ErrorCode::DocumentUnavailable)
+            })?;
+            evidence_documents::record_engagement_download(
+                &mut tx,
+                &member,
+                &engagement.id,
+                document,
+                version,
+            )
+            .await?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            return Ok(redactions::redacted_attachment(
+                &resolved.content_type,
+                &resolved.file_name,
+                bytes,
+                &resolved.summary.original_digest,
+                &resolved.summary.redacted_digest,
+            ));
+        }
+
+        if selected.tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+        if member.is_reviewer() {
+            return Err(deny_audit_record_access(
+                tx,
+                &member,
+                Some(&engagement.id),
+                "document_version",
+                &target_ref,
+                "unredacted_export_restricted",
+                ErrorCode::UnredactedExportRestricted,
+            )
+            .await);
+        }
+        return Err(conflict(ErrorCode::RedactedDerivativeRequired));
+    }
+
+    if query.variant == Some(DownloadVariant::Redacted) {
+        let Some(resolved) = redactions::resolve_document_redaction(
+            &mut tx,
+            &member.workspace_id,
+            document,
+            version,
+            selected.redaction_id,
+        )
+        .await?
+        else {
+            return Err(conflict(ErrorCode::RedactedDerivativeRequired));
+        };
+        let store = evidence_documents::storage(&state)?;
+        let bytes = store.read(&resolved.content_digest).await.map_err(|_| {
+            tracing::error!("Redacted evidence document bytes are missing or changed");
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        })?;
+        evidence_documents::record_engagement_download(
+            &mut tx,
+            &member,
+            &engagement.id,
+            document,
+            version,
+        )
+        .await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(redactions::redacted_attachment(
+            &resolved.content_type,
+            &resolved.file_name,
+            bytes,
+            &resolved.summary.original_digest,
+            &resolved.summary.redacted_digest,
+        ));
+    }
+
+    if selected.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    serve_original(&state, tx, member, &engagement.id, document, version, selected).await
+}
+
+async fn serve_original(
+    state: &AppState,
+    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    member: Member,
+    engagement_id: &str,
+    document: i64,
+    version: i32,
+    selected: SelectedDocumentVersionRow,
+) -> Result<Response, AppError> {
+    let store = evidence_documents::storage(state)?;
+    let stored_digest = selected.digest.trim_start_matches("sha256:");
+    let bytes = store.read(stored_digest).await.map_err(|_| {
         tracing::error!("Selected evidence document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
     evidence_documents::record_engagement_download(
         &mut tx,
         &member,
-        &engagement.id,
+        engagement_id,
         document,
         version,
     )
@@ -195,7 +493,7 @@ pub async fn download(
         ("document_id" = String, Path, description = "Selected document ID"),
         ("version" = String, Path, description = "Selected version number")
     ),
-    request_body = EngagementActor,
+    request_body = WithdrawDocumentVersionRequest,
     responses(
         (status = 200, description = "Reviewer access to the version withdrawn, or already withdrawn; the digest stays in the record", body = WithdrawnDocumentVersion),
         (status = 400, description = "Invalid input", body = ApiError),
@@ -209,18 +507,25 @@ pub async fn withdraw(
     State(state): State<AppState>,
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<EngagementActor>, JsonRejection>,
+    payload: Result<Json<WithdrawDocumentVersionRequest>, JsonRejection>,
 ) -> Result<Json<WithdrawnDocumentVersion>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(binding) = payload.map_err(|_| invalid())?;
-    binding.validate(&member)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    input.actor.validate(&member)?;
+    let reason = input
+        .reason
+        .as_deref()
+        .map(|raw| text(raw, TEXT_MAX))
+        .transpose()?;
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     super::team::require_not_completed(&engagement)?;
-    sqlx::query(
+    let updated = sqlx::query(
         "UPDATE audit_engagement_document_versions
-         SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $5
+         SET withdrawn_at = statement_timestamp(),
+             withdrawn_by_member_id = $5,
+             withdrawn_reason = $6
          WHERE (workspace_id, engagement_id, document_id, document_version) = ($1, $2, $3, $4)
            AND withdrawn_at IS NULL",
     )
@@ -229,10 +534,11 @@ pub async fn withdraw(
     .bind(document)
     .bind(version)
     .bind(&member.member_id)
+    .bind(&reason)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    let selection = sqlx::query_as::<_, SelectedDocumentVersion>(&format!(
+    let row = sqlx::query_as::<_, SelectedDocumentVersionRow>(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = ($1, $2, $3, $4)"
     ))
@@ -244,6 +550,30 @@ pub async fn withdraw(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if updated.rows_affected() == 1 {
+        let target_ref = format!("{document}:v{version}");
+        record_lifecycle_event(
+            &mut tx,
+            LifecycleEvent {
+                workspace_id: &member.workspace_id,
+                actor_member_id: &member.member_id,
+                kind: EVENT_AUDIT_RECORD_WITHDRAWN,
+                evidence_class: Some(EvidenceRetentionClass::UploadedDocuments),
+                target_kind: Some(TARGET_DOCUMENT_VERSION),
+                target_ref: Some(&target_ref),
+                reason: reason.as_deref(),
+                audit_engagement_id: Some(&engagement.id),
+                metadata: json!({
+                    "engagementId": engagement.id,
+                    "documentId": document.to_string(),
+                    "version": version,
+                }),
+            },
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let selection = hydrate_selection(&mut tx, &engagement, row).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(WithdrawnDocumentVersion {
         access: member,
@@ -255,7 +585,7 @@ pub(super) async fn selections(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<SelectedDocumentVersion>, AppError> {
-    sqlx::query_as(&format!(
+    let rows: Vec<SelectedDocumentVersionRow> = sqlx::query_as(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE s.workspace_id = $1 AND s.engagement_id = $2
          ORDER BY s.document_id, s.document_version LIMIT $3"
@@ -263,9 +593,15 @@ pub(super) async fn selections(
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind((MAX_SELECTIONS + 1) as i64)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
-    .map_err(errors::database_unavailable)
+    .map_err(errors::database_unavailable)?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(hydrate_selection(connection, engagement, row).await?);
+    }
+    Ok(out)
 }
 
 /// Governing date of a pinned document version: the date the evidence is about.
