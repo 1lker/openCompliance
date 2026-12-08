@@ -76,6 +76,46 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Organization",
     setup: { href: workspaceHref("jumpcloud"), label: "Open JumpCloud", guideAnchor: "jumpcloud-setup" },
   },
+  supabase: {
+    label: "Supabase",
+    resources: "Organization and projects",
+    setup: { href: workspaceHref("supabase"), label: "Open Supabase", guideAnchor: "supabase-setup" },
+  },
+  vercel: {
+    label: "Vercel",
+    resources: "Team",
+    setup: { href: workspaceHref("vercel"), label: "Open Vercel", guideAnchor: "vercel-setup" },
+  },
+  cloudflare: {
+    label: "Cloudflare",
+    resources: "Account and zones",
+    setup: { href: workspaceHref("cloudflare"), label: "Open Cloudflare", guideAnchor: "cloudflare-setup" },
+  },
+  netlify: {
+    label: "Netlify",
+    resources: "Team",
+    setup: { href: workspaceHref("netlify"), label: "Open Netlify", guideAnchor: "netlify-setup" },
+  },
+  heroku: {
+    label: "Heroku",
+    resources: "Account",
+    setup: { href: workspaceHref("heroku"), label: "Open Heroku", guideAnchor: "heroku-setup" },
+  },
+  render: {
+    label: "Render",
+    resources: "Workspace",
+    setup: { href: workspaceHref("render"), label: "Open Render", guideAnchor: "render-setup" },
+  },
+  digitalocean: {
+    label: "DigitalOcean",
+    resources: "Team",
+    setup: { href: workspaceHref("digitalocean"), label: "Open DigitalOcean", guideAnchor: "digitalocean-setup" },
+  },
+  mongodb_atlas: {
+    label: "MongoDB Atlas",
+    resources: "Organization",
+    setup: { href: workspaceHref("mongodb-atlas"), label: "Open MongoDB Atlas", guideAnchor: "mongodb-atlas-setup" },
+  },
   intune: {
     label: "Microsoft Intune",
     resources: "Tenant",

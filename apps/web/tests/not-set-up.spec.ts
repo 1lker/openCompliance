@@ -112,6 +112,44 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Supabase",
+    path: viewPaths.supabase,
+    apiPath: "**/api/connectors/supabase",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Vercel",
+    path: viewPaths.vercel,
+    apiPath: "**/api/connectors/vercel",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Cloudflare",
+    path: viewPaths.cloudflare,
+    apiPath: "**/api/connectors/cloudflare",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Netlify",
+    path: viewPaths.netlify,
+    apiPath: "**/api/connectors/netlify",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      readOnlyWarning: "Netlify does not offer a read-only token.",
+      permissions: [], latestRun: null,
+    },
+  },
+  {
     name: "Microsoft Intune",
     path: viewPaths.intune,
     apiPath: "**/api/connectors/intune",
@@ -155,6 +193,43 @@ const notSetUpConnectors: ReadonlyArray<{
     payload: {
       configured: false, installMethod: "oauth", requiredScopes: ["users:read"], connection: null, latestRun: null,
       health: "not_configured", enterpriseInstallOffered: false,
+    },
+  },
+  {
+    name: "Heroku",
+    path: viewPaths.heroku,
+    apiPath: "**/api/connectors/heroku",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, disconnected: false, health: "not_configured",
+      scopes: [], connection: null, schedule: null, nextRunAt: null, running: false, latestRun: null,
+    },
+  },
+  {
+    name: "Render",
+    path: viewPaths.render,
+    apiPath: "**/api/connectors/render",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "DigitalOcean",
+    path: viewPaths.digitalocean,
+    apiPath: "**/api/connectors/digitalocean",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "MongoDB Atlas",
+    path: viewPaths["mongodb-atlas"],
+    apiPath: "**/api/connectors/mongodb-atlas",
+    payload: {
+      access: operator, configured: false, defaultOrgId: null, hasSecretFile: false, secretReference: "",
+      health: "not_configured", disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false,
+      permissions: [], latestRun: null,
     },
   },
 ];

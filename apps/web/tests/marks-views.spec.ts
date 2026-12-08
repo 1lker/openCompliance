@@ -94,6 +94,10 @@ for (const mode of modes) {
         ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure", "azure"], ["/aws", "AWS", "aws"],
         ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"], ["/rippling", "Rippling", "rippling"],
         ["/jumpcloud", "JumpCloud", "jumpcloud"],
+        ["/supabase", "Supabase", "supabase"], ["/vercel", "Vercel", "vercel"],
+        ["/cloudflare", "Cloudflare", "cloudflare"], ["/netlify", "Netlify", "netlify"],
+        ["/heroku", "Heroku", "heroku"], ["/render", "Render", "render"], ["/digitalocean", "DigitalOcean", "digitalocean"],
+        ["/mongodb-atlas", "MongoDB Atlas", "mongodb_atlas"],
         ["/intune", "Microsoft Intune", "intune"], ["/jamf-pro", "Jamf Pro", "jamf_pro"],
       ] as const;
       for (const [path, title, provider] of others) {

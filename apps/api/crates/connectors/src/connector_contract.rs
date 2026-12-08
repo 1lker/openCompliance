@@ -37,6 +37,14 @@ pub enum Provider {
     Okta,
     Rippling,
     Jumpcloud,
+    Supabase,
+    Vercel,
+    Cloudflare,
+    Netlify,
+    Heroku,
+    Render,
+    Digitalocean,
+    MongodbAtlas,
     Intune,
     JamfPro,
 }
@@ -55,6 +63,14 @@ impl Provider {
             Self::Okta => "okta",
             Self::Rippling => "rippling",
             Self::Jumpcloud => "jumpcloud",
+            Self::Supabase => "supabase",
+            Self::Vercel => "vercel",
+            Self::Cloudflare => "cloudflare",
+            Self::Netlify => "netlify",
+            Self::Heroku => "heroku",
+            Self::Render => "render",
+            Self::Digitalocean => "digitalocean",
+            Self::MongodbAtlas => "mongodb_atlas",
             Self::Intune => "intune",
             Self::JamfPro => "jamf_pro",
         }
@@ -371,4 +387,19 @@ impl CheckResult {
         let digest = Sha256::digest(serde_json::to_vec(&self.document()?)?);
         Ok(format!("{}-{digest:x}", self.collection.rule.check_prefix))
     }
+}
+
+/// Outcome of a lightweight live readiness probe for an operator-configured connector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveProbeOutcome {
+    /// Upstream read-only verification succeeded with the configured credential file.
+    Verified,
+    /// Credential file is readable and valid; live upstream verification awaits workspace IDs.
+    Configured,
+    /// Credential file is missing, unreadable, non-regular, oversized, or malformed.
+    CredentialUnreadable,
+    /// Upstream refused the credential (for example HTTP 401/403).
+    CredentialRefused,
+    /// Upstream could not be reached or answered with an unexpected error.
+    Unreachable,
 }

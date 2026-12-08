@@ -358,6 +358,18 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/jumpcloud/runs"),
         (Method::POST, "/api/connectors/jumpcloud/schedule"),
         (Method::POST, "/api/connectors/jumpcloud/disconnect"),
+        (Method::GET, "/api/connectors/supabase"),
+        (Method::POST, "/api/connectors/supabase/runs"),
+        (Method::POST, "/api/connectors/supabase/schedule"),
+        (Method::GET, "/api/connectors/vercel"),
+        (Method::POST, "/api/connectors/vercel/runs"),
+        (Method::POST, "/api/connectors/vercel/schedule"),
+        (Method::GET, "/api/connectors/cloudflare"),
+        (Method::POST, "/api/connectors/cloudflare/runs"),
+        (Method::POST, "/api/connectors/cloudflare/schedule"),
+        (Method::GET, "/api/connectors/netlify"),
+        (Method::POST, "/api/connectors/netlify/runs"),
+        (Method::POST, "/api/connectors/netlify/schedule"),
         (Method::GET, "/api/connectors/intune"),
         (Method::POST, "/api/connectors/intune/runs"),
         (Method::POST, "/api/connectors/intune/schedule"),
@@ -822,6 +834,10 @@ const ENTRA: &str = "/api/connectors/entra";
 const OKTA: &str = "/api/connectors/okta";
 const CONNECTOR_COVERAGE: &str = "/api/connector-coverage";
 const RIPPLING: &str = "/api/connectors/rippling";
+const SUPABASE: &str = "/api/connectors/supabase";
+const VERCEL: &str = "/api/connectors/vercel";
+const CLOUDFLARE: &str = "/api/connectors/cloudflare";
+const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const REVIEWS: &str = "/api/controls/1/reviews";
@@ -840,7 +856,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 71] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 83] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -955,6 +971,24 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 71] = [
     (Preset::Administrator, "GET", RIPPLING, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", RIPPLING, Pinned::Refused),
     (Preset::Contributor, "GET", RIPPLING, Pinned::Refused),
+    // And Supabase, Vercel, Cloudflare and Netlify.
+    (Preset::Administrator, "GET", SUPABASE, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SUPABASE, Pinned::Refused),
+    (Preset::Contributor, "GET", SUPABASE, Pinned::Refused),
+    (Preset::Administrator, "GET", VERCEL, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", VERCEL, Pinned::Refused),
+    (Preset::Contributor, "GET", VERCEL, Pinned::Refused),
+    (Preset::Administrator, "GET", CLOUDFLARE, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        CLOUDFLARE,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", CLOUDFLARE, Pinned::Refused),
+    (Preset::Administrator, "GET", NETLIFY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", NETLIFY, Pinned::Refused),
+    (Preset::Contributor, "GET", NETLIFY, Pinned::Refused),
     // And Microsoft Intune.
     (Preset::Administrator, "GET", INTUNE, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", INTUNE, Pinned::Refused),

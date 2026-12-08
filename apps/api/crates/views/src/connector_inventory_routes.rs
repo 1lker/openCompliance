@@ -15,17 +15,20 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    aws_connector, azure,
+    aws_connector, azure, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
         secret_reference::{self, ReferenceError},
         store,
     },
-    entra, errors,
+    digitalocean_connector, entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, intune, jamf_pro, jumpcloud_connector, okta_connector, rippling,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    mongodb_atlas_connector, netlify, okta_connector, render_connector, rippling, supabase,
+    test_catalog_routes::PlatformConfigs,
+    vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -86,8 +89,6 @@ type EntraConfig = Option<Extension<Arc<entra::Config>>>;
 type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
 type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
-type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
-type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 
 fn unsupported() -> AppError {
     errors::conflict(ErrorCode::UnsupportedForProvider)
@@ -116,8 +117,34 @@ async fn github_selection(
     )
 }
 
+/// The stored target ID of a workspace-connected platform connector, or `None` before `/connect`
+/// or after disconnect.
+async fn connected_target(
+    database: &mut PgConnection,
+    provider: Provider,
+    workspace: &str,
+) -> Result<Option<String>, AppError> {
+    let sql = match provider {
+        Provider::Heroku => "SELECT target_id FROM heroku_connections WHERE workspace_id = $1",
+        Provider::Render => "SELECT target_id FROM render_connections WHERE workspace_id = $1",
+        Provider::Digitalocean => {
+            "SELECT target_id FROM digitalocean_connections WHERE workspace_id = $1"
+        }
+        Provider::MongodbAtlas => {
+            "SELECT target_id FROM mongodb_atlas_connections WHERE workspace_id = $1"
+        }
+        _ => return Ok(None),
+    };
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .fetch_optional(database)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 #[allow(clippy::too_many_arguments)]
-fn bootstraps(
+async fn bootstraps(
+    database: &mut PgConnection,
     state: &AppState,
     google: &GoogleConfig,
     azure: &AzureConfig,
@@ -126,11 +153,10 @@ fn bootstraps(
     okta: &OktaConfig,
     rippling: &RipplingConfig,
     jumpcloud: &JumpcloudConfig,
-    intune: &IntuneConfig,
-    jamf_pro: &JamfProConfig,
+    platforms: &PlatformConfigs,
     workspace: &str,
     github_selected: Vec<String>,
-) -> Vec<Bootstrap> {
+) -> Result<Vec<Bootstrap>, AppError> {
     let mut items = Vec::new();
     if let Some(connection) = github_connection(state, workspace) {
         items.push(github::bootstrap(connection, github_selected));
@@ -148,6 +174,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = azure::routes::configured_for(azure.clone(), workspace) {
@@ -166,6 +193,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(Extension(config)) = aws.as_ref()
@@ -182,6 +210,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = entra::routes::configured_for(entra.clone(), workspace) {
@@ -199,6 +228,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = okta_connector::routes::configured_for(okta, workspace) {
@@ -211,6 +241,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     // The token reads one Rippling company, which no setting names: the resource is the target
@@ -225,6 +256,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
@@ -237,9 +269,122 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
-    if let Some(config) = intune::routes::configured_for(intune, workspace) {
+    if let Some(config) = supabase::routes::configured_for(&platforms.supabase, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Supabase,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = vercel::routes::configured_for(&platforms.vercel, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Vercel,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Cloudflare,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = netlify::routes::configured_for(&platforms.netlify, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Netlify,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = heroku_connector::routes::configured_for(&platforms.heroku, workspace) {
+        let target = connected_target(database, Provider::Heroku, workspace).await?;
+        items.push(Bootstrap {
+            provider: Provider::Heroku,
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = render_connector::routes::configured_for(&platforms.render, workspace) {
+        let target = connected_target(database, Provider::Render, workspace).await?;
+        items.push(Bootstrap {
+            provider: Provider::Render,
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) =
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+    {
+        let target = connected_target(database, Provider::Digitalocean, workspace).await?;
+        items.push(Bootstrap {
+            provider: Provider::Digitalocean,
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) =
+        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+    {
+        let target = connected_target(database, Provider::MongodbAtlas, workspace).await?;
+        items.push(Bootstrap {
+            provider: Provider::MongodbAtlas,
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
         items.push(Bootstrap {
             provider: Provider::Intune,
             resources: vec![config.tenant_id().to_owned()],
@@ -249,9 +394,10 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
-    if let Some(config) = jamf_pro::routes::configured_for(jamf_pro, workspace) {
+    if let Some(config) = jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace) {
         items.push(Bootstrap {
             provider: Provider::JamfPro,
             resources: vec![config.server_host().to_owned()],
@@ -261,9 +407,10 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
-    items
+    Ok(items)
 }
 
 fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
@@ -280,6 +427,14 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
         "jumpcloud" => Ok(Provider::Jumpcloud),
+        "supabase" => Ok(Provider::Supabase),
+        "vercel" => Ok(Provider::Vercel),
+        "cloudflare" => Ok(Provider::Cloudflare),
+        "netlify" => Ok(Provider::Netlify),
+        "heroku" => Ok(Provider::Heroku),
+        "render" => Ok(Provider::Render),
+        "digitalocean" => Ok(Provider::Digitalocean),
+        "mongodb_atlas" => Ok(Provider::MongodbAtlas),
         "intune" => Ok(Provider::Intune),
         "jamf_pro" => Ok(Provider::JamfPro),
         _ => Err(errors::not_found()),
@@ -297,16 +452,16 @@ async fn bootstrap_for(
     okta: &OktaConfig,
     rippling: &RipplingConfig,
     jumpcloud: &JumpcloudConfig,
-    intune: &IntuneConfig,
-    jamf_pro: &JamfProConfig,
+    platforms: &PlatformConfigs,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, AppError> {
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
-        state, google, azure, aws, entra, okta, rippling, jumpcloud, intune, jamf_pro, workspace,
-        selected,
+        database, state, google, azure, aws, entra, okta, rippling, jumpcloud, platforms,
+        workspace, selected,
     )
+    .await?
     .into_iter()
     .find(|item| item.provider == provider)
     .ok_or_else(errors::not_found)
@@ -371,14 +526,14 @@ pub async fn list(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
     for bootstrap in bootstraps(
+        &mut tx,
         &state,
         &google,
         &azure,
@@ -387,11 +542,12 @@ pub async fn list(
         &okta,
         &rippling,
         &jumpcloud,
-        &intune,
-        &jamf_pro,
+        &platforms,
         &member.workspace_id,
         selected,
-    ) {
+    )
+    .await?
+    {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
             .map_err(errors::database_unavailable)?;
@@ -427,7 +583,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, intune or jamf_pro")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -447,8 +603,7 @@ pub async fn validate(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, AppError> {
@@ -473,8 +628,7 @@ pub async fn validate(
         &okta,
         &rippling,
         &jumpcloud,
-        &intune,
-        &jamf_pro,
+        &platforms,
         &member.workspace_id,
         provider,
     )
@@ -535,7 +689,7 @@ fn unreadable(error: ReferenceError) -> AppError {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, intune or jamf_pro")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -556,8 +710,7 @@ pub async fn change_scope(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -573,8 +726,7 @@ pub async fn change_scope(
         &okta,
         &rippling,
         &jumpcloud,
-        &intune,
-        &jamf_pro,
+        &platforms,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -637,7 +789,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, intune or jamf_pro")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -659,8 +811,7 @@ pub async fn rotate_secret_reference(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -677,8 +828,7 @@ pub async fn rotate_secret_reference(
         &okta,
         &rippling,
         &jumpcloud,
-        &intune,
-        &jamf_pro,
+        &platforms,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -775,8 +925,7 @@ async fn set_connected(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -796,8 +945,7 @@ async fn set_connected(
             &okta,
             &rippling,
             &jumpcloud,
-            &intune,
-            &jamf_pro,
+            &platforms,
             &first.workspace_id,
             provider,
         )
@@ -823,7 +971,7 @@ async fn set_connected(
     {
         return Err(errors::not_found());
     }
-    let bootstrap = bootstrap_for(
+    let mut bootstrap = bootstrap_for(
         &mut tx,
         &state,
         &google,
@@ -833,50 +981,136 @@ async fn set_connected(
         &okta,
         &rippling,
         &jumpcloud,
-        &intune,
-        &jamf_pro,
+        &platforms,
         &member.workspace_id,
         provider,
     )
     .await?;
-    let row = store::lock(
-        &mut tx,
-        &member.workspace_id,
-        bootstrap.provider,
-        &bootstrap.resources,
-        &member.member_id,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
-    if let Some((_, ending)) = &ending {
-        google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+    if !connected
+        && matches!(
+            provider,
+            Provider::Heroku | Provider::Render | Provider::Digitalocean | Provider::MongodbAtlas
+        )
+    {
+        match provider {
+            Provider::Heroku => {
+                heroku_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            Provider::Render => {
+                render_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            Provider::Digitalocean => {
+                digitalocean_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            Provider::MongodbAtlas => {
+                mongodb_atlas_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            _ => unreachable!(),
+        }
+        bootstrap.has_connection = false;
+        bootstrap.selected_by_id = false;
+        bootstrap.resources.clear();
+    } else if connected
+        && matches!(
+            provider,
+            Provider::Heroku | Provider::Render | Provider::Digitalocean | Provider::MongodbAtlas
+        )
+    {
+        if let Some(existing) = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            let lock_resources = if bootstrap.resources.is_empty() {
+                existing.resources.clone()
+            } else {
+                bootstrap.resources.clone()
+            };
+            let row = store::lock(
+                &mut tx,
+                &member.workspace_id,
+                bootstrap.provider,
+                &lock_resources,
+                &member.member_id,
+            )
             .await
             .map_err(errors::database_unavailable)?;
-    } else if !connected && bootstrap.provider == Provider::Jumpcloud {
-        jumpcloud_connector::routes::finish_disconnect(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            row.disconnected_at.is_none(),
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
-    } else if row.disconnected_at.is_none() != connected {
-        store::set_connected(
+            if row.disconnected_at.is_some() {
+                store::set_connected(
+                    &mut tx,
+                    &member.workspace_id,
+                    bootstrap.provider,
+                    true,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                event(&mut tx, &member, RECONNECTED).await?;
+            }
+        }
+    } else {
+        let row = store::lock(
             &mut tx,
             &member.workspace_id,
             bootstrap.provider,
-            connected,
+            &bootstrap.resources,
             &member.member_id,
         )
         .await
         .map_err(errors::database_unavailable)?;
-        event(
-            &mut tx,
-            &member,
-            if connected { RECONNECTED } else { DISCONNECTED },
-        )
-        .await?;
+        if let Some((_, ending)) = &ending {
+            google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+                .await
+                .map_err(errors::database_unavailable)?;
+        } else if !connected && bootstrap.provider == Provider::Jumpcloud {
+            jumpcloud_connector::routes::finish_disconnect(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                row.disconnected_at.is_none(),
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        } else if row.disconnected_at.is_none() != connected {
+            store::set_connected(
+                &mut tx,
+                &member.workspace_id,
+                bootstrap.provider,
+                connected,
+                &member.member_id,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+            event(
+                &mut tx,
+                &member,
+                if connected { RECONNECTED } else { DISCONNECTED },
+            )
+            .await?;
+        }
     }
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
@@ -921,9 +1155,9 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, intune or jamf_pro")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)
@@ -939,8 +1173,7 @@ pub async fn disconnect(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, AppError> {
@@ -953,8 +1186,7 @@ pub async fn disconnect(
         okta,
         rippling,
         jumpcloud,
-        intune,
-        jamf_pro,
+        platforms,
         provider_name,
         headers,
         false,
@@ -967,7 +1199,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, intune or jamf_pro")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune or jamf_pro")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -985,8 +1217,7 @@ pub async fn reconnect(
     okta: OktaConfig,
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
-    intune: IntuneConfig,
-    jamf_pro: JamfProConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, AppError> {
@@ -999,8 +1230,7 @@ pub async fn reconnect(
         okta,
         rippling,
         jumpcloud,
-        intune,
-        jamf_pro,
+        platforms,
         provider_name,
         headers,
         true,

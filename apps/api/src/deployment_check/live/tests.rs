@@ -883,6 +883,14 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
         jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -937,6 +945,14 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::OktaConnection,
             ProbeId::RipplingConnection,
             ProbeId::JumpcloudConnection,
+            ProbeId::SupabaseConnection,
+            ProbeId::VercelConnection,
+            ProbeId::CloudflareConnection,
+            ProbeId::NetlifyConnection,
+            ProbeId::HerokuConnection,
+            ProbeId::RenderConnection,
+            ProbeId::DigitaloceanConnection,
+            ProbeId::MongodbAtlasConnection,
             ProbeId::IntuneConnection,
             ProbeId::JamfProConnection,
             ProbeId::ProwlerWorkspace,
@@ -2580,6 +2596,14 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
         jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         intune: intune::load_with(
             &policy,
             true,
@@ -2738,5 +2762,436 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
             content.contains(&format!("${{{setting}:?")),
             "{overlay} does not mount host file from {setting}"
         );
+    }
+}
+
+#[test]
+fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: &str| {
+        std::fs::read_to_string(root.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+    };
+    let compose = read("compose.yaml");
+    for setting in [
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+        "OPEN_COMPLIANCE_RENDER_WORKSPACE",
+        "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+        "OPEN_COMPLIANCE_RENDER_ORG_ID",
+        "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+        "OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE",
+        "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+    ] {
+        assert!(
+            compose
+                .lines()
+                .any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
+            "compose.yaml does not forward {setting}"
+        );
+    }
+    for (overlay, setting, secret_path) in [
+        (
+            "compose.heroku.yaml",
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            "/run/secrets/heroku_api_token",
+        ),
+        (
+            "compose.render.yaml",
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            "/run/secrets/render_api_token",
+        ),
+        (
+            "compose.digitalocean.yaml",
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            "/run/secrets/digitalocean_api_token",
+        ),
+        (
+            "compose.mongodb-atlas.yaml",
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            "/run/secrets/mongodb_atlas_client_secret",
+        ),
+    ] {
+        let content = read(overlay);
+        assert!(
+            content.contains(&format!("{setting}: {secret_path}")),
+            "{overlay} does not point {setting} at {secret_path}"
+        );
+        assert!(
+            content.contains(&format!("${{{setting}:?")),
+            "{overlay} does not mount host file from {setting}"
+        );
+    }
+    let guide = read("docs/connector-setup.md");
+    for expected in [
+        "compose.heroku.yaml",
+        "compose.render.yaml",
+        "compose.digitalocean.yaml",
+        "compose.mongodb-atlas.yaml",
+    ] {
+        assert!(
+            guide.contains(expected),
+            "docs/connector-setup.md does not document {expected}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secret_redaction() {
+    use crate::server_secret::EncryptionSecret;
+    use std::sync::atomic::{AtomicU16, Ordering};
+
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    let render_file = dir.path().join("render-token");
+    let do_file = dir.path().join("do-token");
+    let atlas_file = dir.path().join("atlas-secret");
+
+    let heroku_secret = "heroku-probe-sentinel-never-print";
+    let render_secret = "rnd_probe-sentinel-never-print";
+    let do_secret = "dop_v1_probe-sentinel-never-print";
+    let atlas_secret = "atlas-probe-sentinel-never-print";
+
+    std::fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
+    std::fs::write(&render_file, format!("{render_secret}\n")).unwrap();
+    std::fs::write(&do_file, format!("{do_secret}\n")).unwrap();
+    std::fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
+
+    let enc = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
+    let no_enc = || Ok(None);
+
+    // Refusal classification on missing settings, demo mode, shared OIDC, and missing encryption secret.
+    let ws_only: &[(&str, &str)] = &[
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+    ];
+    let lookup_ws_only = |key: &str| {
+        ws_only
+            .iter()
+            .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
+    };
+    let h_demo = heroku::load_with(&demo_policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &heroku::probes(&h_demo, Scope::Installation, false).await[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    let r_noidc = render::load_with(&policy, false, &lookup_ws_only, enc);
+    assert_probe(
+        &render::probes(&r_noidc, Scope::Installation, false).await[0],
+        ProbeId::RenderConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    let d_missing = digitalocean::load_with(&policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &digitalocean::probes(&d_missing, Scope::Installation, false).await[0],
+        ProbeId::DigitaloceanConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+    let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_ws_only, enc);
+    assert_probe(
+        &mongodb_atlas::probes(&a_missing, Scope::Installation, false).await[0],
+        ProbeId::MongodbAtlasConnection,
+        Status::Failed,
+        "client_secret_file_missing",
+    );
+    let heroku_file_str = heroku_file.to_str().unwrap().to_owned();
+    let lookup_heroku_no_enc = |key: &str| match key {
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(heroku_file_str.clone()),
+        _ => None,
+    };
+    let h_no_enc = heroku::load_with(&policy, true, &lookup_heroku_no_enc, no_enc);
+    assert_probe(
+        &heroku::probes(&h_no_enc, Scope::Installation, false).await[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "encryption_secret_missing",
+    );
+
+    // Live probes against local mock servers: healthy (200), refused (401), unreachable (503),
+    // unreadable file, workspace isolation, and secret non-leakage.
+    let status_code = Arc::new(AtomicU16::new(200));
+    let sc = status_code.clone();
+    let server = serve(Router::new().fallback(move |req: axum::extract::Request| {
+        let code = StatusCode::from_u16(sc.load(Ordering::SeqCst)).unwrap();
+        async move {
+            if code != StatusCode::OK {
+                return code.into_response();
+            }
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
+                .into_response(),
+                "/v1/owners" => Json(json!([{
+                    "cursor": "c1",
+                    "owner": { "id": "tea-probe-1", "name": "Probe Team", "type": "team" }
+                }]))
+                .into_response(),
+                "/v2/account" => Json(json!({
+                    "account": {
+                        "uuid": "acc-probe-1",
+                        "email": "ops@example.test",
+                        "status": "active",
+                        "team": { "uuid": "team-probe-1", "name": "Probe Team" }
+                    }
+                }))
+                .into_response(),
+                "/api/oauth/token" => Json(json!({
+                    "access_token": "bearer-probe-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600
+                }))
+                .into_response(),
+                "/api/atlas/v2/orgs/507f1f77bcf86cd799439011" => Json(json!({
+                    "id": "507f1f77bcf86cd799439011",
+                    "name": "Probe Atlas Org"
+                }))
+                .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    }))
+    .await;
+    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
+
+    let h_cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        heroku_file.clone(),
+    ));
+    let r_cfg = ConnectorSetup::Ready(crate::render_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        render_file.clone(),
+        None,
+        None,
+    ));
+    let d_cfg = ConnectorSetup::Ready(crate::digitalocean_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        do_file.clone(),
+    ));
+    let a_cfg = ConnectorSetup::Ready(crate::mongodb_atlas_connector::Config::fixture(
+        "northwind",
+        origin.clone(),
+        Some("507f1f77bcf86cd799439011"),
+        Some("sa-probe-client"),
+        atlas_file.clone(),
+    ));
+    let a_file_only_cfg = ConnectorSetup::Ready(crate::mongodb_atlas_connector::Config::fixture(
+        "northwind",
+        origin,
+        None,
+        None,
+        atlas_file.clone(),
+    ));
+
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let serialized = async {
+        let mut collected = Vec::new();
+
+        // Paused restored installation -> Skipped(collection_paused) without calling upstream
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::HerokuConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::RenderConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+
+        // 200 -> Verified (and Configured for Atlas without env client_id)
+        status_code.store(200, Ordering::SeqCst);
+        let hp = heroku::probes(&h_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(&hp[0], ProbeId::HerokuConnection, Status::Ok, "verified");
+        let rp = render::probes(&r_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(&rp[0], ProbeId::RenderConnection, Status::Ok, "verified");
+        let dp = digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &dp[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Ok,
+            "verified",
+        );
+        let ap = mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &ap[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Ok,
+            "verified",
+        );
+        let ap_conf =
+            mongodb_atlas::probes(&a_file_only_cfg, Scope::Workspace("northwind"), false).await;
+        assert_probe(
+            &ap_conf[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Ok,
+            "configured",
+        );
+        collected.extend(hp);
+        collected.extend(rp);
+        collected.extend(dp);
+        collected.extend(ap);
+        collected.extend(ap_conf);
+
+        // Other workspace -> Skipped
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::RenderConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("other"), false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Skipped,
+            "not_enabled",
+        );
+
+        // 401 -> credential_refused
+        status_code.store(401, Ordering::SeqCst);
+        for (probe, id) in [
+            (
+                heroku::probes(&h_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::HerokuConnection,
+            ),
+            (
+                render::probes(&r_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::RenderConnection,
+            ),
+            (
+                digitalocean::probes(&d_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::DigitaloceanConnection,
+            ),
+            (
+                mongodb_atlas::probes(&a_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
+                ProbeId::MongodbAtlasConnection,
+            ),
+        ] {
+            assert_probe(&probe, id, Status::Failed, "credential_refused");
+            collected.push(probe);
+        }
+
+        // 503 -> *_unreachable
+        status_code.store(503, Ordering::SeqCst);
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Failed,
+            "heroku_unreachable",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
+            ProbeId::RenderConnection,
+            Status::Failed,
+            "render_unreachable",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Failed,
+            "digitalocean_unreachable",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Failed,
+            "mongodb_atlas_unreachable",
+        );
+
+        // Missing file after startup -> token_unreadable / client_secret_unreadable
+        std::fs::remove_file(&heroku_file).unwrap();
+        std::fs::remove_file(&render_file).unwrap();
+        std::fs::remove_file(&do_file).unwrap();
+        std::fs::remove_file(&atlas_file).unwrap();
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
+            ProbeId::HerokuConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
+            ProbeId::RenderConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Failed,
+            "token_unreadable",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Failed,
+            "client_secret_unreadable",
+        );
+
+        serde_json::to_string(&Report::new(collected)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in [heroku_secret, render_secret, do_secret, atlas_secret] {
+        assert!(!serialized.contains(secret), "probe output leaked a secret");
+        assert!(!logs.contains(secret), "probe logs leaked a secret");
     }
 }

@@ -31,7 +31,8 @@ enum Authentication {
     NotChecked,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 #[serde(rename_all = "snake_case")]
 enum OptionalConfiguration {
     Disabled,
@@ -121,6 +122,25 @@ impl OptionalConfiguration {
         }
     }
 
+    async fn token_connector<T>(
+        result: io::Result<Option<Arc<T>>>,
+        token_file: impl FnOnce(&T) -> String,
+        parse_token: impl FnOnce(&str) -> bool,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        let readable = tokio::fs::read_to_string(Path::new(&token_file(&config)))
+            .await
+            .ok()
+            .is_some_and(|raw| parse_token(&raw));
+        if readable {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     async fn intune(result: io::Result<Option<Arc<crate::intune::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
@@ -183,6 +203,14 @@ pub(crate) struct Report {
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
     jumpcloud: OptionalConfiguration,
+    supabase: OptionalConfiguration,
+    vercel: OptionalConfiguration,
+    cloudflare: OptionalConfiguration,
+    netlify: OptionalConfiguration,
+    heroku: OptionalConfiguration,
+    render: OptionalConfiguration,
+    digitalocean: OptionalConfiguration,
+    mongodb_atlas: OptionalConfiguration,
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
 }
@@ -206,6 +234,14 @@ impl Report {
             && self.okta.valid()
             && self.rippling.valid()
             && self.jumpcloud.valid()
+            && self.supabase.valid()
+            && self.vercel.valid()
+            && self.cloudflare.valid()
+            && self.netlify.valid()
+            && self.heroku.valid()
+            && self.render.valid()
+            && self.digitalocean.valid()
+            && self.mongodb_atlas.valid()
             && self.intune.valid()
             && self.jamf_pro.valid()
             && self.evidence_store.valid()
@@ -330,9 +366,23 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling, jumpcloud, intune, jamf_pro) = match runtime_access_configuration()
-    {
+    let (
+        entra,
+        okta,
+        rippling,
+        jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        intune,
+        jamf_pro,
+    ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -357,6 +407,26 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::token_connector(
+                        crate::supabase::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::supabase::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::vercel::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::vercel::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::cloudflare::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::cloudflare::client::Token::new(raw).is_some(),
+                    ),
+                    OptionalConfiguration::token_connector(
+                        crate::netlify::Config::load(&runtime.policy, oidc),
+                        |config| config.token_file(),
+                        |raw| crate::netlify::client::Token::new(raw).is_some(),
+                    ),
                     OptionalConfiguration::intune(crate::intune::Config::load(
                         &runtime.policy,
                         oidc,
@@ -374,11 +444,60 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
+    let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::render_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(
+                        crate::digitalocean_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                    OptionalConfiguration::from_result(
+                        crate::mongodb_atlas_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -412,6 +531,14 @@ pub(crate) async fn inspect() -> Report {
         okta,
         rippling,
         jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
         intune,
         jamf_pro,
     }
@@ -547,6 +674,14 @@ mod tests {
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
             jumpcloud: OptionalConfiguration::Disabled,
+            supabase: OptionalConfiguration::Disabled,
+            vercel: OptionalConfiguration::Disabled,
+            cloudflare: OptionalConfiguration::Disabled,
+            netlify: OptionalConfiguration::Disabled,
+            heroku: OptionalConfiguration::Disabled,
+            render: OptionalConfiguration::Disabled,
+            digitalocean: OptionalConfiguration::Disabled,
+            mongodb_atlas: OptionalConfiguration::Disabled,
             intune: OptionalConfiguration::Disabled,
             jamf_pro: OptionalConfiguration::Disabled,
         }
@@ -604,6 +739,185 @@ mod tests {
             serde_json::to_value(&invalid).unwrap()["googleCloud"],
             "invalid"
         );
+    }
+
+    #[test]
+    fn invalid_platform_connector_configurations_show_in_the_offline_report() {
+        let base = || Report {
+            supabase: OptionalConfiguration::Configured,
+            vercel: OptionalConfiguration::Configured,
+            cloudflare: OptionalConfiguration::Configured,
+            netlify: OptionalConfiguration::Configured,
+            ..base_report()
+        };
+        assert!(base().ready());
+
+        for (field, report) in [
+            ("supabase", {
+                let mut r = base();
+                r.supabase = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("vercel", {
+                let mut r = base();
+                r.vercel = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("cloudflare", {
+                let mut r = base();
+                r.cloudflare = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("netlify", {
+                let mut r = base();
+                r.netlify = OptionalConfiguration::Invalid;
+                r
+            }),
+        ] {
+            assert!(!report.ready(), "{field}");
+            assert_eq!(serde_json::to_value(&report).unwrap()[field], "invalid");
+        }
+    }
+
+    #[test]
+    fn an_invalid_platform_connector_makes_the_offline_report_not_ready() {
+        let base = Report {
+            heroku: OptionalConfiguration::Configured,
+            render: OptionalConfiguration::Configured,
+            digitalocean: OptionalConfiguration::Configured,
+            mongodb_atlas: OptionalConfiguration::Configured,
+            ..base_report()
+        };
+        assert!(base.ready());
+        for (label, key, mutate) in [
+            (
+                "heroku",
+                "heroku",
+                (|r: &mut Report| r.heroku = OptionalConfiguration::Invalid) as fn(&mut Report),
+            ),
+            ("render", "render", |r| {
+                r.render = OptionalConfiguration::Invalid
+            }),
+            ("digitalocean", "digitalocean", |r| {
+                r.digitalocean = OptionalConfiguration::Invalid
+            }),
+            ("mongodb_atlas", "mongodbAtlas", |r| {
+                r.mongodb_atlas = OptionalConfiguration::Invalid
+            }),
+        ] {
+            let mut report = Report {
+                heroku: OptionalConfiguration::Configured,
+                render: OptionalConfiguration::Configured,
+                digitalocean: OptionalConfiguration::Configured,
+                mongodb_atlas: OptionalConfiguration::Configured,
+                ..base_report()
+            };
+            mutate(&mut report);
+            assert!(
+                !report.ready(),
+                "{label} invalid must make report not ready"
+            );
+            assert_eq!(serde_json::to_value(&report).unwrap()[key], "invalid");
+        }
+    }
+
+    #[tokio::test]
+    async fn token_connector_reports_disabled_invalid_and_configured_for_all_platform_parsers() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing-token");
+        let subdir = dir.path().join("token-dir");
+        fs::create_dir(&subdir).unwrap();
+        let unreadable = dir.path().join("unreadable-token");
+        fs::write(&unreadable, "sentinel-unreadable-token\n").unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = fs::read_to_string(&unreadable).is_ok();
+        let empty = dir.path().join("empty-token");
+        fs::write(&empty, "").unwrap();
+        let whitespace = dir.path().join("whitespace-token");
+        fs::write(&whitespace, "  \t\r\n").unwrap();
+        let non_utf8 = dir.path().join("non-utf8-token");
+        fs::write(&non_utf8, [0xffu8, 0xfe, 0x00]).unwrap();
+        let control = dir.path().join("control-token");
+        fs::write(&control, "bad\x07token\n").unwrap();
+        let multiline = dir.path().join("multiline-token");
+        fs::write(&multiline, "line-one\nline-two\n").unwrap();
+        let valid_lf = dir.path().join("valid-lf-token");
+        fs::write(&valid_lf, "valid-token-value\n").unwrap();
+        let valid_crlf = dir.path().join("valid-crlf-token");
+        fs::write(&valid_crlf, "  valid-token-value\r\n").unwrap();
+
+        type TokenParser = fn(&str) -> bool;
+        let parsers: [(&str, TokenParser); 4] = [
+            ("supabase", |raw| {
+                crate::supabase::client::Token::new(raw).is_some()
+            }),
+            ("vercel", |raw| {
+                crate::vercel::client::Token::new(raw).is_some()
+            }),
+            ("cloudflare", |raw| {
+                crate::cloudflare::client::Token::new(raw).is_some()
+            }),
+            ("netlify", |raw| {
+                crate::netlify::client::Token::new(raw).is_some()
+            }),
+        ];
+
+        for (provider, parse) in parsers {
+            assert_eq!(
+                OptionalConfiguration::token_connector(
+                    Ok::<Option<Arc<String>>, io::Error>(None),
+                    String::clone,
+                    parse,
+                )
+                .await,
+                OptionalConfiguration::Disabled,
+                "{provider}: disabled"
+            );
+            assert_eq!(
+                OptionalConfiguration::token_connector(
+                    Err::<Option<Arc<String>>, io::Error>(io::Error::other("partial config")),
+                    String::clone,
+                    parse,
+                )
+                .await,
+                OptionalConfiguration::Invalid,
+                "{provider}: config error"
+            );
+
+            for (case, path, expected) in [
+                ("missing", &missing, OptionalConfiguration::Invalid),
+                ("directory", &subdir, OptionalConfiguration::Invalid),
+                ("empty", &empty, OptionalConfiguration::Invalid),
+                ("whitespace", &whitespace, OptionalConfiguration::Invalid),
+                ("non_utf8", &non_utf8, OptionalConfiguration::Invalid),
+                ("control", &control, OptionalConfiguration::Invalid),
+                ("multiline", &multiline, OptionalConfiguration::Invalid),
+                ("valid_lf", &valid_lf, OptionalConfiguration::Configured),
+                ("valid_crlf", &valid_crlf, OptionalConfiguration::Configured),
+            ] {
+                let target = Arc::new(path.to_str().unwrap().to_owned());
+                let state =
+                    OptionalConfiguration::token_connector(Ok(Some(target)), String::clone, parse)
+                        .await;
+                assert_eq!(state, expected, "{provider}: {case}");
+            }
+
+            if !readable_anyway {
+                let target = Arc::new(unreadable.to_str().unwrap().to_owned());
+                let state =
+                    OptionalConfiguration::token_connector(Ok(Some(target)), String::clone, parse)
+                        .await;
+                assert_eq!(
+                    state,
+                    OptionalConfiguration::Invalid,
+                    "{provider}: unreadable 0o000"
+                );
+            }
+        }
+
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o600)).unwrap();
     }
 
     #[tokio::test]

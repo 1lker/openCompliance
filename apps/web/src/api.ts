@@ -35,7 +35,12 @@ export function isCheckStatus(value: unknown): value is CheckStatus {
   return typeof value === "string" && validCheckStatuses.has(value);
 }
 
-const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling", "jumpcloud", "intune", "jamf_pro"]);
+const validProviders = new Set<string>([
+  "github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
+  "supabase", "vercel", "cloudflare", "netlify",
+  "heroku", "render", "digitalocean", "mongodb_atlas",
+  "intune", "jamf_pro",
+]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
