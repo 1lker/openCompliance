@@ -1311,10 +1311,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         (
             &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
             SettingValue::Names {
-                names: vec![
-                    "ubuntu:20.04=previous".into(),
-                    "Ubuntu:20.04=older".into(),
-                ],
+                names: vec!["ubuntu:20.04=previous".into(), "Ubuntu:20.04=older".into()],
             },
             "conflicting duplicate keys in VM OS currency override",
         ),
@@ -1335,10 +1332,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         (
             &essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES,
             SettingValue::Names {
-                names: vec![
-                    "aks:1.34=2027-11-30".into(),
-                    "AKS:1.34=2028-11-30".into(),
-                ],
+                names: vec!["aks:1.34=2027-11-30".into(), "AKS:1.34=2028-11-30".into()],
             },
             "conflicting duplicate keys in runtime override",
         ),
@@ -10926,7 +10920,10 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
     // 349-15: Negative tampering on historical @2 VM OS bundle must fail replay.
     let mut v2_vm_tampered = v2_vm_bundle;
     v2_vm_tampered.record["settings"][0]["value"]["names"] = json!(["windows server 2022"]);
-    readdress_bundle(&mut v2_vm_tampered, essential_eight::VM_OS_VERSION_AND_EOL_V2);
+    readdress_bundle(
+        &mut v2_vm_tampered,
+        essential_eight::VM_OS_VERSION_AND_EOL_V2,
+    );
     assert!(
         v2_vm_tampered
             .replay_judged(
@@ -11208,7 +11205,10 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
         );
         vm_list.push(json!({ "id": id, "name": format!("vm-pass-{idx:03}"), "properties": {} }));
         mock.set(
-            format!("{RESOURCE_MANAGER}{id}/instanceView?api-version={}", collect::COMPUTE_API),
+            format!(
+                "{RESOURCE_MANAGER}{id}/instanceView?api-version={}",
+                collect::COMPUTE_API
+            ),
             Ok(json!({
                 "osName": "Windows Server 2025 Datacenter",
                 "osVersion": "Microsoft Windows NT 10.0.26100.0",
@@ -11236,7 +11236,10 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
     );
     vm_list.push(json!({ "id": fail_id, "name": "vm-eol-tail", "properties": {} }));
     mock.set(
-        format!("{RESOURCE_MANAGER}{fail_id}/instanceView?api-version={}", collect::COMPUTE_API),
+        format!(
+            "{RESOURCE_MANAGER}{fail_id}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
         Ok(json!({
             "osName": "Ubuntu",
             "osVersion": "16.04",
@@ -11262,7 +11265,10 @@ async fn azure_lifecycle_rules_trim_passing_provenance_after_failures_and_undeci
             "properties": { "reserved": true }
         }));
         mock.set(
-            format!("{RESOURCE_MANAGER}{id}/config/web?api-version={}", collect::WEB_APPS_API),
+            format!(
+                "{RESOURCE_MANAGER}{id}/config/web?api-version={}",
+                collect::WEB_APPS_API
+            ),
             Ok(json!({ "name": "web", "properties": { "linuxFxVersion": "NODE|22-lts" } })),
         );
     }

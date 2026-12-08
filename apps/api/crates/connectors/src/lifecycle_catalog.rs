@@ -1123,7 +1123,10 @@ fn gcp_license_release_constraints(
                 && part.bytes().all(|b| b.is_ascii_digit())
                 && matches!(&part[2..4], "04" | "10")
             {
-                return Some((&["ubuntu"], vec![format!("{}.{}", &part[0..2], &part[2..4])]));
+                return Some((
+                    &["ubuntu"],
+                    vec![format!("{}.{}", &part[0..2], &part[2..4])],
+                ));
             }
         }
     }
@@ -1192,11 +1195,7 @@ fn gcp_license_release_constraints(
             "2022" => vec!["2022".to_owned(), "10.0.20348".to_owned()],
             "2019" => vec!["2019".to_owned(), "10.0.17763".to_owned()],
             "2016" => vec!["2016".to_owned(), "10.0.14393".to_owned()],
-            "2012 r2" => vec![
-                "2012-r2".to_owned(),
-                "2012 r2".to_owned(),
-                "6.3".to_owned(),
-            ],
+            "2012 r2" => vec!["2012-r2".to_owned(), "2012 r2".to_owned(), "6.3".to_owned()],
             "2012" => vec!["2012".to_owned(), "6.2".to_owned()],
             _ => vec![year.to_owned()],
         };
@@ -1477,8 +1476,8 @@ pub(crate) fn extract_azure_vm_target(
                     push_pair("windows 10", nt_ver);
                 }
             }
-            if let Some(feat) = extract_windows_10_feature(&name)
-                .or_else(|| extract_windows_10_feature(&version))
+            if let Some(feat) =
+                extract_windows_10_feature(&name).or_else(|| extract_windows_10_feature(&version))
             {
                 push_pair("windows 10", feat);
             }
@@ -1635,8 +1634,8 @@ pub(crate) fn extract_azure_vm_target(
                 push_pair("windows 11", feat);
             }
         } else if offer.contains("windows-10") || offer.contains("windows10") {
-            if let Some(feat) = extract_windows_10_feature(&sku)
-                .or_else(|| extract_windows_10_feature(&offer))
+            if let Some(feat) =
+                extract_windows_10_feature(&sku).or_else(|| extract_windows_10_feature(&offer))
             {
                 push_pair("windows 10", feat);
             }
@@ -1816,11 +1815,7 @@ fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
             push(format!("php|{mm}"));
         }
     } else if let Some(rest) = raw_id.strip_prefix("java:") {
-        if rest == "1.8"
-            || rest == "8"
-            || rest.starts_with("1.8.")
-            || rest.starts_with("1.8.0_")
-        {
+        if rest == "1.8" || rest == "8" || rest.starts_with("1.8.") || rest.starts_with("1.8.0_") {
             push("java|8-jre8".to_owned());
             push("java:8".to_owned());
         } else {
@@ -1829,11 +1824,7 @@ fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
             push(format!("java:{major}"));
         }
     } else if let Some(rest) = raw_id.strip_prefix("java|") {
-        if rest == "8"
-            || rest == "1.8"
-            || rest.starts_with("1.8.")
-            || rest.starts_with("1.8.0_")
-        {
+        if rest == "8" || rest == "1.8" || rest.starts_with("1.8.") || rest.starts_with("1.8.0_") {
             push("java|8-jre8".to_owned());
         } else if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
             push(format!("java|{rest}-java{rest}"));

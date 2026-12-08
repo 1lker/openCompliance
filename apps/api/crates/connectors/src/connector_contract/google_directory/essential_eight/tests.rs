@@ -1375,10 +1375,7 @@ fn chromeos_mobile_os_rules_with_unset_max_sync_age_record_blocking_setting() {
             device_result.collection().coverage.reasons(),
             [CoverageReason::SettingNotSet]
         );
-        assert_eq!(
-            device_result.blocking_settings(),
-            [MAX_SYNC_AGE_DAYS.key]
-        );
+        assert_eq!(device_result.blocking_settings(), [MAX_SYNC_AGE_DAYS.key]);
         assert_eq!(
             verify_export_judged(&device_result),
             Outcome::InsufficientEvidence

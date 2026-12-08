@@ -1201,11 +1201,14 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
     }
 
     // Setting only optional OS support-date overrides leaves only active_device_window_days blocking.
-    let overrides_only = EssentialEightSettings::defaults()
-        .with_os_support_date_overrides(&["macos:26=2028-09-30"]);
+    let overrides_only =
+        EssentialEightSettings::defaults().with_os_support_date_overrides(&["macos:26=2028-09-30"]);
     let window_missing = essential_eight::run_e8(&fetch, &overrides_only).await;
     for index in [1, 4] {
-        assert_eq!(window_missing[index].outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            window_missing[index].outcome(),
+            Outcome::InsufficientEvidence
+        );
         assert_eq!(
             window_missing[index].collection().coverage.reasons(),
             [CoverageReason::SettingNotSet]

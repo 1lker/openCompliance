@@ -1409,8 +1409,7 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
 
     // 349-4: Versioned GCP boot-disk license overrides only apply when osInfo.shortName and
     // osInfo.version match that license's release (matching Azure Ubuntu Pro gating).
-    let pro_2004_uri =
-        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
+    let pro_2004_uri = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
     let pro_2004 = vec![pro_2004_uri.to_owned()];
     let mut stale_lic_curr = BTreeMap::new();
     stale_lic_curr.insert("ubuntu-pro-2004-lts".to_owned(), ReleaseCurrency::Older);
@@ -2041,28 +2040,16 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
         CurrencyStatus::Current
     );
 
-    let leap_15_6_hyphen = catalog.evaluate_azure_vm(
-        "",
-        "",
-        "opensuse-leap-15-6",
-        "gen2",
-        run_date,
-        &empty_dates,
-    );
+    let leap_15_6_hyphen =
+        catalog.evaluate_azure_vm("", "", "opensuse-leap-15-6", "gen2", run_date, &empty_dates);
     assert!(matches!(
         leap_15_6_hyphen.provenance,
         DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
             if entry_id == "azure-vm-opensuse-leap-15-6"
     ));
 
-    let leap_16_0_hyphen = catalog.evaluate_azure_vm(
-        "",
-        "",
-        "opensuse-leap-16-0",
-        "gen2",
-        run_date,
-        &empty_dates,
-    );
+    let leap_16_0_hyphen =
+        catalog.evaluate_azure_vm("", "", "opensuse-leap-16-0", "gen2", run_date, &empty_dates);
     assert_eq!(leap_16_0_hyphen.status, SupportStatus::Supported);
     assert!(matches!(
         leap_16_0_hyphen.provenance,
@@ -2089,7 +2076,11 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
             date(2031, 1, 1),
             &empty_dates,
         );
-        assert_eq!(unified_running.status, SupportStatus::Supported, "sku={sku}");
+        assert_eq!(
+            unified_running.status,
+            SupportStatus::Supported,
+            "sku={sku}"
+        );
         assert_eq!(
             unified_running.matched_license.as_deref(),
             Some("ubuntu-pro-2404-lts"),
@@ -2119,16 +2110,28 @@ fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
     );
 
     // 349-6: Single-digit Oracle Linux SKUs (`ol7`, `ol9`) while keeping `10` ahead of single digits.
-    let ol7 =
-        catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol7-lvm-gen2", run_date, &empty_dates);
+    let ol7 = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "Oracle-Linux",
+        "ol7-lvm-gen2",
+        run_date,
+        &empty_dates,
+    );
     assert_eq!(ol7.status, SupportStatus::Unsupported);
     assert!(matches!(
         ol7.provenance,
         DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
             if entry_id == "azure-vm-oracle-linux-7"
     ));
-    let ol9 =
-        catalog.evaluate_azure_vm("", "", "Oracle-Linux", "ol9-lvm-gen2", run_date, &empty_dates);
+    let ol9 = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "Oracle-Linux",
+        "ol9-lvm-gen2",
+        run_date,
+        &empty_dates,
+    );
     assert_eq!(ol9.status, SupportStatus::Supported);
     assert!(matches!(
         ol9.provenance,
@@ -2202,7 +2205,12 @@ fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
     ));
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "158.0.8127.123", date(2026, 12, 9), &empty_dates)
+            .evaluate_gws_device(
+                "chromeos",
+                "158.0.8127.123",
+                date(2026, 12, 9),
+                &empty_dates
+            )
             .status,
         SupportStatus::Supported
     );
@@ -2242,13 +2250,23 @@ fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
     ));
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "156.0.8078.102", date(2026, 11, 18), &empty_dates)
+            .evaluate_gws_device(
+                "chromeos",
+                "156.0.8078.102",
+                date(2026, 11, 18),
+                &empty_dates
+            )
             .status,
         SupportStatus::Supported
     );
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "156.0.8078.102", date(2026, 11, 19), &empty_dates)
+            .evaluate_gws_device(
+                "chromeos",
+                "156.0.8078.102",
+                date(2026, 11, 19),
+                &empty_dates
+            )
             .status,
         SupportStatus::Unsupported
     );
