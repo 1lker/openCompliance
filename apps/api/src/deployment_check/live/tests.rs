@@ -3218,25 +3218,27 @@ async fn heroku_probe_live_refuses_identity_only_token_lacking_read_scope() {
     let heroku_file = dir.path().join("heroku-token");
     std::fs::write(&heroku_file, "heroku-identity-only-token\n").unwrap();
 
-    let server = serve(Router::new().fallback(|req: axum::extract::Request| async move {
-        match req.uri().path() {
-            "/account" => Json(json!({
-                "id": "acc-probe-1",
-                "email": "ops@example.test",
-                "name": "Probe Org"
-            }))
-            .into_response(),
-            "/apps" => (
-                StatusCode::FORBIDDEN,
-                Json(json!({
-                    "id": "forbidden",
-                    "message": "The OAuth token does not have the required scope."
-                })),
-            )
+    let server = serve(
+        Router::new().fallback(|req: axum::extract::Request| async move {
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
                 .into_response(),
-            _ => StatusCode::NOT_FOUND.into_response(),
-        }
-    }))
+                "/apps" => (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "id": "forbidden",
+                        "message": "The OAuth token does not have the required scope."
+                    })),
+                )
+                    .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }),
+    )
     .await;
     let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
 

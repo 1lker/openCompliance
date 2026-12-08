@@ -3552,7 +3552,10 @@ async fn f35_verify_read_scope_and_probe_live_reject_identity_only_token() {
     fake.set_range(
         "/apps",
         Some("id ..; max=1;"),
-        vec![Page::partial(json!([{"id": "app-1"}]), "id ]app-1..; max=1;")],
+        vec![Page::partial(
+            json!([{"id": "app-1"}]),
+            "id ]app-1..; max=1;",
+        )],
     );
     assert_eq!(heroku.verify_read_scope(&token, deadline).await, Ok(()));
 

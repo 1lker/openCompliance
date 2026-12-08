@@ -1430,9 +1430,9 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
                     .iter()
                     .any(|name| feat.name.eq_ignore_ascii_case(name))
         });
-        let has_salesforce_tls = features.iter().any(|feat| {
-            feat.enabled && feat.name.eq_ignore_ascii_case("spaces-tls-salesforce")
-        });
+        let has_salesforce_tls = features
+            .iter()
+            .any(|feat| feat.enabled && feat.name.eq_ignore_ascii_case("spaces-tls-salesforce"));
         let deprecated_enabled: Vec<&str> = features
             .iter()
             .filter(|feat| {

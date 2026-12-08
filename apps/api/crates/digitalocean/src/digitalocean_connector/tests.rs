@@ -3235,7 +3235,9 @@ async fn f11_valkey_and_redis_rdb_pass_without_calling_backups_endpoint() {
     ] {
         fake.set(
             &format!("/v2/databases/{id}/firewall"),
-            vec![Page::ok(json!({ "rules": [{ "type": "droplet", "value": "201" }] }))],
+            vec![Page::ok(
+                json!({ "rules": [{ "type": "droplet", "value": "201" }] }),
+            )],
         );
         fake.set(
             &format!("/v2/databases/{id}/config"),
@@ -3629,7 +3631,10 @@ async fn f14_cspm_paginates_without_links_and_uses_rule_uuid_without_suppressed_
         .await;
     assert_eq!(collected.cspm_findings_error, None);
     assert_eq!(collected.cspm_critical_high_findings.len(), 201);
-    assert_eq!(collected.cspm_critical_high_findings[0].rule_uuid, "rule-000");
+    assert_eq!(
+        collected.cspm_critical_high_findings[0].rule_uuid,
+        "rule-000"
+    );
     assert_eq!(collected.cspm_critical_high_findings[0].uuid, "rule-000");
     assert_eq!(
         collected.cspm_critical_high_findings[0]
@@ -4031,7 +4036,11 @@ fn f46_f47_doks_cpf_doks_sso_and_db_logsink_fail_when_unconfigured() {
         .expect("logsink assessment");
     assert_eq!(assessment.outcome, RuleOutcome::Failed);
     assert_eq!(assessment.failing_count, 1);
-    assert!(!assessment.coverage_reasons.contains(&CoverageReason::OutOfLicence));
+    assert!(
+        !assessment
+            .coverage_reasons
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     let res = eval(DATABASE_LOGSINK_AND_AUDIT_LOGGING, &no_sinks);
     assert_eq!(res.outcome(), Outcome::Failed);
@@ -4101,7 +4110,11 @@ fn f48_log_export_treats_optional_insights_403_gracefully() {
         .find(|o| o.key == "log-export-unprovisioned")
         .expect("log-export-unprovisioned observation");
     assert!(unprov_obs.detail.contains("not inspected"));
-    assert!(!unprov_obs.detail.contains("Zero Insights log-export policies"));
+    assert!(
+        !unprov_obs
+            .detail
+            .contains("Zero Insights log-export policies")
+    );
     assert_replayable(&unprov_res);
 
     // (c) Non-optional Insights error (RateLimited) still degrades coverage with RateLimit
@@ -4127,7 +4140,10 @@ async fn f50_f51_f53_client_null_envelopes_429_without_retry_after_and_backup_ty
     // (a) F-50: Explicit `{ "<key>": null }` on all 9 `required: []` endpoints decodes cleanly,
     //     while required-key `/v2/security/scans/latest` returning `{}` fails closed.
     let fake1 = FakeDigitalocean::start().await;
-    fake1.set("/v2/databases", vec![Page::ok(json!({ "databases": null }))]);
+    fake1.set(
+        "/v2/databases",
+        vec![Page::ok(json!({ "databases": null }))],
+    );
     fake1.set(
         "/v2/kubernetes/options",
         vec![Page::ok(json!({ "options": null }))],
