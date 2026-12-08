@@ -3,19 +3,52 @@ import { isControlDate } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
+import { decodeState, type SettingState } from "../test-catalog/settings";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
+import {
+  activityApiQueryParams,
+  DEFAULT_ACTIVITY_FILTERS,
+  type ActivityFilters,
+} from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
-import { decodeState, type SettingState } from "../test-catalog/settings";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
+
+export type SignInThrottleDetail = {
+  scope: "source" | "member";
+  attempts: number;
+  windowSeconds: number;
+  source: string | null;
+};
+
+export type RestoreDrillDetail = {
+  id: string;
+  performedAt: string;
+  sourceBackupDigest: string;
+  verifyRecoveryPassed: boolean;
+  durationSeconds: number;
+  notes: string | null;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
-  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | RecordTitle | TestSettingDetail | DueDateChange
+  | "member"
+  | "actor"
+  | "previousMember"
+  | "reviewer"
+  | "exceptionDecision"
+  | "riskId"
+  | "riskTitle"
+  | "riskAcceptance"
+  | "restoreDrill"
+  | RecordTitle
+  | TestSettingDetail
+  | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -52,7 +85,8 @@ export type ActivityEvent = Omit<
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
-  /** The test whose setting changed, by title, and the setting by its label. */
+  /** The test whose setting changed, by rule ID, title, and setting label. */
+  testRuleId: string | null;
   testTitle: string | null;
   testSettingLabel: string | null;
   /** The setting's state before and after the change. */
@@ -71,7 +105,21 @@ export type ActivityEvent = Omit<
   riskId: string | null;
   riskTitle: string | null;
   riskAcceptance: RiskAcceptanceEventDetail | null;
+  /** Summarized sign-in throttling details (never contains access codes). */
+  signInThrottle: SignInThrottleDetail | null;
+  /** Restore drill details for `restore_drill_recorded`. */
+  restoreDrill: RestoreDrillDetail | null;
+  /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
+  incidentId: string | null;
+  incidentTitle: string | null;
+  vulnerabilityId: string | null;
+  vulnerabilityTitle: string | null;
+  dsrRef: string | null;
+  internalAuditTitle: string | null;
+  managementReviewTitle: string | null;
+  nonconformityTitle: string | null;
 };
+
 export type ExceptionDecisionDetail = {
   proposedBy: PersonRef;
   /** The role the decider held: decisions from before internal approval were made by an external reviewer. */
@@ -79,6 +127,7 @@ export type ExceptionDecisionDetail = {
   /** The proposer or owner approved without an independent approver. */
   singleOperator: boolean;
 };
+
 export type RiskAcceptanceEventDetail = {
   proposedBy: PersonRef;
   reasonCode: RiskAcceptanceReason;
@@ -87,6 +136,7 @@ export type RiskAcceptanceEventDetail = {
   /** The proposer or the risk owner approved without an independent approver. */
   singleOperator: boolean;
 };
+
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
 const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
 /** What an operator decided about a Google Workspace administrator. */
@@ -119,6 +169,11 @@ export const documentEventLabels = new Map([
   ["document_uploaded", "Document uploaded"],
   ["document_downloaded", "Document downloaded"],
   ["document_access_denied", "Document access refused"],
+]);
+
+export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
+  "trust_center_document_published",
+  "trust_center_document_withdrawn",
 ]);
 
 /** Audit team events whose item is the reviewer. */
@@ -174,6 +229,11 @@ function decodePolicyTarget(kind: string, { policyId, policyRevision }: Record<s
 function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Record<string, unknown>): Pick<ActivityEvent, "documentId" | "documentVersion"> {
   const id = documentId === undefined ? null : documentId;
   const version = documentVersion === undefined ? null : documentVersion;
+  if (trustCenterDocumentEventKinds.has(kind)) {
+    if (id === null && version === null) return { documentId: null, documentVersion: null };
+    if (isPositiveId(id) && isRevision(version)) return { documentId: id, documentVersion: version };
+    throw new Error("Invalid activity document target");
+  }
   if (!documentEventLabels.has(kind)) {
     if (id === null && version === null) return { documentId: null, documentVersion: null };
   } else if ((id === null || isPositiveId(id)) && (version === null || isRevision(version))
@@ -221,6 +281,12 @@ function optionalText(value: unknown): string | null {
   throw new Error("Invalid activity detail");
 }
 
+function optionalPositiveId(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (isPositiveId(value)) return value;
+  throw new Error("Invalid activity detail");
+}
+
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
 function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
@@ -245,6 +311,63 @@ function decodeRecordTitles(
     policyTitle: optionalText(policyTitle),
     documentTitle: optionalText(documentTitle),
     statementTitle: optionalText(statementTitle),
+  };
+}
+
+function decodeSignInThrottle(kind: string, { signInThrottle }: Record<string, unknown>): SignInThrottleDetail | null {
+  if (signInThrottle === undefined || signInThrottle === null) return null;
+  if (kind !== "sign_in_throttled" || !isRecord(signInThrottle)) {
+    throw new Error("Invalid activity sign-in throttle detail");
+  }
+  const { scope, attempts, windowSeconds, source } = signInThrottle;
+  if (
+    (scope !== "source" && scope !== "member")
+    || typeof attempts !== "number" || !Number.isInteger(attempts) || attempts <= 0
+    || typeof windowSeconds !== "number" || !Number.isInteger(windowSeconds) || windowSeconds <= 0
+  ) {
+    throw new Error("Invalid activity sign-in throttle detail");
+  }
+  return {
+    scope,
+    attempts,
+    windowSeconds,
+    source: optionalText(source),
+  };
+}
+
+function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreDrillDetail | null {
+  if (restoreDrill === undefined || restoreDrill === null) return null;
+  if (!isRecord(restoreDrill)) throw new Error("Invalid activity restore drill");
+  const { id, performedAt, sourceBackupDigest, verifyRecoveryPassed, durationSeconds, notes } = restoreDrill;
+  if (
+    !isPositiveId(id)
+    || typeof performedAt !== "string" || !Number.isFinite(Date.parse(performedAt))
+    || typeof sourceBackupDigest !== "string" || sourceBackupDigest.trim() === ""
+    || typeof verifyRecoveryPassed !== "boolean"
+    || typeof durationSeconds !== "number" || !Number.isInteger(durationSeconds) || durationSeconds < 0
+  ) {
+    throw new Error("Invalid activity restore drill");
+  }
+  return {
+    id,
+    performedAt,
+    sourceBackupDigest,
+    verifyRecoveryPassed,
+    durationSeconds,
+    notes: optionalText(notes),
+  };
+}
+
+function decodeExtendedTargets(value: Record<string, unknown>) {
+  return {
+    incidentId: optionalPositiveId(value.incidentId),
+    incidentTitle: optionalText(value.incidentTitle),
+    vulnerabilityId: optionalPositiveId(value.vulnerabilityId),
+    vulnerabilityTitle: optionalText(value.vulnerabilityTitle),
+    dsrRef: optionalText(value.dsrRef),
+    internalAuditTitle: optionalText(value.internalAuditTitle),
+    managementReviewTitle: optionalText(value.managementReviewTitle),
+    nonconformityTitle: optionalText(value.nonconformityTitle),
   };
 }
 
@@ -314,13 +437,17 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeDueDateChange(value),
     exceptionDecision,
     ...risk,
+    signInThrottle: decodeSignInThrottle(kind, value),
+    restoreDrill: decodeRestoreDrill(value),
+    ...decodeExtendedTargets(value),
   };
 }
 
 /** The test, the setting and its states before and after that the server adds to a test setting event. */
-function decodeTestSetting({ testTitle, testSettingLabel, testSettingBefore, testSettingAfter }: Record<string, unknown>) {
+function decodeTestSetting({ testRuleId, testTitle, testSettingLabel, testSettingBefore, testSettingAfter }: Record<string, unknown>) {
   try {
     return {
+      testRuleId: optionalText(testRuleId),
       testTitle: optionalText(testTitle),
       testSettingLabel: optionalText(testSettingLabel),
       testSettingBefore: testSettingBefore === undefined || testSettingBefore === null ? null : decodeState(testSettingBefore),
@@ -407,10 +534,14 @@ function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision,
 }
 
 export async function listActivity(
-  access: WorkspaceAccess, before: string | null, signal: AbortSignal,
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  filters: Omit<ActivityFilters, "peekId"> = DEFAULT_ACTIVITY_FILTERS,
 ): Promise<Omit<ActivityPage, "events"> & { events: ActivityEvent[] }> {
-  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const response = await fetch(`/api/workspace/activity${query}`, {
+  const params = activityApiQueryParams(filters, before);
+  const query = params.toString();
+  const response = await fetch(`/api/workspace/activity${query ? `?${query}` : ""}`, {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   });
@@ -445,4 +576,54 @@ export async function listActivity(
     throw new Error("Invalid activity cursor");
   }
   return { access: responseAccess, events, nextBefore };
+}
+
+export type ActivityExportFormat = "csv" | "json";
+
+export type DownloadedActivityExport = {
+  blob: Blob;
+  filename: string;
+  contentDigest: string | null;
+};
+
+function parseFilename(contentDisposition: string | null, fallback: string): string {
+  if (!contentDisposition) return fallback;
+  const quoted = /filename="([^"]+)"/.exec(contentDisposition);
+  if (quoted?.[1]) return quoted[1];
+  const bare = /filename=([^;\s]+)/.exec(contentDisposition);
+  if (bare?.[1]) return bare[1];
+  return fallback;
+}
+
+export async function exportActivity(
+  filters: Omit<ActivityFilters, "peekId">,
+  format: ActivityExportFormat,
+  signal: AbortSignal,
+): Promise<DownloadedActivityExport> {
+  const params = activityApiQueryParams(filters, null);
+  params.set("format", format);
+  const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+  });
+  signal.throwIfAborted();
+  if (!response.ok) {
+    let code: string | undefined;
+    try {
+      const payload = await response.json() as { error?: unknown };
+      if (typeof payload.error === "string") code = payload.error;
+    } catch {
+      // Ignore malformed error body and surface status.
+    }
+    throw new ApiError(response.status, code);
+  }
+  const blob = await response.blob();
+  signal.throwIfAborted();
+  const fallback = `workspace-activity.${format}`;
+  return {
+    blob,
+    filename: parseFilename(response.headers.get("content-disposition"), fallback),
+    contentDigest: response.headers.get("x-content-digest"),
+  };
 }

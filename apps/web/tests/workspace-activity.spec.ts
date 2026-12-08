@@ -147,7 +147,12 @@ test("reads activity only after authorization and retries history by exact curso
   const unnamed = rows.filter({ hasText: "Recorded activity" });
   await expect(unnamed).toContainText("External finding");
   await expect(unnamed).toContainText("finding-fixture");
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(pinned.getByRole("link", { name: "Production change approval" })).toHaveAttribute(
+    "href",
+    `/evidence?check=${encodeURIComponent(longCheckId)}`,
+  );
+  await expect(pinned).toContainText("No longer exists");
+  await expect(unnamed).toContainText("No longer exists");
   await expect(page.getByText("internal_unrecognized_event")).toHaveCount(0);
   await expect(page.getByText("private event payload")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
@@ -225,7 +230,7 @@ test("shows control and policy revision targets alongside legacy activity", { ta
   const legacy = rows.filter({ hasText: /Access revoked|Pinned check viewed/ });
   await expect(legacy).toHaveCount(2);
   await expect(legacy.filter({ hasText: /Control:|Revision:/ })).toHaveCount(0);
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Control created" })).toContainText("No longer exists");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -418,7 +423,8 @@ test("lists a report file download with its finding, report and file, and reject
   await expect(reviewer).toContainText("report-1");
   await expect(reviewer.getByText("41", { exact: true })).toBeVisible();
   for (const value of Object.values(privateFields)) await expect(table).not.toContainText(value);
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(reviewer).toContainText("No longer exists");
+  await expect(finding).toContainText("No longer exists");
 
   // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
   await nextActivityPage(page).click();
@@ -499,8 +505,15 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
     await expect(rows.nth(index)).toContainText("Audit engagement: 2026 SOC 2 audit");
     await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
     await expect(rows.nth(index)).not.toContainText("Audit item");
+    await expect(rows.nth(index).getByRole("link", { name: "2026 SOC 2 audit" })).toHaveAttribute(
+      "href",
+      "/audit-engagements?engagement=engagement-fixture",
+    );
+    await expect(rows.nth(index).getByRole("link", { name: "Payments processor" })).toHaveAttribute(
+      "href",
+      "/vendors?vendor=12",
+    );
   }
-  await expect(table.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 

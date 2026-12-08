@@ -1,4 +1,6 @@
 import { Code } from "@astryxdesign/core/Code";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
@@ -15,18 +17,26 @@ import { dueDateChanged } from "./controlEventLabels";
 import {
   eventPerson,
   exceptionDecisionRule,
+  formatThrottleWindow,
   idTargets,
   namedTargets,
   numberedTargets,
+  oidcPolicySummary,
+  restoreDrillSummary,
   riskDecisionRule,
   settingStateText,
+  signInThrottleSummary,
   withNumber,
+  type NamedTarget,
 } from "./eventLabels";
+import { recordLinkFor } from "./recordLinks";
 import { reviewerEventKinds, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
 type CompactFact = { key: string; content: ReactNode; supporting?: boolean };
+
+const MISSING_RECORD_TEXT = "No longer exists";
 
 /**
  * Revision, version and sequential numeric audit item references read as numbers rather than
@@ -97,12 +107,37 @@ function InlinePersonSummary({
   );
 }
 
-function ActivityId({ label, value }: { label: string; value: string }) {
+function ActivityId({ label, value, missingRecord = false }: { label: string; value: string; missingRecord?: boolean }) {
   return (
     <InlineRow>
       <Text type="supporting" color="secondary">{label}</Text>
       <Identifier value={value} label={label.toLowerCase()} />
+      {missingRecord && (
+        <Text type="supporting" color="secondary">{"· "}{MISSING_RECORD_TEXT}</Text>
+      )}
     </InlineRow>
+  );
+}
+
+/** A line of recorded text, with a link when the target record exists in the workspace. */
+function ActivityNamedTarget({ target }: { target: NamedTarget }) {
+  const { label, value, supporting = false, link } = target;
+  const content = link ? (
+    <Link href={link.href} hasUnderline><bdi>{value}</bdi></Link>
+  ) : (
+    <bdi>{value}</bdi>
+  );
+  if (label === value && link) {
+    return (
+      <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
+        {content}
+      </WrittenText>
+    );
+  }
+  return (
+    <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
+      {label}: {content}
+    </WrittenText>
   );
 }
 
@@ -124,12 +159,74 @@ function settingParts(event: ActivityEvent): string[] | null {
   ].filter((part): part is string => part !== null);
 }
 
-/** A test setting change on one line: the test, the setting, and its value before and after. */
+/** A test setting change on one line: the test (linked), the setting, and its value before and after. */
 function SettingChange({ event }: { event: ActivityEvent }) {
   const parts = settingParts(event);
   if (!parts) return null;
+  const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
   return (
-    <InlineFacts tone="body" items={parts.map((part, index) => <bdi key={index}>{part}</bdi>)} />
+    <InlineFacts
+      tone="body"
+      items={parts.map((part, index) => (
+        index === 0 && testLink && part === event.testTitle
+          ? <Link key={index} href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
+          : <bdi key={index}>{part}</bdi>
+      ))}
+    />
+  );
+}
+
+/** Expandable structured details shown behind `Collapsible` for events with rich change metadata. */
+function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
+  const lines: Array<{ key: string; label: string; value: ReactNode }> = [];
+  if (event.testSettingBefore !== null && event.testSettingAfter !== null) {
+    if (event.testSettingLabel) lines.push({ key: "setting", label: "Setting", value: event.testSettingLabel });
+    lines.push({ key: "before", label: "Previous value", value: settingStateText(event.testSettingBefore) });
+    lines.push({ key: "after", label: "New value", value: settingStateText(event.testSettingAfter) });
+  }
+  if (event.signInThrottle !== null) {
+    lines.push({
+      key: "scope",
+      label: "Scope",
+      value: event.signInThrottle.scope === "member" ? "Member" : "Source",
+    });
+    lines.push({ key: "attempts", label: "Failed attempts", value: String(event.signInThrottle.attempts) });
+    lines.push({ key: "window", label: "Window", value: formatThrottleWindow(event.signInThrottle.windowSeconds) });
+    if (event.signInThrottle.source) {
+      lines.push({ key: "source", label: "Source", value: <Code size="inherit">{event.signInThrottle.source}</Code> });
+    }
+  }
+  if (event.restoreDrill !== null) {
+    lines.push({
+      key: "drill-verified",
+      label: "Verification",
+      value: event.restoreDrill.verifyRecoveryPassed ? "Passed" : "Failed",
+    });
+    lines.push({
+      key: "drill-duration",
+      label: "Duration",
+      value: `${event.restoreDrill.durationSeconds} seconds`,
+    });
+    lines.push({
+      key: "drill-digest",
+      label: "Backup digest",
+      value: <Identifier value={event.restoreDrill.sourceBackupDigest} label="backup digest" />,
+    });
+    if (event.restoreDrill.notes) {
+      lines.push({ key: "drill-notes", label: "Notes", value: event.restoreDrill.notes });
+    }
+  }
+  if (lines.length === 0) return null;
+  return (
+    <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Details</Text>}>
+      <TightStack>
+        {lines.map(({ key, label, value }) => (
+          <WrittenText key={key} type="supporting" color="secondary">
+            {label}: {value}
+          </WrittenText>
+        ))}
+      </TightStack>
+    </Collapsible>
   );
 }
 
@@ -144,9 +241,19 @@ function DueDateChangeDetails({
 }) {
   const hasDates = event.previousDueOn !== null && event.dueOn !== null;
   const hasControl = event.controlTitle !== null;
+  const controlLink = event.controlId ? recordLinkFor("control", event.controlId, event) : null;
   if (event.evidenceRequestPrompt === null && !hasDates && !hasControl && event.dueChangeReason === null) {
     return <>{empty}</>;
   }
+  const controlLabel = hasControl
+    ? withNumber(event.controlTitle!, "revision", event.controlRevision)
+    : null;
+  const controlNode = controlLabel ? (
+    controlLink
+      ? <Link href={controlLink.href} hasUnderline><bdi>{controlLabel}</bdi></Link>
+      : <bdi>{controlLabel}</bdi>
+  ) : null;
+
   if (compact) {
     const facts: CompactFact[] = [];
     if (event.evidenceRequestPrompt !== null) {
@@ -159,12 +266,8 @@ function DueDateChangeDetails({
         supporting: true,
       });
     }
-    if (hasControl) {
-      facts.push({
-        key: "control",
-        content: <bdi>{withNumber(event.controlTitle!, "revision", event.controlRevision)}</bdi>,
-        supporting: true,
-      });
+    if (controlNode) {
+      facts.push({ key: "control", content: controlNode, supporting: true });
     }
     if (event.dueChangeReason !== null) {
       facts.push({ key: "reason", content: <bdi>{event.dueChangeReason}</bdi>, supporting: true });
@@ -176,11 +279,11 @@ function DueDateChangeDetails({
       {event.evidenceRequestPrompt !== null && (
         <WrittenText><bdi>{event.evidenceRequestPrompt}</bdi></WrittenText>
       )}
-      {(hasDates || hasControl) && (
+      {(hasDates || controlNode) && (
         <InlineFacts
           items={[
             hasDates && <>Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} /></>,
-            hasControl && <bdi>{withNumber(event.controlTitle!, "revision", event.controlRevision)}</bdi>,
+            controlNode,
           ]}
         />
       )}
@@ -216,9 +319,15 @@ export function ActivityRecordDetails({
   const ids = idTargets(event);
   const hasSetting = event.testSettingBefore !== null && event.testSettingAfter !== null;
   const hasReviewer = event.auditItemId !== null && reviewerEventKinds.has(event.kind);
+  const throttleText = signInThrottleSummary(event);
+  const oidcText = oidcPolicySummary(event);
+  const drillText = restoreDrillSummary(event);
   const hasContent = named.length > 0
     || ids.length > 0
     || hasSetting
+    || throttleText !== null
+    || oidcText !== null
+    || drillText !== null
     || event.actorMemberId !== null
     || event.previousMemberId !== null
     || hasReviewer
@@ -234,15 +343,33 @@ export function ActivityRecordDetails({
     const primaryFacts: CompactFact[] = [];
     const setting = settingParts(event);
     if (setting) {
+      const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
       for (const [index, part] of setting.entries()) {
-        primaryFacts.push({ key: `setting-${index}`, content: <bdi>{part}</bdi> });
+        primaryFacts.push({
+          key: `setting-${index}`,
+          content: index === 0 && testLink && part === event.testTitle
+            ? <Link href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
+            : <bdi>{part}</bdi>,
+        });
       }
     }
-    for (const [index, { label, value, supporting }] of named.entries()) {
+    if (throttleText !== null) {
+      primaryFacts.push({ key: "throttle", content: <bdi>{throttleText}</bdi> });
+    }
+    if (oidcText !== null) {
+      primaryFacts.push({ key: "oidc", content: <bdi>{oidcText}</bdi>, supporting: true });
+    }
+    if (drillText !== null) {
+      primaryFacts.push({ key: "drill", content: <bdi>{drillText}</bdi> });
+    }
+    for (const [index, target] of named.entries()) {
+      const valueNode = target.link
+        ? <Link href={target.link.href} hasUnderline><bdi>{target.value}</bdi></Link>
+        : <bdi>{target.value}</bdi>;
       primaryFacts.push({
         key: `named-${index}`,
-        content: <>{label}: <bdi>{value}</bdi></>,
-        supporting,
+        content: target.label === target.value && target.link ? valueNode : <>{target.label}: {valueNode}</>,
+        supporting: target.supporting,
       });
     }
     if (event.githubRepositoryName !== null) {
@@ -324,7 +451,7 @@ export function ActivityRecordDetails({
     }
 
     const numberedIdFacts: CompactFact[] = [];
-    const copyableIds: Array<{ field: string; label: string; value: string }> = [];
+    const copyableIds: Array<{ field: string; label: string; value: string; missingRecord: boolean }> = [];
     for (const target of ids) {
       if (isNumberedId(target.field, target.value)) {
         numberedIdFacts.push({
@@ -382,8 +509,8 @@ export function ActivityRecordDetails({
     return (
       <InlineRow>
         {primaryFacts.length > 0 && <CompactFacts facts={primaryFacts} />}
-        {copyableIds.map(({ field, label, value }) => (
-          <ActivityId key={field} label={label} value={value} />
+        {copyableIds.map(({ field, label, value, missingRecord }) => (
+          <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />
         ))}
         {postIdFacts.length > 0 && <CompactFacts facts={postIdFacts} />}
       </InlineRow>
@@ -393,8 +520,11 @@ export function ActivityRecordDetails({
   return (
     <TightStack>
       <SettingChange event={event} />
-      {named.map(({ label, value, supporting }, index) => (
-        <ActivityText key={`${label}-${index}`} label={label} value={value} supporting={supporting} />
+      {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
+      {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
+      {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
+      {named.map((target, index) => (
+        <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
       ))}
       {event.githubRepositoryName !== null && (
         <Text>
@@ -429,13 +559,13 @@ export function ActivityRecordDetails({
       )}
       {ids.length > 0 && (
         <InlineRow>
-          {ids.map(({ field, label, value }) => isNumberedId(field, value)
+          {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
             ? (
               <WrittenText key={field} type="supporting" color="secondary">
                 {numberedIdContent(field, label, value)}
               </WrittenText>
             )
-            : <ActivityId key={field} label={label} value={value} />)}
+            : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
         </InlineRow>
       )}
       {event.accessEndsOn !== null && (
@@ -446,6 +576,7 @@ export function ActivityRecordDetails({
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />
       )}
+      <ExpandableEventDetails event={event} />
     </TightStack>
   );
 }

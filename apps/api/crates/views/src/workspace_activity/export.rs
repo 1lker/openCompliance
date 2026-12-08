@@ -14,6 +14,10 @@ use super::{
 
 const AUDITOR_NOTICE: &str = "Recorded workspace activity for operator and auditor review. Open Compliance does not issue a compliance or certification verdict.";
 
+fn slice_is_empty<T>(items: &&[T]) -> bool {
+    items.is_empty()
+}
+
 pub struct RenderedActivityExport {
     pub bytes: Vec<u8>,
     pub content_digest: String,
@@ -23,13 +27,13 @@ pub struct RenderedActivityExport {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ExportFiltersSummary<'a> {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "slice_is_empty")]
     actors: &'a [String],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     record_types: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     record_id: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "slice_is_empty")]
     kinds: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<String>,
