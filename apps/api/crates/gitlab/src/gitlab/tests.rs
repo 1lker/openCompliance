@@ -12,6 +12,7 @@ use std::{
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use tokio::time::Instant;
 use tracing::instrument::WithSubscriber;
@@ -29,11 +30,12 @@ use super::{
     fixture_seal,
     routes::{self, ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
     rules::{
-        self, APPROVAL_RULE_ON_PRODUCTION_BRANCH, APPROVAL_RULE_PARAMETERS,
-        APPROVALS_RESET_ON_PUSH, AUTHOR_AND_COMMITTERS_CANNOT_APPROVE, ApprovalRuleReading,
-        EMERGENCY_LABEL, JUDGES, MERGED_MR_APPROVED, MERGED_MR_PARAMETERS, MergedMrWindowReading,
-        MrApprovalReceipt, MrReceipt, PLAN_UNAVAILABLE_DETAIL, ProjectApprovalsReading,
-        REQUIRED_APPROVALS_RANGE, RETROSPECTIVE_APPROVAL_DAYS, RULES, RetrospectiveApprovalReceipt,
+        self, APPROVAL_RULE_ON_PRODUCTION_BRANCH, APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1,
+        APPROVAL_RULE_PARAMETERS, APPROVALS_RESET_ON_PUSH, AUTHOR_AND_COMMITTERS_CANNOT_APPROVE,
+        ApprovalRuleReading, EMERGENCY_LABEL, JUDGES, MERGED_MR_APPROVED, MERGED_MR_PARAMETERS,
+        MergedMrWindowReading, MrApprovalReceipt, MrReceipt, PLAN_UNAVAILABLE_DETAIL,
+        ProjectApprovalsReading, REQUIRED_APPROVALS_RANGE, RETROSPECTIVE_APPROVAL_DAYS, RULES,
+        RetrospectiveApprovalReceipt, V1_RULES,
     },
     store::{self, ClaimedLease, ConnectInput, ExplicitWindow, RunError, TargetConflict, Trigger},
     test_support::{
@@ -534,6 +536,10 @@ async fn live_gitlab_v4_wire_payloads_with_extra_fields_and_nulls_decode_cleanly
     let proj_approvals = client.project_approvals(&token, 101, None).await.unwrap();
     assert!(proj_approvals.reset_approvals_on_push);
     assert!(!proj_approvals.selective_code_owner_removals);
+    assert_eq!(
+        proj_approvals.disable_overriding_approvers_per_merge_request,
+        Some(true)
+    );
 
     let rules_list = client.project_approval_rules(&token, 101, None).await;
     assert_eq!(rules_list.error, None);
@@ -1048,6 +1054,7 @@ fn large_population_exports_fit_portable_max_bytes_and_replay_all_four_rules() {
             error: None,
         },
         project_approvals_error: None,
+        disable_overriding_approvers_per_merge_request: Some(true),
     };
     let rule_pass = rules::evaluate_approval_rule_on_production_branch(
         &rule_reading,
@@ -1072,6 +1079,7 @@ fn large_population_exports_fit_portable_max_bytes_and_replay_all_four_rules() {
             selective_code_owner_removals: false,
             merge_requests_author_approval: false,
             merge_requests_disable_committers_approval: true,
+            disable_overriding_approvers_per_merge_request: Some(true),
         }),
     };
     assert_replays(
@@ -1327,6 +1335,7 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
         protected_branches: protected.clone(),
         approval_rules: rules_listing,
         project_approvals_error: approvals_res.err(),
+        disable_overriding_approvers_per_merge_request: None,
     };
     let free_result = rules::evaluate_approval_rule_on_production_branch(
         &free_reading,
@@ -1369,6 +1378,7 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
             error: None,
         },
         project_approvals_error: None,
+        disable_overriding_approvers_per_merge_request: Some(true),
     };
 
     // 325-22: Unset required_approvals MUST return InsufficientEvidence naming required_approvals.
@@ -1431,7 +1441,7 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
             .any(|o| o.detail.contains("default_branch") || o.detail.contains("production"))
     );
 
-    // Protected branches 403 -> CoverageReason::MissingPermission.
+    // Protected branches 403 -> CoverageReason::MissingPermission (even when /approvals succeeded).
     let mut reading_pb_403 = free_reading;
     reading_pb_403.protected_branches = protected_403;
     reading_pb_403.approval_rules = Listing {
@@ -1439,6 +1449,7 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
         error: None,
     };
     reading_pb_403.project_approvals_error = None;
+    reading_pb_403.disable_overriding_approvers_per_merge_request = Some(true);
     let res_pb_403 = rules::evaluate_approval_rule_on_production_branch(
         &reading_pb_403,
         required_approvals_settings(1, 5),
@@ -1467,6 +1478,7 @@ fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
         selective_code_owner_removals: false,
         merge_requests_author_approval: false,
         merge_requests_disable_committers_approval: true,
+        disable_overriding_approvers_per_merge_request: Some(true),
     }));
     assert_replays(
         &rules::evaluate_author_and_committers_cannot_approve(&good),
@@ -1482,6 +1494,7 @@ fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
         selective_code_owner_removals: true,
         merge_requests_author_approval: true,
         merge_requests_disable_committers_approval: true,
+        disable_overriding_approvers_per_merge_request: Some(true),
     }));
     assert_replays(
         &rules::evaluate_author_and_committers_cannot_approve(&bad),
@@ -1501,6 +1514,7 @@ fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
         selective_code_owner_removals: false,
         merge_requests_author_approval: false,
         merge_requests_disable_committers_approval: false,
+        disable_overriding_approvers_per_merge_request: Some(true),
     }));
     assert_replays(
         &rules::evaluate_author_and_committers_cannot_approve(&committer_allowed),
@@ -1858,11 +1872,20 @@ fn upstream_auth_and_scope_errors_map_to_conflict_not_oc_401_or_403() {
 fn approval_rule_catalog_covers_all_four_shipped_rules() {
     assert_eq!(RULES.len(), 4);
     assert_eq!(rules::CATALOG.len(), 4);
-    assert_eq!(JUDGES.len(), 4);
+    assert_eq!(JUDGES.len(), 5);
+    assert_eq!(V1_RULES.len(), 1);
     for (rule, entry) in RULES.iter().zip(rules::CATALOG.iter()) {
         assert_eq!(rule.id, entry.rule.id);
         assert!(entry.knows_version(rule.version));
     }
+    assert_eq!(
+        rules::CATALOG[1].versions[0].version,
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH.version
+    );
+    assert_eq!(
+        rules::CATALOG[1].versions[1].version,
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version
+    );
     assert!(REQUIRED_APPROVALS_RANGE.default.is_none());
 }
 
@@ -1988,7 +2011,8 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
             "reset_approvals_on_push": true,
             "selective_code_owner_removals": false,
             "merge_requests_author_approval": false,
-            "merge_requests_disable_committers_approval": true
+            "merge_requests_disable_committers_approval": true,
+            "disable_overriding_approvers_per_merge_request": true
         })),
     );
     fake.set(
@@ -2145,7 +2169,8 @@ async fn db_window_rerun_reuses_mr_check_while_refreshing_as_of_project_config_c
             "reset_approvals_on_push": false,
             "selective_code_owner_removals": false,
             "merge_requests_author_approval": false,
-            "merge_requests_disable_committers_approval": true
+            "merge_requests_disable_committers_approval": true,
+            "disable_overriding_approvers_per_merge_request": true
         })),
     );
     let claim2 = claim_test_lease(&pool, &workspace).await;
@@ -4238,7 +4263,8 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
             "reset_approvals_on_push": true,
             "selective_code_owner_removals": false,
             "merge_requests_author_approval": false,
-            "merge_requests_disable_committers_approval": true
+            "merge_requests_disable_committers_approval": true,
+            "disable_overriding_approvers_per_merge_request": true
         })),
     );
     fake.set(
@@ -4973,12 +4999,13 @@ async fn db_run1_zero_mr_approval_rules_promotes_project_approvals_403_to_scope_
         .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
         .unwrap();
     assert_eq!(
-        rule_chk1.outcome, "passed",
-        "325-66: Run 1 approval rule check must evaluate returned rules and pass, not OutOfLicence"
+        rule_chk1.outcome, "insufficient_evidence",
+        "Run 1 approval rule @2 requires /projects/:id/approvals for MR override check and must not pass when /approvals returned ScopeDenied"
     );
-    assert_eq!(rule_chk1.coverage, CoverageState::Complete);
+    assert_eq!(rule_chk1.coverage, CoverageState::Partial);
 
     for rule_id in [
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH.id,
         AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.id,
         APPROVALS_RESET_ON_PUSH.id,
     ] {
@@ -5045,7 +5072,8 @@ async fn db_run1_zero_mr_approval_rules_promotes_project_approvals_403_to_scope_
         .iter()
         .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
         .unwrap();
-    assert_eq!(rule_chk2.outcome, "passed");
+    assert_eq!(rule_chk2.outcome, "insufficient_evidence");
+    assert_eq!(rule_chk2.coverage, CoverageState::Partial);
 }
 
 #[tokio::test]
@@ -5320,5 +5348,227 @@ async fn db_approval_rules_tier_probe_and_probe_abort_never_report_out_of_licenc
             .iter()
             .any(|r| r == CoverageReason::OutOfLicence.as_str()),
         "site 2 probe 429 must NOT record out_of_licence, got: {rule_reasons3:?}"
+    );
+}
+
+fn readdress_gitlab_bundle(bundle: &mut portable::Bundle, check_prefix: &str) {
+    let mut canonical = bundle.record.clone();
+    canonical.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
+    bundle.check_id = format!("{check_prefix}-{digest:x}");
+}
+
+#[test]
+fn author_committer_remediation_uses_current_gitlab_checkbox_label() {
+    let entry = rules::CATALOG
+        .iter()
+        .find(|entry| entry.rule.id == AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.id)
+        .expect("gitlab-author-and-committers-cannot-approve catalog entry");
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Prevent approval by merge request creator")
+    );
+    assert!(
+        entry
+            .how_to_fix
+            .contains("merge_requests_author_approval = false")
+    );
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Prevent approvals by users who add commits")
+    );
+    assert!(
+        entry
+            .how_to_fix
+            .contains("merge_requests_disable_committers_approval = true")
+    );
+    assert!(!entry.how_to_fix.contains("Allow authors to approve"));
+}
+
+#[test]
+fn approval_rule_on_production_branch_fails_when_mr_override_is_allowed() {
+    let base_reading = |disable_override: Option<bool>,
+                        approvals_error: Option<SourceError>,
+                        pb_error: Option<SourceError>| ApprovalRuleReading {
+        project_id: 101,
+        project_path: "northwind/prod-app".to_owned(),
+        production_branch: Some("main".to_owned()),
+        started_at: ts("2026-12-01T12:00:00Z"),
+        finished_at: ts("2026-12-01T12:01:00Z"),
+        project_error: None,
+        protected_branches: Listing {
+            items: if pb_error.is_some() {
+                Vec::new()
+            } else {
+                vec![GitLabProtectedBranch {
+                    name: "main".to_owned(),
+                }]
+            },
+            error: pb_error,
+        },
+        approval_rules: Listing {
+            items: vec![GitLabApprovalRule {
+                id: 5,
+                name: "Production reviewers".to_owned(),
+                rule_type: "regular".to_owned(),
+                approvals_required: 2,
+                applies_to_all_protected_branches: true,
+                protected_branches: vec![GitLabProtectedBranchRef {
+                    name: "main".to_owned(),
+                }],
+                eligible_approver_ids: vec![20, 30],
+                eligible_approvers: Vec::new(),
+            }],
+            error: None,
+        },
+        project_approvals_error: approvals_error,
+        disable_overriding_approvers_per_merge_request: disable_override,
+    };
+    let settings = required_approvals_settings(1, 5);
+
+    // (a) Qualifying rule exists, but per-MR overrides are allowed (Some(false)) -> Failed,
+    //     retaining BOTH mr-override-setting and approval-rule-5 observations.
+    let fail_res = rules::evaluate_approval_rule_on_production_branch(
+        &base_reading(Some(false), None, None),
+        settings.clone(),
+    );
+    assert_replays(&fail_res, Outcome::Failed);
+    assert!(
+        fail_res.observations().iter().any(|o| {
+            o.key == "mr-override-setting"
+                && o.detail
+                    .contains("disable_overriding_approvers_per_merge_request=false")
+        })
+    );
+    assert!(
+        fail_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "approval-rule-5")
+    );
+
+    // (b) Qualifying rule exists, but field omitted on wire (None) -> InsufficientEvidence.
+    let missing_res = rules::evaluate_approval_rule_on_production_branch(
+        &base_reading(None, None, None),
+        settings.clone(),
+    );
+    assert_replays(&missing_res, Outcome::InsufficientEvidence);
+    assert!(
+        missing_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "mr-override-setting")
+    );
+    assert!(
+        missing_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "approval-rule-5")
+    );
+
+    // (c) GET /projects/:id/approvals returned ScopeDenied -> InsufficientEvidence with
+    //     Partial coverage, MissingPermission reason, and source-error observation.
+    let scope_err_res = rules::evaluate_approval_rule_on_production_branch(
+        &base_reading(None, Some(SourceError::ScopeDenied), None),
+        settings.clone(),
+    );
+    assert_replays(&scope_err_res, Outcome::InsufficientEvidence);
+    assert_eq!(
+        scope_err_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        scope_err_res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        scope_err_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "source-error" && o.source.contains("project approvals"))
+    );
+
+    // (d) Partial failure: /protected_branches 403 while /approvals returned Some(true) ->
+    //     disableOverridingApproversPerMergeRequest masked to null so replay succeeds.
+    let partial_pb_res = rules::evaluate_approval_rule_on_production_branch(
+        &base_reading(Some(true), None, Some(SourceError::ScopeDenied)),
+        settings.clone(),
+    );
+    let partial_bundle = assert_replays(&partial_pb_res, Outcome::InsufficientEvidence);
+    assert!(
+        partial_bundle.record["judged"]["disableOverridingApproversPerMergeRequest"].is_null()
+    );
+
+    // (e) Qualifying rule exists AND per-MR overrides disabled (Some(true)) -> Passed,
+    //     retaining BOTH mr-override-setting and approval-rule-5 observations.
+    let pass_res = rules::evaluate_approval_rule_on_production_branch(
+        &base_reading(Some(true), None, None),
+        settings,
+    );
+    assert_replays(&pass_res, Outcome::Passed);
+    assert!(
+        pass_res.observations().iter().any(|o| {
+            o.key == "mr-override-setting"
+                && o.detail
+                    .contains("disable_overriding_approvers_per_merge_request=true")
+        })
+    );
+    assert!(
+        pass_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "approval-rule-5")
+    );
+
+    // (f) @2 replay rejects tampering disableOverridingApproversPerMergeRequest and rejects
+    //     inconsistent partial-failure payload carrying a non-null override boolean.
+    let mut tampered = portable::export("northwind", &pass_res).unwrap();
+    tampered.record["judged"]["disableOverridingApproversPerMergeRequest"] = json!(false);
+    readdress_gitlab_bundle(&mut tampered, APPROVAL_RULE_ON_PRODUCTION_BRANCH.check_prefix);
+    assert!(tampered.replay_judged(RULES, &JUDGES).is_err());
+
+    let mut inconsistent = portable::export("northwind", &pass_res).unwrap();
+    inconsistent.record["judged"]["sourceIncomplete"] = json!(true);
+    inconsistent.record["outcome"] = json!("insufficient_evidence");
+    readdress_gitlab_bundle(
+        &mut inconsistent,
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH.check_prefix,
+    );
+    assert!(inconsistent.replay_judged(RULES, &JUDGES).is_err());
+
+    // (g) Historical @1 bundle (without disableOverridingApproversPerMergeRequest) fails against
+    //     current RULES alone and replays cleanly via RULES.into_iter().chain(V1_RULES).
+    let mut legacy_v1 = portable::export("northwind", &pass_res).unwrap();
+    legacy_v1.record["rule"]["version"] = json!(APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version);
+    legacy_v1.record["judged"]
+        .as_object_mut()
+        .unwrap()
+        .remove("disableOverridingApproversPerMergeRequest");
+    readdress_gitlab_bundle(
+        &mut legacy_v1,
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.check_prefix,
+    );
+    assert!(legacy_v1.replay_judged(RULES, &JUDGES).is_err());
+    let verified_v1 = legacy_v1
+        .replay_judged(RULES.into_iter().chain(V1_RULES), &JUDGES)
+        .expect("historical @1 approval-rule bundle must replay offline");
+    assert_eq!(verified_v1.outcome, Outcome::Passed);
+
+    // Catalog remediation names the GitLab UI checkbox and API field.
+    let entry = rules::CATALOG
+        .iter()
+        .find(|entry| entry.rule.id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .expect("gitlab-approval-rule-on-production-branch catalog entry");
+    assert!(
+        entry
+            .how_to_fix
+            .contains("Prevent editing approval rules in merge requests")
+    );
+    assert!(
+        entry
+            .how_to_fix
+            .contains("disable_overriding_approvers_per_merge_request")
     );
 }

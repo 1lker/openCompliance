@@ -52,6 +52,17 @@ pub(crate) const MERGED_MR_APPROVED: RuleIdentity = RuleIdentity {
 
 pub(crate) const APPROVAL_RULE_ON_PRODUCTION_BRANCH: RuleIdentity = RuleIdentity {
     id: "gitlab-approval-rule-on-production-branch",
+    version: "gitlab-approval-rule-on-production-branch@2",
+    provider: Provider::Gitlab,
+    permissions: &[REQUIRED_SCOPE],
+    check_prefix: "gitlab-approval-rule",
+    record_addressed: true,
+    title: "GitLab approval rule on production branch",
+    statement: "The production branch must have at least one GitLab approval rule requiring independent approval within the configured required_approvals range before merging, and per-merge-request approval rule overrides must be disabled.",
+};
+
+pub(crate) const APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1: RuleIdentity = RuleIdentity {
+    id: "gitlab-approval-rule-on-production-branch",
     version: "gitlab-approval-rule-on-production-branch@1",
     provider: Provider::Gitlab,
     permissions: &[REQUIRED_SCOPE],
@@ -90,6 +101,9 @@ pub const RULES: [RuleIdentity; 4] = [
     APPROVALS_RESET_ON_PUSH,
 ];
 
+/// Historical `@1` rule identities retained for offline replay of previously exported bundles.
+pub const V1_RULES: [RuleIdentity; 1] = [APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1];
+
 pub const CATALOG: [CatalogRule; 4] = [
     CatalogRule {
         rule: MERGED_MR_APPROVED,
@@ -106,19 +120,28 @@ pub const CATALOG: [CatalogRule; 4] = [
     CatalogRule {
         rule: APPROVAL_RULE_ON_PRODUCTION_BRANCH,
         resource_scope: "Every selected GitLab project's production branch.",
-        how_to_fix: "Create an approval rule of type any_approver or regular applying to the protected production branch with approvals_required within your configured required_approvals range (1 to 100), and set required_approvals on this test's page. On GitLab Free, upgrade to Premium or Ultimate for project approval rules.",
-        versions: &[RuleVersion {
-            version: APPROVAL_RULE_ON_PRODUCTION_BRANCH.version,
-            checks: "Project approval rules and protected branches for the production branch, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range.",
-            passes_when: "required_approvals is set and at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range.",
-            fails_when: "required_approvals is set, approval rules and protected branches were read in full, and no qualifying approval rule applies to the production branch with approvals_required within that range.",
-            insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or approval rules or protected branches could not be read in full.",
-        }],
+        how_to_fix: "Create an approval rule of type any_approver or regular applying to the protected production branch with approvals_required within your configured required_approvals range (1 to 100), turn on 'Prevent editing approval rules in merge requests' (disable_overriding_approvers_per_merge_request = true) in project merge request approval settings, and set required_approvals on this test's page. On GitLab Free, upgrade to Premium or Ultimate for project approval rules.",
+        versions: &[
+            RuleVersion {
+                version: APPROVAL_RULE_ON_PRODUCTION_BRANCH.version,
+                checks: "Project approval rules, protected branches for the production branch, and project approval setting disable_overriding_approvers_per_merge_request, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range and per-merge-request approval rule overrides are disabled.",
+                passes_when: "required_approvals is set, at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range, and disable_overriding_approvers_per_merge_request is true.",
+                fails_when: "required_approvals is set, approval rules, protected branches, and project approval settings were read in full, and either no qualifying approval rule applies to the production branch with approvals_required within that range or disable_overriding_approvers_per_merge_request is false.",
+                insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, approval rules, protected branches, or project approval settings could not be read in full, or disable_overriding_approvers_per_merge_request was omitted.",
+            },
+            RuleVersion {
+                version: APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version,
+                checks: "Project approval rules and protected branches for the production branch, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range.",
+                passes_when: "required_approvals is set and at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range.",
+                fails_when: "required_approvals is set, approval rules and protected branches were read in full, and no qualifying approval rule applies to the production branch with approvals_required within that range.",
+                insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or approval rules or protected branches could not be read in full.",
+            },
+        ],
     },
     CatalogRule {
         rule: AUTHOR_AND_COMMITTERS_CANNOT_APPROVE,
         resource_scope: "Every selected GitLab project.",
-        how_to_fix: "Turn off 'Allow authors to approve' (merge_requests_author_approval = false) and turn on 'Prevent approvals by users who add commits' (merge_requests_disable_committers_approval = true) in project merge request approval settings.",
+        how_to_fix: "Turn on 'Prevent approval by merge request creator' (merge_requests_author_approval = false) and 'Prevent approvals by users who add commits' (merge_requests_disable_committers_approval = true) in project merge request approval settings.",
         versions: &[RuleVersion {
             version: AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.version,
             checks: "Project merge request approval settings merge_requests_author_approval and merge_requests_disable_committers_approval.",
@@ -197,7 +220,7 @@ pub const PARAMETERS: [RuleParameters; 2] = [
     },
 ];
 
-pub const JUDGES: [Judge; 4] = [
+pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: MERGED_MR_APPROVED.id,
         rule_version: MERGED_MR_APPROVED.version,
@@ -217,6 +240,11 @@ pub const JUDGES: [Judge; 4] = [
         rule_id: APPROVALS_RESET_ON_PUSH.id,
         rule_version: APPROVALS_RESET_ON_PUSH.version,
         judge: judge_approvals_reset_on_push,
+    },
+    Judge {
+        rule_id: APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.id,
+        rule_version: APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version,
+        judge: judge_approval_rule_v1,
     },
 ];
 
@@ -1741,14 +1769,14 @@ pub(crate) struct ApprovalRuleReading {
     pub(crate) project_error: Option<SourceError>,
     pub(crate) protected_branches: Listing<GitLabProtectedBranch>,
     pub(crate) approval_rules: Listing<GitLabApprovalRule>,
-    /// Optional corroborating error from `GET /projects/:id/approvals`: if `PlanUnavailable`,
-    /// confirms the project is on GitLab Free and approval rules are not available on this plan.
+    /// Error from `GET /projects/:id/approvals` (required for `disable_overriding_approvers_per_merge_request`
+    /// and for confirming `PlanUnavailable` on GitLab Free).
     pub(crate) project_approvals_error: Option<SourceError>,
+    /// `disable_overriding_approvers_per_merge_request` from `GET /projects/:id/approvals`.
+    pub(crate) disable_overriding_approvers_per_merge_request: Option<bool>,
 }
 
-/// Compact O(1) judged inputs for `gitlab-approval-rule-on-production-branch`.
-/// Storing the sorted, deduplicated `approvals_required` values across qualifying rules (bounded
-/// by GitLab's 0..=100 limit) keeps `judged` under ~400 bytes regardless of project rule count.
+/// Compact O(1) judged inputs for historical `gitlab-approval-rule-on-production-branch@1` replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ApprovalRuleJudged {
@@ -1759,6 +1787,7 @@ struct ApprovalRuleJudged {
     production_branch: Option<String>,
     plan_unavailable: bool,
     source_incomplete: bool,
+    #[allow(dead_code)]
     production_is_protected: bool,
     qualifying_rule_count: u32,
     qualifying_approvals_required: Vec<u32>,
@@ -1824,6 +1853,90 @@ impl ApprovalRuleJudged {
     }
 }
 
+/// Compact O(1) judged inputs for `gitlab-approval-rule-on-production-branch@2`.
+/// Storing the sorted, deduplicated `approvals_required` values across qualifying rules (bounded
+/// by GitLab's 0..=100 limit) plus `disable_overriding_approvers_per_merge_request` keeps `judged`
+/// under ~450 bytes regardless of project rule count.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ApprovalRuleJudgedV2 {
+    project_id: i64,
+    #[serde(default)]
+    production_branch_unset: bool,
+    #[serde(default)]
+    production_branch: Option<String>,
+    plan_unavailable: bool,
+    source_incomplete: bool,
+    production_is_protected: bool,
+    qualifying_rule_count: u32,
+    qualifying_approvals_required: Vec<u32>,
+    disable_overriding_approvers_per_merge_request: Option<bool>,
+}
+
+impl ApprovalRuleJudgedV2 {
+    fn consistent(&self) -> bool {
+        if self.project_id <= 0 {
+            return false;
+        }
+        if self.production_branch_unset {
+            if self.production_branch.is_some()
+                || self.qualifying_rule_count != 0
+                || !self.qualifying_approvals_required.is_empty()
+            {
+                return false;
+            }
+        } else if self
+            .production_branch
+            .as_deref()
+            .is_none_or(|b| b.trim().is_empty())
+        {
+            return false;
+        }
+        if (self.plan_unavailable || self.source_incomplete || self.production_branch_unset)
+            && self.disable_overriding_approvers_per_merge_request.is_some()
+        {
+            return false;
+        }
+        let strictly_sorted = self
+            .qualifying_approvals_required
+            .windows(2)
+            .all(|pair| pair[0] < pair[1]);
+        if !strictly_sorted {
+            return false;
+        }
+        let Ok(distinct_len) = u32::try_from(self.qualifying_approvals_required.len()) else {
+            return false;
+        };
+        (self.qualifying_rule_count == 0) == (distinct_len == 0)
+            && distinct_len <= self.qualifying_rule_count
+    }
+
+    fn outcome(&self, settings: &Settings) -> Outcome {
+        if self.plan_unavailable || self.source_incomplete || self.production_branch_unset {
+            return Outcome::InsufficientEvidence;
+        }
+        let Some((min, max)) = settings.range(REQUIRED_APPROVALS_RANGE.key) else {
+            return Outcome::InsufficientEvidence;
+        };
+        if min == 0 || max == 0 || min > max || max > MAX_APPROVALS_REQUIRED {
+            return Outcome::InsufficientEvidence;
+        }
+        let min_required = u32::from(min);
+        let max_allowed = u32::from(max);
+        let satisfies = self
+            .qualifying_approvals_required
+            .iter()
+            .any(|&required| required >= min_required && required <= max_allowed);
+        if !satisfies || self.disable_overriding_approvers_per_merge_request == Some(false) {
+            Outcome::Failed
+        } else if self.disable_overriding_approvers_per_merge_request == Some(true) {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        }
+    }
+}
+
 fn rule_applies_to_branch(
     rule: &GitLabApprovalRule,
     production_branch: &str,
@@ -1866,8 +1979,11 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
     let plan_unavailable = reading.approval_rules.error == Some(SourceError::PlanUnavailable)
         || reading.project_approvals_error == Some(SourceError::PlanUnavailable);
     let mut coverage = Coverage::complete();
-    let observed_any =
-        !reading.protected_branches.items.is_empty() || !reading.approval_rules.items.is_empty();
+    let observed_any = !reading.protected_branches.items.is_empty()
+        || !reading.approval_rules.items.is_empty()
+        || reading
+            .disable_overriding_approvers_per_merge_request
+            .is_some();
 
     if plan_unavailable {
         coverage = coverage.and(observed_any, CoverageReason::OutOfLicence);
@@ -1881,11 +1997,15 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         if let Some(error) = reading.approval_rules.error {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        if let Some(error) = reading.project_approvals_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+        }
     }
 
     let source_incomplete = reading.project_error.is_some()
         || reading.protected_branches.error.is_some()
-        || reading.approval_rules.error.is_some();
+        || reading.approval_rules.error.is_some()
+        || reading.project_approvals_error.is_some();
 
     let production_is_protected = production_branch.as_deref().is_some_and(|branch| {
         reading
@@ -1918,7 +2038,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         .into_iter()
         .collect();
 
-    let judged = ApprovalRuleJudged {
+    let judged = ApprovalRuleJudgedV2 {
         project_id: reading.project_id,
         production_branch_unset,
         production_branch: production_branch.clone(),
@@ -1927,6 +2047,14 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         production_is_protected,
         qualifying_rule_count: u32::try_from(matched_rules.len()).unwrap_or(u32::MAX),
         qualifying_approvals_required,
+        disable_overriding_approvers_per_merge_request: if plan_unavailable
+            || source_incomplete
+            || production_branch_unset
+        {
+            None
+        } else {
+            reading.disable_overriding_approvers_per_merge_request
+        },
     };
     let evaluated = judged.outcome(&settings);
     let range = settings.range(REQUIRED_APPROVALS_RANGE.key);
@@ -1992,6 +2120,17 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
             source: APPROVAL_RULES_SOURCE.to_owned(),
             observed_at: reading.finished_at,
         });
+    } else if let Some(error) = reading.project_approvals_error {
+        fixed_observations.push(Observation {
+            key: "source-error".to_owned(),
+            label: "Project approval settings unreadable".to_owned(),
+            detail: format!(
+                "Project {} (ID {}): {error}",
+                reading.project_path, reading.project_id
+            ),
+            source: PROJECT_APPROVALS_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
     } else if range.is_none() {
         fixed_observations.push(Observation {
             key: "setting-missing".to_owned(),
@@ -2014,8 +2153,10 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         });
     }
 
+    let short_circuited = !fixed_observations.is_empty();
+
     // Build trimmable per-rule observations only when not already short-circuited by error/plan/unset.
-    let rule_observations: Vec<Observation> = if fixed_observations.is_empty() {
+    let rule_observations: Vec<Observation> = if !short_circuited {
         matched_rules
             .drain(..)
             .map(|rule| {
@@ -2044,6 +2185,29 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         Vec::new()
     };
 
+    let has_terminal_condition = plan_unavailable
+        || reading.project_error.is_some()
+        || production_branch_unset
+        || reading.protected_branches.error.is_some()
+        || reading.approval_rules.error.is_some()
+        || reading.project_approvals_error.is_some()
+        || range.is_none();
+
+    if !has_terminal_condition {
+        let override_detail = match reading.disable_overriding_approvers_per_merge_request {
+            Some(true) => "disable_overriding_approvers_per_merge_request=true (per-merge-request approval rule overrides are prevented by 'Prevent editing approval rules in merge requests').".to_owned(),
+            Some(false) => "disable_overriding_approvers_per_merge_request=false (merge request authors can override default approval rules per merge request unless 'Prevent editing approval rules in merge requests' is enabled).".to_owned(),
+            None => "disable_overriding_approvers_per_merge_request=missing (GitLab omitted disable_overriding_approvers_per_merge_request from project approval settings; enable 'Prevent editing approval rules in merge requests' and verify the API response).".to_owned(),
+        };
+        fixed_observations.push(Observation {
+            key: "mr-override-setting".to_owned(),
+            label: "Merge request approval rule override setting".to_owned(),
+            detail: override_detail,
+            source: PROJECT_APPROVALS_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
+    }
+
     let branch_display = production_branch.as_deref().unwrap_or("(unset)");
     let description = format!(
         "GitLab production branch approval rule check for {} (project {}, branch {}).",
@@ -2065,7 +2229,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         },
         coverage,
     };
-    let judged_json = serde_json::to_value(&judged).expect("ApprovalRuleJudged serializes");
+    let judged_json = serde_json::to_value(&judged).expect("ApprovalRuleJudgedV2 serializes");
 
     fit_by_binary_search(rule_observations.len(), |kept| {
         let mut observations = fixed_observations.clone();
@@ -2095,6 +2259,17 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
 }
 
 fn judge_approval_rule_on_production_branch(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(&APPROVAL_RULE_PARAMETERS) {
+        return None;
+    }
+    let inputs: ApprovalRuleJudgedV2 = serde_json::from_value(judged.judged.clone()).ok()?;
+    if !inputs.consistent() {
+        return None;
+    }
+    Some(inputs.outcome(&judged.settings))
+}
+
+fn judge_approval_rule_v1(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(&APPROVAL_RULE_PARAMETERS) {
         return None;
     }

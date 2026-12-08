@@ -157,7 +157,8 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
             "reset_approvals_on_push": true,
             "selective_code_owner_removals": false,
             "merge_requests_author_approval": false,
-            "merge_requests_disable_committers_approval": true
+            "merge_requests_disable_committers_approval": true,
+            "disable_overriding_approvers_per_merge_request": true
         })),
     );
     fake.set(
