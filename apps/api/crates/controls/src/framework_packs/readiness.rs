@@ -116,6 +116,11 @@ pub(crate) struct ControlEvidence {
     checks: CheckCounts,
     /// Active required evidence documents that are missing or stale.
     documents_not_collected: i64,
+    /// True when an applicable control has zero active evidence items, zero pinned checks, and
+    /// no evidence ever provided.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) evidence_not_defined: bool,
 }
 
 #[derive(Clone, Copy, Default, Serialize, ToSchema)]
@@ -216,6 +221,11 @@ pub(crate) struct ControlGap {
     documents_not_collected: i64,
     /// Identifiers of the requirements the control is mapped to, in pack order.
     requirements: Vec<String>,
+    /// True when the applicable control has zero active evidence items, zero pinned checks, and
+    /// no evidence ever provided.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) evidence_not_defined: bool,
 }
 
 /// A check pinned to an applicable control that failed or lacked evidence, or that passed while
@@ -394,10 +404,101 @@ pub(crate) struct Judged {
     pub(crate) report: FrameworkReadiness,
     /// By requirement row ID; sections have none.
     pub(crate) requirements: HashMap<i64, RequirementReadiness>,
+    /// By requirement identifier; sections have none.
+    pub(crate) requirements_by_identifier: HashMap<String, RequirementReadiness>,
     /// By control ID: owner and evidence of every mapped control.
     pub(crate) controls: HashMap<i64, (Option<PersonRef>, ControlEvidence)>,
     /// The applicable mapped controls, by title.
     applicable: Vec<ControlName>,
+}
+
+/// Public summary of a control gap for cross-crate consumers (`open-compliance-views`).
+#[derive(Clone, Debug)]
+pub struct ControlGapSummary {
+    pub control_id: String,
+    pub title: String,
+    pub owner: Option<PersonRef>,
+    pub freshness_state: &'static str,
+    pub documents_not_collected: i64,
+    pub evidence_not_defined: bool,
+    pub requirements: Vec<String>,
+}
+
+/// Public summary of a check gap for cross-crate consumers (`open-compliance-views`).
+#[derive(Clone, Debug)]
+pub struct CheckGapSummary {
+    pub control_id: String,
+    pub control_title: String,
+    pub check_id: String,
+    pub title: String,
+    pub result: CheckStatus,
+    pub checked_at: DateTime<Utc>,
+    pub not_reported: bool,
+    pub requirements: Vec<String>,
+}
+
+/// Public summary of a policy gap for cross-crate consumers (`open-compliance-views`).
+#[derive(Clone, Debug)]
+pub struct PolicyGapSummary {
+    pub title: String,
+    pub required: bool,
+    pub state: &'static str,
+    pub policy_id: Option<String>,
+    pub control_ids: Vec<String>,
+    pub requirements: Vec<String>,
+}
+
+/// Public summary of a document gap for cross-crate consumers (`open-compliance-views`).
+#[derive(Clone, Debug)]
+pub struct DocumentGapSummary {
+    pub control_id: String,
+    pub control_title: String,
+    pub item_id: String,
+    pub name: String,
+    pub state: &'static str,
+    pub evidence_on: Option<NaiveDate>,
+    pub due_on: Option<NaiveDate>,
+    pub requirements: Vec<String>,
+}
+
+/// Canonical readiness judgement exposed to cross-crate views so every surface shows the exact
+/// same figure and gap classification computed by [`compute`].
+pub struct ComputedReadiness {
+    pub report: FrameworkReadiness,
+    pub requirements_by_identifier: HashMap<String, RequirementReadiness>,
+    pub evidence_not_defined_count: i64,
+    pub evidence_not_defined_controls: HashSet<i64>,
+    pub control_gaps: Vec<ControlGapSummary>,
+    pub check_gaps: Vec<CheckGapSummary>,
+    pub policy_gaps: Vec<PolicyGapSummary>,
+    pub document_gaps: Vec<DocumentGapSummary>,
+}
+
+fn freshness_state_str(state: FreshnessState) -> &'static str {
+    match state {
+        FreshnessState::Current => "current",
+        FreshnessState::DueSoon => "due_soon",
+        FreshnessState::Stale => "stale",
+        FreshnessState::NeverProvided => "never_provided",
+    }
+}
+
+fn policy_gap_state_str(state: PolicyGapState) -> &'static str {
+    match state {
+        PolicyGapState::ControlNotAdopted => "control_not_adopted",
+        PolicyGapState::NoPolicyLinked => "no_policy_linked",
+        PolicyGapState::NotInForce => "not_in_force",
+    }
+}
+
+fn item_state_str(state: EvidenceItemState) -> &'static str {
+    match state {
+        EvidenceItemState::Current => "current",
+        EvidenceItemState::DueSoon => "due_soon",
+        EvidenceItemState::Missing => "missing",
+        EvidenceItemState::Stale => "stale",
+        EvidenceItemState::NotApplicable => "not_applicable",
+    }
 }
 
 /// The moment records must have been made before to count as of `day`: the start of the next UTC
@@ -631,6 +732,32 @@ pub(crate) async fn compute(
         .await
         .map_err(database_unavailable)?
     };
+    let active_item_counts: HashMap<i64, i64> = if mapped.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT i.control_id, count(*)::bigint
+             FROM control_evidence_items i
+             CROSS JOIN LATERAL (
+                 SELECT r.status FROM control_evidence_item_revisions r
+                 WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+                   AND ($3::timestamptz IS NULL OR r.revised_at < $3)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) latest
+             WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
+               AND ($3::timestamptz IS NULL OR i.created_at < $3)
+               AND latest.status = 'active'
+             GROUP BY i.control_id",
+        )
+        .bind(workspace)
+        .bind(&mapped)
+        .bind(before)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?
+        .into_iter()
+        .collect()
+    };
     Ok(judge(Reads {
         as_of,
         today,
@@ -640,6 +767,7 @@ pub(crate) async fn compute(
         controls,
         policies,
         items,
+        active_item_counts,
         required,
     }))
 }
@@ -655,6 +783,8 @@ struct Reads {
     /// By control ID: the policies linked to each applicable mapped control and each carrier.
     policies: HashMap<i64, Vec<PolicyStanding>>,
     items: Vec<ItemRow>,
+    /// By control ID: count of active evidence items (both `required` and `suggested`).
+    active_item_counts: HashMap<i64, i64>,
     required: Vec<RequiredRead>,
 }
 
@@ -678,6 +808,7 @@ fn judge(reads: Reads) -> Judged {
         controls,
         policies,
         items,
+        active_item_counts,
         required,
     } = reads;
     let controls: HashMap<i64, ControlRow> = controls
@@ -753,6 +884,12 @@ fn judge(reads: Reads) -> Judged {
         }
     };
     let checks_hold = |control: &ControlRow| control.checks.0.iter().any(PinnedCheck::holds_back);
+    let evidence_not_defined = |control: &ControlRow| -> bool {
+        !control.excluded
+            && active_item_counts.get(&control.id).copied().unwrap_or(0) == 0
+            && control.checks.0.is_empty()
+            && matches!(control.freshness.0.state, FreshnessState::NeverProvided)
+    };
 
     // The framework's required policies, each judged by the policies linked to its carrier.
     let mut carried: HashSet<i64> = HashSet::new();
@@ -819,6 +956,7 @@ fn judge(reads: Reads) -> Judged {
     };
 
     let mut states = HashMap::new();
+    let mut states_by_identifier = HashMap::new();
     let mut figure = ReadinessFigure {
         met: 0,
         applicable: 0,
@@ -884,6 +1022,7 @@ fn judge(reads: Reads) -> Judged {
             RequirementReadiness::NotApplicable => figure.not_applicable += 1,
         }
         states.insert(*id, state);
+        states_by_identifier.insert(identifier.clone(), state);
     }
     figure.applicable = figure.met + figure.not_met;
     figure.percent = (figure.applicable > 0).then(|| figure.met * 100 / figure.applicable);
@@ -915,6 +1054,7 @@ fn judge(reads: Reads) -> Judged {
                 freshness: control.freshness.0.clone(),
                 documents_not_collected: not_collected.get(&control.id).copied().unwrap_or(0),
                 requirements: cites(control.id),
+                evidence_not_defined: evidence_not_defined(control),
             });
         } else {
             control_part.met += 1;
@@ -1050,6 +1190,7 @@ fn judge(reads: Reads) -> Judged {
                         freshness: control.freshness.0.clone(),
                         checks: counts,
                         documents_not_collected: not_collected.get(id).copied().unwrap_or(0),
+                        evidence_not_defined: evidence_not_defined(control),
                     },
                 ),
             )
@@ -1075,8 +1216,125 @@ fn judge(reads: Reads) -> Judged {
             requirements: gaps,
         },
         requirements: states,
+        requirements_by_identifier: states_by_identifier,
         controls: judged_controls,
     }
+}
+
+/// Computes the canonical readiness report and gap summaries for an active pack in the member's
+/// workspace. Returns `None` when the pack is not recorded or not active.
+pub async fn compute_for_pack(
+    connection: &mut PgConnection,
+    member: &Member,
+    origin: Origin,
+    framework: &str,
+    edition: &str,
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+) -> Result<Option<ComputedReadiness>, AppError> {
+    let path = PackPath {
+        origin,
+        framework: framework.to_owned(),
+        edition: edition.to_owned(),
+    };
+    let Some(pack) = super::recorded_pack(connection, member, &path, false).await? else {
+        return Ok(None);
+    };
+    if !pack.active {
+        return Ok(None);
+    }
+    let judged = compute(connection, member, pack.id, &path, window, on).await?;
+    let evidence_not_defined_controls: HashSet<i64> = judged
+        .controls
+        .iter()
+        .filter_map(|(&id, (_, evidence))| evidence.evidence_not_defined.then_some(id))
+        .collect();
+    let evidence_not_defined_count = judged
+        .report
+        .controls
+        .missing
+        .iter()
+        .filter(|gap| gap.evidence_not_defined)
+        .count() as i64;
+    let control_gaps = judged
+        .report
+        .controls
+        .missing
+        .iter()
+        .map(|gap| ControlGapSummary {
+            control_id: gap.control_id.clone(),
+            title: gap.title.clone(),
+            owner: gap.owner.clone(),
+            freshness_state: freshness_state_str(gap.freshness.state),
+            documents_not_collected: gap.documents_not_collected,
+            evidence_not_defined: gap.evidence_not_defined,
+            requirements: gap.requirements.clone(),
+        })
+        .collect();
+    let check_gaps = judged
+        .report
+        .checks
+        .missing
+        .iter()
+        .map(|gap| CheckGapSummary {
+            control_id: gap.control_id.clone(),
+            control_title: gap.control_title.clone(),
+            check_id: gap.check_id.clone(),
+            title: gap.title.clone(),
+            result: gap.result,
+            checked_at: gap.checked_at,
+            not_reported: gap.not_reported,
+            requirements: gap.requirements.clone(),
+        })
+        .collect();
+    let policy_gaps = judged
+        .report
+        .policies
+        .missing
+        .iter()
+        .map(|gap| PolicyGapSummary {
+            title: gap.title.clone(),
+            required: gap.required,
+            state: policy_gap_state_str(gap.state),
+            policy_id: gap
+                .policy
+                .as_ref()
+                .map(|standing| standing.policy_id().to_owned()),
+            control_ids: gap
+                .controls
+                .iter()
+                .map(|control| control.control_id.clone())
+                .collect(),
+            requirements: gap.requirements.clone(),
+        })
+        .collect();
+    let document_gaps = judged
+        .report
+        .evidence_documents
+        .missing
+        .iter()
+        .map(|gap| DocumentGapSummary {
+            control_id: gap.control_id.clone(),
+            control_title: gap.control_title.clone(),
+            item_id: gap.item_id.clone(),
+            name: gap.name.clone(),
+            state: item_state_str(gap.state),
+            evidence_on: gap.evidence_on,
+            due_on: gap.due_on,
+            requirements: gap.requirements.clone(),
+        })
+        .collect();
+
+    Ok(Some(ComputedReadiness {
+        report: judged.report,
+        requirements_by_identifier: judged.requirements_by_identifier,
+        evidence_not_defined_count,
+        evidence_not_defined_controls,
+        control_gaps,
+        check_gaps,
+        policy_gaps,
+        document_gaps,
+    }))
 }
 
 /// The readiness of an active framework in the member's workspace, the figure every surface
@@ -1412,6 +1670,7 @@ mod tests {
             controls,
             policies: HashMap::new(),
             items: Vec::new(),
+            active_item_counts: HashMap::new(),
             required: Vec::new(),
         }
     }
@@ -1848,5 +2107,53 @@ mod tests {
         );
         let counts = judged.controls[&20].1.checks;
         assert_eq!((counts.passed, counts.not_reported), (0, 1));
+    }
+
+    #[test]
+    fn evidence_not_defined_flags_only_applicable_controls_with_no_items_no_checks_and_no_evidence()
+    {
+        let mut read = reads(
+            (1..=4).map(requirement).collect(),
+            vec![(1, 10), (2, 20), (3, 30), (4, 40)],
+            vec![
+                // Custom control: 0 items, 0 checks, NeverProvided -> evidence_not_defined = true.
+                control(10, FreshnessState::NeverProvided, false, &[]),
+                // Adopted starter control: >= 1 active item, 0 checks, NeverProvided -> false, NotMet.
+                control(20, FreshnessState::NeverProvided, false, &[]),
+                // Custom control with manual evidence already provided -> false, Met.
+                control(30, FreshnessState::Current, false, &[]),
+                // Excluded control with 0 items -> false, NotApplicable.
+                control(40, FreshnessState::NeverProvided, true, &[]),
+            ],
+        );
+        read.active_item_counts.insert(20, 1);
+        let judged = judge(read);
+
+        assert_eq!(judged.requirements[&1], RequirementReadiness::NotMet);
+        assert_eq!(judged.requirements[&2], RequirementReadiness::NotMet);
+        assert_eq!(judged.requirements[&3], RequirementReadiness::Met);
+        assert_eq!(judged.requirements[&4], RequirementReadiness::NotApplicable);
+
+        assert!(judged.controls[&10].1.evidence_not_defined);
+        assert!(!judged.controls[&20].1.evidence_not_defined);
+        assert!(!judged.controls[&30].1.evidence_not_defined);
+        assert!(!judged.controls[&40].1.evidence_not_defined);
+
+        let gap_10 = judged
+            .report
+            .controls
+            .missing
+            .iter()
+            .find(|gap| gap.control_id == "10")
+            .unwrap();
+        assert!(gap_10.evidence_not_defined);
+        let gap_20 = judged
+            .report
+            .controls
+            .missing
+            .iter()
+            .find(|gap| gap.control_id == "20")
+            .unwrap();
+        assert!(!gap_20.evidence_not_defined);
     }
 }
