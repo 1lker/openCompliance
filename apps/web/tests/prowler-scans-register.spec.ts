@@ -497,7 +497,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedServices: ["s3"],
   });
   await expect(page.getByText("222233334444").first()).toBeVisible();
-  await expect(page.getByText("eu-west-1")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Prowler import settings" }).getByText("eu-west-1")).toBeVisible();
 
   // Simulate concurrent scan import locking the account -> 409 prowler_account_locked shown and settings refreshed.
   nextPutStatus = 409;

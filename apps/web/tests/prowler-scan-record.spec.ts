@@ -466,7 +466,11 @@ test("renders scan record facts, expected scope (assessed and not assessed), sup
   await page.goto("/prowler-scans/77");
 
   // Breadcrumb links back to /prowler-scans register.
-  await expect(page.getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("href", "/prowler-scans");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Prowler scan navigation" })
+      .getByRole("link", { name: "Prowler scans", exact: true }),
+  ).toHaveAttribute("href", "/prowler-scans");
 
   // Facts strip surfaces account, Prowler version, observed window, and counts.
   const facts = page.getByLabel("Prowler scan key facts");
