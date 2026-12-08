@@ -57400,7 +57400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note */
+            /** @description The connector is still connected (connector_connected), a fix document is already recorded awaiting verification (remediation_fix_recorded), the source closes only by fix evidence (remediation_not_eligible), or the task was already verified or closed by proof or another note (remediation_conflict) */
             409: {
                 headers: {
                     [name: string]: unknown;
