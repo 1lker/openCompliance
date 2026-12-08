@@ -616,7 +616,7 @@ pub(crate) fn valid_azure_vm_override_entry(value: &str) -> bool {
     let Some((key, _)) = test_settings::parse_override_entry(value) else {
         return false;
     };
-    valid_azure_vm_override_key(key)
+    valid_azure_vm_override_key(&key)
 }
 
 /// Validates an Azure VM OS `release_currency_overrides` entry
@@ -625,7 +625,7 @@ pub(crate) fn valid_azure_vm_currency_override_entry(value: &str) -> bool {
     let Some((key, _)) = test_settings::parse_currency_override_entry(value) else {
         return false;
     };
-    valid_azure_vm_override_key(key)
+    valid_azure_vm_override_key(&key)
 }
 
 /// Validates an Azure online-service runtime `support_date_overrides` entry
