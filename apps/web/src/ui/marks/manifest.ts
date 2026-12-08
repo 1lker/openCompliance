@@ -369,6 +369,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Rippling's own three-stroke symbol, cut from its press logo file: black on light, white on dark.",
     checkedOn: "2026-12-08",
   },
+  jumpcloud: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jumpcloud",
+    researchDecision: "use-official-mark",
+    owner: "JumpCloud, Inc.",
+    sourceUrl: "https://jumpcloud.com/press",
+    guidelinesUrl: "https://jumpcloud.com/legal/trademarks",
+    rule: "JumpCloud's own cloud-and-people symbol from jumpcloud.com's official light and dark icon manifests: Ocean Blue on light, Sea Green on dark.",
+    checkedOn: "2026-12-07",
+  },
 };
 
 /**
@@ -432,6 +443,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "okta", connectorMarks.okta, "okta-dark.svg", "dark", 33.01, 33.01, "https://www.okta.com/newsroom/"),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 150.72, 114),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 150.72, 114),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-light.png", "light", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-light.png"),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-dark.png", "dark", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-dark.png"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

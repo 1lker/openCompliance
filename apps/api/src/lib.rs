@@ -164,6 +164,13 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
+/// through the router's helper.
+mod jumpcloud_connector {
+    pub(crate) use open_compliance_jumpcloud::jumpcloud_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -471,7 +478,7 @@ use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
 #[cfg(test)]
-use open_compliance_connectors::collection_catch_up;
+use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
 use open_compliance_controls::{connector_record, restore_drills};
@@ -816,6 +823,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        jumpcloud_connector::routes::read,
+        jumpcloud_connector::routes::connect,
+        jumpcloud_connector::routes::verify,
+        jumpcloud_connector::routes::run_now,
+        jumpcloud_connector::routes::configure_schedule,
+        jumpcloud_connector::routes::disconnect,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1348,6 +1361,13 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let jumpcloud = jumpcloud_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let jumpcloud_schedule = jumpcloud.clone().map(|config| {
+        tokio::spawn(jumpcloud_connector::schedule::run(
+            state.pool.clone(),
+            config,
+        ))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1424,6 +1444,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = jumpcloud {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1474,6 +1497,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = jumpcloud_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1902,6 +1929,36 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/jumpcloud",
+            route_guard::get(Members(ADMINISTER), jumpcloud_connector::routes::read),
+        )
+        .route(
+            "/connectors/jumpcloud/connect",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::connect),
+        )
+        .route(
+            "/connectors/jumpcloud/verify",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::verify),
+        )
+        .route(
+            "/connectors/jumpcloud/runs",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/jumpcloud/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/jumpcloud/disconnect",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::disconnect,
+            ),
         )
         .route(
             "/connectors/inventory",

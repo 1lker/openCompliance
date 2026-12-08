@@ -612,6 +612,8 @@ mod tests {
             "github.outside-collaborators-without-2fa",
             "microsoft-entra-id-admin-mfa",
             "okta.admin-mfa",
+            "jumpcloud.admin-mfa",
+            "jumpcloud.users-mfa-configured",
             "github.secret-scanning-enabled",
             "github.secret-alerts-resolved",
             "aws-backup-plan-coverage-and-jobs",
@@ -736,7 +738,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 86);
+        assert_eq!(count, 89);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twenty AWS, Google Cloud,
         // Azure and Microsoft Entra ID backup checks meet the ART-32 backup, protection and
@@ -847,6 +849,7 @@ mod tests {
             rule_set(&[
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
             ])
         );
@@ -862,6 +865,8 @@ mod tests {
                 "google-workspace.selected-super-admin-2sv",
                 "google-workspace.all-users-2sv",
                 "google-workspace.2sv-enforced-policy",
+                "jumpcloud.admin-mfa",
+                "jumpcloud.users-mfa-configured",
                 "microsoft-entra-id-admin-mfa",
                 "okta.admin-mfa",
                 "slack.admins-2fa-or-sso",
@@ -978,6 +983,7 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "jumpcloud.directory-insights-enabled",
             ])
         );
         assert_eq!(
@@ -1092,6 +1098,7 @@ mod tests {
             rule_set(&[
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
             ])
         );
@@ -1357,6 +1364,7 @@ mod tests {
             rule_set(&[
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "jumpcloud.leavers-suspended",
                 "slack.leavers-deactivated",
             ])
         );

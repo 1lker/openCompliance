@@ -7998,6 +7998,281 @@
       ]
     },
     {
+      "rule": "jumpcloud.admin-mfa",
+      "source": {
+        "file": "tests-jumpcloud.json",
+        "test": "jumpcloud-admin-mfa"
+      },
+      "review": "Evidences that the JumpCloud organisation enforces administrator MFA on the Admin Portal and, for provider (MSP) tenants, that every active administrator has MFA enabled. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.3.2",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "jumpcloud.directory-insights-enabled",
+      "source": {
+        "file": "tests-jumpcloud.json",
+        "test": "jumpcloud-directory-insights-enabled"
+      },
+      "review": "Evidences that JumpCloud Directory Insights is enabled for the organisation so administrator and sign-in events are recorded. For the EU and UK packs, directory audit logging directly evidences NIS2 monitoring and logging (CIR-3.2.1), DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "jumpcloud.leavers-suspended",
+      "source": {
+        "file": "tests-jumpcloud.json",
+        "test": "jumpcloud-leavers-suspended"
+      },
+      "review": "Evidences that the JumpCloud account of every person the HR roster records as having left is suspended or removed once the grace days after their end date have passed, so their access rights are updated when they leave. Returning equipment and duties after leaving are not read. For the EU and UK packs, suspending leavers' accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "jumpcloud.users-mfa-configured",
+      "source": {
+        "file": "tests-jumpcloud.json",
+        "test": "jumpcloud-users-mfa-configured"
+      },
+      "review": "Evidences that every active JumpCloud user has multi-factor authentication configured and no MFA exclusion in force, protecting workforce directory accounts against unauthorised access. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-entra-id-admin-mfa",
       "source": {
         "file": "tests-microsoft-entra-id.json",

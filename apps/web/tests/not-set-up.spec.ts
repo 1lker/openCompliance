@@ -103,6 +103,15 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "JumpCloud",
+    path: viewPaths.jumpcloud,
+    apiPath: "**/api/connectors/jumpcloud",
+    payload: {
+      configured: false, region: null, health: "not_configured", disconnected: false,
+      scopes: [], connection: null, latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
