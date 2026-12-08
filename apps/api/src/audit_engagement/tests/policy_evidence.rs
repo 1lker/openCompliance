@@ -1548,7 +1548,8 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         assert_eq!(st, StatusCode::BAD_REQUEST, "path={bad_path} {body}");
     }
 
-    // 5. Revoked engagement returns 404 byte-identical to missing on all 3 policy/roster endpoints.
+    // 5. Revoking the engagement ends the reviewer's session and returns 404 byte-identical to
+    // missing on all 3 policy/roster endpoints for an active reviewer session.
     let (status, revoked) = call(
         &f.app,
         &format!("{ENGAGEMENTS}/{eng_id}/revoke"),
@@ -1560,12 +1561,13 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{revoked}");
+    let auditor_after_revoke = f.member_with_name("auditor", Role::Reviewer, "Elena Vance").await;
     for path in [
         format!("{ENGAGEMENTS}/{eng_id}/policies/{policy_id}/revisions/1"),
         format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}"),
         format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}/export?format=json"),
     ] {
-        let (st, body) = call(&f.app, &path, &f.auditor, None).await;
+        let (st, body) = call(&f.app, &path, &auditor_after_revoke, None).await;
         assert_eq!(st, StatusCode::NOT_FOUND, "path={path} {body}");
         assert_eq!(body, json!({"error": "not_found"}));
     }
@@ -1592,8 +1594,13 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         }))
         .await;
     let dedup_id = dedup_eng["id"].as_str().unwrap().to_owned();
-    let (status, dedup_detail) =
-        call(&f.app, &format!("{ENGAGEMENTS}/{dedup_id}"), &f.auditor, None).await;
+    let (status, dedup_detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{dedup_id}"),
+        &auditor_after_revoke,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{dedup_detail}");
     let dedup_policies = dedup_detail["policies"].as_array().unwrap();
     assert_eq!(dedup_policies.len(), 2, "{dedup_detail}");
@@ -1604,7 +1611,7 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     let (status, _, dedup_zip) = post_raw(
         &f.app,
         &format!("{ENGAGEMENTS}/{dedup_id}/export"),
-        &f.auditor,
+        &auditor_after_revoke,
         json!({
             "workspaceId": f.workspace,
             "memberId": "auditor",

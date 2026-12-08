@@ -1298,7 +1298,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
     ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
   ).toHaveCount(0);
 
-  await ackRegion.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).click();
+  await ackRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(
     ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
   ).toContainText("Elena Rostova");

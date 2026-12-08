@@ -2455,7 +2455,7 @@ async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_r
     assert_eq!(status, StatusCode::OK, "{nd_overview}");
     assert!(nd_overview["rounds"][0]["closedAt"].is_string());
 
-    // 3. Mutating or reminding a superseded round returns 409 policy_revision_not_in_force.
+    // 3. Mutating or reminding a closed superseded round returns 409 policy_recipient_closed.
     let (status, add_err) = call(
         &f.app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/recipients"),
@@ -2469,7 +2469,7 @@ async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_r
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{add_err}");
-    assert_eq!(add_err["error"], "policy_revision_not_in_force");
+    assert_eq!(add_err["error"], "policy_recipient_closed");
 
     let reas_superseded_url = format!(
         "{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/recipients/{r1_rec_id}/reassign"
@@ -2487,7 +2487,7 @@ async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_r
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{reas_err}");
-    assert_eq!(reas_err["error"], "policy_revision_not_in_force");
+    assert_eq!(reas_err["error"], "policy_recipient_closed");
 
     let (status, rem_err) = call(
         &f.app,
@@ -2501,7 +2501,7 @@ async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_r
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{rem_err}");
-    assert_eq!(rem_err["error"], "policy_revision_not_in_force");
+    assert_eq!(rem_err["error"], "policy_recipient_closed");
 
     // 4. Periodic renewal survives a minor revision (opens Round 3 on in-force Rev 3).
     f.publish_revision(RevisionSpec {
@@ -2835,6 +2835,16 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
     .bind(&f.workspace)
     .bind(policy_id.parse::<i64>().unwrap())
     .bind(eff_past)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_distribution_rounds
+         SET issued_at = statement_timestamp() - interval '25 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(round_id.parse::<i64>().unwrap())
     .execute(&f.pool)
     .await
     .unwrap();
