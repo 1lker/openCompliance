@@ -4,7 +4,7 @@ import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -21,7 +21,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import {
-  changeSetting, invalidSettingError, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, stateValueText,
+  changeSetting, invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, stateValueText,
   type ParameterBounds, type ParameterValue, type SettingChange, type TestSetting,
 } from "./settings";
 import {
@@ -32,6 +32,14 @@ import {
 /** Whether the member may change a test's settings. Reviewers and other members read them only. */
 export function changesSettings(access: WorkspaceAccess): boolean {
   return meets(access, sectionRequirements.changeTestSettings.requires);
+}
+
+/**
+ * Adapts a sentence-cased setting label for mid-sentence use ("Change …"), lowercasing a plain
+ * capitalized first word while preserving acronyms (`OS`, `SSM`, `S3`, `KMS`) and product names.
+ */
+function labelInPhrase(label: string): string {
+  return label.replace(/^([A-Z])([a-z-]+(?:\s|$))/, (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`);
 }
 
 function daysBounds(bounds?: ParameterBounds | null): { min: number; max: number } {
@@ -135,7 +143,7 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
     }
     case "hours": {
       const { min, max } = hoursBounds(setting.bounds);
-      const hours = parseWhole(form.hours, min, max);
+      const hours = parseWhole(form.hours, min, max ?? MAX_HOURS);
       return hours === null ? null : { kind: "label", label: String(hours) };
     }
     case "boolean": {
@@ -205,7 +213,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
     <FormDialog
       isOpen
       onClose={close}
-      title={`Change ${setting.label.toLowerCase()}`}
+      title={`Change ${labelInPhrase(setting.label)}`}
       subtitle={setting.description}
       onSubmit={submit}
       submitLabel="Save setting"
@@ -394,9 +402,12 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   const [parameterErrors, setParameterErrors] = useState<Record<string, string>>({});
   /** The one change in flight. Leaving the section, or another test or session, cancels it. */
   const writing = useRef<AbortController | null>(null);
+  const clearFailuresRef = useRef(toast.clearFailures);
+  clearFailuresRef.current = toast.clearFailures;
   const scope = sessionScopeKey(access).join("\n");
 
   useEffect(() => {
+    clearFailuresRef.current();
     setEditing(null);
     setError("");
     setFieldError("");
@@ -488,7 +499,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
 
   function items(setting: TestSetting): DropdownMenuOption[] {
     const options: DropdownMenuOption[] = [{
-      label: `Change ${setting.label.toLowerCase()}`,
+      label: `Change ${labelInPhrase(setting.label)}`,
       isDisabled: busy,
       onClick: () => {
         toast.clearFailures();
@@ -544,31 +555,34 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     </TightStack>
   );
   const menu = (setting: TestSetting) => (
-    <MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} alignment="end" items={items(setting)} />
+    <MoreMenu label={`More actions for ${labelInPhrase(setting.label)}`} alignment="end" items={items(setting)} />
   );
-  // On a narrow screen the menu ends the label's line, so the value and who set it keep the row's whole width.
+  const actionsColumn: TableColumn<TestSetting> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (setting) => <Actions align="end">{menu(setting)}</Actions>,
+  };
+  // On a narrow screen the Actions column keeps the menu pinned at the top-right while Setting stacks label and value.
   const narrowColumns: TableColumn<TestSetting>[] = [
     {
       key: "label",
       header: "Setting",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (setting) => (
         <ContentStack>
-          {changes ? <InlineRow justify="between" vAlign="start">{about(setting)}{menu(setting)}</InlineRow> : about(setting)}
+          {about(setting)}
           {valueCell(setting)}
         </ContentStack>
       ),
     },
+    ...(changes ? [actionsColumn] : []),
   ];
   const columns: TableColumn<TestSetting>[] = [
     { key: "label", header: "Setting", renderCell: about },
     { key: "value", header: "Value", renderCell: valueCell },
-    ...(changes ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(96),
-      align: "end" as const,
-      renderCell: (setting: TestSetting) => <Actions align="end">{menu(setting)}</Actions>,
-    }] : []),
+    ...(changes ? [actionsColumn] : []),
   ];
 
   return (

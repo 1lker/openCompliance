@@ -152,7 +152,7 @@ export function SupportDateOverridesEditor({
                   updateRow(row.id, { dateRejected: entryError !== null })}
                 isDisabled={busy}
               />
-              <Actions>
+              <Actions align="end">
                 <Button
                   label="Remove"
                   variant="ghost"

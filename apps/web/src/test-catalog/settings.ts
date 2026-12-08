@@ -38,6 +38,9 @@ export type InvalidTestSettingError = {
 /** The most a whole-number parameter holds (days, or the bounds of a count): the API stores each as a 16-bit whole number. */
 export const MAX_WHOLE_NUMBER = 65535;
 
+/** Largest whole number of hours the API's 32-bit unsigned parser accepts (`u32::MAX`). */
+export const MAX_HOURS = 0xffffffff;
+
 const kinds: ReadonlySet<string> = new Set(["days", "names", "range", "label"]);
 
 const controlKind: ReadonlyMap<string, ParameterKind> = new Map([
@@ -115,13 +118,37 @@ function decodePerson(value: unknown): PersonRecord | null {
   return { id: value.id, displayName: value.displayName, ...(typeof value.active === "boolean" ? { active: value.active } : {}) };
 }
 
-function decodeBounds(value: unknown): ParameterBounds | undefined {
+function boundsCeiling(control: ParameterControl): number | null {
+  switch (control) {
+    case "days":
+    case "range":
+      return MAX_WHOLE_NUMBER;
+    case "hours":
+      return MAX_HOURS;
+    default:
+      return null;
+  }
+}
+
+function decodeBounds(value: unknown, control: ParameterControl): ParameterBounds | undefined {
   if (value === undefined || value === null) return undefined;
-  if (!isRecord(value) || typeof value.min !== "number" || !Number.isSafeInteger(value.min) || value.min < 0) {
+  const ceiling = boundsCeiling(control);
+  if (
+    !isRecord(value)
+    || typeof value.min !== "number"
+    || !Number.isSafeInteger(value.min)
+    || value.min < 0
+    || (ceiling !== null && value.min > ceiling)
+  ) {
     throw new Error("Invalid test setting");
   }
   if (value.max !== undefined && value.max !== null) {
-    if (typeof value.max !== "number" || !Number.isSafeInteger(value.max) || value.max < value.min) {
+    if (
+      typeof value.max !== "number"
+      || !Number.isSafeInteger(value.max)
+      || value.max < value.min
+      || (ceiling !== null && value.max > ceiling)
+    ) {
       throw new Error("Invalid test setting");
     }
     return { min: value.min, max: value.max };
@@ -151,7 +178,7 @@ export function decodeSettings(value: unknown): TestSetting[] {
       || typeof setting.control !== "string" || controlKind.get(setting.control) !== setting.kind
       || typeof setting.nameHint !== "string") throw new Error("Invalid test setting");
     const control = setting.control as ParameterControl;
-    const bounds = decodeBounds(setting.bounds);
+    const bounds = decodeBounds(setting.bounds, control);
     const options = decodeOptions(setting.options, control);
     const fallback = setting.default;
     if (fallback !== null && !(isRecord(fallback) && typeof fallback.source === "string" && typeof fallback.version === "string")) {

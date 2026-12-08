@@ -19,6 +19,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  ContentStack,
   Facts,
   InlineRow,
   ItemLines,
@@ -262,19 +263,24 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
         </>
       )}
     >
-      <Text as="p" color="secondary">
-        Replace <MachineText color="secondary">&lt;region&gt;</MachineText>,{" "}
-        <MachineText color="secondary">&lt;account-id&gt;</MachineText>,{" "}
-        <MachineText color="secondary">&lt;parameter-name&gt;</MachineText> (omit any leading{" "}
-        <MachineText color="secondary">/</MachineText> after{" "}
-        <MachineText color="secondary">parameter/</MachineText>), and{" "}
-        <MachineText color="secondary">&lt;log-group-name&gt;</MachineText> with your resource values.
-        Then configure <MachineText color="secondary">cw_app_control_parameter</MachineText> and{" "}
-        <MachineText color="secondary">cw_app_control_event_window_hours</MachineText> on{" "}
-        <Link href={testRecordHref(ISM_1660_RULE_ID, "settings")} hasUnderline>
-          the ISM-1660 CloudWatch logging test&apos;s Settings page
-        </Link>.
-      </Text>
+      <ContentStack>
+        <Text as="p" color="secondary">
+          Replace <MachineText color="secondary">&lt;region&gt;</MachineText>,{" "}
+          <MachineText color="secondary">&lt;account-id&gt;</MachineText>,{" "}
+          <MachineText color="secondary">&lt;parameter-name&gt;</MachineText> (omit any leading{" "}
+          <MachineText color="secondary">/</MachineText> after{" "}
+          <MachineText color="secondary">parameter/</MachineText>), and{" "}
+          <MachineText color="secondary">&lt;log-group-name&gt;</MachineText> with your resource values,
+          then configure <MachineText color="secondary">cw_app_control_parameter</MachineText> and{" "}
+          <MachineText color="secondary">cw_app_control_event_window_hours</MachineText> on the test&apos;s
+          Settings page.
+        </Text>
+        <InlineRow>
+          <Link href={testRecordHref(ISM_1660_RULE_ID, "settings")} hasUnderline>
+            Open ISM-1660 CloudWatch logging Settings
+          </Link>
+        </InlineRow>
+      </ContentStack>
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
         language="json"
@@ -642,12 +648,12 @@ export default function AwsConnection({ access }: {
             description="Not checked until their settings are configured on the test's Settings page."
           >
             <Rows aria-label="Opt-in AWS permissions">
-              {verification.notChecked.map((permission) => (
+              {verification.notChecked.map((permission, index) => (
                 <ListItem
-                  key={permission.action}
+                  key={`${permission.action}:${index}`}
                   align="first-line"
                   label={<MachineText>{permission.action}</MachineText>}
-                  description={<Text type="supporting" color="secondary">{permission.reason}</Text>}
+                  description={<Text color="secondary">{permission.reason}</Text>}
                   endContent={<LifecycleText kind="connector_scope" state="unchecked" />}
                 />
               ))}
