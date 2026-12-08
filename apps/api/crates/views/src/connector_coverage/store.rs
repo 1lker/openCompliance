@@ -168,46 +168,46 @@ async fn progress(
                 }
                 Scopes::Unlisted => false,
             };
-            let unread_scopes =
-                if health == HealthState::NotConfigured || read_whole_scope || scopes.is_empty() {
-                    Vec::new()
-                } else {
-                    let mut unread: Vec<UnreadScope> = match wanted {
-                        Scopes::Only(targets) => targets
-                            .iter()
-                            .filter_map(|target| {
-                                match scopes.iter().find(|scope| scope.target_id == *target) {
-                                    Some(scope) if scope.coverage == CoverageState::Complete => {
-                                        None
-                                    }
-                                    Some(scope) => {
-                                        Some(unread_from_scope(provider, kind, configured, scope))
-                                    }
-                                    None => Some(UnreadScope {
-                                        target_id: target.clone(),
-                                        target_name: configured
-                                            .name_of(provider, kind, target)
-                                            .unwrap_or(target)
-                                            .to_owned(),
-                                        kind,
-                                        has_run: false,
-                                        reasons: Vec::new(),
-                                        unset_settings: Vec::new(),
-                                        run_reason: None,
-                                    }),
+            let unread_scopes = if health == HealthState::NotConfigured
+                || read_whole_scope
+                || scopes.is_empty()
+            {
+                Vec::new()
+            } else {
+                let mut unread: Vec<UnreadScope> = match wanted {
+                    Scopes::Only(targets) => targets
+                        .iter()
+                        .filter_map(|target| {
+                            match scopes.iter().find(|scope| scope.target_id == *target) {
+                                Some(scope) if scope.coverage == CoverageState::Complete => None,
+                                Some(scope) => {
+                                    Some(unread_from_scope(provider, kind, configured, scope))
                                 }
-                            })
-                            .collect(),
-                        Scopes::Recorded | Scopes::Unlisted => partial
-                            .iter()
-                            .map(|scope| unread_from_scope(provider, kind, configured, scope))
-                            .collect(),
-                    };
-                    unread.sort_by(|a, b| {
-                        (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id))
-                    });
-                    unread
+                                None => Some(UnreadScope {
+                                    target_id: target.clone(),
+                                    target_name: configured
+                                        .name_of(provider, kind, target)
+                                        .unwrap_or(target)
+                                        .to_owned(),
+                                    kind,
+                                    has_run: false,
+                                    reasons: Vec::new(),
+                                    unset_settings: Vec::new(),
+                                    run_reason: None,
+                                }),
+                            }
+                        })
+                        .collect(),
+                    Scopes::Recorded | Scopes::Unlisted => partial
+                        .iter()
+                        .map(|scope| unread_from_scope(provider, kind, configured, scope))
+                        .collect(),
                 };
+                unread.sort_by(|a, b| {
+                    (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id))
+                });
+                unread
+            };
             Progress {
                 rule_id: entry.rule.rule.id,
                 provider,
@@ -296,8 +296,9 @@ async fn resolve_unread_scope_names(
             }
         }
         if updated {
-            item.unread_scopes
-                .sort_by(|a, b| (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id)));
+            item.unread_scopes.sort_by(|a, b| {
+                (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id))
+            });
         }
     }
     Ok(())

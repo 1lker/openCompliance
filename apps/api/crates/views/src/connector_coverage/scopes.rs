@@ -166,7 +166,11 @@ impl Configured {
         let mut names: BTreeMap<(&'static str, ScopeKind, String), String> = BTreeMap::new();
         for domain in sending_domains.iter().chain(parked_domains.iter()) {
             names.insert(
-                (Provider::EmailDomain.as_str(), ScopeKind::Domain, domain.clone()),
+                (
+                    Provider::EmailDomain.as_str(),
+                    ScopeKind::Domain,
+                    domain.clone(),
+                ),
                 domain.clone(),
             );
         }

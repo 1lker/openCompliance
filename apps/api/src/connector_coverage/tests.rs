@@ -248,7 +248,11 @@ fn assemble_keeps_unread_scopes_only_for_uncovered_tests_of_connected_connectors
         (HealthState::Degraded, false, false),
         (HealthState::Verified, true, true),
     ] {
-        let mut items = progress(&rules, health, if read_whole_scope { &[GOOGLE] } else { &[] });
+        let mut items = progress(
+            &rules,
+            health,
+            if read_whole_scope { &[GOOGLE] } else { &[] },
+        );
         items[0].unread_scopes = vec![unread.clone()];
         let result = assembled(&rules, shipped_direct(), &[pack(SOC2)], &items);
         assert_eq!(
@@ -3408,8 +3412,7 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     );
     let ado_public = test_of(&view, "azure_devops", "ado-public-projects-approved");
     assert_eq!(
-        ado_public["covers"],
-        false,
+        ado_public["covers"], false,
         "repo-less project proj-boards must be part of ado_projects scope"
     );
     assert_eq!(
@@ -3702,7 +3705,14 @@ async fn unread_scopes_name_only_unread_configured_scopes_across_scope_kinds_and
         Some("source_page_limit"),
     )
     .await;
-    record_target_result(&pool, &workspace, BRANCH_PROTECTED, "77", Coverage::complete()).await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "77",
+        Coverage::complete(),
+    )
+    .await;
     record_target_result(
         &pool,
         &workspace,
@@ -3864,11 +3874,13 @@ async fn unread_scopes_name_only_unread_configured_scopes_across_scope_kinds_and
     // Removing unread scopes from configuration removes them from unreadScopes; adding a brand-new
     // configured scope with no run yet names only that scope with hasRun = false.
     leave_out_of_scope(&pool, &workspace, 78).await;
-    sqlx::query("DELETE FROM email_domains WHERE workspace_id = $1 AND name = 'mail.northwind.example'")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "DELETE FROM email_domains WHERE workspace_id = $1 AND name = 'mail.northwind.example'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let updated_app = app(&pool, Some(&workspace))
         .layer(axum::Extension(azure_config(&["sub-prod", "sub-new"])))
         .layer(axum::Extension(gcp_config(&["nw-prod-1"])));
