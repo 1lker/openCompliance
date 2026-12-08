@@ -1311,3 +1311,180 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         )
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_and_exports_custom_rule_by_slug() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO custom_rules
+            (workspace_id, id, title, description, passes_when, fails_when,
+             cadence_hours, created_by_member_id, request_id)
+         VALUES
+            ($1, 'backup.verified', 'Backup verified', 'Checks backup verification runs.',
+             'Latest backup verification passed.', 'Verification failed or did not run.',
+             24, 'owner', 'req-backup-verified'),
+            ($1, '42', 'Numeric rule forty two', 'Checks numeric slug handling.',
+             'Numeric rule check passed.', 'Numeric rule check failed.',
+             24, 'owner', 'req-numeric-42'),
+            ($1, 'other.rule', 'Other custom rule', 'Distractor custom rule.',
+             'Distractor check passed.', 'Distractor check failed.',
+             24, 'owner', 'req-other-rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let backup_event_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', 'backup.verified', '2026-12-04T10:00:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let numeric_event_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', '42', '2026-12-04T10:05:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', 'other.rule', '2026-12-04T10:10:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup_event_id = backup_event_id.to_string();
+    let numeric_event_id = numeric_event_id.to_string();
+    let dotted_filter = "recordType=custom_rule&recordId=backup.verified";
+
+    let (status, dotted_page) = get(
+        &app,
+        &format!("{ACTIVITY}?{dotted_filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dotted_page}");
+    let dotted_events = dotted_page["events"].as_array().unwrap();
+    assert_eq!(dotted_events.len(), 1, "{dotted_page}");
+    assert_eq!(dotted_events[0]["id"], backup_event_id);
+    assert_eq!(dotted_events[0]["kind"], "custom_rule_created");
+    assert_eq!(dotted_events[0]["customRuleId"], "backup.verified");
+    assert_eq!(dotted_events[0]["customRuleTitle"], "Backup verified");
+
+    let (status, numeric_page) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=custom_rule&recordId=42"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{numeric_page}");
+    let numeric_events = numeric_page["events"].as_array().unwrap();
+    assert_eq!(numeric_events.len(), 1, "{numeric_page}");
+    assert_eq!(numeric_events[0]["id"], numeric_event_id);
+    assert_eq!(numeric_events[0]["kind"], "custom_rule_created");
+    assert_eq!(numeric_events[0]["customRuleId"], "42");
+    assert_eq!(numeric_events[0]["customRuleTitle"], "Numeric rule forty two");
+
+    let (status, headers, json_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=json&{dotted_filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/json")
+    );
+    let exported: Value = serde_json::from_slice(&json_bytes).unwrap();
+    assert_eq!(exported["eventCount"], 1);
+    assert_eq!(exported["filters"]["recordTypes"], json!(["custom_rule"]));
+    assert_eq!(exported["filters"]["recordId"], "backup.verified");
+    let exported_events = exported["events"].as_array().unwrap();
+    assert_eq!(exported_events.len(), 1, "{exported}");
+    assert_eq!(exported_events[0]["id"], backup_event_id);
+    assert_eq!(exported_events[0]["kind"], "custom_rule_created");
+    assert_eq!(exported_events[0]["customRuleId"], "backup.verified");
+    assert_eq!(exported_events[0]["customRuleTitle"], "Backup verified");
+
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&{dotted_filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 2, "header + 1 matching row: {csv}");
+    let columns: Vec<&str> = lines[0].split(',').collect();
+    let fields: Vec<&str> = lines[1].split(',').collect();
+    assert_eq!(fields.len(), columns.len(), "csv row width must match header: {csv}");
+    let csv_field = |name: &str| {
+        let index = columns
+            .iter()
+            .position(|column| *column == name)
+            .unwrap_or_else(|| panic!("missing CSV column {name} in {}", lines[0]));
+        fields[index]
+    };
+    assert_eq!(csv_field("id"), backup_event_id.as_str());
+    assert_eq!(csv_field("kind"), "custom_rule_created");
+    assert_eq!(csv_field("record_type"), "custom_rule");
+    assert_eq!(csv_field("record_id"), "backup.verified");
+    assert_eq!(csv_field("record_title"), "Backup verified");
+
+    for bad_slug in ["../bad", "UPPER"] {
+        assert_eq!(
+            get(
+                &app,
+                &format!("{ACTIVITY}?recordType=custom_rule&recordId={bad_slug}"),
+                Some(&owner),
+            )
+            .await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "invalid custom rule slug {bad_slug} must fail with 400"
+        );
+    }
+}

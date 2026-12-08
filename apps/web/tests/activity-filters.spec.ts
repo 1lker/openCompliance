@@ -36,8 +36,21 @@ function activityEvent(
   };
 }
 
-async function mockSession(page: Page) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+}
+
+async function mockSession(page: Page, onSessionRequest?: () => void) {
+  await page.route("**/api/session", (route) => {
+    onSessionRequest?.();
+    return route.fulfill({ json: operator });
+  });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
@@ -362,4 +375,205 @@ test("every newly labelled event kind on main renders a plain label instead of g
   for (const kind of sampleNewKinds) {
     await expect(table.getByText(kind, { exact: true })).toHaveCount(0);
   }
+});
+
+test("keeps the filter bar mounted, preserves search focus, keeps loaded rows during filter changes, and recovers from filter errors", async ({ page }) => {
+  await mockSession(page);
+
+  const policyEvent = activityEvent("101", "policy_revision_published", "2026-12-07T10:00:00Z", priya, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+  const controlEvent = activityEvent("100", "control_revised", "2026-12-07T09:00:00Z", omar, {
+    controlId: "12",
+    controlRevision: 2,
+    controlTitle: "Quarterly access review",
+  });
+  const viewedEvent = activityEvent("99", "evidence_read", "2026-12-07T08:00:00Z", omar, {
+    checkId: "chk-1",
+    checkTitle: "PR approval check",
+  });
+
+  const policyRequestStarted = deferred();
+  const releasePolicyRequest = deferred();
+  let failViewed = false;
+  let failAll = false;
+
+  await page.route(activityPath, async (route) => {
+    const url = new URL(route.request().url());
+    const q = url.searchParams.get("q");
+    const reads = url.searchParams.get("reads");
+
+    if (reads === "only") {
+      if (failViewed) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      return route.fulfill({ json: { access: operator, events: [viewedEvent], nextBefore: null } });
+    }
+    if (reads === "include" && failAll) {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    if (q === "policy") {
+      policyRequestStarted.resolve();
+      await Promise.all([wait(250), releasePolicyRequest.promise]);
+      try {
+        await route.fulfill({ json: { access: operator, events: [policyEvent], nextBefore: null } });
+      } catch {
+        // Test teardown or navigation may cancel the delayed request.
+      }
+      return;
+    }
+    if (q) {
+      await wait(250);
+      try {
+        await route.fulfill({ json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null } });
+      } catch {
+        // Test teardown or navigation may cancel the delayed request.
+      }
+      return;
+    }
+    return route.fulfill({ json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Policy revision published");
+  await expect(table).toContainText("Backup policy");
+  await expect(table).toContainText("Quarterly access review");
+
+  const searchInput = page.getByRole("searchbox", { name: "Search activity" });
+  await searchInput.focus();
+  await expect(searchInput).toBeFocused();
+
+  try {
+    await searchInput.pressSequentially("policy", { delay: 15 });
+    await expect(searchInput).toBeFocused();
+    await expect(searchInput).toHaveValue("policy");
+
+    await policyRequestStarted.promise;
+    // While the delayed request is in flight, search keeps focus and loaded rows stay visible.
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toBeFocused();
+    await expect(table).toContainText("Backup policy");
+    await expect(table).toContainText("Quarterly access review");
+  } finally {
+    releasePolicyRequest.resolve();
+  }
+
+  // After the filtered response completes, only the matching row remains and search stays focused.
+  await expect(table).toContainText("Backup policy");
+  await expect(table).not.toContainText("Quarterly access review");
+  await expect(searchInput).toBeVisible();
+  await expect(searchInput).toBeFocused();
+
+  // Trigger a filter change whose request fails with HTTP 500.
+  failViewed = true;
+  await page.getByRole("radio", { name: "Viewed", exact: true }).click();
+  const alert = page.getByRole("main").getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(table).toContainText("Backup policy");
+  await expect(searchInput).toBeVisible();
+  const clearFilters = page.getByRole("button", { name: "Clear filters", exact: true });
+  await expect(clearFilters).toBeVisible();
+
+  // Retry recovers cleanly once the endpoint succeeds.
+  failViewed = false;
+  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(table).toContainText("Evidence viewed");
+
+  // Clear filters also recovers directly from a filter error and loads the default page.
+  failAll = true;
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(table).toContainText("Evidence viewed");
+  await expect(searchInput).toBeVisible();
+  await expect(clearFilters).toBeVisible();
+
+  failAll = false;
+  await clearFilters.click();
+  await expect(alert).toHaveCount(0);
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(searchInput).toHaveValue("");
+  await expect(table).toContainText("Backup policy");
+  await expect(table).toContainText("Quarterly access review");
+});
+
+test("preserves spaces for multi-word search, debounces activity requests, and avoids re-fetching /api/session on filter changes", async ({ page }) => {
+  let sessionRequests = 0;
+  await mockSession(page, () => { sessionRequests += 1; });
+
+  const accessReviewEvent = activityEvent("110", "control_revised", "2026-12-07T11:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 3,
+    controlTitle: "Quarterly access review",
+  });
+  const backupPolicyEvent = activityEvent("109", "policy_revision_published", "2026-12-07T10:30:00Z", omar, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+
+  const activityQueries: URL[] = [];
+  await page.route(activityPath, (route) => {
+    const url = new URL(route.request().url());
+    activityQueries.push(url);
+    const q = url.searchParams.get("q");
+    const events = q && q.toLowerCase().includes("access review")
+      ? [accessReviewEvent]
+      : [accessReviewEvent, backupPolicyEvent];
+    return route.fulfill({ json: { access: operator, events, nextBefore: null } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Quarterly access review");
+  await expect(table).toContainText("Backup policy");
+  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => activityQueries.length).toBeGreaterThanOrEqual(1);
+
+  const sessionsAfterLoad = sessionRequests;
+  const queriesAfterLoad = activityQueries.length;
+
+  const searchInput = page.getByRole("searchbox", { name: "Search activity" });
+  await searchInput.focus();
+  await searchInput.pressSequentially("access review", { delay: 15 });
+  await expect(searchInput).toHaveValue("access review");
+
+  await expect.poll(() =>
+    activityQueries.slice(queriesAfterLoad).map((url) => url.searchParams.get("q")),
+  ).toContain("access review");
+  await expect(searchInput).toHaveValue("access review");
+  await expect(table).toContainText("Quarterly access review");
+  await expect(table).not.toContainText("Backup policy");
+
+  const searchRequestCount = activityQueries.length - queriesAfterLoad;
+  expect(searchRequestCount).toBeGreaterThanOrEqual(1);
+  expect(searchRequestCount).toBeLessThan(4);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  // Clear search and toggle read mode: filter changes stay settled without re-fetching /api/session.
+  await searchInput.fill("");
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await expect(searchInput).toHaveValue("");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page).toHaveURL(/reads=include/);
+  await expect.poll(() =>
+    activityQueries.some((url) => url.searchParams.get("reads") === "include" && url.searchParams.get("q") === null),
+  ).toBe(true);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+
+  // Leading and trailing spaces stay in the input while the API query receives trimmed q=access review.
+  const queriesBeforePadded = activityQueries.length;
+  await searchInput.focus();
+  await searchInput.pressSequentially("  access review  ", { delay: 15 });
+  await expect(searchInput).toHaveValue("  access review  ");
+
+  await expect.poll(() =>
+    activityQueries.slice(queriesBeforePadded).map((url) => url.searchParams.get("q")),
+  ).toContain("access review");
+  await expect(searchInput).toHaveValue("  access review  ");
+  expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
+  expect(sessionRequests).toBe(sessionsAfterLoad);
 });
