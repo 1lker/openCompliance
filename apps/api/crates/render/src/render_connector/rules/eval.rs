@@ -1392,30 +1392,17 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return if v1 {
-            ctx.finish(
-                rule,
-                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!(
-                    "leaverGraceDays is unset for Render workspace {}.",
-                    owner.name
-                ),
-            )
-        } else {
-            ctx.finish_with_blocking_settings(
-                rule,
-                Coverage::interrupted(true, CoverageReason::SettingNotSet),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!(
-                    "leaverGraceDays is unset for Render workspace {}.",
-                    owner.name
-                ),
-                &["Leaver grace days"],
-            )
-        };
+        return ctx.finish_with_blocking_settings(
+            rule,
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!(
+                "leaverGraceDays is unset for Render workspace {}.",
+                owner.name
+            ),
+            &["Leaver grace days"],
+        );
     };
     let source = hr_provider_label(ctx.inputs.hr_roster_provider);
     let mut accounts_by_email: BTreeMap<String, Vec<&TeamMember>> = BTreeMap::new();
@@ -2010,24 +1997,14 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 .to_owned(),
             "Open Compliance Render parameters",
         );
-        return if v1 {
-            ctx.finish(
-                rule,
-                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
-            )
-        } else {
-            ctx.finish_with_blocking_settings(
-                rule,
-                Coverage::interrupted(true, CoverageReason::SettingNotSet),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
-                &["Minimum admins", "Maximum admins"],
-            )
-        };
+        return ctx.finish_with_blocking_settings(
+            rule,
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!("Neither minAdmins nor maxAdmins is set for {}.", owner.name),
+            &["Minimum admins", "Maximum admins"],
+        );
     }
     if let (Some(lo), Some(hi)) = (min, max)
         && lo > hi
@@ -2038,24 +2015,14 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
             format!("minAdmins ({lo}) exceeds maxAdmins ({hi})."),
             "Open Compliance Render parameters",
         );
-        return if v1 {
-            ctx.finish(
-                rule,
-                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("Invalid admin count bounds configured for {}.", owner.name),
-            )
-        } else {
-            ctx.finish_with_blocking_settings(
-                rule,
-                Coverage::interrupted(true, CoverageReason::SettingNotSet),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("Invalid admin count bounds configured for {}.", owner.name),
-                &["Minimum admins", "Maximum admins"],
-            )
-        };
+        return ctx.finish_with_blocking_settings(
+            rule,
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!("Invalid admin count bounds configured for {}.", owner.name),
+            &["Minimum admins", "Maximum admins"],
+        );
     }
     let admins: Vec<&TeamMember> = ctx
         .inputs
@@ -2489,24 +2456,14 @@ fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
             "allowedMemberDomains is unset or empty.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return if v1 {
-            ctx.finish(
-                rule,
-                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("allowedMemberDomains is not configured for {}.", owner.name),
-            )
-        } else {
-            ctx.finish_with_blocking_settings(
-                rule,
-                Coverage::interrupted(true, CoverageReason::SettingNotSet),
-                Outcome::InsufficientEvidence,
-                facts,
-                format!("allowedMemberDomains is not configured for {}.", owner.name),
-                &["Allowed member domains"],
-            )
-        };
+        return ctx.finish_with_blocking_settings(
+            rule,
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!("allowedMemberDomains is not configured for {}.", owner.name),
+            &["Allowed member domains"],
+        );
     }
     let allowed_set: BTreeSet<&str> = allowed_domains.iter().map(String::as_str).collect();
     let approved_external: BTreeSet<&str> = ctx
@@ -5200,26 +5157,14 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
             "Configure restrictedServiceIds or restrictedEnvironmentIds to evaluate web inbound IP rules.".to_owned(),
             "Open Compliance Render parameters",
         );
-        return if v1 {
-            ctx.finish(
-                rule,
-                Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-                Outcome::InsufficientEvidence,
-                facts,
-                "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured."
-                    .to_owned(),
-            )
-        } else {
-            ctx.finish_with_blocking_settings(
-                rule,
-                Coverage::interrupted(true, CoverageReason::SettingNotSet),
-                Outcome::InsufficientEvidence,
-                facts,
-                "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured."
-                    .to_owned(),
-                &["Restricted service IDs", "Restricted environment IDs"],
-            )
-        };
+        return ctx.finish_with_blocking_settings(
+            rule,
+            Coverage::interrupted(true, CoverageReason::SettingNotSet),
+            Outcome::InsufficientEvidence,
+            facts,
+            "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured.".to_owned(),
+            &["Restricted service IDs", "Restricted environment IDs"],
+        );
     }
     let in_scope: Vec<&super::Service> = ctx
         .inputs

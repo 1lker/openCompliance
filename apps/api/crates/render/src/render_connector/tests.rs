@@ -4205,7 +4205,140 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
         vec![CoverageReason::OutOfLicence]
     );
 
-    // 5) Tampering a verdict on the stored @1 receipt must be detected by Receipt::replay().
+    // 5) Main (post-#336) @1 receipts with unset parameters (Parameters::default()) and inverted
+    //    admin bounds (`minAdmins > maxAdmins`) must replay identically with SettingNotSet and
+    //    their blocking settings across all 5 parameter-validation sites in the 4 bumped rules.
+    let mut unset_params = compliant_inputs();
+    unset_params.parameters = Parameters::default();
+    let pinned_unset_v1 = make_pinned_v1_receipt(
+        &unset_params,
+        &[
+            (
+                "render-leavers-removed",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::SettingNotSet],
+                "leaverGraceDays is unset for Render workspace Northwind Cloud.",
+            ),
+            (
+                "render-admin-count",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::SettingNotSet],
+                "Neither minAdmins nor maxAdmins is set for Northwind Cloud.",
+            ),
+            (
+                "render-members-allowed-domains",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::SettingNotSet],
+                "allowedMemberDomains is not configured for Northwind Cloud.",
+            ),
+            (
+                "render-web-services-ip-allowlist-restricted",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::SettingNotSet],
+                "Neither restrictedServiceIds nor restrictedEnvironmentIds is configured.",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 1 active Render Postgres instances (0 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_unset_v1.replay(),
+        pinned_unset_v1,
+        "main @1 receipt with default/unset parameters must replay identically with SettingNotSet"
+    );
+    let unset_v1_results = evaluate_all_v1_for_test(
+        &unset_params,
+        unset_params.observed_at,
+        unset_params.observed_at,
+    );
+    for (rule_id, expected_blocking) in [
+        ("render-leavers-removed", &["Leaver grace days"][..]),
+        (
+            "render-admin-count",
+            &["Minimum admins", "Maximum admins"][..],
+        ),
+        (
+            "render-members-allowed-domains",
+            &["Allowed member domains"][..],
+        ),
+        (
+            "render-web-services-ip-allowlist-restricted",
+            &["Restricted service IDs", "Restricted environment IDs"][..],
+        ),
+    ] {
+        let res = unset_v1_results
+            .iter()
+            .find(|r| r.collection().rule.id == rule_id)
+            .unwrap();
+        assert_eq!(
+            res.collection().coverage.reasons,
+            vec![CoverageReason::SettingNotSet],
+            "{rule_id}@1 unset parameter must report SettingNotSet"
+        );
+        assert_eq!(
+            res.blocking_settings(),
+            expected_blocking,
+            "{rule_id}@1 unset parameter must preserve main's blocking settings"
+        );
+    }
+
+    let mut invalid_bounds = compliant_inputs();
+    invalid_bounds.parameters.min_admins = Some(5);
+    invalid_bounds.parameters.max_admins = Some(2);
+    let pinned_invalid_bounds_v1 = make_pinned_v1_receipt(
+        &invalid_bounds,
+        &[
+            (
+                "render-admin-count",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::SettingNotSet],
+                "Invalid admin count bounds configured for Northwind Cloud.",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 1 active Render Postgres instances (0 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_invalid_bounds_v1.replay(),
+        pinned_invalid_bounds_v1,
+        "main @1 receipt with inverted minAdmins > maxAdmins must replay identically with SettingNotSet"
+    );
+    let invalid_bounds_v1 = evaluate_all_v1_for_test(
+        &invalid_bounds,
+        invalid_bounds.observed_at,
+        invalid_bounds.observed_at,
+    );
+    let admin_bounds_res = invalid_bounds_v1
+        .iter()
+        .find(|r| r.collection().rule.id == "render-admin-count")
+        .unwrap();
+    assert_eq!(
+        admin_bounds_res.collection().coverage.reasons,
+        vec![CoverageReason::SettingNotSet],
+        "render-admin-count@1 inverted bounds must report SettingNotSet"
+    );
+    assert_eq!(
+        admin_bounds_res.blocking_settings(),
+        &["Minimum admins", "Maximum admins"],
+        "render-admin-count@1 inverted bounds must preserve main's blocking settings"
+    );
+
+    // 6) Tampering a verdict on the stored @1 receipt must be detected by Receipt::replay().
     let mut tampered_receipt = pinned_scale_v1.clone();
     tampered_receipt
         .assessments
@@ -4215,7 +4348,7 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
         .outcome = RuleOutcome::Passed;
     assert_ne!(tampered_receipt.replay(), tampered_receipt);
 
-    // 6) Portable @1 bundles for all 7 bumped rules require V1_RULES and reject tampered verdict
+    // 7) Portable @1 bundles for all 7 bumped rules require V1_RULES and reject tampered verdict
     //    and tampered check_id.
     let all_replayable: Vec<_> = RULES.iter().chain(V1_RULES.iter()).copied().collect();
     let v1_results = evaluate_all_v1_for_test(
