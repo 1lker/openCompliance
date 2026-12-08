@@ -13,6 +13,7 @@ import type {
   ProwlerFindingView,
 } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
@@ -26,6 +27,7 @@ import {
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { prowlerRecordKey } from "./helpers";
@@ -90,7 +92,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <LifecycleText kind="exception" state="approved" detail="Excepted" />;
+      return <StatusMark form="done" label="Excepted" />;
   }
 }
 
@@ -132,7 +134,11 @@ function FindingChoiceList({
               </WrittenText>
               <InlineFacts
                 items={[
-                  <MachineText type="supporting"><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
+                  <MachineText type="supporting">
+                    <bdi>
+                      <BreakAtSeparators value={finding.prowlerCheckId} />
+                    </bdi>
+                  </MachineText>,
                   finding.region,
                   finding.service,
                   `Scan #${finding.scanId}`,
@@ -780,7 +786,7 @@ export function ProwlerEvidenceChoices({
                           <TightStack>
                             <WrittenText>
                               <Text weight="semibold">
-                                Prowler {item.scannerVersion} · {item.checkId}
+                                Prowler {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
                               </Text>
                             </WrittenText>
                             <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -938,7 +944,7 @@ export function ProwlerEvidenceChoices({
                       <TightStack>
                         <WrittenText>
                           <Text weight="semibold">
-                            Scan #{scan.id} · {scan.fileName}
+                            Scan #{scan.id} · <BreakAtSeparators value={scan.fileName} />
                           </Text>
                         </WrittenText>
                         <InlineFacts

@@ -972,6 +972,25 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
       },
     });
   });
+  await page.route("**/api/prowler-imports/71/findings/902/verification", (route) => {
+    verificationRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: {
+        ...VERIFICATION_RECEIPT_901,
+        finding: {
+          ...VERIFICATION_RECEIPT_901.finding,
+          findingIndex: FULL_SCAN_FINDING_MUTED.findingIndex,
+          findingUid: FULL_SCAN_FINDING_MUTED.findingUid,
+          region: FULL_SCAN_FINDING_MUTED.region,
+          resourceId: FULL_SCAN_FINDING_MUTED.resourceId,
+          rawStatusCode: FULL_SCAN_FINDING_MUTED.rawStatusCode,
+          scannerSuppressed: true,
+          reportedVerdict: "fail",
+          checkId: FULL_SCAN_FINDING_MUTED.checkId,
+        },
+      },
+    });
+  });
 
   const section = await openProwlerPanel(page);
   await expect(section.getByRole("list", { name: "Prowler scan findings", exact: true })).toBeVisible();
@@ -982,33 +1001,53 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await expect(scopeList.getByText("s3_account_level_public_access_blocks")).toBeVisible();
   await expect(scopeList.getByText("eu-west-1")).toBeVisible();
 
-  // Links to scan record and check evidence exist; untrusted secrets never render
+  // Scan link renders in row; untrusted secrets never render; no floating "Load more" button
   await expect(section.locator('a[href="/prowler-scans/71"]').first()).toBeVisible();
-  await expect(section.locator(`a[href*="${FULL_SCAN_CHECK_ID}"]`).first()).toBeVisible();
   await expect(section).not.toContainText("must-not-render-raw-payload");
+  await expect(section.getByRole("button", { name: "Load more Prowler findings" })).toHaveCount(0);
 
-  // Cursor paging with retry appends muted failure finding
-  await section.getByRole("button", { name: "Load more Prowler findings", exact: true }).click();
+  // Cursor Pagination with retry moves to page 2 without dropping page 1 on transient failure, then pages back
+  const pagination = section.getByRole("navigation", { name: "Prowler scan findings pagination" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: /next/i }).click();
   await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
   await section.getByRole("button", { name: "Retry", exact: true }).click();
   expect(findingsRequests).toContain("/api/controls/12/prowler-findings?after=901");
   await expect(section.getByText(FULL_SCAN_FINDING_MUTED.checkTitle)).toBeVisible();
-  await expect(section.getByText(FULL_SCAN_FINDING_MUTED.suppressionNote!)).toBeVisible();
+  await expect(section.getByText("Muted in scanner")).toBeVisible();
   await expect(section).not.toContainText("must-not-render-full-scan-secret");
 
-  // Toggle includeSuperseded query parameter
+  // Open verification peek for muted finding to inspect suppression note and check link
+  await section.getByRole("button", { name: "Inspect receipt" }).first().click();
+  const mutedDrawer = page.getByRole("dialog");
+  await expect(mutedDrawer).toBeVisible();
+  await expect(mutedDrawer.getByText(FULL_SCAN_FINDING_MUTED.suppressionNote!)).toBeVisible();
+  await expect(mutedDrawer.locator(`a[href*="${FULL_SCAN_FINDING_MUTED.checkId}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mutedDrawer).toHaveCount(0);
+
+  // Return to page 1 via Previous pagination button
+  await pagination.getByRole("button", { name: /previous/i }).click();
+  await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
+
+  // Toggle includeSuperseded query parameter and verify unified Excepted status form
   await section.getByRole("combobox", { name: "Finding history" }).click();
   await page.getByRole("option", { name: "Include superseded scans", exact: true }).click();
   expect(findingsRequests).toContain("/api/controls/12/prowler-findings?includeSuperseded=true");
-  await expect(section.locator('a[href="/prowler-scans/68"]')).toBeVisible();
+  const findingsList = section.getByRole("list", { name: "Prowler scan findings", exact: true });
+  await expect(findingsList.locator('a[href="/prowler-scans/68"]')).toBeVisible();
+  await expect(findingsList.getByText("Excepted", { exact: true })).toBeVisible();
+  await expect(findingsList.getByText(/Approved/)).toHaveCount(0);
 
-  // Open offline verification receipt peek drawer
+  // Open offline verification receipt peek drawer for finding 901
   await section.getByRole("button", { name: "Inspect receipt" }).first().click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toBeVisible();
-  expect(verificationRequests).toEqual(["/api/prowler-imports/71/findings/901/verification"]);
+  expect(verificationRequests).toContain("/api/prowler-imports/71/findings/901/verification");
   await expect(drawer.getByText("open-compliance.prowler-finding.v1")).toBeVisible();
   await expect(drawer.getByText(truncateMiddle(FULL_SCAN_SOURCE_DIGEST))).toBeVisible();
+  await expect(drawer.locator(`a[href*="${FULL_SCAN_CHECK_ID}"]`)).toBeVisible();
   await expect(drawer.locator('a[href="/prowler-scans/71"]')).toBeVisible();
   await expect(drawer).not.toContainText("must-not-render-receipt-secret");
 

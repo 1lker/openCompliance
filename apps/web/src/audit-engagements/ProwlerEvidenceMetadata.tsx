@@ -15,13 +15,14 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { prowlerScanRecordHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { PeriodAnswerText } from "./EngagementStates";
-import type { AuditCheckEvidence, RecordPeriod } from "./types";
+import type { RecordPeriod } from "./types";
 
 export { parsePinnedProwlerCheck, type ParsedPinnedProwlerCheck };
 
@@ -34,7 +35,7 @@ function ProwlerFindingVerdict({ verdict }: { verdict: ProwlerEffectiveVerdict }
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <LifecycleText kind="exception" state="approved" detail="Excepted" />;
+      return <StatusMark form="done" label="Excepted" />;
   }
 }
 
@@ -92,7 +93,11 @@ export function ProwlerFindingMetadata({
           </Code>
         </MetadataListItem>
         <MetadataListItem label="Scanner check">
-          <Code size="inherit"><bdi>{finding.prowlerCheckId}</bdi></Code>
+          <Code size="inherit">
+            <bdi>
+              <BreakAtSeparators value={finding.prowlerCheckId} />
+            </bdi>
+          </Code>
         </MetadataListItem>
         <MetadataListItem label="Check">
           <Identifier value={finding.checkId} label="Prowler check ID" />
@@ -113,74 +118,49 @@ export function ProwlerFindingMetadata({
 }
 
 export function PinnedProwlerCheckMetadata({
-  checkId,
-  evidenceRevisionDigest,
   check,
-  checkEvidence,
   scanId,
 }: {
-  checkId: string;
-  evidenceRevisionDigest: string;
   check: Check;
-  checkEvidence: AuditCheckEvidence;
   /** Operator-only scan link ID when resolved from workspace scans; always omitted for reviewers. */
   scanId?: string;
 }) {
   const parsed = parsePinnedProwlerCheck(check);
-  const exceptionActive =
-    checkEvidence.exception?.state === "approved" || checkEvidence.coveredBy?.state === "approved";
 
   return (
-    <ContentStack>
-      <InlineRow>
-        <CheckResultBadge result={parsed.status} />
-        {exceptionActive && <LifecycleText kind="exception" state="approved" detail="Exception active" />}
-      </InlineRow>
+    <TightStack>
       <InlineFacts
         items={[
-          parsed.scannerVersion ? `Prowler ${parsed.scannerVersion}` : "Prowler scan",
           parsed.prowlerCheckId ? (
-            <MachineText type="supporting"><bdi>{parsed.prowlerCheckId}</bdi></MachineText>
-          ) : undefined,
-          parsed.accountId ? (
-            <>AWS account <MachineText type="supporting"><bdi>{parsed.accountId}</bdi></MachineText></>
-          ) : undefined,
-          parsed.region,
-          parsed.service,
-          parsed.scannerSuppressed
-            ? `Muted in scanner${parsed.rawStatusCode ? ` (${parsed.rawStatusCode})` : ""}`
-            : undefined,
+            <MachineText type="supporting">
+              <bdi>
+                <BreakAtSeparators value={parsed.prowlerCheckId} />
+              </bdi>
+            </MachineText>
+          ) : (
+            parsed.scannerVersion ? `Prowler ${parsed.scannerVersion}` : "Prowler scan"
+          ),
           <>Observed <CheckTimestamp value={parsed.checkedAt} /></>,
           scanId ? (
             <Link href={prowlerScanRecordHref(scanId)} hasUnderline>
               Scan #{scanId}
             </Link>
-          ) : undefined,
+          ) : (
+            parsed.region
+          ),
         ]}
       />
-      <Text type="supporting" color="secondary">
-        Resource{" "}
-        <Code size="inherit">
-          <BreakAtSeparators value={parsed.resourceId} />
-        </Code>
-      </Text>
-      {parsed.suppressionNote && (
-        <Text as="p" color="secondary">{parsed.suppressionNote}</Text>
-      )}
-      <Facts placement="page">
-        <MetadataListItem label="Evidence revision">
-          <Identifier value={evidenceRevisionDigest} label="evidence revision fingerprint" />
-        </MetadataListItem>
-        {parsed.sourceDigest && (
-          <MetadataListItem label="Source fingerprint">
-            <Identifier value={parsed.sourceDigest} label="source fingerprint" />
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Check">
-          <Identifier value={checkId} label="check ID" />
-        </MetadataListItem>
-      </Facts>
-    </ContentStack>
+      <InlineFacts
+        items={[
+          <MachineText type="supporting" color="secondary">
+            <bdi>
+              <BreakAtSeparators value={parsed.resourceId} />
+            </bdi>
+          </MachineText>,
+          parsed.suppressionNote ?? (parsed.scannerSuppressed ? "Muted in scanner" : undefined),
+        ]}
+      />
+    </TightStack>
   );
 }
 
@@ -225,10 +205,18 @@ export default function ProwlerEvidenceMetadata({
       )}
       <Facts placement="page">
         <MetadataListItem label="Resource">
-          <Code size="inherit"><bdi>{evidence.resourceId}</bdi></Code>
+          <Code size="inherit">
+            <bdi>
+              <BreakAtSeparators value={evidence.resourceId} />
+            </bdi>
+          </Code>
         </MetadataListItem>
         <MetadataListItem label="Scanner check">
-          <Code size="inherit"><bdi>{evidence.checkId}</bdi></Code>
+          <Code size="inherit">
+            <bdi>
+              <BreakAtSeparators value={evidence.checkId} />
+            </bdi>
+          </Code>
         </MetadataListItem>
         <MetadataListItem label="Prowler result">
           <Identifier value={evidence.id} label="Prowler result ID" />

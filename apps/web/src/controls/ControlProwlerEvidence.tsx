@@ -6,6 +6,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef } from "react";
@@ -33,11 +34,12 @@ import {
 import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { StatusMark } from "../ui/status/StatusMark";
 import {
   changesControl,
   lacksViewCapability,
@@ -93,7 +95,7 @@ function ProwlerVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <LifecycleText kind="exception" state="approved" detail="Excepted" />;
+      return <StatusMark form="done" label="Excepted" />;
   }
 }
 
@@ -186,7 +188,9 @@ export default function ControlProwlerEvidence({
     || (vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus === "loading");
 
   const nextBefore = vm.listState.kind === "ready" ? vm.listState.page.nextBefore : null;
-  const nextAfter = vm.findingsState.kind === "ready" ? vm.findingsState.data.nextAfter : null;
+  const showFindingsPagination =
+    vm.findingsState.kind === "ready"
+    && (vm.findingsPageNumber > 1 || vm.findingsHasMore);
 
   const hasHistoricalRevisions = vm.availableRevisions.some(
     (rev) => rev !== vm.effectiveCurrentRevision,
@@ -349,7 +353,11 @@ export default function ControlProwlerEvidence({
                     key={`${item.itemKind}:${item.itemKey}`}
                     lead={(
                       <InlineRow>
-                        <Text weight="semibold"><bdi>{item.itemKey}</bdi></Text>
+                        <MachineText>
+                          <bdi>
+                            <BreakAtSeparators value={item.itemKey} />
+                          </bdi>
+                        </MachineText>
                         {item.assessmentState === "not_assessed" ? (
                           <CoverageText coverage="not_assessed" />
                         ) : item.effectiveVerdict ? (
@@ -364,110 +372,145 @@ export default function ControlProwlerEvidence({
             </ContentStack>
           )}
 
-          {showFindingsFilter && (
-            <FilterBar>
-              <Selector
-                label="Finding history"
-                options={[
-                  { value: "current", label: "Current findings" },
-                  { value: "all", label: "Include superseded scans" },
-                ]}
-                value={vm.includeSuperseded ? "all" : "current"}
-                onChange={(value) => vm.changeIncludeSuperseded(value === "all")}
-                isDisabled={findingsBusy}
-              />
-            </FilterBar>
-          )}
+          {(hasFullScanContent || showFindingsFilter || showScopedEmpty) && (
+            <ContentStack aria-busy={findingsBusy || undefined}>
+              <Heading level={3} accessibilityLevel={subsectionLevel}>Findings</Heading>
 
-          {findingsData.findings.length > 0 && (
-            <DividerRows aria-label="Prowler scan findings">
-              {findingsData.findings.map((finding) => {
-                const captionId = `prowler-finding-${finding.id}`;
-                return (
-                  <RowWithAction
-                    key={finding.id}
-                    summary={(
-                      <ItemLines
-                        lead={(
-                          <InlineRow>
-                            <Text id={captionId} weight="semibold">
-                              <bdi>{finding.checkTitle}</bdi>
-                            </Text>
-                            <ProwlerVerdictMark verdict={finding.effectiveVerdict} />
-                            {finding.superseded && <LifecycleText kind="record" state="superseded" />}
-                          </InlineRow>
-                        )}
-                        supporting={(
-                          <InlineFacts
-                            items={[
-                              <MachineText type="supporting"><bdi>{finding.prowlerCheckId}</bdi></MachineText>,
-                              finding.region,
-                              finding.service,
-                              <>Observed <DateText value={finding.observedAt} withTime /></>,
-                              finding.scannerSuppressed ? `Muted in scanner (${finding.rawStatusCode})` : undefined,
-                              <Link href={prowlerScanRecordHref(finding.scanId)} hasUnderline>
-                                Scan #{finding.scanId}
-                              </Link>,
-                              finding.superseded && finding.supersededByScanId ? (
-                                <Link href={prowlerScanRecordHref(finding.supersededByScanId)} hasUnderline>
-                                  Superseded by scan #{finding.supersededByScanId}
-                                </Link>
-                              ) : undefined,
-                              <Link href={evidenceHref(finding.checkId)} hasUnderline>
-                                Open check
-                              </Link>,
-                            ]}
+              {showFindingsFilter && (
+                <FilterBar
+                  count={
+                    findingsData.findings.length > 0
+                      ? [
+                          `Showing ${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
+                          vm.findingsPageNumber > 1 ? `page ${vm.findingsPageNumber}` : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : undefined
+                  }
+                >
+                  <Selector
+                    label="Finding history"
+                    options={[
+                      { value: "current", label: "Current findings" },
+                      { value: "all", label: "Include superseded scans" },
+                    ]}
+                    value={vm.includeSuperseded ? "all" : "current"}
+                    onChange={(value) => vm.changeIncludeSuperseded(value === "all")}
+                    isDisabled={findingsBusy}
+                  />
+                </FilterBar>
+              )}
+
+              {vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus === "error" && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title="Could not load Prowler scan findings."
+                  endContent={
+                    <Button
+                      label="Retry"
+                      variant="secondary"
+                      onClick={vm.retryFindingsPage}
+                    />
+                  }
+                />
+              )}
+
+              {findingsData.findings.length > 0 && (
+                <DividerRows aria-label="Prowler scan findings">
+                  {findingsData.findings.map((finding) => {
+                    const captionId = `prowler-finding-${finding.id}`;
+                    return (
+                      <RowWithAction
+                        key={finding.id}
+                        summary={(
+                          <ItemLines
+                            lead={(
+                              <InlineRow>
+                                <Text id={captionId} weight="semibold">
+                                  <bdi>{finding.checkTitle}</bdi>
+                                </Text>
+                                <ProwlerVerdictMark verdict={finding.effectiveVerdict} />
+                                {finding.superseded && <LifecycleText kind="record" state="superseded" />}
+                              </InlineRow>
+                            )}
+                            supporting={(
+                              <InlineFacts
+                                items={[
+                                  <MachineText type="supporting">
+                                    <bdi>
+                                      <BreakAtSeparators value={finding.prowlerCheckId} />
+                                    </bdi>
+                                  </MachineText>,
+                                  <>Observed <DateText value={finding.observedAt} withTime /></>,
+                                  <Link href={prowlerScanRecordHref(finding.scanId)} hasUnderline>
+                                    Scan #{finding.scanId}
+                                  </Link>,
+                                ]}
+                              />
+                            )}
+                            body={(
+                              <InlineFacts
+                                items={[
+                                  <MachineText type="supporting" color="secondary">
+                                    <bdi>
+                                      <BreakAtSeparators value={finding.resourceId} />
+                                    </bdi>
+                                  </MachineText>,
+                                  finding.scannerSuppressed ? "Muted in scanner" : undefined,
+                                ]}
+                              />
+                            )}
                           />
                         )}
-                        body={(
-                          <TightStack>
-                            <Text type="supporting" color="secondary">
-                              Resource{" "}
-                              <Code size="inherit">
-                                <BreakAtSeparators value={finding.resourceId} />
-                              </Code>
-                            </Text>
-                            {finding.suppressionNote && (
-                              <Text color="secondary">{finding.suppressionNote}</Text>
-                            )}
-                          </TightStack>
+                        action={(
+                          <Button
+                            label="Inspect receipt"
+                            aria-describedby={captionId}
+                            variant="ghost"
+                            onClick={() => void vm.openVerification(finding)}
+                          />
                         )}
                       />
-                    )}
-                    action={(
-                      <Button
-                        label="Inspect receipt"
-                        aria-describedby={captionId}
-                        variant="ghost"
-                        onClick={() => void vm.openVerification(finding)}
-                      />
-                    )}
-                  />
-                );
-              })}
-            </DividerRows>
-          )}
+                    );
+                  })}
+                </DividerRows>
+              )}
 
-          {showScopedEmpty && (
-            <EmptyState
-              isCompact
-              headingLevel={subsectionLevel}
-              title={
-                vm.includeSuperseded
-                  ? "No Prowler scan findings have been recorded for this control yet."
-                  : "No current Prowler scan findings are recorded for this control."
-              }
-              description={
-                canImportScans
-                  ? "Import a full Prowler AWS JSON-OCSF scan from Prowler scans to record findings for this control."
-                  : "Findings appear here after an administrator or program manager imports a Prowler AWS scan."
-              }
-              actions={canReadScans ? (
-                <Link href={workspaceHref("prowler-scans")} hasUnderline>
-                  {canImportScans ? "Open Prowler scans" : "View Prowler scans"}
-                </Link>
-              ) : undefined}
-            />
+              {showScopedEmpty && (
+                <EmptyState
+                  isCompact
+                  headingLevel={subsectionLevel}
+                  title={
+                    vm.includeSuperseded
+                      ? "No Prowler scan findings have been recorded for this control yet."
+                      : "No current Prowler scan findings are recorded for this control."
+                  }
+                  description={
+                    canImportScans
+                      ? "Import a full Prowler AWS JSON-OCSF scan from Prowler scans to record findings for this control."
+                      : "Findings appear here after an administrator or program manager imports a Prowler AWS scan."
+                  }
+                  actions={canReadScans ? (
+                    <Link href={workspaceHref("prowler-scans")} hasUnderline>
+                      {canImportScans ? "Open Prowler scans" : "View Prowler scans"}
+                    </Link>
+                  ) : undefined}
+                />
+              )}
+
+              {showFindingsPagination && (
+                <Pagination
+                  variant="none"
+                  label="Prowler scan findings pagination"
+                  page={vm.findingsPageNumber}
+                  hasMore={vm.findingsHasMore}
+                  isDisabled={findingsBusy}
+                  onChange={vm.goToFindingsPage}
+                />
+              )}
+            </ContentStack>
           )}
 
           {showFullScanEmpty && (
@@ -486,32 +529,6 @@ export default function ControlProwlerEvidence({
                 </Link>
               ) : undefined}
             />
-          )}
-
-          {vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus === "error" && (
-            <Banner
-              status="error"
-              role="alert"
-              title="Could not load more Prowler scan findings."
-              endContent={
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  onClick={() => void vm.loadFindings(nextAfter)}
-                />
-              }
-            />
-          )}
-
-          {nextAfter && vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus !== "error" && (
-            <Actions>
-              <Button
-                label="Load more Prowler findings"
-                variant="secondary"
-                isLoading={vm.findingsState.pagingStatus === "loading"}
-                onClick={() => void vm.loadFindings(nextAfter)}
-              />
-            </Actions>
           )}
         </ContentStack>
       )}
@@ -646,7 +663,7 @@ export default function ControlProwlerEvidence({
                   <TightStack key={item.id}>
                     <InlineRow>
                       <Text weight="semibold">
-                        Prowler {item.scannerVersion} · {item.checkId}
+                        Prowler {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
                       </Text>
                       <ScannerVerdictText verdict={item.reportedVerdict} />
                       <ScannerCoverageText coverage={item.reportedCoverage} />
@@ -754,7 +771,7 @@ export default function ControlProwlerEvidence({
           ) : undefined}
         >
           {vm.verificationState.kind === "loading" && (
-            <RegionSkeleton label="Loading offline verification receipt" rows={3} />
+            <PeekSkeleton label="Loading offline verification receipt" />
           )}
 
           {vm.verificationState.kind === "error" && (
@@ -778,6 +795,41 @@ export default function ControlProwlerEvidence({
 
           {vm.verificationState.kind === "ready" && (
             <>
+              <PeekBlock title="Finding status">
+                <ContentStack>
+                  <InlineRow>
+                    <ProwlerVerdictMark verdict={vm.verificationState.finding.effectiveVerdict} />
+                    {vm.verificationState.finding.superseded && (
+                      <LifecycleText kind="record" state="superseded" />
+                    )}
+                    <Text type="supporting" color="secondary">
+                      Raw status: {vm.verificationState.receipt.finding.rawStatusCode}
+                    </Text>
+                  </InlineRow>
+                  {vm.verificationState.finding.scannerSuppressed && (
+                    <Text color="secondary">
+                      {vm.verificationState.finding.suppressionNote
+                        ?? `Muted in scanner (${vm.verificationState.finding.rawStatusCode}).`}
+                    </Text>
+                  )}
+                  {vm.verificationState.finding.superseded && vm.verificationState.finding.supersededByScanId && (
+                    <Text color="secondary">
+                      Superseded by{" "}
+                      <Link
+                        href={prowlerScanRecordHref(vm.verificationState.finding.supersededByScanId)}
+                        hasUnderline
+                      >
+                        Scan #{vm.verificationState.finding.supersededByScanId}
+                      </Link>
+                      .
+                    </Text>
+                  )}
+                  <Link href={evidenceHref(vm.verificationState.finding.checkId)} hasUnderline>
+                    Open recorded check in Evidence
+                  </Link>
+                </ContentStack>
+              </PeekBlock>
+
               <PeekBlock title="Receipt summary">
                 <Facts placement="peek">
                   <MetadataListItem label="Format">
@@ -812,17 +864,21 @@ export default function ControlProwlerEvidence({
               <PeekBlock title="Attested finding">
                 <Facts placement="peek">
                   <MetadataListItem label="Prowler check">
-                    <Code size="inherit">
-                      <bdi>{vm.verificationState.receipt.finding.prowlerCheckId}</bdi>
-                    </Code>
+                    <MachineText>
+                      <bdi>
+                        <BreakAtSeparators value={vm.verificationState.receipt.finding.prowlerCheckId} />
+                      </bdi>
+                    </MachineText>
                   </MetadataListItem>
                   <MetadataListItem label="Region & service">
                     <Text>{vm.verificationState.receipt.finding.region} · {vm.verificationState.receipt.finding.service}</Text>
                   </MetadataListItem>
                   <MetadataListItem label="Resource">
-                    <Code size="inherit">
-                      <BreakAtSeparators value={vm.verificationState.receipt.finding.resourceId} />
-                    </Code>
+                    <MachineText>
+                      <bdi>
+                        <BreakAtSeparators value={vm.verificationState.receipt.finding.resourceId} />
+                      </bdi>
+                    </MachineText>
                   </MetadataListItem>
                   <MetadataListItem label="Source">
                     <Identifier

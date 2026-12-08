@@ -6,8 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listProwlerScanImports } from "../controls/prowlerEvidenceTransport";
 import { withRequestTimeout } from "../requestTimeout";
-import { ContentStack, Rows } from "../ui/layout";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { ContentStack, InlineRow, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { isAuthError, parsePinnedCheckEvidence, sameAccess, selectionKey, selectionMatches } from "./helpers";
@@ -181,6 +184,10 @@ export default function PinnedProwlerEvidence({
               const parsedCheck =
                 state.kind === "ready" ? parsePinnedCheckEvidence(state.checkEvidence.evidence) : null;
               const prowlerParsed = parsedCheck ? parsePinnedProwlerCheck(parsedCheck) : null;
+              const exceptionActive =
+                state.kind === "ready"
+                && (state.checkEvidence.exception?.state === "approved"
+                  || state.checkEvidence.coveredBy?.state === "approved");
               const resolvedScanId =
                 access?.role === "operator" && prowlerParsed?.sourceDigest
                   ? scanIdByDigest[prowlerParsed.sourceDigest]
@@ -190,7 +197,13 @@ export default function PinnedProwlerEvidence({
                 <ListItem
                   key={key}
                   align="start"
-                  label={<WrittenText>{selection.title}</WrittenText>}
+                  label={(
+                    <InlineRow>
+                      <WrittenText>{selection.title}</WrittenText>
+                      {prowlerParsed && <CheckResultBadge result={prowlerParsed.status} />}
+                      {exceptionActive && <StatusMark form="done" label="Excepted" />}
+                    </InlineRow>
+                  )}
                   description={
                     state.kind === "loading" ? (
                       <Spinner label={`Loading pinned Prowler finding ${selection.title}`} />
@@ -210,10 +223,7 @@ export default function PinnedProwlerEvidence({
                       />
                     ) : parsedCheck ? (
                       <PinnedProwlerCheckMetadata
-                        checkId={selection.checkId}
-                        evidenceRevisionDigest={selection.evidenceRevisionDigest}
                         check={parsedCheck}
-                        checkEvidence={state.checkEvidence}
                         scanId={resolvedScanId}
                       />
                     ) : (
@@ -253,7 +263,7 @@ export default function PinnedProwlerEvidence({
                 align="start"
                 label={
                   <WrittenText>
-                    Prowler {evidence.scannerVersion} · {evidence.checkId}
+                    Prowler {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
                   </WrittenText>
                 }
                 description={<ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />}

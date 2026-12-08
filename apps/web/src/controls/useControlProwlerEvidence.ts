@@ -7,7 +7,6 @@ import {
   listProwlerEvidence,
   mapProwlerAttachError,
   mergeProwlerEvidence,
-  mergeProwlerFindings,
   prowlerRetryKey,
   readProwlerFindingVerification,
   readProwlerReportFile,
@@ -118,6 +117,11 @@ export function useControlProwlerEvidence({
   const effectiveCurrentRevision = currentRevision ?? revision;
 
   const [findingsState, setFindingsState] = useState<ProwlerFindingsState>({ kind: "loading" });
+  const [findingsCursorHistory, setFindingsCursorHistory] = useState<string[]>([]);
+  const [failedFindingsPage, setFailedFindingsPage] = useState<{
+    after: string | null;
+    history: string[];
+  } | null>(null);
   const [includeSuperseded, setIncludeSuperseded] = useState(false);
   const [verificationState, setVerificationState] = useState<ProwlerVerificationState>({ kind: "closed" });
 
@@ -144,6 +148,7 @@ export function useControlProwlerEvidence({
   const onReloadControlRef = useRef(onReloadControl);
   const effectiveCurrentRevisionRef = useRef(effectiveCurrentRevision);
   const includeSupersededRef = useRef(includeSuperseded);
+  const findingsCursorHistoryRef = useRef(findingsCursorHistory);
 
   useLayoutEffect(() => {
     onAccessErrorRef.current = onAccessError;
@@ -151,6 +156,7 @@ export function useControlProwlerEvidence({
     onReloadControlRef.current = onReloadControl;
     effectiveCurrentRevisionRef.current = effectiveCurrentRevision;
     includeSupersededRef.current = includeSuperseded;
+    findingsCursorHistoryRef.current = findingsCursorHistory;
   });
 
   const handleAccessError = useCallback((failure: unknown) => {
@@ -162,6 +168,9 @@ export function useControlProwlerEvidence({
     fileReadSeq.current += 1;
     setUploadState({ kind: "closed" });
     setVerificationState({ kind: "closed" });
+    setFindingsCursorHistory([]);
+    findingsCursorHistoryRef.current = [];
+    setFailedFindingsPage(null);
     const reason: ProwlerScopeUnavailableReason =
       failure instanceof ApiError && (failure.status === 401 || failure.status === 403)
         ? "unauthorized"
@@ -171,8 +180,13 @@ export function useControlProwlerEvidence({
     return true;
   }, []);
 
-  const loadFindings = useCallback(
-    async (after: string | null = null, nextIncludeSuperseded?: boolean) => {
+  const loadFindingsPage = useCallback(
+    async (
+      after: string | null,
+      targetHistory: string[],
+      nextIncludeSuperseded?: boolean,
+      replaceWhileLoading = false,
+    ) => {
       const rootSignal = lifetime.current?.signal;
       if (!rootSignal || rootSignal.aborted) return;
       if (stableAccess.role !== "operator") {
@@ -191,11 +205,12 @@ export function useControlProwlerEvidence({
       const signal = AbortSignal.any([rootSignal, controller.signal]);
       const supersededFlag = nextIncludeSuperseded ?? includeSupersededRef.current;
 
-      if (after === null) {
+      setFailedFindingsPage(null);
+      if (replaceWhileLoading) {
         setFindingsState({ kind: "loading" });
       } else {
         setFindingsState((prev) =>
-          prev.kind === "ready" ? { ...prev, pagingStatus: "loading" } : prev,
+          prev.kind === "ready" ? { ...prev, pagingStatus: "loading" } : { kind: "loading" },
         );
       }
 
@@ -207,19 +222,10 @@ export function useControlProwlerEvidence({
           bounded(signal),
         );
         if (signal.aborted || findingsSeq.current !== seq) return;
-        setFindingsState((prev) => {
-          if (after !== null && prev.kind === "ready") {
-            return {
-              kind: "ready",
-              data: {
-                ...next,
-                findings: mergeProwlerFindings(prev.data.findings, next.findings),
-              },
-              pagingStatus: "idle",
-            };
-          }
-          return { kind: "ready", data: next, pagingStatus: "idle" };
-        });
+        findingsCursorHistoryRef.current = targetHistory;
+        setFindingsCursorHistory(targetHistory);
+        setFailedFindingsPage(null);
+        setFindingsState({ kind: "ready", data: next, pagingStatus: "idle" });
       } catch (failure) {
         if (signal.aborted || findingsSeq.current !== seq) return;
         if (
@@ -233,16 +239,25 @@ export function useControlProwlerEvidence({
           return;
         }
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          setFindingsCursorHistory([]);
+          findingsCursorHistoryRef.current = [];
+          setFailedFindingsPage(null);
           setFindingsState({ kind: "scope_unavailable", reason: "unauthorized" });
           return;
         }
         if (failure instanceof ApiError && failure.status === 404) {
+          setFindingsCursorHistory([]);
+          findingsCursorHistoryRef.current = [];
+          setFailedFindingsPage(null);
           setFindingsState({ kind: "scope_unavailable", reason: "control_unavailable" });
           return;
         }
-        if (after !== null) {
+        if (!replaceWhileLoading) {
+          setFailedFindingsPage({ after, history: targetHistory });
           setFindingsState((prev) =>
-            prev.kind === "ready" ? { ...prev, pagingStatus: "error" } : prev,
+            prev.kind === "ready"
+              ? { ...prev, pagingStatus: "error" }
+              : { kind: "error", message: "Could not load Prowler scan findings." },
           );
           return;
         }
@@ -262,13 +277,58 @@ export function useControlProwlerEvidence({
     [handleAccessError, id, stableAccess],
   );
 
+  const loadFindings = useCallback(
+    async (after: string | null = null, nextIncludeSuperseded?: boolean) => {
+      if (after === null) {
+        findingsCursorHistoryRef.current = [];
+        setFindingsCursorHistory([]);
+        await loadFindingsPage(null, [], nextIncludeSuperseded, true);
+        return;
+      }
+      const nextHistory = [...findingsCursorHistoryRef.current, after];
+      await loadFindingsPage(after, nextHistory, nextIncludeSuperseded, false);
+    },
+    [loadFindingsPage],
+  );
+
+  const findingsPageNumber = findingsCursorHistory.length + 1;
+  const findingsHasMore =
+    findingsState.kind === "ready" && findingsState.data.nextAfter !== null;
+
+  const goToFindingsPage = useCallback(
+    (targetPage: number) => {
+      if (findingsState.kind !== "ready" || findingsState.pagingStatus === "loading") return;
+      const currentHistory = findingsCursorHistoryRef.current;
+      const currentPage = currentHistory.length + 1;
+      const nextAfter = findingsState.data.nextAfter;
+      if (targetPage > currentPage && nextAfter !== null) {
+        void loadFindingsPage(nextAfter, [...currentHistory, nextAfter], undefined, false);
+      } else if (targetPage < currentPage) {
+        const nextHistory = currentHistory.slice(0, Math.max(targetPage - 1, 0));
+        void loadFindingsPage(nextHistory.at(-1) ?? null, nextHistory, undefined, false);
+      }
+    },
+    [findingsState, loadFindingsPage],
+  );
+
+  const retryFindingsPage = useCallback(() => {
+    if (failedFindingsPage) {
+      void loadFindingsPage(failedFindingsPage.after, failedFindingsPage.history, undefined, false);
+      return;
+    }
+    void loadFindings(null);
+  }, [failedFindingsPage, loadFindings, loadFindingsPage]);
+
   const changeIncludeSuperseded = useCallback(
     (next: boolean) => {
       setIncludeSuperseded(next);
       includeSupersededRef.current = next;
-      void loadFindings(null, next);
+      findingsCursorHistoryRef.current = [];
+      setFindingsCursorHistory([]);
+      setFailedFindingsPage(null);
+      void loadFindingsPage(null, [], next, true);
     },
-    [loadFindings],
+    [loadFindingsPage],
   );
 
   const openVerification = useCallback(
@@ -442,6 +502,9 @@ export function useControlProwlerEvidence({
     pendingRequest.current = undefined;
     setIncludeSuperseded(false);
     includeSupersededRef.current = false;
+    setFindingsCursorHistory([]);
+    findingsCursorHistoryRef.current = [];
+    setFailedFindingsPage(null);
     setVerificationState({ kind: "closed" });
     setUploadState({ kind: "closed" });
     setLegacyDisabledMidSession(false);
@@ -832,9 +895,13 @@ export function useControlProwlerEvidence({
 
   return {
     findingsState,
+    findingsPageNumber,
+    findingsHasMore,
     includeSuperseded,
     verificationState,
     loadFindings,
+    goToFindingsPage,
+    retryFindingsPage,
     changeIncludeSuperseded,
     openVerification,
     closeVerification,

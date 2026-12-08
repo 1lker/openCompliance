@@ -1361,6 +1361,14 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("arn:aws:s3:us-west-2:111122223333:bucket/prod-logs")).toBeVisible();
   await expect(pinned.locator('a[href="/prowler-scans/71"]')).toBeVisible();
+  // Full-scan list rows keep identifiers out of list rows and surface them in the Inspect panel
+  await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
+  await pinned.getByRole("button", { name: "Inspect", exact: true }).first().click();
+  const inspectPanel = page.getByRole("region", { name: pinnedProwlerCheck902.title, exact: true });
+  await expect(inspectPanel).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(prowlerCheckId1), { exact: true })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 });
@@ -1415,9 +1423,17 @@ test("assigned reviewer reads pinned full-scan Prowler checks and legacy project
   await expect(pinned).toBeVisible();
   await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("Muted in Prowler allowlist; still counts as a failure in openCompliance.")).toBeVisible();
-  await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toBeVisible();
-  await expect(pinned.getByText(truncateMiddle(digestA), { exact: true }).first()).toBeVisible();
+  // Full-scan list row omits inline Identifier chips; legacy row without Inspect preserves its source fingerprint
+  await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
+  await expect(pinned.getByText(truncateMiddle(digestA), { exact: true })).toHaveCount(1);
   await expect(pinned.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
+  // Clicking Inspect surfaces Evidence revision, Source fingerprint, and Check identifiers in PinnedEvidencePanel
+  await pinned.getByRole("button", { name: "Inspect", exact: true }).click();
+  const inspectPanel = page.getByRole("region", { name: pinnedProwlerCheck902.title, exact: true });
+  await expect(inspectPanel).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toBeVisible();
+  await expect(inspectPanel.getByText(truncateMiddle(prowlerCheckId1), { exact: true })).toBeVisible();
   // Reviewer never gets outbound operator links and never calls operator catalogs or /api/prowler-imports
   await expect(pinned.getByRole("link")).toHaveCount(0);
   expect(forbiddenCalls).toBe(0);
