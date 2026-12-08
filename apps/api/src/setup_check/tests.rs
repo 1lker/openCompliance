@@ -178,6 +178,18 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("skipped", "not_enabled")
     );
     assert_eq!(
+        status_of(&own, "azure_devops_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "bitbucket_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "gitlab_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
         status_of(&own, "crowdstrike_falcon_connection"),
         ("skipped", "not_enabled")
     );
@@ -330,6 +342,9 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -411,10 +426,19 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
     let jumpcloud_file = directory.path().join("jumpcloud-api-key");
+    let ado_file = directory.path().join("ado-pat");
+    let bb_file = directory.path().join("bb-token");
+    let gl_file = directory.path().join("gl-token");
+    let ado_pat = "setup-check-ado-pat-sentinel";
+    let bb_token = "setup-check-bb-token-sentinel";
+    let gl_token = "setup-check-gl-token-sentinel";
     std::fs::write(&entra_file, entra_secret).unwrap();
     std::fs::write(&okta_file, &okta_key_pem).unwrap();
     std::fs::write(&rippling_file, rippling_token).unwrap();
     std::fs::write(&jumpcloud_file, jumpcloud_api_key).unwrap();
+    std::fs::write(&ado_file, ado_pat).unwrap();
+    std::fs::write(&bb_file, bb_token).unwrap();
+    std::fs::write(&gl_file, gl_token).unwrap();
     let supabase_token = "sbp_setup_check_supabase_secret";
     let supabase_file = directory.path().join("supabase-token");
     std::fs::write(&supabase_file, supabase_token).unwrap();
@@ -427,6 +451,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let netlify_token = "nfp_setup_check_netlify_secret";
     let netlify_file = directory.path().join("netlify-token");
     std::fs::write(&netlify_file, netlify_token).unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
 
     let configured_target = |owner: &str| {
         let entra_entries = [
@@ -506,6 +535,27 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 netlify_file.to_str().unwrap(),
             ),
         ];
+        let ado_entries = [
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                ado_file.to_str().unwrap(),
+            ),
+        ];
+        let bb_entries = [
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_file.to_str().unwrap(),
+            ),
+        ];
+        let gl_entries = [
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_file.to_str().unwrap(),
+            ),
+        ];
         let find = |entries: &[(&str, &str)]| {
             let owned: Vec<(String, String)> = entries
                 .iter()
@@ -530,11 +580,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
-            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), || {
-                Ok(Some(
-                    open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
-                ))
-            }),
+            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), enc),
             supabase: live::supabase::load_with(&policy, true, find(&supabase_entries)),
             vercel: live::vercel::load_with(&policy, true, find(&vercel_entries)),
             cloudflare: live::cloudflare::load_with(&policy, true, find(&cloudflare_entries)),
@@ -545,6 +591,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: live::azure_devops::load_with(&policy, true, find(&ado_entries), enc),
+            bitbucket: live::bitbucket::load_with(&policy, true, find(&bb_entries), enc),
+            gitlab: live::gitlab::load_with(&policy, true, find(&gl_entries), enc),
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -575,6 +624,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -604,6 +656,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::VercelConnection,
         ProbeId::CloudflareConnection,
         ProbeId::NetlifyConnection,
+        ProbeId::AzureDevopsConnection,
+        ProbeId::BitbucketConnection,
+        ProbeId::GitlabConnection,
     ] {
         let find = |report: &SetupCheck| {
             serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
@@ -621,6 +676,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             | ProbeId::VercelWorkspace
             | ProbeId::CloudflareWorkspace
             | ProbeId::NetlifyWorkspace
+            | ProbeId::AzureDevopsWorkspace
+            | ProbeId::BitbucketWorkspace
+            | ProbeId::GitlabWorkspace
     )));
 
     let own_target = configured_target(&workspace);
@@ -669,6 +727,30 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         assert_eq!(status_of(&own_json, conn_id), ("ok", "configured"));
         assert_eq!(status_of(&own_json, ws_id), ("ok", "workspace_exists"));
     }
+    assert_eq!(
+        status_of(&own_json, "azure_devops_connection"),
+        ("ok", "pat_configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "azure_devops_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "bitbucket_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "bitbucket_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "gitlab_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "gitlab_workspace"),
+        ("ok", "workspace_exists")
+    );
     let serialized = own_json.to_string();
     assert!(!serialized.contains(entra_secret));
     assert!(!serialized.contains(rippling_token));
@@ -677,6 +759,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     assert!(!serialized.contains(vercel_token));
     assert!(!serialized.contains(cloudflare_token));
     assert!(!serialized.contains(netlify_token));
+    assert!(!serialized.contains(ado_pat));
+    assert!(!serialized.contains(bb_token));
+    assert!(!serialized.contains(gl_token));
     for line in okta_key_pem
         .lines()
         .filter(|line| !line.starts_with("-----") && !line.is_empty())
@@ -783,6 +868,9 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: live::intune::load_with(&policy, true, find(&intune_entries)),
             jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -813,6 +901,9 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -976,6 +1067,9 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: live::crowdstrike_falcon::load_with(
                 &policy,
                 true,
@@ -1014,6 +1108,9 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         evidence_directory: None,

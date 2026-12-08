@@ -20,6 +20,8 @@ pub mod vulnerabilities;
 
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
+use open_compliance_azure_devops::azure_devops;
+use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_core::{
@@ -33,6 +35,7 @@ use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};
 use open_compliance_github_client::github_approval;
+use open_compliance_gitlab::gitlab;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::rippling;

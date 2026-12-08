@@ -167,7 +167,7 @@ pub(crate) async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, 
         .await
         .unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
         .await
         .unwrap();
     (
@@ -423,7 +423,7 @@ pub(crate) async fn post(
         .await
         .unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
         .await
         .unwrap();
     (
@@ -1328,6 +1328,9 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             mongodb_atlas_interval_hours: None,
             intune_interval_hours: None,
             jamf_pro_interval_hours: None,
+            azure_devops_interval_hours: None,
+            bitbucket_interval_hours: None,
+            gitlab_interval_hours: None,
             crowdstrike_falcon_interval_hours: None,
             microsoft_defender_endpoint_interval_hours: None,
         },

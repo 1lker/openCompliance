@@ -655,6 +655,147 @@ export const connections = {
       },
     },
   },
+  azureDevOps: {
+    path: "**/api/connectors/azure-devops",
+    rulePath: "**/api/test-catalog/ado-merged-pr-approved",
+    notSetUp: {
+      access: operator, configured: false, configuredAuthKind: null, connection: null, health: "not_configured",
+      scopes: [], repositories: [], notCovered: [], latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, configuredAuthKind: "entra_client_secret",
+      connection: {
+        organization: "northwind", authKind: "entra_client_secret",
+        tenantId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", clientId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        auditingPolicyConfirmed: null, schedule: { enabled: true, intervalHours: 24 },
+        nextRunAt: "2026-12-08T09:00:00Z", running: false, disconnected: false, disconnectedAt: null,
+        connectedAt: "2026-12-06T10:00:00Z",
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      health: "verified",
+      scopes: [{ scope: "vso.code", purpose: "Read repositories, completed pull requests and branch policy configurations." }],
+      repositories: [],
+      notCovered: [],
+      latestRun: {
+        id: 1, organization: "northwind", trigger: "scheduled", startedAt: "2026-12-07T08:59:00Z",
+        finishedAt: "2026-12-07T09:00:00Z", complete: true, failure: null,
+        checks: [{
+          checkId: "chk-ado-audit-1", ruleId: "ado-auditing-on", targetId: "northwind", targetName: "northwind",
+          outcome: "passed", coverage: "complete",
+        }],
+        receipt: { organization: "northwind", startedAt: "2026-12-07T08:59:00Z", finishedAt: "2026-12-07T09:00:00Z", prReceipts: [], entries: [] },
+      },
+    },
+    emergencyRule: {
+      access: operator,
+      entry: {
+        ruleId: "ado-merged-pr-approved", provider: "azure_devops", title: "Completed pull requests approved",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["vso.code"], requirements: [],
+        resourceScope: "Completed pull requests into the production branch.",
+        howToFix: "Configure branch policies and emergency-change settings.",
+        version: "ado-merged-pr-approved@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
+    },
+  },
+  bitbucket: {
+    path: "**/api/connectors/bitbucket",
+    rulePath: "**/api/test-catalog/bitbucket-merged-pr-approved",
+    notSetUp: {
+      access: operator, configured: false, encryptionConfigured: false, requiredScopes: [], connection: null,
+      repositories: [], notCovered: [], retrospectiveApprovals: [], manualEvidence: [], latestRun: null,
+      health: "not_configured",
+    },
+    connected: {
+      access: operator, configured: true, encryptionConfigured: true,
+      requiredScopes: [{ scope: "read:pullrequest:bitbucket", reason: "Read merged pull requests, participants, and activity logs for change-approval checks." }],
+      connection: {
+        bbWorkspace: "northwind-eng", accountEmail: "compliance-bot@northwind.example", apiBaseUrl: "https://api.bitbucket.org",
+        intervalHours: 24, scheduleEnabled: true, nextDueAt: "2026-12-08T09:00:00Z", connected: true,
+        connectedAt: "2026-12-06T10:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+        disconnectedAt: null, disconnectedBy: null,
+      },
+      repositories: [], notCovered: [], retrospectiveApprovals: [], manualEvidence: [],
+      latestRun: {
+        id: 41, bbWorkspace: "northwind-eng", trigger: "scheduled", startedAt: "2026-12-07T08:59:10Z",
+        finishedAt: "2026-12-07T09:00:00Z", complete: true, failure: null,
+        checks: [{
+          checkId: "bb-pr-approved-01", ruleId: "bitbucket-merged-pr-approved", targetId: "northwind-eng",
+          targetName: "northwind-eng/payments-api", outcome: "passed",
+          description: "All merged pull requests were independently approved.",
+        }],
+      },
+      health: "verified",
+    },
+    emergencyRule: {
+      access: operator,
+      entry: {
+        ruleId: "bitbucket-merged-pr-approved", provider: "bitbucket", title: "Bitbucket merged pull requests approved",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["read:pullrequest:bitbucket"], requirements: [],
+        resourceScope: "Selected Bitbucket Cloud repositories.",
+        howToFix: "Require independent reviewer approval.",
+        version: "bitbucket-merged-pr-approved@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
+    },
+  },
+  gitlab: {
+    path: "**/api/connectors/gitlab",
+    mergedMrRulePath: "**/api/test-catalog/gitlab-merged-mr-approved",
+    approvalRulePath: "**/api/test-catalog/gitlab-approval-rule-on-production-branch",
+    notSetUp: {
+      access: operator, configured: false, connected: false, requiredScopes: ["read_api"], connection: null,
+      projects: [], latestRun: null, health: "not_configured", healthReason: null,
+    },
+    connected: {
+      access: operator, configured: true, connected: true, requiredScopes: ["read_api"],
+      connection: {
+        baseUrl: "https://gitlab.northwind.example", hasPrivateCa: true, tokenName: "oc-read-api-prod",
+        tokenScopes: ["read_api"], tokenExpiresAt: "2027-03-01T00:00:00Z", tokenExpiryWarningDays: 30,
+        tokenExpiryWarning: null, intervalHours: 24, scheduleEnabled: true, nextRunAt: "2026-12-08T14:30:00Z",
+        connectedAt: "2026-12-06T08:00:00Z", disconnectedAt: null,
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      projects: [],
+      latestRun: {
+        id: 1, baseUrl: "https://gitlab.northwind.example", trigger: "scheduled", requestedByMemberId: null,
+        startedAt: "2026-12-07T14:29:00Z", finishedAt: "2026-12-07T14:30:00Z", complete: true, failure: null,
+        checks: [{
+          checkId: "chk-gl-mr-101", ruleId: "gitlab-merged-mr-approved", projectId: 101,
+          projectPath: "northwind/platform/billing-api", outcome: "passed", coverage: "complete", reusedWindow: false,
+        }],
+        tokenExpiryWarning: null,
+      },
+      health: "verified", healthReason: null,
+    },
+    mergedMrRule: {
+      access: operator,
+      entry: {
+        ruleId: "gitlab-merged-mr-approved", provider: "gitlab", title: "Merged merge requests approved",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["read_api"], requirements: [],
+        resourceScope: "Selected GitLab projects.",
+        howToFix: "Require independent reviewer approval.",
+        version: "gitlab-merged-mr-approved@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
+    },
+    approvalRule: {
+      access: operator,
+      entry: {
+        ruleId: "gitlab-approval-rule-on-production-branch", provider: "gitlab",
+        title: "Approval rule on production branch",
+        state: "run", connectorHealth: "verified", cadence: { kind: "scheduled", intervalHours: 24 },
+        scopes: [], permissions: ["read_api"], requirements: [],
+        resourceScope: "Selected GitLab projects.",
+        howToFix: "Configure a production-branch approval rule.",
+        version: "gitlab-approval-rule-on-production-branch@1", versions: [],
+      },
+      controls: [], intendedControls: [], starterControls: [], detachedControls: [], runs: [], nextAfter: null, settings: [],
+    },
+  },
 } as const;
 
 const emailDomain = {
@@ -915,6 +1056,9 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.mongodbAtlas.path, (route) => route.fulfill({ json: connections.mongodbAtlas.notSetUp }));
   await page.route(connections.intune.path, (route) => route.fulfill({ json: connections.intune.notSetUp }));
   await page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.notSetUp }));
+  await page.route(connections.azureDevOps.path, (route) => route.fulfill({ json: connections.azureDevOps.notSetUp }));
+  await page.route(connections.bitbucket.path, (route) => route.fulfill({ json: connections.bitbucket.notSetUp }));
+  await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.notSetUp }));
   await page.route(connections.crowdstrikeFalcon.path, (route) => route.fulfill({ json: connections.crowdstrikeFalcon.notSetUp }));
   await page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.notSetUp }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));

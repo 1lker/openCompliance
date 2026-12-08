@@ -83,6 +83,31 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/jamf-pro/schedule", "POST /api/connectors/jamf-pro/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements["jamf-pro"]?.requires);
   }
+  for (const route of [
+    "POST /api/connectors/azure-devops/connect", "POST /api/connectors/azure-devops/disconnect",
+    "POST /api/connectors/azure-devops/runs", "POST /api/connectors/azure-devops/schedule",
+    "POST /api/connectors/azure-devops/repositories/{repositoryId}",
+    "POST /api/connectors/azure-devops/retrospective-approvals",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["azure-devops"]?.requires);
+  }
+  for (const route of [
+    "POST /api/connectors/bitbucket/connect", "POST /api/connectors/bitbucket/disconnect",
+    "POST /api/connectors/bitbucket/runs", "POST /api/connectors/bitbucket/schedule",
+    "POST /api/connectors/bitbucket/repositories/{repositoryUuid}",
+    "POST /api/connectors/bitbucket/retrospective-approvals",
+    "POST /api/connectors/bitbucket/manual-evidence",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.bitbucket?.requires);
+  }
+  for (const route of [
+    "POST /api/connectors/gitlab/connect", "POST /api/connectors/gitlab/disconnect",
+    "POST /api/connectors/gitlab/runs", "POST /api/connectors/gitlab/schedule",
+    "POST /api/connectors/gitlab/projects/{projectId}",
+    "POST /api/connectors/gitlab/retrospective-approvals",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.gitlab?.requires);
+  }
   for (const route of ["POST /api/connectors/crowdstrike-falcon/schedule", "POST /api/connectors/crowdstrike-falcon/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements["crowdstrike-falcon"]?.requires);
   }
@@ -129,6 +154,9 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "mongodb-atlas")).toBe(true);
   expect(lacksViewCapability(controlOwner, "intune")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jamf-pro")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "azure-devops")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "bitbucket")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "gitlab")).toBe(true);
   expect(lacksViewCapability(controlOwner, "crowdstrike-falcon")).toBe(true);
   expect(lacksViewCapability(controlOwner, "microsoft-defender-endpoint")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);

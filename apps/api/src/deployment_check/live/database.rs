@@ -200,6 +200,18 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let azure_devops = match &target.azure_devops {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let bitbucket = match &target.bitbucket {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let gitlab = match &target.gitlab {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let crowdstrike_falcon = match &target.crowdstrike_falcon {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -228,6 +240,9 @@ pub(super) async fn connector_workspaces(
         (ProbeId::MongodbAtlasWorkspace, mongodb_atlas),
         (ProbeId::IntuneWorkspace, intune),
         (ProbeId::JamfProWorkspace, jamf_pro),
+        (ProbeId::AzureDevopsWorkspace, azure_devops),
+        (ProbeId::BitbucketWorkspace, bitbucket),
+        (ProbeId::GitlabWorkspace, gitlab),
         (ProbeId::CrowdstrikeFalconWorkspace, crowdstrike_falcon),
         (
             ProbeId::MicrosoftDefenderEndpointWorkspace,

@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    aws_connector, azure, cloudflare,
+    aws_connector, azure, azure_devops, bitbucket, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
@@ -25,10 +25,10 @@ use crate::{
     crowdstrike_falcon, digitalocean_connector, entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    gitlab, google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
-    test_catalog_routes::PlatformConfigs,
+    test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     vercel,
 };
 
@@ -411,6 +411,16 @@ async fn bootstraps(
             has_connection: true,
         });
     }
+    items.extend(
+        db_connector_bootstraps(
+            database,
+            workspace,
+            &platforms.azure_devops,
+            &platforms.bitbucket,
+            &platforms.gitlab,
+        )
+        .await?,
+    );
     if let Some(config) =
         crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
     {
@@ -449,6 +459,133 @@ fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Con
     github_routes::connection(state).filter(|connection| connection.workspace() == workspace)
 }
 
+/// Setting name shown in the inventory when Azure DevOps uses secretless managed identity.
+const AZURE_DEVOPS_MANAGED_IDENTITY_SETTING: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
+
+/// Workspace-stored code-host connections that appear in the connector inventory once a
+/// connection row exists for `workspace` (including while disconnected, so the inventory stays in
+/// step with both per-provider and inventory disconnects without showing never-connected
+/// providers as connected).
+async fn db_connector_bootstraps(
+    database: &mut PgConnection,
+    workspace: &str,
+    azure_devops: &AzureDevopsConfig,
+    bitbucket: &BitbucketConfig,
+    gitlab: &GitlabConfig,
+) -> Result<Vec<Bootstrap>, AppError> {
+    let mut items = Vec::new();
+    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace)
+        && let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT organization, disconnected_at IS NOT NULL FROM azure_devops_connections
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *database)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        let mut resources = vec![org];
+        if !disconnected {
+            let repos: Vec<String> = sqlx::query_scalar(
+                "SELECT project_name || '/' || name FROM azure_devops_repositories
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY project_name, name",
+            )
+            .bind(workspace)
+            .fetch_all(&mut *database)
+            .await
+            .map_err(errors::database_unavailable)?;
+            resources.extend(repos);
+        }
+        let secret = match config.secret_file() {
+            Some(path) => SecretReference::file(path.display().to_string()),
+            None => SecretReference::setting(AZURE_DEVOPS_MANAGED_IDENTITY_SETTING),
+        };
+        items.push(Bootstrap {
+            provider: Provider::AzureDevops,
+            resources,
+            selected_by_id: true,
+            secret,
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: !disconnected,
+        });
+    }
+    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace)
+        && let Some((bb_workspace, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT bb_workspace, disconnected_at IS NOT NULL FROM bitbucket_connections
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *database)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        let mut resources = vec![bb_workspace];
+        if !disconnected {
+            let repos: Vec<String> = sqlx::query_scalar(
+                "SELECT full_name FROM bitbucket_repositories
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY full_name",
+            )
+            .bind(workspace)
+            .fetch_all(&mut *database)
+            .await
+            .map_err(errors::database_unavailable)?;
+            resources.extend(repos);
+        }
+        items.push(Bootstrap {
+            provider: Provider::Bitbucket,
+            resources,
+            selected_by_id: true,
+            secret: SecretReference::file(config.token_file().display().to_string()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: !disconnected,
+        });
+    }
+    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace)
+        && let Some((base_url, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT base_url, disconnected_at IS NOT NULL FROM gitlab_connections
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *database)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        let mut resources = vec![base_url];
+        if !disconnected {
+            let projects: Vec<String> = sqlx::query_scalar(
+                "SELECT path_with_namespace FROM gitlab_projects
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY path_with_namespace",
+            )
+            .bind(workspace)
+            .fetch_all(&mut *database)
+            .await
+            .map_err(errors::database_unavailable)?;
+            resources.extend(projects);
+        }
+        items.push(Bootstrap {
+            provider: Provider::Gitlab,
+            resources,
+            selected_by_id: true,
+            secret: SecretReference::file(config.token_file().display().to_string()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: !disconnected,
+        });
+    }
+    Ok(items)
+}
+
 fn provider(value: &str) -> Result<Provider, AppError> {
     match value {
         "github" => Ok(Provider::Github),
@@ -469,6 +606,9 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "mongodb_atlas" => Ok(Provider::MongodbAtlas),
         "intune" => Ok(Provider::Intune),
         "jamf_pro" => Ok(Provider::JamfPro),
+        "azure_devops" => Ok(Provider::AzureDevops),
+        "bitbucket" => Ok(Provider::Bitbucket),
+        "gitlab" => Ok(Provider::Gitlab),
         "crowdstrike_falcon" => Ok(Provider::CrowdstrikeFalcon),
         "microsoft_defender_endpoint" => Ok(Provider::MicrosoftDefenderEndpoint),
         _ => Err(errors::not_found()),
@@ -617,7 +757,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, crowdstrike_falcon or microsoft_defender_endpoint")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -723,7 +863,7 @@ fn unreadable(error: ReferenceError) -> AppError {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, crowdstrike_falcon or microsoft_defender_endpoint")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -823,7 +963,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, crowdstrike_falcon or microsoft_defender_endpoint")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -1020,6 +1160,17 @@ async fn set_connected(
         provider,
     )
     .await?;
+    // Azure DevOps, Bitbucket Cloud and GitLab wipe their stored credentials on disconnect, so
+    // reconnecting through inventory alone would leave the connection table disconnected and
+    // credential-less. Operators must reconnect on the provider screen.
+    if connected
+        && matches!(
+            bootstrap.provider,
+            Provider::AzureDevops | Provider::Bitbucket | Provider::Gitlab
+        )
+    {
+        return Err(unsupported());
+    }
     if !connected
         && matches!(
             provider,
@@ -1128,6 +1279,36 @@ async fn set_connected(
             )
             .await
             .map_err(errors::database_unavailable)?;
+        } else if !connected && bootstrap.provider == Provider::AzureDevops {
+            azure_devops::routes::finish_disconnect(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                row.disconnected_at.is_none(),
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+            bootstrap.has_connection = false;
+        } else if !connected && bootstrap.provider == Provider::Bitbucket {
+            bitbucket::routes::finish_disconnect(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                row.disconnected_at.is_none(),
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+            bootstrap.has_connection = false;
+        } else if !connected && bootstrap.provider == Provider::Gitlab {
+            gitlab::routes::finish_disconnect(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                row.disconnected_at.is_none(),
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+            bootstrap.has_connection = false;
         } else if row.disconnected_at.is_none() != connected {
             store::set_connected(
                 &mut tx,
@@ -1189,9 +1370,9 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, crowdstrike_falcon or microsoft_defender_endpoint")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Heroku, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)
@@ -1233,12 +1414,13 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, crowdstrike_falcon or microsoft_defender_endpoint")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No such connector in this workspace", body = ApiError)
+        (status = 404, description = "No such connector in this workspace", body = ApiError),
+        (status = 409, description = "Azure DevOps, Bitbucket Cloud and GitLab wipe stored credentials on disconnect and must be reconnected on their own provider screen", body = ApiError)
     )
 )]
 #[allow(clippy::too_many_arguments)]

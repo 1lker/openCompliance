@@ -2626,7 +2626,7 @@ async fn call(
 ) -> (StatusCode, Value) {
     let response = send(router, cookie, method, path, body).await;
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
         .await
         .unwrap();
     (

@@ -243,6 +243,10 @@ pub(crate) struct Report {
     mongodb_atlas: OptionalConfiguration,
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
+    encryption_secret: OptionalConfiguration,
+    azure_devops: OptionalConfiguration,
+    bitbucket: OptionalConfiguration,
+    gitlab: OptionalConfiguration,
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
 }
@@ -276,6 +280,10 @@ impl Report {
             && self.mongodb_atlas.valid()
             && self.intune.valid()
             && self.jamf_pro.valid()
+            && self.encryption_secret.valid()
+            && self.azure_devops.valid()
+            && self.bitbucket.valid()
+            && self.gitlab.valid()
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
             && self.evidence_store.valid()
@@ -552,6 +560,44 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::NotChecked,
         ),
     };
+    let encryption_secret =
+        OptionalConfiguration::from_result(open_compliance_core::server_secret::configure());
+    let (azure_devops, bitbucket, gitlab) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::azure_devops::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::bitbucket::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::gitlab::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -589,6 +635,10 @@ pub(crate) async fn inspect() -> Report {
         mongodb_atlas,
         intune,
         jamf_pro,
+        encryption_secret,
+        azure_devops,
+        bitbucket,
+        gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
     }
@@ -734,6 +784,10 @@ mod tests {
             mongodb_atlas: OptionalConfiguration::Disabled,
             intune: OptionalConfiguration::Disabled,
             jamf_pro: OptionalConfiguration::Disabled,
+            encryption_secret: OptionalConfiguration::Disabled,
+            azure_devops: OptionalConfiguration::Disabled,
+            bitbucket: OptionalConfiguration::Disabled,
+            gitlab: OptionalConfiguration::Disabled,
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
         }

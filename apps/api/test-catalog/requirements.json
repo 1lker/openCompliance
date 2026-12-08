@@ -4,6 +4,558 @@
   "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
   "rules": [
     {
+      "rule": "ado-advsec-critical-high-within-sla",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-advsec-critical-high-within-sla"
+      },
+      "review": "Evidences that GitHub Advanced Security Code Security is enabled and no active critical or high dependency or code alert on the default branch stays open longer than the operator's remediation days. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-advsec-scanning-enabled",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-advsec-scanning-enabled"
+      },
+      "review": "Evidences that GitHub Advanced Security Code Security and Secret Protection scanning are turned on for every in-scope Azure DevOps repository. Directly evidences security testing and credential-leakage prevention across SOC 2, ISO 27001, GDPR/KVKK/UK GDPR Article 32, Turkish guide 3.2.1.7 and 3.2.6.7, NIS2 CIR-6.2.2 and CIR-11.6.2, and DORA RTS-1774-ART-11, ART-16 and ART-35.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12",
+            "A.8.29"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7",
+            "3.2.6.7"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.2.2",
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-16",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-advsec-secret-alerts-resolved",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-advsec-secret-alerts-resolved"
+      },
+      "review": "Evidences that Secret Protection is enabled and every active exposed-secret alert in an in-scope Azure DevOps repository is resolved within the operator's remediation days. Directly evidences credential protection and secret-leakage remediation across SOC 2 CC6.1, ISO 27001 A.5.17, GDPR/KVKK/UK GDPR, Turkish guide 3.2.1.7, NIS2 CIR-11.6.2, and DORA RTS-1774-ART-11 and ART-35.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-auditing-on",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-auditing-on"
+      },
+      "review": "Evidences that Azure DevOps organisation auditing is enabled and recording audit log events. Directly evidences security event logging under ISO 27001 A.8.15, GDPR/KVKK/UK GDPR Article 32, Turkish guide 3.1.8.1, NIS2 CIR-3.2.1, and DORA RTS-1774-ART-12 and ART-34.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-collection-admins-approved",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-collection-admins-approved"
+      },
+      "review": "Evidences that only operator-approved identities hold Azure DevOps Project Collection Administrators membership directly or through nested groups. Directly evidences privileged access control under SOC 2 CC6.1 and CC6.3, ISO 27001 A.8.2, NIS2 CIR-11.3.2, and DORA RTS-1774-ART-21 and ART-33.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-creator-vote-not-counted",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-creator-vote-not-counted"
+      },
+      "review": "Evidences that every active blocking Minimum approval count policy on the production branch prevents pull request creators from approving their own changes. Directly evidences independent change approval under SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-in-scope-repositories-covered",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-in-scope-repositories-covered"
+      },
+      "review": "Evidences that every Azure DevOps repository marked in scope is reachable and active and every listed organisation repository is classified in scope or out of scope. Directly evidences source-code asset inventory under ISO 27001 A.5.9 and NIS2 CIR-12.4.1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.4.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-merged-pr-approved",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-merged-pr-approved"
+      },
+      "review": "Evidences that every pull request completed into the production branch was approved by an independent individual reviewer or followed the recorded emergency retrospective-approval path. Directly evidences SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-min-reviewers-policy",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-min-reviewers-policy"
+      },
+      "review": "Evidences that a blocking Minimum approval count branch policy protects the production branch of every in-scope Azure DevOps repository. Directly evidences SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-public-projects-approved",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-public-projects-approved"
+      },
+      "review": "Evidences that no Azure DevOps project exposes source code publicly unless approved by the operator. Directly evidences source-code access restriction and data-leakage prevention across SOC 2 CC6.1, ISO 27001 A.8.4 and A.8.12, GDPR/KVKK/UK GDPR Article 32, NIS2 CIR-11.2.2, DORA RTS-1774-ART-11, ART-21, ART-33 and ART-35, and UK Cyber Essentials CE-2.5.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.4",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ado-users-linked-to-current-people",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "ado-users-linked-to-current-people"
+      },
+      "review": "Evidences that every active Azure DevOps user entitlement belongs to a current person on the HR roster or an operator-approved service identity. Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-access-analyzer-enabled",
       "source": {
         "file": "tests-aws.json",
@@ -4591,6 +5143,467 @@
       ]
     },
     {
+      "rule": "bitbucket-accounts-linked-to-current-people",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-accounts-linked-to-current-people"
+      },
+      "review": "Evidences that every Bitbucket Cloud workspace member belongs to a current active person on the HR roster or an operator-approved service account. Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-approvals-required-to-merge",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-approvals-required-to-merge"
+      },
+      "review": "Evidences via current manual settings evidence (no read-only Bitbucket API exists without excluded admin scopes) that merging to each selected repository's production branch requires at least one enforced approval. Directly evidences SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-in-scope-repositories-covered",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-in-scope-repositories-covered"
+      },
+      "review": "Evidences that every Bitbucket Cloud repository marked in scope is reachable for the connector token and every listed workspace repository is classified in scope or out of scope. Directly evidences source-code asset inventory under ISO 27001 A.5.9 and NIS2 CIR-12.4.1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.4.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-members-2fa",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-members-2fa"
+      },
+      "review": "Evidences that every Bitbucket Cloud workspace member has two-step verification enabled. Directly evidences multi-factor authentication on source-code accounts across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-merged-pr-approved",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-merged-pr-approved"
+      },
+      "review": "Evidences that every pull request merged into a production branch was approved by an independent reviewer other than its author after its last source commit change or followed the recorded emergency retrospective-approval path. Directly evidences segregation of duties and change control under SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-production-branch-restricted",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-production-branch-restricted"
+      },
+      "review": "Evidences via current manual settings evidence (no read-only Bitbucket API exists without excluded admin scopes) that each selected repository's production branch has branch restrictions configured. Directly evidences SOC 2 CC8.1, ISO 27001 A.8.32, NIS2 CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-repository-visibility-approved",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-repository-visibility-approved"
+      },
+      "review": "Evidences that no selected Bitbucket Cloud repository is public unless approved by the operator. Directly evidences source-code access restriction and data-leakage prevention across SOC 2 CC6.1, ISO 27001 A.8.4 and A.8.12, GDPR/KVKK/UK GDPR Article 32, NIS2 CIR-11.2.2, DORA RTS-1774-ART-11, ART-21, ART-33 and ART-35, and UK Cyber Essentials CE-2.5.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.4",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-workspace-2fa-required",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-workspace-2fa-required"
+      },
+      "review": "Evidences via current manual settings evidence (no Bitbucket Cloud API exposes workspace two-step verification enforcement) that the workspace requires two-step verification for all members. Directly evidences multi-factor authentication enforcement across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "bitbucket-workspace-admins-approved",
+      "source": {
+        "file": "tests-bitbucket.json",
+        "test": "bitbucket-workspace-admins-approved"
+      },
+      "review": "Evidences that only operator-approved principals hold Bitbucket Cloud workspace administrator (owner) permission. Directly evidences privileged access control under SOC 2 CC6.1 and CC6.3, ISO 27001 A.8.2, NIS2 CIR-11.3.2, and DORA RTS-1774-ART-21 and ART-33.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "cloudflare-account-2fa-enforced",
       "source": {
         "file": "tests-cloudflare.json",
@@ -8503,6 +9516,168 @@
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "gitlab-approval-rule-on-production-branch",
+      "source": {
+        "file": "tests-gitlab.json",
+        "test": "gitlab-approval-rule-on-production-branch"
+      },
+      "review": "Evidences that a GitLab approval rule requires at least one approval before merging to the production branch (Premium/Ultimate; Free tier reports plan-limit insufficient evidence). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "gitlab-approvals-reset-on-push",
+      "source": {
+        "file": "tests-gitlab.json",
+        "test": "gitlab-approvals-reset-on-push"
+      },
+      "review": "Evidences that project merge request approval settings reset all earlier approvals whenever new commits are pushed before merge (Premium/Ultimate). Directly evidences SOC 2 change control (CC8.1), ISO 27001 change management (A.8.32), NIS2 change management (CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "gitlab-author-and-committers-cannot-approve",
+      "source": {
+        "file": "tests-gitlab.json",
+        "test": "gitlab-author-and-committers-cannot-approve"
+      },
+      "review": "Evidences that project merge request approval settings prevent both merge request authors and committers from approving their own changes (Premium/Ultimate). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "gitlab-merged-mr-approved",
+      "source": {
+        "file": "tests-gitlab.json",
+        "test": "gitlab-merged-mr-approved"
+      },
+      "review": "Evidences that every merge request merged to the production branch in the window was approved by someone other than its author on its merged head commit (or followed the recorded emergency retrospective-approval path). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 independent change approval and change management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
             "CIR-6.4.1"
           ]
         },

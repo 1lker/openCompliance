@@ -1,5 +1,5 @@
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -13,6 +13,7 @@ import { connectionState } from "./connectionState";
 import { Mark } from "../ui/marks/Mark";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
+  reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
 import type { ConnectorRow, OwnRead } from "./useConnectorRows";
@@ -93,6 +94,19 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
   digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
   mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
+  // The organisation, workspace or instance comes first; selected repositories or projects follow.
+  azure_devops: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+      : resources[0] ?? providerDisplay.azure_devops.resources
+  ),
+  bitbucket: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+      : resources[0] ?? providerDisplay.bitbucket.resources
+  ),
+  gitlab: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "project", "projects")}`
+      : resources[0] ?? providerDisplay.gitlab.resources
+  ),
 };
 
 /** The one line under a connector's name: what it reads. */
@@ -255,14 +269,17 @@ function SecretCell({ row }: { row: ConnectorRow }) {
   );
 }
 
-function actionsFor(connector: Connector, onAction: (action: ConnectorAction) => void) {
+function actionsFor(connector: Connector, onAction: (action: ConnectorAction) => void): MoreMenuProps["items"] {
   const disconnected = connector.collection === "disconnected";
+  const display = providerDisplay[connector.provider];
   return [
     ...(connector.actions.validate ? [{ label: "Validate", onClick: () => onAction("validate") }] : []),
     ...(connector.actions.changeScope ? [{ label: "Change scope", onClick: () => onAction("scope") }] : []),
     ...(connector.actions.rotateSecret ? [{ label: "Rotate secret", onClick: () => onAction("rotate") }] : []),
     ...(disconnected
-      ? [{ label: "Reconnect", onClick: () => onAction("reconnect") }]
+      ? reconnectsOnOwnScreen(connector.provider)
+        ? [{ label: display.setup.label, href: display.setup.href }]
+        : [{ label: "Reconnect", onClick: () => onAction("reconnect") }]
       : [
         ...(connector.actions.validate || connector.actions.changeScope || connector.actions.rotateSecret
           ? [{ type: "divider" as const }] : []),

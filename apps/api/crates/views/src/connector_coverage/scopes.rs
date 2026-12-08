@@ -15,19 +15,20 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use crate::{
-    azure, cloudflare,
+    azure, azure_devops, bitbucket, cloudflare,
     connector_contract::Provider,
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
+    gitlab,
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
-        PlatformConfigs, RipplingConfig,
+        AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
+        GoogleCloudConfig, JumpcloudConfig, OktaConfig, PlatformConfigs, RipplingConfig,
     },
     test_settings, vercel,
 };
@@ -75,6 +76,11 @@ pub(super) struct Configured {
     empty: BTreeSet<String>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
+    ado_organization: BTreeSet<String>,
+    ado_projects: BTreeSet<String>,
+    ado_repositories: BTreeSet<String>,
+    bitbucket_workspace: BTreeSet<String>,
+    bitbucket_repositories: BTreeSet<String>,
     listed: Vec<(Provider, Listed)>,
 }
 
@@ -375,6 +381,14 @@ impl Configured {
                 Listed::Only(BTreeSet::from([config.customer().to_owned()])),
             ));
         }
+        listed.push((
+            Provider::Gitlab,
+            Listed::Only(gitlab_projects(connection, workspace, &platforms.gitlab).await?),
+        ));
+        let (ado_organization, ado_projects, ado_repositories) =
+            azure_devops_scopes(connection, workspace, &platforms.azure_devops).await?;
+        let (bitbucket_workspace, bitbucket_repositories) =
+            bitbucket_scopes(connection, workspace, &platforms.bitbucket).await?;
         Ok(Self {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
@@ -384,6 +398,11 @@ impl Configured {
             empty: BTreeSet::new(),
             sending_domains,
             parked_domains,
+            ado_organization,
+            ado_projects,
+            ado_repositories,
+            bitbucket_workspace,
+            bitbucket_repositories,
             listed,
         })
     }
@@ -395,6 +414,34 @@ impl Configured {
                 Scopes::Only(&self.github_organization)
             }
             Provider::Github => Scopes::Only(&self.github_repositories),
+            Provider::AzureDevops
+                if matches!(
+                    rule_id,
+                    "ado-auditing-on"
+                        | "ado-collection-admins-approved"
+                        | "ado-users-linked-to-current-people"
+                        | "ado-in-scope-repositories-covered"
+                ) =>
+            {
+                Scopes::Only(&self.ado_organization)
+            }
+            Provider::AzureDevops if rule_id == "ado-public-projects-approved" => {
+                Scopes::Only(&self.ado_projects)
+            }
+            Provider::AzureDevops => Scopes::Only(&self.ado_repositories),
+            Provider::Bitbucket
+                if matches!(
+                    rule_id,
+                    "bitbucket-workspace-2fa-required"
+                        | "bitbucket-members-2fa"
+                        | "bitbucket-workspace-admins-approved"
+                        | "bitbucket-accounts-linked-to-current-people"
+                        | "bitbucket-in-scope-repositories-covered"
+                ) =>
+            {
+                Scopes::Only(&self.bitbucket_workspace)
+            }
+            Provider::Bitbucket => Scopes::Only(&self.bitbucket_repositories),
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => {
                 Scopes::Only(&self.rippling_workers)
             }
@@ -530,6 +577,111 @@ async fn connected_target(
         .bind(workspace)
         .fetch_optional(connection)
         .await
+}
+
+/// Selected GitLab project IDs when GitLab is configured and connected for `workspace`.
+async fn gitlab_projects(
+    connection: &mut PgConnection,
+    workspace: &str,
+    gitlab: &GitlabConfig,
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    if gitlab::routes::configured_for(gitlab, workspace).is_none() {
+        return Ok(BTreeSet::new());
+    }
+    let connected = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM gitlab_connections
+             WHERE workspace_id = $1 AND disconnected_at IS NULL
+         )",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !connected {
+        return Ok(BTreeSet::new());
+    }
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT project_id::text FROM gitlab_projects
+         WHERE workspace_id = $1 AND decision = 'selected'",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// Active Azure DevOps organisation, project and selected repository scopes for `workspace`.
+/// Projects include both repo-less projects persisted in `azure_devops_projects` and projects
+/// referenced by accessible repositories in `azure_devops_repositories`.
+async fn azure_devops_scopes(
+    connection: &mut PgConnection,
+    workspace: &str,
+    azure_devops: &AzureDevopsConfig,
+) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+    if azure_devops::routes::configured_for(azure_devops, workspace).is_none() {
+        return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
+    }
+    let Some(org) = sqlx::query_scalar::<_, String>(
+        "SELECT organization FROM azure_devops_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *connection)
+    .await?
+    else {
+        return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
+    };
+    let project_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT project_id FROM azure_devops_projects
+         WHERE workspace_id = $1 AND accessible
+         UNION
+         SELECT project_id FROM azure_devops_repositories
+         WHERE workspace_id = $1 AND accessible",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?;
+    let repo_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT repository_id FROM azure_devops_repositories
+         WHERE workspace_id = $1 AND decision = 'selected'",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok((
+        BTreeSet::from([org]),
+        project_ids.into_iter().collect(),
+        repo_ids.into_iter().collect(),
+    ))
+}
+
+/// Active Bitbucket Cloud workspace and selected repository UUID scopes for `workspace`.
+async fn bitbucket_scopes(
+    connection: &mut PgConnection,
+    workspace: &str,
+    bitbucket: &BitbucketConfig,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+    if bitbucket::routes::configured_for(bitbucket, workspace).is_none() {
+        return Ok((BTreeSet::new(), BTreeSet::new()));
+    }
+    let Some(bb_workspace) = sqlx::query_scalar::<_, String>(
+        "SELECT bb_workspace FROM bitbucket_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *connection)
+    .await?
+    else {
+        return Ok((BTreeSet::new(), BTreeSet::new()));
+    };
+    let repos: Vec<String> = sqlx::query_scalar(
+        "SELECT repository_uuid FROM bitbucket_repositories
+         WHERE workspace_id = $1 AND decision = 'selected'",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok((BTreeSet::from([bb_workspace]), repos.into_iter().collect()))
 }
 
 /// The projects the Google Cloud connection shows as in scope: the configured list, or, under an

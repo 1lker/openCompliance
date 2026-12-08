@@ -99,6 +99,7 @@ for (const mode of modes) {
         ["/heroku", "Heroku", "heroku"], ["/render", "Render", "render"], ["/digitalocean", "DigitalOcean", "digitalocean"],
         ["/mongodb-atlas", "MongoDB Atlas", "mongodb_atlas"],
         ["/intune", "Microsoft Intune", "intune"], ["/jamf-pro", "Jamf Pro", "jamf_pro"],
+        ["/azure-devops", "Azure DevOps", "azure_devops"], ["/bitbucket", "Bitbucket Cloud", "bitbucket"], ["/gitlab", "GitLab", "gitlab"],
         ["/crowdstrike-falcon", "CrowdStrike Falcon", "crowdstrike_falcon"],
         ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint", "microsoft_defender_endpoint"],
       ] as const;

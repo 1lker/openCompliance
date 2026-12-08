@@ -71,6 +71,9 @@ open-compliance-digitalocean.workspace = true
 open-compliance-mongodb-atlas.workspace = true
 open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
+open-compliance-azure-devops.workspace = true
+open-compliance-bitbucket.workspace = true
+open-compliance-gitlab.workspace = true
 open-compliance-crowdstrike-falcon.workspace = true
 open-compliance-microsoft-defender-endpoint.workspace = true
 
@@ -101,5 +104,8 @@ open-compliance-digitalocean = { workspace = true, features = ["test-support"] }
 open-compliance-mongodb-atlas = { workspace = true, features = ["test-support"] }
 open-compliance-intune = { workspace = true, features = ["test-support"] }
 open-compliance-jamf-pro = { workspace = true, features = ["test-support"] }
+open-compliance-azure-devops = { workspace = true, features = ["test-support"] }
+open-compliance-bitbucket = { workspace = true, features = ["test-support"] }
+open-compliance-gitlab = { workspace = true, features = ["test-support"] }
 open-compliance-crowdstrike-falcon = { workspace = true, features = ["test-support"] }
 open-compliance-microsoft-defender-endpoint = { workspace = true, features = ["test-support"] }

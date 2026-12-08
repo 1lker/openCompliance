@@ -55,6 +55,9 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "mongodb-atlas": "mongodb_atlas",
   "microsoft-intune": "intune",
   jamf: "jamf_pro",
+  "azure-devops": "azure_devops",
+  bitbucket: "bitbucket",
+  gitlab: "gitlab",
   crowdstrike: "crowdstrike_falcon",
   "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
 };

@@ -49,3 +49,6 @@ open-compliance-heroku.workspace = true
 open-compliance-render.workspace = true
 open-compliance-digitalocean.workspace = true
 open-compliance-mongodb-atlas.workspace = true
+open-compliance-azure-devops.workspace = true
+open-compliance-bitbucket.workspace = true
+open-compliance-gitlab.workspace = true

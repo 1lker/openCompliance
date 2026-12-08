@@ -253,6 +253,11 @@ pub async fn change(
     {
         Ok(states) => states,
         Err(Refusal::Invalid) => return Err(invalid_setting(parameter)),
+        Err(Refusal::OutOfVendorRange(code)) => {
+            return Err(errors::invalid_code(
+                ErrorCode::parse(code).unwrap_or(ErrorCode::InvalidTestSetting),
+            ));
+        }
     };
     if before != after {
         sqlx::query(

@@ -47,6 +47,9 @@ pub enum Provider {
     MongodbAtlas,
     Intune,
     JamfPro,
+    AzureDevops,
+    Bitbucket,
+    Gitlab,
     CrowdstrikeFalcon,
     MicrosoftDefenderEndpoint,
 }
@@ -75,6 +78,9 @@ impl Provider {
             Self::MongodbAtlas => "mongodb_atlas",
             Self::Intune => "intune",
             Self::JamfPro => "jamf_pro",
+            Self::AzureDevops => "azure_devops",
+            Self::Bitbucket => "bitbucket",
+            Self::Gitlab => "gitlab",
             Self::CrowdstrikeFalcon => "crowdstrike_falcon",
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
         }

@@ -278,6 +278,9 @@ const connectorRows = ([
   { provider: "mongodb_atlas", label: "MongoDB Atlas", reads: "cloud", inventory: true },
   { provider: "intune", label: "Microsoft Intune", reads: "directory", inventory: true },
   { provider: "jamf_pro", label: "Jamf Pro", reads: "directory", inventory: true },
+  { provider: "azure_devops", label: "Azure DevOps", reads: "code", inventory: true },
+  { provider: "bitbucket", label: "Bitbucket Cloud", reads: "code", inventory: true },
+  { provider: "gitlab", label: "GitLab", reads: "code", inventory: true },
   { provider: "crowdstrike_falcon", label: "CrowdStrike Falcon", reads: "directory", inventory: true },
   { provider: "microsoft_defender_endpoint", label: "Microsoft Defender for Endpoint", reads: "directory", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));

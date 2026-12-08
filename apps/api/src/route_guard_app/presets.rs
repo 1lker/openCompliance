@@ -376,6 +376,43 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/jamf-pro"),
         (Method::POST, "/api/connectors/jamf-pro/runs"),
         (Method::POST, "/api/connectors/jamf-pro/schedule"),
+        (Method::GET, "/api/connectors/azure-devops"),
+        (Method::POST, "/api/connectors/azure-devops/connect"),
+        (Method::POST, "/api/connectors/azure-devops/disconnect"),
+        (Method::POST, "/api/connectors/azure-devops/runs"),
+        (Method::POST, "/api/connectors/azure-devops/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/repositories/repo-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/retrospective-approvals",
+        ),
+        (Method::GET, "/api/connectors/bitbucket"),
+        (Method::POST, "/api/connectors/bitbucket/connect"),
+        (Method::POST, "/api/connectors/bitbucket/disconnect"),
+        (Method::POST, "/api/connectors/bitbucket/runs"),
+        (Method::POST, "/api/connectors/bitbucket/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/repositories/repo-uuid-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/retrospective-approvals",
+        ),
+        (Method::POST, "/api/connectors/bitbucket/manual-evidence"),
+        (Method::GET, "/api/connectors/gitlab"),
+        (Method::POST, "/api/connectors/gitlab/connect"),
+        (Method::POST, "/api/connectors/gitlab/disconnect"),
+        (Method::POST, "/api/connectors/gitlab/runs"),
+        (Method::POST, "/api/connectors/gitlab/schedule"),
+        (Method::POST, "/api/connectors/gitlab/projects/42"),
+        (
+            Method::POST,
+            "/api/connectors/gitlab/retrospective-approvals",
+        ),
         (Method::GET, "/api/connectors/crowdstrike-falcon"),
         (Method::POST, "/api/connectors/crowdstrike-falcon/runs"),
         (Method::POST, "/api/connectors/crowdstrike-falcon/schedule"),
@@ -852,6 +889,9 @@ const CLOUDFLARE: &str = "/api/connectors/cloudflare";
 const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
+const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
+const BITBUCKET: &str = "/api/connectors/bitbucket";
+const GITLAB: &str = "/api/connectors/gitlab";
 const CROWDSTRIKE_FALCON: &str = "/api/connectors/crowdstrike-falcon";
 const MICROSOFT_DEFENDER_ENDPOINT: &str = "/api/connectors/microsoft-defender-endpoint";
 const REVIEWS: &str = "/api/controls/1/reviews";
@@ -870,7 +910,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 89] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 98] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1011,6 +1051,23 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 89] = [
     (Preset::Administrator, "GET", JAMF_PRO, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", JAMF_PRO, Pinned::Refused),
     (Preset::Contributor, "GET", JAMF_PRO, Pinned::Refused),
+    // And Azure DevOps.
+    (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        AZURE_DEVOPS,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", AZURE_DEVOPS, Pinned::Refused),
+    // And Bitbucket Cloud.
+    (Preset::Administrator, "GET", BITBUCKET, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", BITBUCKET, Pinned::Refused),
+    (Preset::Contributor, "GET", BITBUCKET, Pinned::Refused),
+    // And GitLab.
+    (Preset::Administrator, "GET", GITLAB, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", GITLAB, Pinned::Refused),
+    (Preset::Contributor, "GET", GITLAB, Pinned::Refused),
     // And CrowdStrike Falcon.
     (
         Preset::Administrator,

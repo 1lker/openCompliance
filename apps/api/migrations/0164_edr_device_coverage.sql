@@ -8,6 +8,7 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
+        'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
@@ -18,6 +19,7 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
+        'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
@@ -27,6 +29,7 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
         'jumpcloud', 'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
+        'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint'
     ));
 
@@ -202,5 +205,13 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'mongodb_atlas_schedule_configured',
     'intune_collected', 'intune_schedule_configured',
     'jamf_pro_collected', 'jamf_pro_schedule_configured',
+    'azure_devops_connected', 'azure_devops_disconnected', 'azure_devops_collected',
+    'azure_devops_schedule_configured', 'azure_devops_repository_decided',
+    'azure_devops_retrospective_approved',
+    'bitbucket_connected', 'bitbucket_disconnected', 'bitbucket_collected',
+    'bitbucket_schedule_configured', 'bitbucket_repository_decided',
+    'bitbucket_retrospective_approved', 'bitbucket_manual_evidence_recorded',
+    'gitlab_connected', 'gitlab_disconnected', 'gitlab_collected',
+    'gitlab_schedule_configured', 'gitlab_project_decided', 'gitlab_retrospective_approved',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured'));
