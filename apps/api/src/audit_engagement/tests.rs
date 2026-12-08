@@ -1315,6 +1315,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 
 mod applicability_statement;
 mod assurance;
+mod candidates;
 mod document_versions;
 mod handoff_package;
 mod period;

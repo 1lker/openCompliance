@@ -283,3 +283,279 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
     assert_eq!(older["links"], json!([historical]));
     assert!(older["nextBefore"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn program_scope_search_and_kind_filter_page_past_first_page() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    // Seed 53 active entries so earliest entries fall past page 1 (PAGE_SIZE = 30) and
+    // kind=system,environment spans 2 pages (35 matching entries).
+    let early_name_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Legacy Billing Vault', 'Core ledger service', 'operator', 'seed-early-name')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let early_desc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'environment', 'EU Prod Cluster', 'Handles 100%_literal_match traffic', 'operator', 'seed-early-desc')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let wildcard_decoy_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'entity', 'Decoy Entity', 'Handles 100XliteralXmatch traffic', 'operator', 'seed-decoy')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         SELECT $1,
+                CASE n % 3
+                    WHEN 0 THEN 'system'::program_scope_kind
+                    WHEN 1 THEN 'environment'::program_scope_kind
+                    ELSE 'entity'::program_scope_kind
+                END,
+                'Scope entry ' || n,
+                'Standard scope description ' || n,
+                'operator',
+                'seed-bulk-' || n
+         FROM generate_series(1, 50) n",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Seed matching entries in workspace B to verify workspace isolation.
+    sqlx::query(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Legacy Billing Vault', 'Handles 100%_literal_match traffic', 'operator', 'foreign-seed')",
+    )
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Put early_name_id in scope during 2025-01 and move early_desc_id's period after 2025-02.
+    sqlx::query(
+        "UPDATE program_scope_periods
+         SET in_scope_from = DATE '2025-01-01'
+         WHERE workspace_id = $1 AND scope_entry_id = $2",
+    )
+    .bind(&workspace)
+    .bind(early_name_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE program_scope_periods
+         SET in_scope_from = DATE '2025-03-01'
+         WHERE workspace_id = $1 AND scope_entry_id = $2",
+    )
+    .bind(&workspace)
+    .bind(early_desc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Confirm earliest entries are past page 1.
+    let (status, page1) = call(&app, PROGRAM_SCOPE, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    let page1_ids: Vec<String> = page1["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(page1_ids.len(), 30);
+    assert!(page1["nextBefore"].is_string());
+    assert!(!page1_ids.contains(&early_name_id.to_string()));
+    assert!(!page1_ids.contains(&early_desc_id.to_string()));
+    assert!(!page1_ids.contains(&wildcard_decoy_id.to_string()));
+
+    // Whitespace-only search is ignored.
+    let (status, blank_search) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}?search=%20%20"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{blank_search}");
+    assert_eq!(blank_search["entries"].as_array().unwrap().len(), 30);
+
+    // Search finds an entry past page 1 case-insensitively by name, without workspace B leakage.
+    let (status, by_name) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}?search=%20billing%20vault%20"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    let found_name: Vec<&str> = by_name["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(found_name, vec![early_name_id.to_string().as_str()]);
+    assert!(by_name["nextBefore"].is_null());
+
+    // Search matches description literally (% and _ are NOT LIKE wildcards).
+    let (status, by_literal) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}?search=100%25_LITERAL"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_literal}");
+    let found_literal: Vec<&str> = by_literal["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(found_literal, vec![early_desc_id.to_string().as_str()]);
+
+    // Kind filter + cursor paging across multiple pages returns exact matching set without duplicates.
+    // Expected count: early_name_id (system) + early_desc_id (environment) + 16 systems
+    // (n%3==0 for 1..=50) + 17 environments (n%3==1 for 1..=50) = 35 (2 pages of PAGE_SIZE = 30).
+    let mut collected_ids = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut pages = 0usize;
+    loop {
+        let uri = match &cursor {
+            Some(before) => format!("{PROGRAM_SCOPE}?kind=system,environment&before={before}"),
+            None => format!("{PROGRAM_SCOPE}?kind=system,environment"),
+        };
+        let (status, page) = call(&app, &uri, Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        pages += 1;
+        for entry in page["entries"].as_array().unwrap() {
+            let kind = entry["kind"].as_str().unwrap();
+            assert!(
+                matches!(kind, "system" | "environment"),
+                "unexpected kind {kind}"
+            );
+            collected_ids.push(entry["id"].as_str().unwrap().to_owned());
+        }
+        match page["nextBefore"].as_str() {
+            Some(next) => cursor = Some(next.to_owned()),
+            None => break,
+        }
+    }
+    let unique_ids: std::collections::BTreeSet<&String> = collected_ids.iter().collect();
+    assert_eq!(pages, 2);
+    assert_eq!(collected_ids.len(), 35);
+    assert_eq!(unique_ids.len(), 35);
+    assert!(collected_ids.contains(&early_name_id.to_string()));
+    assert!(collected_ids.contains(&early_desc_id.to_string()));
+    assert!(!collected_ids.contains(&wildcard_decoy_id.to_string()));
+
+    // Period + search + kind compose together.
+    let (status, in_period) = call(
+        &app,
+        &format!(
+            "{PROGRAM_SCOPE}?periodFrom=2025-01-01&periodUntil=2025-02-01&search=billing&kind=system"
+        ),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{in_period}");
+    let in_period_ids: Vec<&str> = in_period["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(in_period_ids, vec![early_name_id.to_string().as_str()]);
+
+    // early_desc_id starts 2025-03-01 so it is excluded from [2025-01-01, 2025-02-01).
+    let (status, outside_period) = call(
+        &app,
+        &format!(
+            "{PROGRAM_SCOPE}?periodFrom=2025-01-01&periodUntil=2025-02-01&search=eu%20prod&kind=environment"
+        ),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{outside_period}");
+    assert_eq!(outside_period["entries"].as_array().unwrap().len(), 0);
+
+    // Foreign workspace sees only its own entry when searching the shared term.
+    let (status, foreign_only) = call(
+        &app,
+        &format!("{PROGRAM_SCOPE}?search=billing"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign_only}");
+    let foreign_entries = foreign_only["entries"].as_array().unwrap();
+    assert_eq!(foreign_entries.len(), 1);
+    assert_ne!(
+        foreign_entries[0]["id"].as_str().unwrap(),
+        early_name_id.to_string()
+    );
+
+    // Invalid inputs return 400.
+    let invalid_response = (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}));
+    for bad_query in [
+        "search=%00",
+        "search=bad%00text",
+        "kind=",
+        "kind=system,",
+        "kind=,system",
+        "kind=system,,entity",
+        "kind=unknown",
+        "unknownParam=1",
+    ] {
+        assert_eq!(
+            call(&app, &format!("{PROGRAM_SCOPE}?{bad_query}"), Some(&operator), None).await,
+            invalid_response,
+            "query {bad_query}"
+        );
+    }
+}

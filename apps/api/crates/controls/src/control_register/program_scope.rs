@@ -118,6 +118,26 @@ pub struct ScopeQuery {
     period_from: Option<NaiveDate>,
     /// The first UTC day after the period.
     period_until: Option<NaiveDate>,
+    /// Case-insensitive substring matched against entry name or description (trimmed; empty ignored).
+    search: Option<String>,
+    /// Comma-separated scope kinds to keep: system, entity, environment. Absent keeps every kind.
+    kind: Option<String>,
+}
+
+fn parse_kind_filter(raw: &str) -> Result<Vec<String>, AppError> {
+    let mut kinds = Vec::new();
+    for part in raw.split(',') {
+        let canonical = match part {
+            "system" => "system",
+            "entity" => "entity",
+            "environment" => "environment",
+            _ => return Err(invalid()),
+        };
+        if !kinds.iter().any(|existing| existing == canonical) {
+            kinds.push(canonical.to_owned());
+        }
+    }
+    Ok(kinds)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -257,7 +277,7 @@ pub struct ScopeEntryPage {
     params(ScopeQuery),
     responses(
         (status = 200, description = "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first", body = ScopeEntryPage),
-        (status = 400, description = "Invalid page cursor, status filter or period", body = ApiError),
+        (status = 400, description = "Invalid page cursor, status filter, period, search or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Program scope unavailable for this role", body = ApiError),
         (status = 500, description = "Program scope could not be read", body = ApiError)
@@ -276,6 +296,15 @@ pub async fn list(
         (None, None) => None,
         _ => return Err(invalid()),
     };
+    if query.search.as_deref().is_some_and(|raw| raw.contains('\0')) {
+        return Err(invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let kinds = query.kind.as_deref().map(parse_kind_filter).transpose()?;
     let retired = matches!(query.status, Some(ScopeFilter::Retired));
     let mut entries = sqlx::query_as::<_, ScopeRegisterEntry>(&format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
@@ -283,6 +312,10 @@ pub async fn list(
            AND CASE WHEN $5::date IS NULL
                     THEN program_scope_entry_in_scope(entry.workspace_id, entry.id, program_scope_today(), 'infinity') <> $4
                     ELSE program_scope_entry_in_scope(entry.workspace_id, entry.id, $5, $6::date - 1) END
+           AND ($7::text IS NULL
+                OR strpos(lower(entry.name), lower($7)) > 0
+                OR strpos(lower(entry.description), lower($7)) > 0)
+           AND ($8::text[] IS NULL OR entry.kind::text = ANY($8))
          ORDER BY entry.id DESC LIMIT $3"
     ))
     .bind(&member.workspace_id)
@@ -291,6 +324,8 @@ pub async fn list(
     .bind(retired)
     .bind(period.map(|(from, _)| from))
     .bind(period.map(|(_, until)| until))
+    .bind(search)
+    .bind(kinds)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -548,4 +583,34 @@ pub(super) async fn lock_active_entries(
         return Err(not_found());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_kind_filter;
+
+    #[test]
+    fn kind_filter_parses_and_deduplicates_known_kinds() {
+        assert_eq!(parse_kind_filter("system").unwrap(), vec!["system"]);
+        assert_eq!(
+            parse_kind_filter("environment,system,environment,entity").unwrap(),
+            vec!["environment", "system", "entity"]
+        );
+    }
+
+    #[test]
+    fn kind_filter_rejects_empty_and_unknown_tokens() {
+        for bad in [
+            "",
+            ",",
+            "system,",
+            ",system",
+            "system,,entity",
+            "system, entity",
+            "unknown",
+            "SYSTEM",
+        ] {
+            assert!(parse_kind_filter(bad).is_err(), "expected error for {bad:?}");
+        }
+    }
 }
