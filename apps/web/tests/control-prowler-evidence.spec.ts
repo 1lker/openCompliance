@@ -1092,7 +1092,7 @@ test("handles 401, 403, 404, and 409 responses on control Prowler findings and v
   verificationStatus = 401;
   sessionStatus = 401;
   await section.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 
   // 403 and 404 on control findings trigger access handling cleanly
   sessionStatus = 200;

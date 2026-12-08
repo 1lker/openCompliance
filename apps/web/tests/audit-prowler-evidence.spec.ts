@@ -1275,7 +1275,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
       },
     }),
   );
-  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${digestA}`, (route) =>
+  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${encodeURIComponent(digestA)}`, (route) =>
     route.fulfill({
       json: {
         access: operator,
@@ -1287,7 +1287,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
       },
     }),
   );
-  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId2}/revisions/${digestB}`, (route) =>
+  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId2}/revisions/${encodeURIComponent(digestB)}`, (route) =>
     route.fulfill({
       json: {
         access: operator,
@@ -1394,7 +1394,7 @@ test("assigned reviewer reads pinned full-scan Prowler checks and legacy project
       },
     }),
   );
-  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${digestA}`, (route) =>
+  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${encodeURIComponent(digestA)}`, (route) =>
     route.fulfill({
       json: {
         access: reviewer,
@@ -1505,7 +1505,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
   sessionStatus = 401;
   await choices.getByRole("combobox", { name: "Browse Prowler results by" }).click();
   await page.getByRole("option", { name: "By imported scan", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 
   // 3. Engagement detail handles 409 & 404 on pinned Prowler check revision read and recovers on Retry
   sessionStatus = 200;
@@ -1525,7 +1525,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
       },
     }),
   );
-  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${digestA}`, (route) => {
+  await page.route(`**/api/audit-engagements/audit-prowler-1/checks/${prowlerCheckId1}/revisions/${encodeURIComponent(digestA)}`, (route) => {
     if (pinnedStatus !== 200) {
       return route.fulfill({ status: pinnedStatus, json: { error: "error" } });
     }
