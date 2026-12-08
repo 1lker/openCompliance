@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listMembers, type MemberRow, type SignInMethod } from "../members/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type ReviewerDirectory =
   | { status: "loading" }
@@ -25,7 +25,7 @@ export function useReviewerDirectory(access: WorkspaceAccess, enabled: boolean, 
         let after: string | null = null;
         let signInMethod: SignInMethod | undefined;
         do {
-          const page = await listMembers(access, after, bounded(controller.signal));
+          const page = await listMembers(access, after, withRequestTimeout(controller.signal));
           signInMethod = page.signInMethod;
           reviewers.push(...page.members.filter((member) => member.role === "reviewer"));
           after = page.nextAfter;

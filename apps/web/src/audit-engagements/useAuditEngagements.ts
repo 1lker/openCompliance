@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
 
@@ -105,11 +107,11 @@ export function useAuditEngagements({
 
     void listAuditEngagements(
       targetAfter,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (pageData) => {
         if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
-        if (!sameAccess(pageData.access, access)) {
+        if (!sameMemberScope(pageData.access, access)) {
           handleAuthFailure();
           return;
         }

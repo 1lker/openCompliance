@@ -2,12 +2,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
-import { isAuthError, isNotFoundError, isValidFeedbackText, selectionKey } from "./helpers";
+import { isValidFeedbackText, selectionKey } from "./helpers";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditSelection, type RecordedDisposition } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
@@ -124,7 +126,7 @@ export function ReviewerFeedbackForms({
           disposition,
           rationale: rationale.trim(),
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       // Retire committed form immediately before awaiting GET refresh.
@@ -174,7 +176,7 @@ export function ReviewerFeedbackForms({
           selection,
           prompt: prompt.trim(),
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       // Retire committed form immediately before awaiting GET refresh.

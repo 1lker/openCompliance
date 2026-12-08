@@ -1,5 +1,7 @@
 import type { WorkspaceAccess } from "../api";
-import { isAuditEngagement, isEngagementReviewer, isMember, isRecord, sameAccess } from "./helpers";
+import { sameMemberScope } from "../shared/access";
+import { isRecord, isTimestamp } from "../shared/decoders";
+import { isAuditEngagement, isEngagementReviewer, isMember } from "./helpers";
 import { fetchJson, parseErrorResponse } from "./transport";
 import type { AuditEngagement, EngagementReviewer, InvitedPerson, InvitedReviewer } from "./types";
 
@@ -38,7 +40,7 @@ export async function changeEngagement(
 
 function isOneTimeCode(value: unknown) {
   return isRecord(value) && typeof value.code === "string" && /^[0-9a-f]{64}$/.test(value.code)
-    && typeof value.expiresAt === "string" && Number.isFinite(Date.parse(value.expiresAt));
+    && isTimestamp(value.expiresAt);
 }
 
 export async function inviteReviewer(
@@ -49,7 +51,7 @@ export async function inviteReviewer(
 ): Promise<InvitedReviewer> {
   const payload = await post(access, engagementPath(engagementId, "reviewers"), input, signal);
   const expectedId = input.person.kind === "member" ? input.person.memberId : input.person.newMemberId;
-  if (!isRecord(payload) || !isMember(payload.access) || !sameAccess(payload.access, access)
+  if (!isRecord(payload) || !isMember(payload.access) || !sameMemberScope(payload.access, access)
     || !isEngagementReviewer(payload.reviewer) || payload.reviewer.memberId !== expectedId
     || (payload.accessCode != null && !isOneTimeCode(payload.accessCode))) {
     throw new Error("Invalid invited reviewer");

@@ -3,8 +3,8 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { createRequestId } from "../shared/requestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { createRequestId } from "./helpers";
 
 export interface RecordFixDrawerProps {
   isOpen: boolean;
@@ -52,7 +52,7 @@ export function RecordFixDrawer({
 
   function handleSubmit() {
     if (busy || !file || !trimmedTitle) return;
-    requestIdRef.current ??= createRequestId();
+    requestIdRef.current ??= createRequestId("req");
     onSubmit({ file, title: trimmedTitle, classification, requestId: requestIdRef.current });
   }
 

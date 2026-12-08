@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
-import { ControlApiError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { apiErrorCode, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { loadSigningKeys, rotateSigningKey, type SigningKeys } from "./transport";
 
 const refusals: Record<string, string> = {
@@ -58,7 +58,7 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
         if (isAuthFailure(err)) onAccessChange(err);
         return "";
       }
-      const code = err instanceof ControlApiError ? err.code : undefined;
+      const code = apiErrorCode(err);
       return (code && refusals[code]) || GENERIC;
     } finally {
       setBusy(false);

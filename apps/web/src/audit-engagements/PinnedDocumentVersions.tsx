@@ -4,17 +4,17 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { Identifier } from "../ui/Identifier";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { isAuthError } from "./helpers";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
 import type { SelectedDocumentVersion } from "./types";
 
@@ -77,7 +77,7 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
         engagementId,
         item,
         { workspaceId: access.workspaceId, memberId: access.memberId },
-        AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       setConfirming(undefined);
