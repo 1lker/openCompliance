@@ -2281,13 +2281,23 @@ fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
     // milestones 153/155/157, and neither M159 nor unreleased M160 is marked Latest.
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "159.0.8154.54", date(2026, 12, 10), &empty_dates)
+            .evaluate_gws_device(
+                "chromeos",
+                "159.0.8154.54",
+                date(2026, 12, 10),
+                &empty_dates
+            )
             .status,
         SupportStatus::Supported
     );
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "159.0.8154.54", date(2026, 12, 11), &empty_dates)
+            .evaluate_gws_device(
+                "chromeos",
+                "159.0.8154.54",
+                date(2026, 12, 11),
+                &empty_dates
+            )
             .status,
         SupportStatus::Unsupported
     );
@@ -2435,14 +2445,8 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "azure-vm-windows-11-enterprise-ltsc-2024",
         ),
     ] {
-        let eol = catalog.evaluate_azure_vm(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            run_date,
-            &empty_dates,
-        );
+        let eol =
+            catalog.evaluate_azure_vm(os_name, os_version, offer, sku, run_date, &empty_dates);
         assert_eq!(
             eol.status,
             SupportStatus::Supported,
@@ -2502,14 +2506,8 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "azure-vm-windows-10-enterprise-ltsc-2021",
         ),
     ] {
-        let eol = catalog.evaluate_azure_vm(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            run_date,
-            &empty_dates,
-        );
+        let eol =
+            catalog.evaluate_azure_vm(os_name, os_version, offer, sku, run_date, &empty_dates);
         assert_eq!(eol.status, SupportStatus::Supported);
         assert!(
             matches!(
@@ -2572,14 +2570,8 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "azure-vm-windows-10-enterprise-ltsc-2019",
         ),
     ] {
-        let eol = catalog.evaluate_azure_vm(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            run_date,
-            &empty_dates,
-        );
+        let eol =
+            catalog.evaluate_azure_vm(os_name, os_version, offer, sku, run_date, &empty_dates);
         assert_eq!(eol.status, SupportStatus::Supported);
         assert!(
             matches!(
@@ -2621,14 +2613,8 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
             "azure-vm-windows-10-enterprise-ltsb-2016",
         ),
     ] {
-        let eol_today = catalog.evaluate_azure_vm(
-            os_name,
-            os_version,
-            offer,
-            sku,
-            run_date,
-            &empty_dates,
-        );
+        let eol_today =
+            catalog.evaluate_azure_vm(os_name, os_version, offer, sku, run_date, &empty_dates);
         assert_eq!(eol_today.status, SupportStatus::Unsupported);
         assert!(matches!(
             eol_today.provenance,
@@ -2708,7 +2694,10 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
 
     // Operator override on IoT LTSC wins, and GAC overrides do not bleed onto LTSC.
     let mut iot_ovr = BTreeMap::new();
-    iot_ovr.insert("windows 11 iot enterprise ltsc:2024".to_owned(), date(2034, 10, 10));
+    iot_ovr.insert(
+        "windows 11 iot enterprise ltsc:2024".to_owned(),
+        date(2034, 10, 10),
+    );
     assert_eq!(
         catalog
             .evaluate_azure_vm(
@@ -2723,7 +2712,10 @@ fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogue
         SupportStatus::Supported
     );
     let mut gac_ovr = BTreeMap::new();
-    gac_ovr.insert("windows 11 enterprise:10.0.26100".to_owned(), date(2025, 1, 1));
+    gac_ovr.insert(
+        "windows 11 enterprise:10.0.26100".to_owned(),
+        date(2025, 1, 1),
+    );
     gac_ovr.insert("windows 10:10.0.19044".to_owned(), date(2025, 1, 1));
     assert_eq!(
         catalog
@@ -2958,7 +2950,13 @@ fn gcp_vm_boot_disk_license_gate_covers_non_ubuntu_aliases_and_rejects_unknown()
     leap_15_dates.insert("opensuse-leap-15".to_owned(), date(2035, 1, 1));
     assert_eq!(
         catalog
-            .evaluate_gcp_vm("opensuse-leap", "16.0", &leap_15_lic, run_date, &leap_15_dates)
+            .evaluate_gcp_vm(
+                "opensuse-leap",
+                "16.0",
+                &leap_15_lic,
+                run_date,
+                &leap_15_dates
+            )
             .matched_license,
         None
     );
